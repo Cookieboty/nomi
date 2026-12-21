@@ -1,6 +1,15 @@
 #!/usr/bin/env node
 import { appendFileSync } from 'node:fs';
 
+const SANDBOX_NOTE_START = "You are running inside Nomi's sandbox.";
+function stripSandboxNote(raw) {
+  const s = String(raw ?? '');
+  const trimmed = s.trimStart();
+  if (!trimmed.startsWith(SANDBOX_NOTE_START)) return s;
+  const sep = trimmed.indexOf('\n\n');
+  return sep >= 0 ? trimmed.slice(sep + 2) : '';
+}
+
 /** 可被取消打断的等待：收到取消时立即醒来（与真实 CLI 一样马上结束这一轮，测试不用白等） */
 const wakers = new Map();
 function sleepCancellable(key, ms) {
@@ -130,9 +139,10 @@ if (args[0] === 'app-server') {
     });
   };
   async function runTurn(threadId, turnId, p) {
-    const text = (p.input || []).map((c) => c.text || '').join('');
+    const rawText = (p.input || []).map((c) => c.text || '').join('');
     if (process.env.NOMI_MOCK_PROMPT_LOG)
-      appendFileSync(process.env.NOMI_MOCK_PROMPT_LOG, `${JSON.stringify(text)}\n`);
+      appendFileSync(process.env.NOMI_MOCK_PROMPT_LOG, `${JSON.stringify(rawText)}\n`);
+    const text = stripSandboxNote(rawText);
     const item = (stage, it) => notify(`item/${stage}`, { threadId, turnId, item: it });
     item('started', { type: 'userMessage', id: `user-${turnId}`, content: p.input });
     item('completed', {

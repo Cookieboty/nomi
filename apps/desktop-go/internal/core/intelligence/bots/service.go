@@ -690,6 +690,9 @@ func (s *Service) ResolveInboxAsync(inboxID string, res HITLResolution) (BotRun,
 		s.Engine.reclaimRunLeases(run.ID, true)
 		return run, nil
 	}
+	if run.Status == RunWaitingApproval {
+		return run, nil
+	}
 	s.Scheduler.ScheduleExistingRun(bot, run, overrides)
 	return run, nil
 }

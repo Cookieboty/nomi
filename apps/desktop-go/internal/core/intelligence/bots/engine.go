@@ -7,8 +7,6 @@ import (
 	"slices"
 	"sync"
 	"time"
-
-	"github.com/google/uuid"
 )
 
 type EngineDeps struct {
@@ -351,8 +349,7 @@ func (e *Engine) executeRun(ctx context.Context, bot BotSpec, run BotRun, resume
 	}
 
 	var firstErr error
-	var pausedHITL *PauseForHITL
-	var pausedNodeID string
+	var pausedHITLs []pausedNodeHITL
 
 	for {
 		if runCtx.Err() != nil {
@@ -372,7 +369,7 @@ func (e *Engine) executeRun(ctx context.Context, bot BotSpec, run BotRun, resume
 		}
 
 		mu.Lock()
-		if firstErr != nil || pausedHITL != nil {
+		if firstErr != nil || len(pausedHITLs) > 0 {
 			mu.Unlock()
 			break
 		}
@@ -645,9 +642,11 @@ func (e *Engine) executeRun(ctx context.Context, bot BotSpec, run BotRun, resume
 						mu.Lock()
 						if checkpointErr != nil && firstErr == nil {
 							firstErr = checkpointErr
-						} else if pausedHITL == nil {
-							pausedHITL = pauseErr
-							pausedNodeID = node.ID
+						} else if checkpointErr == nil {
+							pausedHITLs = append(pausedHITLs, pausedNodeHITL{
+								nodeID: node.ID,
+								pause:  pauseErr,
+							})
 						}
 						delete(inFlight, node.ID)
 						mu.Unlock()
@@ -765,58 +764,8 @@ func (e *Engine) executeRun(ctx context.Context, bot BotSpec, run BotRun, resume
 		return e.failRun(run, firstErr)
 	}
 
-	if pausedHITL != nil {
-		if cur, cerr := e.d.Store.GetRun(run.ID); cerr == nil && cur.Status == RunCancelled {
-			return cur, context.Canceled
-		}
-		item := HITLInboxItem{
-			ID:           uuid.NewString(),
-			BotID:        bot.ID,
-			RunID:        run.ID,
-			NodeID:       pausedNodeID,
-			Title:        pausedHITL.Title,
-			TargetAction: pausedHITL.TargetAction,
-			Status:       HITLPending,
-			Provenance: HITLProvenance{
-				TriggerKind: run.TriggerKind,
-				CausationID: run.CausationID,
-				Summary:     pausedHITL.Summary,
-				Tainted:     run.TaintedFromExternal,
-			},
-			ImpactDiff:     pausedHITL.ImpactDiff,
-			AllowedActions: pausedHITL.AllowedActions,
-		}
-		if len(item.AllowedActions) == 0 {
-			item.AllowedActions = []string{HITLActionApprove, HITLActionEditPayload, HITLActionRejectWithFeedback, HITLActionAbort}
-		}
-		created, err := e.d.Store.pauseForDecision(run, item)
-		if err != nil {
-			return e.failRun(run, err)
-		}
-		run.Status = RunWaitingApproval
-		e.emit("bots.inboxChanged", map[string]any{
-			"id":           created.ID,
-			"botId":        created.BotID,
-			"runId":        created.RunID,
-			"nodeId":       created.NodeID,
-			"status":       created.Status,
-			"targetAction": created.TargetAction,
-		})
-		e.emit("bots.runUpdated", run.ToUpdatedEvent())
-		if pausedHITL.Browser != nil {
-			handoff := *pausedHITL.Browser
-			handoff.InboxID = created.ID
-			handoff.BotID = bot.ID
-			handoff.RunID = run.ID
-			handoff.NodeID = pausedNodeID
-			if handoff.Actor == "" {
-				handoff.Actor = bot.Name
-			}
-			if restore := e.snapshotDeps().OnBrowserHandoff; restore != nil {
-				restore(handoff)
-			}
-		}
-		return run, nil
+	if len(pausedHITLs) > 0 {
+		return e.pauseRunForHITLs(bot, run, pausedHITLs)
 	}
 
 	if cur, cerr := e.d.Store.GetRun(run.ID); cerr == nil && cur.Status == RunCancelled {
@@ -841,78 +790,6 @@ func (e *Engine) failRun(run BotRun, err error) (BotRun, error) {
 	_ = e.d.Store.UpdateRun(run)
 	e.emit("bots.runUpdated", run.ToUpdatedEvent())
 	return run, err
-}
-
-// ResolveHITLPrepare validates and commits the inbox decision synchronously and returns the prepared Bot/Run state.
-func (e *Engine) ResolveHITLPrepare(inboxID string, res HITLResolution) (bot BotSpec, run BotRun, aborted bool, overrides map[string]*HITLResolution, err error) {
-	if err := ValidateHITLResolution(res); err != nil {
-		return BotSpec{}, BotRun{}, false, nil, err
-	}
-	item, err := e.d.Store.GetInboxItem(inboxID)
-	if err != nil {
-		return BotSpec{}, BotRun{}, false, nil, err
-	}
-	if item.Status != HITLPending {
-		return BotSpec{}, BotRun{}, false, nil, fmt.Errorf("inbox item %s is already %s", inboxID, item.Status)
-	}
-	if len(item.AllowedActions) > 0 && !slices.Contains(item.AllowedActions, res.Action) {
-		return BotSpec{}, BotRun{}, false, nil, fmt.Errorf("%w: action %q not allowed for this inbox item", ErrInvalidResolution, res.Action)
-	}
-	run, err = e.d.Store.GetRun(item.RunID)
-	if err != nil {
-		return BotSpec{}, BotRun{}, false, nil, err
-	}
-	if run.Status != RunWaitingApproval {
-		return BotSpec{}, BotRun{}, false, nil, fmt.Errorf("run %s is %s, not waiting_approval", run.ID, run.Status)
-	}
-
-	newStatus := HITLApproved
-	switch res.Action {
-	case HITLActionEditPayload:
-		newStatus = HITLEdited
-	case HITLActionRejectWithFeedback, HITLActionAbort:
-		newStatus = HITLRejected
-	}
-	bot, err = e.d.Store.GetBot(item.BotID)
-	if err != nil {
-		return BotSpec{}, BotRun{}, false, nil, err
-	}
-	run.Status = RunRunning
-	run.LeaseOwner, run.LeaseExpires = "", 0
-	if res.Action == HITLActionAbort {
-		fin := e.d.Now()
-		run.Status = RunCancelled
-		run.FinishedAt = &fin
-		run.Error = "aborted by user"
-	}
-	if err := e.d.Store.commitDecision(item, newStatus, res, run); err != nil {
-		return BotSpec{}, BotRun{}, false, nil, err
-	}
-	if resolver := e.snapshotDeps().OnBrowserHandoffResolved; resolver != nil {
-		resolver(inboxID, run.Status != RunCancelled)
-	}
-	e.emit("bots.inboxChanged", map[string]any{
-		"id": item.ID, "botId": item.BotID, "runId": item.RunID,
-		"nodeId": item.NodeID, "status": newStatus, "targetAction": item.TargetAction,
-	})
-	e.emit("bots.runUpdated", run.ToUpdatedEvent())
-	if run.Status == RunCancelled {
-		if closer := e.snapshotDeps().CloseBrowserRun; closer != nil {
-			closer(run.ID)
-		}
-		e.reclaimRunLeases(run.ID, true)
-		return bot, run, true, nil, nil
-	}
-	return bot, run, false, map[string]*HITLResolution{item.NodeID: &res}, nil
-}
-
-// ResolveHITL applies a structured human decision to a pending inbox item and wakes or aborts the Run.
-func (e *Engine) ResolveHITL(ctx context.Context, inboxID string, res HITLResolution) (BotRun, error) {
-	bot, run, aborted, overrides, err := e.ResolveHITLPrepare(inboxID, res)
-	if err != nil || aborted {
-		return run, err
-	}
-	return e.executeRun(ctx, bot, run, overrides)
 }
 
 // RecoverRunningRuns resumes any in-flight runs left in RunRunning state from an ungraceful exit.

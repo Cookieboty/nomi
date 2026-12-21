@@ -233,6 +233,15 @@ export function useHarnessPendingQueue(options: Options): UseHarnessPendingQueue
   const [sendFails, setSendFails] = useState<Record<string, PendingSendFailure>>({});
   /** 队首那一条正在派发（还没被内核收下）：待发列表照常显示，不触发下一次自动发送 */
   const [inFlight, setInFlight] = useState<Record<string, string>>({});
+  /** 与 failRef 同理：同步持有最新的 inFlight，保证 sendToTab 回调引用恒定且不读陈旧闭包 */
+  const inFlightRef = useRef(inFlight);
+  const updateInFlight = useCallback(
+    (fn: (cur: Record<string, string>) => Record<string, string>) => {
+      inFlightRef.current = fn(inFlightRef.current);
+      setInFlight(inFlightRef.current);
+    },
+    [setInFlight],
+  );
   /**
    * 各标签派发成功（内核收下这次请求）的那条：值为「标签开始跑 / 跑过某次请求」期间累计的轮次。
    * 标签从空闲进入运行态、轮次变了，才说明收到的是「这次派发」——别的消息先让标签跑起来（轮次没变）时，
@@ -271,7 +280,7 @@ export function useHarnessPendingQueue(options: Options): UseHarnessPendingQueue
       }
       if (!onlyItemId || act?.itemId === onlyItemId) {
         dispatching.current.delete(tabId);
-        setInFlight((cur) => {
+        updateInFlight((cur) => {
           if (!(tabId in cur)) return cur;
           if (onlyItemId && cur[tabId] !== onlyItemId) return cur;
           const copy = { ...cur };
@@ -284,7 +293,7 @@ export function useHarnessPendingQueue(options: Options): UseHarnessPendingQueue
         ackedSends.current.delete(tabId);
       }
     },
-    [setInFlight],
+    [updateInFlight],
   );
 
   /** 标签的自动发送失败提示（可见失败：正文还没发出去，排在待发列表最前面） */
@@ -441,13 +450,23 @@ export function useHarnessPendingQueue(options: Options): UseHarnessPendingQueue
       if (!tab) return false;
       if (expect?.backend !== undefined && tab.backend !== expect.backend) return false;
       if (expect?.cwd !== undefined && tab.cwd !== expect.cwd) return false;
-      if (tab.status === 'running' || tab.status === 'queued' || dispatching.current.has(tabId)) {
+      const curQueue = queuesRef.current[tabId] ?? [];
+      const queueDraining =
+        curQueue.length > 0 && !failRef.current[tabId] && !curQueue[0]?.attachmentsMissing;
+      if (
+        tab.status === 'running' ||
+        tab.status === 'queued' ||
+        dispatching.current.has(tabId) ||
+        Boolean(inFlightRef.current[tabId]) ||
+        parkedTabs.current.has(tabId) ||
+        queueDraining
+      ) {
         ensureTabStore(tab);
         const hasImages = !!images?.length;
         // 队首有自动发送失败的条目 / 正在自动发送时，新消息不能插入这一轮：按原顺序排到队尾，
         // 否则会被自动发送先于失败的队首发出（乱序）
         const waiting =
-          !!sendFails[tabId] || !!inFlight[tabId] || (queuesRef.current[tabId]?.length ?? 0) > 0;
+          !!failRef.current[tabId] || !!inFlightRef.current[tabId] || curQueue.length > 0;
         // 后端不能中途插入（Gemini / dsh）或带有图片附件（避免纯文本 steer 丢图）：一律排队
         const m = resolveEnqueueMode({
           hasImages,
@@ -465,13 +484,18 @@ export function useHarnessPendingQueue(options: Options): UseHarnessPendingQueue
         };
         updateQueues((cur) => ({ ...cur, [tabId]: [...(cur[tabId] ?? []), item] }));
         // 正好有工具在跑：现在交出去，这个工具的结果回给模型时一起带上
-        if (m === 'steer' && hasRunningTool(liveStore.get()[tabId]?.trace))
+        if (
+          m === 'steer' &&
+          (tab.status === 'running' || tab.status === 'queued') &&
+          hasRunningTool(liveStore.get()[tabId]?.trace)
+        )
           void deliverSteer(tabId);
+        if (tab.status === 'idle') resumeQueues();
         return true;
       }
       // 发的是上次失败的那条（正文与附图都一样）且还排在队列里：这次派发即替代它。
       // 替代要等派发成功确认之后才做（见下）：这次再失败时原条目仍留在队首、失败提示照旧可见，不能先删。
-      const failed = sendFails[tabId]?.item;
+      const failed = failRef.current[tabId]?.item;
       // 同一条：正文（去首尾空白）与附图都要一样、还排在队列里。只比正文会把附件不同的消息当成它
       const entry =
         failed && sameFailedSend(failed, text, images)
@@ -530,18 +554,17 @@ export function useHarnessPendingQueue(options: Options): UseHarnessPendingQueue
       updateQueues,
       deliverSteer,
       liveStore,
-      sendFails,
       clearSendError,
       failQueuedSend,
       parkQueues,
-      inFlight,
+      resumeQueues,
       setTick,
     ],
   );
   /** 明确重试自动发送失败的那条（用户点「重试」）：按原顺序重新走一次 dispatching */
   const retryFailedSend = useCallback(
     (tabId: string) => {
-      const failed = sendFails[tabId];
+      const failed = failRef.current[tabId];
       if (!failed) return;
       const head = (queuesRef.current[tabId] ?? []).find((i) => i.id === failed.item.id);
       if (!head || head.attachmentsMissing) {
@@ -558,7 +581,7 @@ export function useHarnessPendingQueue(options: Options): UseHarnessPendingQueue
         manualRetry.current.add(tabId);
       setTick((n) => n + 1);
     },
-    [sendFails, clearSendError, stateRef, setTick],
+    [clearSendError, stateRef, setTick],
   );
   const send = useCallback(
     async (
@@ -720,7 +743,7 @@ export function useHarnessPendingQueue(options: Options): UseHarnessPendingQueue
       const token = ++dispatchSeq.current;
       activeDispatch.current.set(tabId, { token, itemId: next.id });
       dispatching.current.set(tabId, token);
-      setInFlight((cur) => ({ ...cur, [tabId]: next.id }));
+      updateInFlight((cur) => ({ ...cur, [tabId]: next.id }));
       const done = () => {
         if (activeDispatch.current.get(tabId)?.token === token) {
           activeDispatch.current.delete(tabId);
@@ -728,7 +751,7 @@ export function useHarnessPendingQueue(options: Options): UseHarnessPendingQueue
         if (dispatching.current.get(tabId) === token) {
           dispatching.current.delete(tabId);
         }
-        setInFlight((cur) => {
+        updateInFlight((cur) => {
           if (cur[tabId] !== next.id) return cur;
           const act = activeDispatch.current.get(tabId);
           if (act && act.token !== token) return cur;
@@ -763,7 +786,7 @@ export function useHarnessPendingQueue(options: Options): UseHarnessPendingQueue
         })
         .finally(done);
     },
-    [dispatchSend, updateQueues, persistTabQueue, resumeQueues, ackDispatch, setInFlight],
+    [dispatchSend, updateQueues, persistTabQueue, resumeQueues, ackDispatch, updateInFlight],
   );
   // 队列自动发送：标签空闲且队列非空时发出队首；已派发的标签要等它进入运行态后再继续。
   // 队首发出后先留在列表里（标成「正在发送」），内核收下（标签进入运行态）才算交付——以前先删再派发，

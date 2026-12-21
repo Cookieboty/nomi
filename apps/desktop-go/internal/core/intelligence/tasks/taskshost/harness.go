@@ -369,8 +369,8 @@ func BuildCliDeps(cfg DepsConfig) tasks.CliDeps {
 	return tasks.CliDeps{
 		Harness:       cfg.Harness,
 		ResolvePreset: cfg.ResolvePreset,
-		AutoAll:       func() bool { return d.Broker.AutoApprove() },
-		NomiAuto:      func() bool { return d.Broker.PermissionMode() == "auto" },
+		AutoAll:       func() bool { return d != nil && d.Broker != nil && d.Broker.AutoApprove() },
+		NomiAuto:      func() bool { return d != nil && d.Broker != nil && d.Broker.PermissionMode() == "auto" },
 		DelegateMode:  delegate.DelegatePermissionMode,
 		PrepareIsolation: func(cwd, key, base string) (tasks.CliIsolation, error) {
 			iso, err := delegate.PrepareIsolation(cwd, key, base)

@@ -87,6 +87,7 @@ type Service struct {
 	stopped       bool // Stop 过：不再绑定新的监听（Stop 可重复调用）
 	ln            net.Listener
 	srv           *http.Server
+	httpWG        sync.WaitGroup
 	port          int // 正在监听（或上次监听的）端口
 	persistedPort int // 已写入 settings.json mobileCp.port 的端口
 	conns         map[*conn]struct{}
@@ -385,7 +386,29 @@ func (s *Service) Stop() {
 		s.discovery.Close()
 	}
 	s.cancelPushes()
+	s.waitHTTPBounded(500 * time.Millisecond)
+	s.waitRelayBounded(500 * time.Millisecond)
 	s.waitPushesBounded(500 * time.Millisecond)
+}
+
+func (s *Service) waitHTTPBounded(timeout time.Duration) {
+	waitWGBounded(&s.httpWG, timeout)
+}
+
+func waitWGBounded(wg *sync.WaitGroup, timeout time.Duration) {
+	done := make(chan struct{})
+	go func() {
+		wg.Wait()
+		close(done)
+	}()
+	if timeout <= 0 {
+		<-done
+		return
+	}
+	select {
+	case <-done:
+	case <-time.After(timeout):
+	}
 }
 
 // SetAllowPhone：设置页的「允许手机连接」。开 = 绑到局域网（仅限电脑上的有效局域网地址），

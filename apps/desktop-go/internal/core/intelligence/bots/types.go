@@ -210,7 +210,9 @@ type ConnectionGrant struct {
 type SafeOutputRule struct {
 	Action           string `json:"action"`
 	Mode             string `json:"mode"` // auto | require_approval | deny
-	AllowWhenTainted bool   `json:"allowWhenTainted,omitempty"`
+	// AllowWhenTainted is deprecated and retained only for schema compatibility;
+	// it is ignored under the Spec §3.4 taint escalation invariant.
+	AllowWhenTainted bool `json:"allowWhenTainted,omitempty"`
 }
 
 type ComputerPolicy struct {

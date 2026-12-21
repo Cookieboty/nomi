@@ -131,16 +131,21 @@ func TestMemoryFreezeSkipsForegroundTab(t *testing.T) {
 	cmd := startSleep(t)
 	id := util.Str(o.CreateTab(util.NewObj("backend", "codex", "activate", false)).Get("id"))
 	o.trackProc(id, fakeChild{cmd.Process.Pid})
-	o.activeTabID = id
+	setActive := func(tabID string) {
+		o.mu.Lock()
+		o.activeTabID = tabID
+		o.mu.Unlock()
+	}
+	setActive(id)
 	if o.FreezeTab(id, []int{cmd.Process.Pid}, "memory") {
 		t.Fatal("the memory guard must not freeze the tab the user is looking at")
 	}
-	o.activeTabID = ""
+	setActive("")
 	if !o.FreezeTab(id, []int{cmd.Process.Pid}, "memory") {
 		t.Fatal("a background tab can still be frozen")
 	}
 	o.ThawTab(id)
-	o.activeTabID = id
+	setActive(id)
 	if !o.FreezeTab(id, []int{cmd.Process.Pid}, "user") {
 		t.Fatal("the user's own pause still applies to the current tab")
 	}

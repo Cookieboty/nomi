@@ -94,7 +94,7 @@ func hasMCPConnectionGrant(action string, caps CapabilityGrant) bool {
 					(canonical != "" && strings.EqualFold(c, canonical)) ||
 					(srv != "" && strings.EqualFold(c, "mcp:"+srv+"/*")) ||
 					(srv != "" && strings.EqualFold(c, "mcp."+srv+".*")) ||
-					(strings.EqualFold(c, "mcp.call") && (len(cg.Resources) == 0 || containsExactCaseFold(cg.Resources, tool))) {
+					(strings.EqualFold(c, "mcp.call") && containsExactCaseFold(cg.Resources, tool)) {
 					return true
 				}
 			}
@@ -198,6 +198,8 @@ func CheckActionPolicyWithDeps(
 	if mode == SafeModeDeny {
 		return SafeModeDeny, fmt.Errorf("%w: %s", ErrActionDenied, action)
 	}
+	// Spec §3.4 security invariant: tainted runs always require approval for
+	// non-read-only actions; SafeOutputRule.AllowWhenTainted is intentionally ignored.
 	if tainted && !readOnly {
 		mode = SafeModeRequireApproval
 	}

@@ -6,7 +6,12 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 
 import { useChangesUi } from '../components/SessionWorkspace/ChangesUiContext';
-import { useHarnessTabsCore } from '../contexts/HarnessTabsContext';
+import {
+  useHarnessTabInFlight,
+  useHarnessTabQueue,
+  useHarnessTabSendFailure,
+  useHarnessTabsCore,
+} from '../contexts/HarnessTabsContext';
 import {
   openPendingSends,
   pendingKey,
@@ -71,6 +76,9 @@ export function useComposerPending(
   const tabs = useHarnessTabsCore();
   const { fillComposer } = useChangesUi();
   const cli = tabs.isCliTab && tabs.activeTab ? tabs.activeTab.id : null;
+  const cliQueue = useHarnessTabQueue(cli);
+  const cliFail = useHarnessTabSendFailure(cli);
+  const cliInFlight = useHarnessTabInFlight(cli);
   // Nomi 主对话能不能插入：托管底座看 capabilities.steer（Claude / Codex 等），
   // Nomi 原生对话本身支持；能力未知 / 明确不支持时一律按排队处理，不假标「插入」。
   const nomiSteerable =
@@ -119,7 +127,7 @@ export function useComposerPending(
     pendingStore,
     nomiSteerable,
   );
-  const items: readonly PendingSend[] | undefined = cli ? tabs.queues[cli] : nomiQueue.items;
+  const items: readonly PendingSend[] | undefined = cli ? cliQueue : nomiQueue.items;
   const { removePending, sendPendingTextOnly } = tabs;
   const { remove: removeNomi, sendTextOnly: sendNomiTextOnly } = nomiQueue;
   const onRemove = useCallback(
@@ -176,16 +184,16 @@ export function useComposerPending(
     [cli, tabSend, tabCancel, flushPending, enqueue, flush, count, steerable],
   );
   // 自动发送失败的可见提示与「重试」（agent 标签与 Nomi 主对话同一套保底：留队首、不自动重试）
-  const failure = cli ? tabs.sendFails[cli]?.message : nomiQueue.failure?.message;
-  const failedText = cli ? tabs.sendFails[cli]?.item.text : nomiQueue.failure?.text;
-  const failedId = cli ? tabs.sendFails[cli]?.item.id : nomiQueue.failure?.id;
+  const failure = cli ? cliFail?.message : nomiQueue.failure?.message;
+  const failedText = cli ? cliFail?.item.text : nomiQueue.failure?.text;
+  const failedId = cli ? cliFail?.item.id : nomiQueue.failure?.id;
   const onRetry = useCallback(() => {
     if (cli) tabs.retryFailedSend(cli);
     else retryNomiFailed();
   }, [cli, tabs, retryNomiFailed]);
   // PendingDock 单条切换「插入 ↔ 排队」：agent 标签的队列归 HarnessTabsContext，这里只给 Nomi 生效
   const onToggleMode = cli ? undefined : setMode;
-  const inFlightId = cli ? tabs.inFlight[cli] : undefined;
+  const inFlightId = cli ? cliInFlight : undefined;
   return {
     nomiQueue,
     items,

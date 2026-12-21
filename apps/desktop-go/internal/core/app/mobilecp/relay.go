@@ -107,6 +107,7 @@ func setRelayBackoff(min, max, stable time.Duration) {
 // relayScheduler：正在连的 worker（设备 id → 叫停它的通道）
 type relayScheduler struct {
 	mu      sync.Mutex
+	wg      sync.WaitGroup
 	workers map[string]chan struct{}
 	// status：每个 worker 最近一次的连接结果（设备 id → 状态），给设置页看；worker 叫停时一起删
 	status map[string]relayWorkerStatus
@@ -195,8 +196,22 @@ func (s *Service) refreshRelay() {
 		}
 		stop := make(chan struct{})
 		sch.workers[id] = stop
-		go s.runRelayWorker(target, stop)
+		sch.wg.Add(1)
+		go func(t relayTarget, ch chan struct{}) {
+			defer sch.wg.Done()
+			s.runRelayWorker(t, ch)
+		}(target, stop)
 	}
+}
+
+func (s *Service) waitRelayBounded(timeout time.Duration) {
+	s.mu.Lock()
+	sch := s.relaySched
+	s.mu.Unlock()
+	if sch == nil {
+		return
+	}
+	waitWGBounded(&sch.wg, timeout)
 }
 
 // relays：调度表

@@ -21,6 +21,15 @@ if (flag('--profile') !== 'headless' || !args.includes('--json')) {
   process.exit(2);
 }
 
+const SANDBOX_NOTE_START = "You are running inside Nomi's sandbox.";
+function stripSandboxNote(raw) {
+  const s = String(raw ?? '');
+  const trimmed = s.trimStart();
+  if (!trimmed.startsWith(SANDBOX_NOTE_START)) return s;
+  const sep = trimmed.indexOf('\n\n');
+  return sep >= 0 ? trimmed.slice(sep + 2) : '';
+}
+
 // NOMI_MOCK_SLOW_PROMPT：设了就只有提问里带它的那一轮才等
 const slowMarker = process.env.NOMI_MOCK_SLOW_PROMPT;
 if (delayMs > 0 && (!slowMarker || args.join(' ').includes(slowMarker)))
@@ -32,13 +41,14 @@ if (resumed === 'session-unknown') {
   process.exit(1);
 }
 const sessionId = resumed || process.env.NOMI_MOCK_SESSION || 'session-mock-dsh-1';
-const prompt = args[args.length - 1];
+const rawPrompt = args[args.length - 1];
+const prompt = stripSandboxNote(rawPrompt);
 /** 测试用：记下这一轮实际收到的消息（验证换目录时带入的前文） */
 function logPrompt(text) {
   const f = process.env.NOMI_MOCK_PROMPT_LOG;
   if (f) appendFileSync(f, `${JSON.stringify(text)}\n`);
 }
-logPrompt(prompt);
+logPrompt(rawPrompt);
 const keyState = process.env.NOMI_DSH_API_KEY ? 'key' : 'nokey';
 // --patch 叠加配置里 agent-default-model 的模型（与真实 dsh 一样在 profile 之后生效）
 const patchFile = flag('--patch');

@@ -16,27 +16,39 @@ func (s *Store) CreateInboxItem(item HITLInboxItem) (HITLInboxItem, error) {
 }
 
 func (s *Store) pauseForDecision(run BotRun, item HITLInboxItem) (HITLInboxItem, error) {
+	created, err := s.pauseForDecisions(run, []HITLInboxItem{item})
+	if err != nil {
+		return HITLInboxItem{}, err
+	}
+	return created[0], nil
+}
+
+func (s *Store) pauseForDecisions(run BotRun, items []HITLInboxItem) ([]HITLInboxItem, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	tx, err := s.db.Begin()
 	if err != nil {
-		return HITLInboxItem{}, err
+		return nil, err
 	}
 	defer tx.Rollback()
-	created, err := s.insertInboxItem(tx, item)
-	if err != nil {
-		return HITLInboxItem{}, err
+	created := make([]HITLInboxItem, 0, len(items))
+	for _, item := range items {
+		c, err := s.insertInboxItem(tx, item)
+		if err != nil {
+			return nil, err
+		}
+		created = append(created, c)
 	}
 	result, err := tx.Exec(`UPDATE bot_runs SET status = ?, usage_json = ?, tainted_from_external = ?
 		WHERE id = ? AND status = ? AND lease_owner = ?`,
 		RunWaitingApproval, marshalJSON(run.Usage, "{}"), boolToInt(run.TaintedFromExternal), run.ID, RunRunning, run.LeaseOwner)
 	if err != nil {
-		return HITLInboxItem{}, err
+		return nil, err
 	}
 	if n, err := result.RowsAffected(); err != nil {
-		return HITLInboxItem{}, err
+		return nil, err
 	} else if n != 1 {
-		return HITLInboxItem{}, ErrLeaseLost
+		return nil, ErrLeaseLost
 	}
 	return created, tx.Commit()
 }
@@ -156,16 +168,20 @@ func (s *Store) ResolveInboxItem(id, newStatus string, res HITLResolution) (HITL
 
 // commitDecision binds the decision to one waiting checkpoint. The next step
 // write consumes that binding, so a later interruption cannot reuse approval.
-func (s *Store) commitDecision(item HITLInboxItem, status string, res HITLResolution, run BotRun) error {
+// When multiple HITL nodes paused in the same wave, the run stays in
+// RunWaitingApproval until every pending inbox item for the run is resolved;
+// aborting any item expires all remaining pending siblings and fails their
+// waiting checkpoints atomically.
+func (s *Store) commitDecision(item HITLInboxItem, status string, res HITLResolution, run BotRun) (readyToResume bool, expired []HITLInboxItem, err error) {
 	data, err := json.Marshal(res)
 	if err != nil {
-		return err
+		return false, nil, err
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	tx, err := s.db.Begin()
 	if err != nil {
-		return err
+		return false, nil, err
 	}
 	defer tx.Rollback()
 	update := func(query string, args ...any) error {
@@ -179,28 +195,75 @@ func (s *Store) commitDecision(item HITLInboxItem, status string, res HITLResolu
 		}
 		return err
 	}
+	now := s.now()
 	if err := update(`UPDATE bot_hitl_inbox SET status = ?, resolution_json = ?, resolved_at = ?
 		WHERE id = ? AND run_id = ? AND node_id = ? AND status = ?`,
-		status, string(data), s.now(), item.ID, run.ID, item.NodeID, HITLPending); err != nil {
-		return err
+		status, string(data), now, item.ID, run.ID, item.NodeID, HITLPending); err != nil {
+		return false, nil, err
 	}
 	if run.Status == RunCancelled {
-		err = update(`UPDATE bot_step_checkpoints SET status = ?, finished_at = ?, error = ?
+		rows, err := tx.Query(`SELECT id, bot_id, run_id, node_id, title, target_action, status,
+			provenance_json, impact_diff_json, allowed_actions_json, resolution_json,
+			created_at, resolved_at
+			FROM bot_hitl_inbox WHERE run_id = ? AND status = ?`, run.ID, HITLPending)
+		if err != nil {
+			return false, nil, err
+		}
+		for rows.Next() {
+			sib, scanErr := scanInboxRow(rows.Scan)
+			if scanErr != nil {
+				rows.Close()
+				return false, nil, scanErr
+			}
+			sib.Status = HITLExpired
+			sib.ResolvedAt = &now
+			expired = append(expired, sib)
+		}
+		if err := rows.Err(); err != nil {
+			rows.Close()
+			return false, nil, err
+		}
+		rows.Close()
+		if len(expired) > 0 {
+			if _, err := tx.Exec(`UPDATE bot_hitl_inbox SET status = ?, resolved_at = ?
+				WHERE run_id = ? AND status = ?`, HITLExpired, now, run.ID, HITLPending); err != nil {
+				return false, nil, err
+			}
+		}
+		if err := update(`UPDATE bot_step_checkpoints SET status = ?, finished_at = ?, error = ?
 			WHERE run_id = ? AND node_id = ? AND status = ?`,
-			StepFailed, run.FinishedAt, run.Error, run.ID, item.NodeID, StepWaitingApproval)
-	} else {
-		err = update(`UPDATE bot_step_checkpoints SET resume_inbox_id = ?
-			WHERE run_id = ? AND node_id = ? AND status = ? AND resume_inbox_id = ''`,
-			item.ID, run.ID, item.NodeID, StepWaitingApproval)
+			StepFailed, run.FinishedAt, run.Error, run.ID, item.NodeID, StepWaitingApproval); err != nil {
+			return false, nil, err
+		}
+		if _, err := tx.Exec(`UPDATE bot_step_checkpoints SET status = ?, finished_at = ?, error = ?
+			WHERE run_id = ? AND status = ?`,
+			StepFailed, run.FinishedAt, run.Error, run.ID, StepWaitingApproval); err != nil {
+			return false, nil, err
+		}
+		if err := update(`UPDATE bot_runs SET status = ?, finished_at = ?, error = ?, lease_owner = '', lease_expires = 0
+			WHERE id = ? AND status = ?`, run.Status, run.FinishedAt, run.Error, run.ID, RunWaitingApproval); err != nil {
+			return false, nil, err
+		}
+		return false, expired, tx.Commit()
 	}
-	if err != nil {
-		return err
+	if err := update(`UPDATE bot_step_checkpoints SET resume_inbox_id = ?
+		WHERE run_id = ? AND node_id = ? AND status = ? AND resume_inbox_id = ''`,
+		item.ID, run.ID, item.NodeID, StepWaitingApproval); err != nil {
+		return false, nil, err
+	}
+	var remaining int
+	if err := tx.QueryRow(`SELECT COUNT(*) FROM bot_hitl_inbox WHERE run_id = ? AND status = ?`,
+		run.ID, HITLPending).Scan(&remaining); err != nil {
+		return false, nil, err
+	}
+	if remaining > 0 {
+		return false, nil, tx.Commit()
 	}
 	if err := update(`UPDATE bot_runs SET status = ?, finished_at = ?, error = ?, lease_owner = '', lease_expires = 0
 		WHERE id = ? AND status = ?`, run.Status, run.FinishedAt, run.Error, run.ID, RunWaitingApproval); err != nil {
-		return err
+		return false, nil, err
 	}
-	return tx.Commit()
+	return true, nil, tx.Commit()
 }
 
 func (s *Store) pendingDecisions(runID string) (map[string]*HITLResolution, error) {

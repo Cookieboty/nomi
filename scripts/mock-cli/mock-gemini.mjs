@@ -104,12 +104,22 @@ const ask = (method, params) =>
     send({ id, method, params });
   });
 
+const SANDBOX_NOTE_START = "You are running inside Nomi's sandbox.";
+function stripSandboxNote(raw) {
+  const s = String(raw ?? '');
+  const trimmed = s.trimStart();
+  if (!trimmed.startsWith(SANDBOX_NOTE_START)) return s;
+  const sep = trimmed.indexOf('\n\n');
+  return sep >= 0 ? trimmed.slice(sep + 2) : '';
+}
+
 async function prompt(id, p) {
   const sid = p.sessionId;
   cancelled.delete(sid);
-  const text = (p.prompt || []).map((c) => c.text || '').join('');
+  const rawText = (p.prompt || []).map((c) => c.text || '').join('');
   if (process.env.NOMI_MOCK_PROMPT_LOG)
-    fs.appendFileSync(process.env.NOMI_MOCK_PROMPT_LOG, `${JSON.stringify(text)}\n`);
+    fs.appendFileSync(process.env.NOMI_MOCK_PROMPT_LOG, `${JSON.stringify(rawText)}\n`);
+  const text = stripSandboxNote(rawText);
   update(sid, {
     sessionUpdate: 'agent_thought_chunk',
     content: { type: 'text', text: 'Thinking…' },
