@@ -179,9 +179,8 @@ export class ClientAIClient {
     for (const fn of [...bucket]) {
       try {
         fn(data);
-      } catch (err) {
+      } catch {
         // 单个监听器抛错不影响其他人
-        console.error(`[ai-sdk-client] listener for '${evt}' threw`, err);
       }
     }
   }
