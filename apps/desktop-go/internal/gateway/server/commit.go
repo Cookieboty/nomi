@@ -141,6 +141,7 @@ func PeekCommit(up *Resp, wire string, o PeekOptions) (PeekResult, error) {
 			if errors.Is(r.err, io.EOF) {
 				return commit(), nil
 			}
+			_ = up.Body.Close()
 			return PeekResult{}, r.err
 		}
 		head = append(head, r.b)

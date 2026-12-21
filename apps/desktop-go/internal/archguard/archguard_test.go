@@ -463,6 +463,91 @@ func TestBootstrapBudget(t *testing.T) {
 	}
 }
 
+// TestDomainNeverImportsHandlers 守住：9 个领域限界上下文严禁反向依赖 *handlers 传输层包。
+func TestDomainNeverImportsHandlers(t *testing.T) {
+	modRoot := modRoot(t)
+	modulePath := readModulePath(t, filepath.Join(modRoot, "go.mod"))
+	corePrefix := modulePath + "/internal/core/"
+	domains := map[string]bool{
+		"foundation": true, "coding": true, "chat": true, "companion": true,
+		"provider": true, "workspace": true, "intelligence": true, "media": true, "app": true,
+	}
+	scanned := 0
+	walkNonTestGo(t, filepath.Join(modRoot, "internal", "core"), func(path, relDir string) {
+		top := strings.SplitN(filepath.ToSlash(relDir), "/", 2)[0]
+		if !domains[top] {
+			return
+		}
+		scanned++
+		fset := token.NewFileSet()
+		file, err := parser.ParseFile(fset, path, nil, parser.ImportsOnly)
+		if err != nil {
+			t.Fatalf("parse %s: %v", path, err)
+		}
+		for _, spec := range file.Imports {
+			imp := strings.Trim(spec.Path.Value, `"`)
+			target, ok := strings.CutPrefix(imp, corePrefix)
+			if !ok {
+				continue
+			}
+			targetTop := strings.SplitN(target, "/", 2)[0]
+			if strings.HasSuffix(targetTop, "handlers") {
+				t.Errorf("%s/%s 不得反向依赖传输层 %s：请下沉共享领域类型/服务或通过接口注入", relDir, filepath.Base(path), targetTop)
+			}
+		}
+	})
+	if scanned == 0 {
+		t.Fatal("internal/core domain scan matched no Go files")
+	}
+}
+
+const maxCoreBidirectionalPairs = 5
+
+// TestCoreBoundedContextCycleRatchet 守住 internal/core 顶层分组间双向依赖对数量（只减不增，已从 14 降至 5）。
+func TestCoreBoundedContextCycleRatchet(t *testing.T) {
+	modRoot := modRoot(t)
+	modulePath := readModulePath(t, filepath.Join(modRoot, "go.mod"))
+	corePrefix := modulePath + "/internal/core/"
+	edges := map[[2]string]bool{}
+	scanned := 0
+	walkNonTestGo(t, filepath.Join(modRoot, "internal", "core"), func(path, relDir string) {
+		srcTop := strings.SplitN(filepath.ToSlash(relDir), "/", 2)[0]
+		scanned++
+		fset := token.NewFileSet()
+		file, err := parser.ParseFile(fset, path, nil, parser.ImportsOnly)
+		if err != nil {
+			t.Fatalf("parse %s: %v", path, err)
+		}
+		for _, spec := range file.Imports {
+			imp := strings.Trim(spec.Path.Value, `"`)
+			target, ok := strings.CutPrefix(imp, corePrefix)
+			if !ok {
+				continue
+			}
+			dstTop := strings.SplitN(target, "/", 2)[0]
+			if srcTop != dstTop {
+				edges[[2]string{srcTop, dstTop}] = true
+			}
+		}
+	})
+	if scanned == 0 {
+		t.Fatal("internal/core dependency scan matched no Go files")
+	}
+	seen := map[[2]string]bool{}
+	var pairs []string
+	for e := range edges {
+		rev := [2]string{e[1], e[0]}
+		if !edges[rev] || seen[rev] || seen[e] {
+			continue
+		}
+		seen[e] = true
+		pairs = append(pairs, e[0]+"<->"+e[1])
+	}
+	if len(pairs) > maxCoreBidirectionalPairs {
+		t.Errorf("internal/core 双向依赖对从 %d 增长到 %d：%v", maxCoreBidirectionalPairs, len(pairs), pairs)
+	}
+}
+
 func countGoFileLines(b []byte) int {
 	if len(b) == 0 {
 		return 0

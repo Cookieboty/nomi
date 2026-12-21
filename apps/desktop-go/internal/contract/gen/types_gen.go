@@ -4273,6 +4273,30 @@ type CliAccountSetDefaultInput struct {
 
 type CliAccountSetDefaultOutput = CliAccountListOutputItem
 
+// CliAccountSuggestPromptInputKind 枚举：claude | codex
+type CliAccountSuggestPromptInputKind = string
+
+const (
+	CliAccountSuggestPromptInputKindClaude CliAccountSuggestPromptInputKind = "claude"
+	CliAccountSuggestPromptInputKindCodex  CliAccountSuggestPromptInputKind = "codex"
+)
+
+// CliAccountSuggestPromptInputSource 枚举：official | local
+type CliAccountSuggestPromptInputSource = string
+
+const (
+	CliAccountSuggestPromptInputSourceOfficial CliAccountSuggestPromptInputSource = "official"
+	CliAccountSuggestPromptInputSourceLocal    CliAccountSuggestPromptInputSource = "local"
+)
+
+type CliAccountSuggestPromptInput struct {
+	Kind      CliAccountSuggestPromptInputKind   `json:"kind"`
+	Source    CliAccountSuggestPromptInputSource `json:"source"`
+	AccountId *string                            `json:"accountId,omitempty"`
+	User      string                             `json:"user"`
+	Assistant string                             `json:"assistant"`
+}
+
 type CliUpdateDismissInput = CliLocalAuthLoginStartInput
 
 type CliUpdateEnvironmentOutputRequirementsItem struct {
@@ -34370,6 +34394,10 @@ type CliAccountRenameOutputT = CliAccountRenameOutput
 // CliAccountSetDefaultInputT 是 cliAccount.setDefault 的入参
 type CliAccountSetDefaultInputT = CliAccountSetDefaultInput
 type CliAccountSetDefaultOutputT = CliAccountSetDefaultOutput
+
+// CliAccountSuggestPromptInputT 是 cliAccount.suggestPrompt 的入参
+type CliAccountSuggestPromptInputT = CliAccountSuggestPromptInput
+type CliAccountSuggestPromptOutputT = string
 
 // CliUpdateBusyInputT 是 cliUpdate.busy 的入参
 type CliUpdateBusyInputT = any

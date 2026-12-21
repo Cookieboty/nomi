@@ -119,10 +119,37 @@ func verifyDocumentSum(b []byte, d ManagedDocument) bool {
 	if d.Checksum == "" {
 		return false
 	}
+	if fastSum, ok := fastTrailingEnvelopeSum(b, d.Checksum); ok {
+		return fastSum
+	}
 	if rawSum, ok := rawEnvelopeSum(b); ok && d.Checksum == rawSum {
 		return true
 	}
 	return d.Checksum == documentSum(d)
+}
+
+// fastTrailingEnvelopeSum 命中 marshalManagedWithChecksum 写出的固定尾部 `,"Checksum":"<64hex>"}`，
+// 直接在原始字节上做一次流式 SHA-256 校验，跳过二次反序列化与重序列化。
+func fastTrailingEnvelopeSum(b []byte, checksum string) (bool, bool) {
+	const prefix = `,"Checksum":"`
+	const hexLen = 64
+	const suffix = `"}`
+	trimmed := bytes.TrimRight(b, " \t\r\n")
+	need := len(prefix) + hexLen + len(suffix)
+	if len(trimmed) < need || !bytes.HasSuffix(trimmed, []byte(suffix)) {
+		return false, false
+	}
+	tail := trimmed[len(trimmed)-need:]
+	if !bytes.HasPrefix(tail, []byte(prefix)) {
+		return false, false
+	}
+	if string(tail[len(prefix):len(prefix)+hexLen]) != checksum {
+		return false, false
+	}
+	h := sha256.New()
+	_, _ = h.Write(trimmed[:len(trimmed)-need])
+	_, _ = h.Write([]byte(`,"Checksum":""}`))
+	return hex.EncodeToString(h.Sum(nil)) == checksum, true
 }
 
 func readManaged(path string) (ManagedDocument, error) {
@@ -206,6 +233,7 @@ func (l *ManagedLease) Close() error {
 	defer l.mu.Unlock()
 	if !l.closed {
 		l.closed = true
+		l.lastDoc = nil
 		l.unlock()
 	}
 	return nil
@@ -364,8 +392,8 @@ func (l *ManagedLease) UpdateMeta(fn func(meta map[string]any) bool) error {
 	}
 	old.Sequence++
 	old.Meta = norm
-	old.Checksum = documentSum(old)
-	docBytes, err := json.Marshal(old)
+	old.Checksum = ""
+	docBytes, err := marshalManagedWithChecksum(old)
 	if err != nil {
 		return err
 	}
@@ -482,8 +510,8 @@ func (l *ManagedLease) writeProjectID(projectID string, requireUnset bool) error
 	}
 	old.Sequence++
 	old.Meta = norm
-	old.Checksum = documentSum(old)
-	docBytes, err := json.Marshal(old)
+	old.Checksum = ""
+	docBytes, err := marshalManagedWithChecksum(old)
 	if err != nil {
 		return err
 	}

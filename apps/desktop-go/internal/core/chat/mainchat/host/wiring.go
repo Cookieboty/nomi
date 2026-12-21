@@ -350,27 +350,70 @@ func WireManagedCLIs(r *mainchat.Registry, s *convstore.Store, p *projects.Store
 	cache := newManagedLaunchCache(deps.Gateway)
 	var regMu sync.Mutex
 	registered := map[string]bool{}
+	registeredManifests := map[string]string{}
+	manifestFingerprint := func(cliID string) string {
+		if builtin.IsBuiltinSeedID(cliID) {
+			return ""
+		}
+		return util.Stringify(builtin.Manifest(cliID))
+	}
 	ensureBuiltinCLI := func(cliID string) bool {
-		if !builtin.IsBuiltinCliID(cliID) {
+		if !builtin.IsRegisteredCliID(cliID) {
 			return false
 		}
+		currentManifest := manifestFingerprint(cliID)
+		replaced := false
 		regMu.Lock()
 		if registered[cliID] {
-			regMu.Unlock()
-			return false
+			unchanged := builtin.IsBuiltinSeedID(cliID) || registeredManifests[cliID] == currentManifest
+			if unchanged {
+				regMu.Unlock()
+				return false
+			}
+			delete(registered, cliID)
+			delete(registeredManifests, cliID)
+			replaced = true
 		}
 		regMu.Unlock()
-		return registerBuiltinCLIOnce(cliID, r, s, p, deps, cache, &regMu, registered)
+		if replaced {
+			r.Unregister(cliID)
+		}
+		changed := registerBuiltinCLIOnce(cliID, r, s, p, deps, cache, &regMu, registered)
+		if changed && currentManifest != "" {
+			regMu.Lock()
+			registeredManifests[cliID] = currentManifest
+			regMu.Unlock()
+		}
+		return changed
+	}
+	syncManagedCLIRegistry := func() {
+		active := make(map[string]bool)
+		for _, cliID := range builtin.AllOrdered() {
+			active[cliID] = true
+			ensureBuiltinCLI(cliID)
+		}
+		regMu.Lock()
+		var stale []string
+		for cliID := range registeredManifests {
+			if !active[cliID] {
+				stale = append(stale, cliID)
+				delete(registered, cliID)
+				delete(registeredManifests, cliID)
+			}
+		}
+		regMu.Unlock()
+		for _, cliID := range stale {
+			r.Unregister(cliID)
+		}
 	}
 	r.SetProbe(func(id string) []mainchat.RuntimeChoice {
 		return managedChoicesWithEnsurer(s, p, r, id, deps, ensureBuiltinCLI)
 	})
 	r.SetFactoryEnsurer(func(name string) { ensureBuiltinCLI(name) })
-	for _, cliID := range builtin.Ordered {
-		ensureBuiltinCLI(cliID)
-	}
+	syncManagedCLIRegistry()
 	return func(cliID string) {
-		ensureBuiltinCLI(cliID)
+		_ = cliID
+		syncManagedCLIRegistry()
 	}
 }
 

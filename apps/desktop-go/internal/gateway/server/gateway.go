@@ -5,7 +5,6 @@ package server
 // attempt, respond, count_tokens).
 
 import (
-	"bytes"
 	"context"
 	"crypto/rand"
 	"crypto/subtle"
@@ -218,44 +217,6 @@ func sendJSON(res *gwRes, status int, body any, extra ...string) {
 	res.end(data)
 }
 
-// BodyTooLargeError is BodyTooLargeError.
-type BodyTooLargeError struct{ MaxBytes int }
-
-func (e *BodyTooLargeError) Error() string {
-	return "请求体超过上限（" + strconv.Itoa(e.MaxBytes) + " 字节）"
-}
-
-var errBadJSON = errors.New("bad json")
-
-// readBody is readBody: Content-Length precheck, streaming cap, "" → {}.
-func readBody(req *http.Request, maxBytes int) (any, error) {
-	if cl, ok := u.NodeHeader(req.Header, "content-length"); ok {
-		if n, ok := u.ToNumber(cl), true; ok && !math.IsInf(n, 0) && !math.IsNaN(n) && n > float64(maxBytes) {
-			go func() { _, _ = io.Copy(io.Discard, req.Body) }()
-			return nil, &BodyTooLargeError{maxBytes}
-		}
-	}
-	var buf bytes.Buffer
-	_, err := io.Copy(&buf, io.LimitReader(req.Body, int64(maxBytes)+1))
-	if buf.Len() > maxBytes {
-		go func() { _, _ = io.Copy(io.Discard, req.Body) }()
-		return nil, &BodyTooLargeError{maxBytes}
-	}
-	if err != nil {
-		return nil, err
-	}
-	var d u.TextDecoder
-	raw := d.Decode(buf.Bytes()) + d.Flush()
-	if raw == "" {
-		return u.NewObj(), nil
-	}
-	v, err := u.ParseString(raw)
-	if err != nil {
-		return nil, errBadJSON
-	}
-	return v, nil
-}
-
 var bearerRe = regexp.MustCompile(`(?i)^Bearer\s+`)
 
 func presentedTokens(req *http.Request, q url.Values) []string {
@@ -297,6 +258,7 @@ type attemptT struct {
 	notes     []string
 	stage     *providers.Stage
 	headersAt *float64
+	cancel    context.CancelFunc
 
 	status         int
 	message        string
@@ -342,8 +304,9 @@ type GatewayServer struct {
 	sessions *SessionTable
 	// Metrics is the in-process RoutePlan metrics (GET /metrics).
 	Metrics       *GatewayMetrics
-	upstreamFetch gwnet.UpstreamFetch
-	privacy       *privacy.GatewayPrivacy
+	upstreamFetch     gwnet.UpstreamFetch
+	closeUpstreamIdle func()
+	privacy           *privacy.GatewayPrivacy
 }
 
 // NewGatewayServer is new GatewayServer(cfg, hooks).
@@ -378,7 +341,7 @@ func NewGatewayServer(cfg *config.GatewayConfig, hooks GatewayHooks) *GatewaySer
 	}, nil)
 	g.Metrics = NewGatewayMetrics(MetricsOptions{Now: now})
 	g.privacy.Configure(cfg)
-	g.upstreamFetch = gwnet.CreateUpstreamFetch(gwnet.FetchOptions{GetGuard: func() gwnet.GuardOpts {
+	g.upstreamFetch, g.closeUpstreamIdle = gwnet.CreateUpstreamFetchWithClose(gwnet.FetchOptions{GetGuard: func() gwnet.GuardOpts {
 		c := g.Config()
 		port := c.Port
 		if a := g.Address(); a != nil {
@@ -450,6 +413,9 @@ func (g *GatewayServer) Stop() {
 	g.mu.Unlock()
 	if s != nil {
 		_ = s.Close()
+	}
+	if g.closeUpstreamIdle != nil {
+		g.closeUpstreamIdle()
 	}
 }
 
@@ -1324,6 +1290,12 @@ func (g *GatewayServer) proxy(req *http.Request, res *gwRes, cfg *config.Gateway
 				committedContentAt = peek.ContentAt
 				peeked = true
 			} else {
+				if got.cancel != nil {
+					got.cancel()
+				}
+				if got.res != nil && got.res.Body != nil {
+					_ = got.res.Body.Close()
+				}
 				if trace != nil {
 					trace.AttemptResult(200, peek.Message)
 				}
@@ -1550,6 +1522,9 @@ func (g *GatewayServer) proxy(req *http.Request, res *gwRes, cfg *config.Gateway
 		return
 	}
 	up, c, stage := last.res, last.cand, last.stage
+	if last.cancel != nil {
+		defer last.cancel()
+	}
 	winCand = c
 	sentMasked := masked != nil && g.privacy.Applies(cfg, c)
 	if !sentMasked {
@@ -1847,6 +1822,7 @@ func (g *GatewayServer) attempt(cfg *config.GatewayConfig, client string, req *h
 	}
 	timer.Stop()
 	if rerr != nil {
+		cancelBoth()
 		var blocked *gwnet.UpstreamBlockedError
 		if errors.As(rerr, &blocked) {
 			return &attemptT{kind: "failed", status: 400, message: blocked.Error(), retryable: true, cand: c, outcome: "gateway-error", errorKind: "blocked-upstream"}
@@ -1871,7 +1847,7 @@ func (g *GatewayServer) attempt(cfg *config.GatewayConfig, client string, req *h
 	}
 	res := RespOf(hres)
 	if hres.StatusCode >= 200 && hres.StatusCode <= 299 {
-		a := &attemptT{kind: "response", res: res, cand: c, headersAt: fp(NowMs())}
+		a := &attemptT{kind: "response", res: res, cand: c, headersAt: fp(NowMs()), cancel: cancelBoth}
 		if len(notes) > 0 {
 			a.notes = notes
 		}
@@ -1888,6 +1864,7 @@ func (g *GatewayServer) attempt(cfg *config.GatewayConfig, client string, req *h
 		trace.AttemptResult(s, text)
 	}
 	if signal.Err() != nil {
+		cancelBoth()
 		// 客户端走了：正文没读完是取消，不是上游的问题。
 		return &attemptT{kind: "failed", retryable: false, cand: c, text: &text, sent: sent, upstreamStatus: ip(s), outcome: "client-cancel"}
 	}

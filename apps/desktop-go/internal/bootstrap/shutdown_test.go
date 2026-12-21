@@ -110,3 +110,22 @@ func TestCancelForceQuitWatchdogPreventsExit(t *testing.T) {
 		t.Fatalf("exits = %d, want 0 after cancelForceQuitWatchdog", got)
 	}
 }
+
+func TestRunCleanupsBoundedRunsInLIFOOrder(t *testing.T) {
+	app := &bootstrapApp{}
+	var order []string
+	app.addCleanup("first", func() { order = append(order, "first") })
+	app.addCleanup("second", func() {
+		time.Sleep(15 * time.Millisecond)
+		order = append(order, "second")
+	})
+	app.addCleanup("third", func() {
+		time.Sleep(15 * time.Millisecond)
+		order = append(order, "third")
+	})
+	app.runCleanupsBounded(2 * time.Second)
+	want := "third,second,first"
+	if got := strings.Join(order, ","); got != want {
+		t.Fatalf("cleanup order = %q, want %q", got, want)
+	}
+}

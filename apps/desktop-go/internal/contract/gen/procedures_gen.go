@@ -13,7 +13,7 @@ type Procedure struct {
 	Surfaces  []string
 }
 
-// 合计 689：mutation 493 / query 192 / stream 4
+// 合计 690：mutation 494 / query 192 / stream 4
 var Procedures = []Procedure{
 	{Name: "agents.scan", Kind: "mutation", Dangerous: false, Surfaces: []string{"chat", "settings"}},
 	{Name: "agents.setSettings", Kind: "mutation", Dangerous: false, Surfaces: []string{"chat", "settings"}},
@@ -131,6 +131,7 @@ var Procedures = []Procedure{
 	{Name: "cliAccount.remove", Kind: "mutation", Dangerous: true, Surfaces: []string{"chat", "settings"}},
 	{Name: "cliAccount.rename", Kind: "mutation", Dangerous: false, Surfaces: []string{"chat", "settings"}},
 	{Name: "cliAccount.setDefault", Kind: "mutation", Dangerous: false, Surfaces: []string{"chat", "settings"}},
+	{Name: "cliAccount.suggestPrompt", Kind: "mutation", Dangerous: true, Surfaces: []string{"chat"}},
 	{Name: "cliUpdate.busy", Kind: "query", Dangerous: false, Surfaces: []string{"chat", "settings"}},
 	{Name: "cliUpdate.dismiss", Kind: "mutation", Dangerous: false, Surfaces: []string{"chat", "settings"}},
 	{Name: "cliUpdate.environment", Kind: "query", Dangerous: false, Surfaces: []string{"chat", "settings"}},
@@ -950,6 +951,7 @@ var ProcCliAccountRefresh = CallSpec[CliAccountRefreshInputT, CliAccountRefreshO
 var ProcCliAccountRemove = CallSpec[CliAccountRemoveInputT, CliAccountRemoveOutputT]{Name: "cliAccount.remove"}
 var ProcCliAccountRename = CallSpec[CliAccountRenameInputT, CliAccountRenameOutputT]{Name: "cliAccount.rename"}
 var ProcCliAccountSetDefault = CallSpec[CliAccountSetDefaultInputT, CliAccountSetDefaultOutputT]{Name: "cliAccount.setDefault"}
+var ProcCliAccountSuggestPrompt = CallSpec[CliAccountSuggestPromptInputT, CliAccountSuggestPromptOutputT]{Name: "cliAccount.suggestPrompt"}
 var ProcCliUpdateBusy = CallSpec[CliUpdateBusyInputT, CliUpdateBusyOutputT]{Name: "cliUpdate.busy"}
 var ProcCliUpdateDismiss = CallSpec[CliUpdateDismissInputT, CliUpdateDismissOutputT]{Name: "cliUpdate.dismiss"}
 var ProcCliUpdateEnvironment = CallSpec[CliUpdateEnvironmentInputT, CliUpdateEnvironmentOutputT]{Name: "cliUpdate.environment"}
@@ -1642,6 +1644,7 @@ var SpecNames = map[string]string{
 	"ProcCliAccountRemove":                     "cliAccount.remove",
 	"ProcCliAccountRename":                     "cliAccount.rename",
 	"ProcCliAccountSetDefault":                 "cliAccount.setDefault",
+	"ProcCliAccountSuggestPrompt":              "cliAccount.suggestPrompt",
 	"ProcCliUpdateBusy":                        "cliUpdate.busy",
 	"ProcCliUpdateDismiss":                     "cliUpdate.dismiss",
 	"ProcCliUpdateEnvironment":                 "cliUpdate.environment",

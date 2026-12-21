@@ -51,7 +51,7 @@ func managedChoicesWithEnsurer(s *convstore.Store, p *projects.Store, r *maincha
 		_, err := projectCwd(s, p, id)
 		hasProject = err == nil
 	}
-	for _, cliID := range builtin.Ordered {
+	for _, cliID := range builtin.AllOrdered() {
 		var c mainchat.RuntimeChoice
 		switch builtin.Transport(cliID) {
 		case "stream-json":

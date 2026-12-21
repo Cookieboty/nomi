@@ -57,6 +57,19 @@ func StreamTyped[In, Chunk, Out any](r *Router, spec gen.StreamSpec[In, Chunk, O
 	})
 }
 
+// StreamTypedWithRaw 与 StreamTyped 相同，但保留原始 raw JSON，避免处理函数重复反序列化再 Marshal 回字节。
+func StreamTypedWithRaw[In, Chunk, Out any](r *Router, spec gen.StreamSpec[In, Chunk, Out], fn func(context.Context, Caller, In, json.RawMessage, func(Chunk) error) (Out, error)) {
+	r.Stream(spec.Name, func(ctx context.Context, c Caller, raw json.RawMessage, emit func(any) error) (any, error) {
+		var in In
+		if err := unmarshalTypedInput(raw, &in); err != nil {
+			return nil, err
+		}
+		return fn(ctx, c, in, raw, func(chunk Chunk) error {
+			return emit(chunk)
+		})
+	})
+}
+
 // DecodeBytes 将契约线上协议编码的 Uint8Array（{"$u8":"<base64>"} 或字节切片）解码为 []byte。
 func DecodeBytes(v any) ([]byte, error) {
 	if v == nil {

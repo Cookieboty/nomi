@@ -19,6 +19,7 @@ import (
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/chat/chatassets"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/chat/chatbg"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/coding/cli"
+	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/coding/cli/sandbox"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/companion/characterassets"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/companion/island"
 	islandpending "github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/companion/island/pending"
@@ -65,6 +66,7 @@ func (a *bootstrapApp) initFoundation() {
 	cli.EnableSystemProxyFallback()
 	gwnet.FallbackProxyEnv = cli.EffectiveCliProxyEnv
 	cli.ConfigureLaunchers(a.userData)
+	desktop.SandboxSupportedHook = sandbox.Supported
 	go a.mergeLoginShellPath()
 	a.router = contract.NewRouter()
 

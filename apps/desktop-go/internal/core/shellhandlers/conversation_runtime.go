@@ -384,109 +384,7 @@ func NewConversationRuntime(s *convstore.Store, sig RuntimeSignals) (*mainchat.R
 //
 // 回调可能在运行时的任意 goroutine 或被合并成低频一次的后台 goroutine 上跑：订阅者不得阻塞，
 // 也不要在回调里再改运行时（适配器只记下来、稍后统一读一次状态）。
-type listenerEntry struct {
-	id uint64
-	fn func(id string)
-}
-
-type RuntimeListeners struct {
-	mu       sync.Mutex
-	nextID   uint64
-	changed  []listenerEntry
-	stream   []listenerEntry
-	streamOn bool
-}
-
-// AddChanged：订阅「这一轮的状态变了」（开始 / 结束 / 批准卡出现或回收 / 标题与元信息变化）。
-// 返回取消函数（按唯一 ID 移除，避免同模板闭包互相误删）。
-func (l *RuntimeListeners) AddChanged(fn func(id string)) func() {
-	if l == nil || fn == nil {
-		return func() {}
-	}
-	l.mu.Lock()
-	l.nextID++
-	id := l.nextID
-	l.changed = append(l.changed, listenerEntry{id: id, fn: fn})
-	l.mu.Unlock()
-	return func() {
-		l.mu.Lock()
-		l.changed = removeListener(l.changed, id)
-		l.mu.Unlock()
-	}
-}
-
-// AddStream：订阅流式更新（每 50ms 一次，只在第一个订阅者到来时打开 SetStreamNotify）。
-// 返回取消函数；最后一个订阅者退订时关掉流式通知（回到「只有 Changed」）。
-func (l *RuntimeListeners) AddStream(fn func(id string), setStreamNotify func(func(string))) func() {
-	if l == nil || fn == nil {
-		return func() {}
-	}
-	l.mu.Lock()
-	l.nextID++
-	id := l.nextID
-	l.stream = append(l.stream, listenerEntry{id: id, fn: fn})
-	first := !l.streamOn
-	l.streamOn = true
-	l.mu.Unlock()
-	if first && setStreamNotify != nil {
-		setStreamNotify(l.streamChanged)
-	}
-	return func() {
-		l.mu.Lock()
-		l.stream = removeListener(l.stream, id)
-		last := l.streamOn && len(l.stream) == 0
-		if last {
-			l.streamOn = false
-		}
-		l.mu.Unlock()
-		if last && setStreamNotify != nil {
-			setStreamNotify(nil)
-		}
-	}
-}
-
-// changedNotify：一次变化的订阅者（先快照再调，回调里退订不会卡住）。
-func (l *RuntimeListeners) changedNotify(id string) {
-	if l == nil {
-		return
-	}
-	l.mu.Lock()
-	fns := make([]func(string), len(l.changed))
-	for i, e := range l.changed {
-		fns[i] = e.fn
-	}
-	l.mu.Unlock()
-	for _, fn := range fns {
-		fn(id)
-	}
-}
-
-// streamChanged：一次流式更新的订阅者。
-func (l *RuntimeListeners) streamChanged(id string) {
-	if l == nil {
-		return
-	}
-	l.mu.Lock()
-	fns := make([]func(string), len(l.stream))
-	for i, e := range l.stream {
-		fns[i] = e.fn
-	}
-	l.mu.Unlock()
-	for _, fn := range fns {
-		fn(id)
-	}
-}
-
-func removeListener(list []listenerEntry, id uint64) []listenerEntry {
-	for i, e := range list {
-		if e.id == id {
-			copy(list[i:], list[i+1:])
-			list[len(list)-1] = listenerEntry{}
-			return list[:len(list)-1]
-		}
-	}
-	return list
-}
+type RuntimeListeners = convstore.RuntimeListeners
 
 func InstallConversationRuntime(router *contract.Router, s *convstore.Store) *mainchat.Registry {
 	return InstallConversationRuntimeWith(router, s, nil)
@@ -522,7 +420,7 @@ func InstallConversationRuntimeFull(router *contract.Router, s *convstore.Store,
 				router.EmitTo("conversations.runtimeChanged", view, "chat")
 			}
 			router.EmitTo("conversations.changed", map[string]any{"source": "runtime", "ids": []string{id}, "index": true}, "chat")
-			listeners.changedNotify(id)
+			listeners.NotifyChanged(id)
 		},
 		Stream: func(id string) {
 			streamMu.Lock()
@@ -537,7 +435,7 @@ func InstallConversationRuntimeFull(router *contract.Router, s *convstore.Store,
 				if view, err := RuntimeView(registry, id); err == nil {
 					router.EmitTo("conversations.runtimeChanged", view, "chat")
 				}
-				listeners.streamChanged(id)
+				listeners.NotifyStream(id)
 			})
 			streamMu.Unlock()
 		},

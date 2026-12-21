@@ -168,6 +168,14 @@ func (a *bootstrapApp) initHandlers() {
 			}
 		},
 	})
+	if a.bundle.Plugins != nil {
+		a.bundle.Plugins.RegisterConsumer(cli.NewAcpCliPluginConsumer(a.bundle.Plugins, cliPlugins, func() {
+			for _, id := range builtin.AllOrdered() {
+				refreshManagedCLI(id)
+			}
+		}))
+		a.bundle.Plugins.SyncConsumers()
+	}
 
 	// External agent drivers (user + plugin) register into managed mainchat as ext.<id>.
 	if a.bundle.ExtAgents != nil {
@@ -203,7 +211,7 @@ func (a *bootstrapApp) initHandlers() {
 	}
 
 	a.registerShellPathHook(func() {
-		for _, id := range builtin.Ordered {
+		for _, id := range builtin.AllOrdered() {
 			refreshManagedCLI(id)
 		}
 		a.router.EmitTo("cli.launcherChanged", cli.LaunchersView(), "chat")
@@ -295,11 +303,11 @@ func (a *bootstrapApp) initHandlers() {
 	a.addCleanup("agents", wireAgents(a.router, a.userData, a.desktopSvc))
 	a.addCleanup("fleet", wireFleet(a.router, a.userData, a.b8.Tasks, a.chatHandlers, a.toolRegistry, a.bootTasksReady))
 	islHub, stopIslPending := islandpending.Wire(a.isl, islandpending.Sources{
-		Orch:      harnessOrch,
+		Orch:      islandHarnessOf(harnessOrch),
 		Tasks:     a.b8.Tasks,
 		Desktop:   a.desktopSvc,
 		AskBroker: askBroker,
-		OnWire:    trackIslandActiveTab,
+		OnWire:    func() { trackIslandActiveTab(harnessOrch) },
 		Open:      func(target, id string) { islandOpenItem(a.sh, a.router, target, id) },
 		Screen:    func() island.Screen { return islandScreenOf(a.sh) },
 	})

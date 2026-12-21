@@ -18,11 +18,18 @@ import (
 )
 
 func projectManaged(d ManagedDocument, limit int) ([]json.RawMessage, error) {
+	msgs, _, _, _, err := projectManagedWindow(d, 0, "", limit)
+	return msgs, err
+}
+
+// projectManagedWindow 仅对落入 [start:end] 分页窗口内的条目执行 Raw 反序列化、trace 投影与重新编码，
+// 避免长会话向上分页时全量投影所有历史消息。
+func projectManagedWindow(d ManagedDocument, beforeSeq int, beforeID string, limit int) (window []json.RawMessage, startSeq int, more bool, total int, err error) {
 	latest := map[string]int{}
 	for i, e := range d.State.History {
 		latest[e.ID] = i
 	}
-	indexes := []int{}
+	indexes := make([]int, 0, len(latest))
 	for _, i := range latest {
 		if !d.State.History[i].Tombstone {
 			indexes = append(indexes, i)
@@ -31,30 +38,58 @@ func projectManaged(d ManagedDocument, limit int) ([]json.RawMessage, error) {
 	sort.Slice(indexes, func(i, j int) bool { return d.State.History[indexes[i]].Order < d.State.History[indexes[j]].Order })
 	canceledTail, err := projectCanceledTail(d, latest, indexes)
 	if err != nil {
-		return nil, err
+		return nil, 0, false, 0, err
 	}
-	if limit > 0 {
-		keep := limit
-		if len(canceledTail) > 0 {
-			keep--
-		}
-		if keep <= 0 {
-			indexes = nil
-		} else if len(indexes) > keep {
-			indexes = indexes[len(indexes)-keep:]
-		}
+	hasTail := len(canceledTail) > 0
+	total = len(indexes)
+	if hasTail {
+		total++
 	}
-	outCap := len(indexes)
-	if len(canceledTail) > 0 {
+	end := total
+	if beforeID != "" {
+		if hasTail {
+			var hdr struct {
+				ID string `json:"id"`
+			}
+			if json.Unmarshal(canceledTail, &hdr) == nil && hdr.ID == beforeID {
+				end = len(indexes)
+			}
+		}
+		if end == total {
+			for idx := len(indexes) - 1; idx >= 0; idx-- {
+				if d.State.History[indexes[idx]].ID == beforeID {
+					end = idx
+					break
+				}
+			}
+		}
+	} else if beforeSeq > 0 && beforeSeq-1 < end {
+		end = beforeSeq - 1
+	}
+	start := 0
+	if limit > 0 && end > limit {
+		start = end - limit
+	}
+	includeTail := hasTail && end == total && start < total
+	histEnd := end
+	if histEnd > len(indexes) {
+		histEnd = len(indexes)
+	}
+	histStart := start
+	if histStart > histEnd {
+		histStart = histEnd
+	}
+	outCap := histEnd - histStart
+	if includeTail {
 		outCap++
 	}
 	out := make([]json.RawMessage, 0, outCap)
-	for _, i := range indexes {
+	for _, i := range indexes[histStart:histEnd] {
 		e := d.State.History[i]
 		obj := map[string]json.RawMessage{}
 		if len(e.Raw) > 0 {
 			if err := json.Unmarshal(e.Raw, &obj); err != nil {
-				return nil, ErrManagedCorrupt
+				return nil, 0, false, 0, ErrManagedCorrupt
 			}
 		}
 		obj["id"], _ = json.Marshal(e.ID)
@@ -115,14 +150,14 @@ func projectManaged(d ManagedDocument, limit int) ([]json.RawMessage, error) {
 		}
 		b, err := json.Marshal(obj)
 		if err != nil {
-			return nil, err
+			return nil, 0, false, 0, err
 		}
 		out = append(out, b)
 	}
-	if len(canceledTail) > 0 {
+	if includeTail {
 		out = append(out, canceledTail)
 	}
-	return out, nil
+	return out, start + 1, start > 0, total, nil
 }
 
 func projectCanceledTail(d ManagedDocument, latest map[string]int, indexes []int) (json.RawMessage, error) {

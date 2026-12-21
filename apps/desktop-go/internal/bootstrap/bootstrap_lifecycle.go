@@ -99,8 +99,8 @@ func (a *bootstrapApp) runLifecycle() error {
 	// 视图资源的中间件链：应用窗口与（截图 / CI 用的）回环 HTTP 共用
 	viewsMW := a.previewResources.Wrap(devViewsMiddleware(viewPageMiddleware(assets, drops.Middleware(islandPageMiddleware(a.isl, builtinPackMiddleware(a.charSvc, assetproto.MiddlewareWithReq(map[string]func(http.ResponseWriter, *http.Request, string){
 		// registerChatAssetProtocol：用户图片在 userData/chat，预设在应用资源
-		assetproto.ChatAssetScheme: func(w http.ResponseWriter, _ *http.Request, u string) {
-			if a.bundle.Conversations.Assets().Serve(w, u) {
+		assetproto.ChatAssetScheme: func(w http.ResponseWriter, req *http.Request, u string) {
+			if a.bundle.Conversations.Assets().ServeRequest(w, req, u) {
 				return
 			}
 			assetproto.ServeChatAsset(w, filepath.Join(a.userData, "chat"), chatBgPresetFile(), u)

@@ -5,6 +5,7 @@ import (
 	"path/filepath"
 	"runtime/debug"
 	"strings"
+	"sync"
 	"sync/atomic"
 
 	aiproviders "github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/ai/providers"
@@ -136,24 +137,32 @@ func recordNomiCall(e *util.Obj) {
 	s.Record(in)
 }
 
-// gatewayUsageQ：网关用量事件排队后按序记账（网关回调在自己的 goroutine）
-var gatewayUsageQ = func() chan usage.GatewayUsageEvent {
-	q := make(chan usage.GatewayUsageEvent, 1024)
-	go func() {
-		for ev := range q {
-			if s := usageRef.Load(); s != nil {
-				s.RecordGatewayEvent(ev)
+// gatewayUsageQ：按需启动的网关用量记账队列（不在包 init 期启动永久协程）
+var (
+	gatewayUsageOnce sync.Once
+	gatewayUsageCh   chan usage.GatewayUsageEvent
+)
+
+func getGatewayUsageQ() chan usage.GatewayUsageEvent {
+	gatewayUsageOnce.Do(func() {
+		q := make(chan usage.GatewayUsageEvent, 1024)
+		gatewayUsageCh = q
+		go func() {
+			for ev := range q {
+				if s := usageRef.Load(); s != nil {
+					s.RecordGatewayEvent(ev)
+				}
 			}
-		}
-	}()
-	return q
-}()
+		}()
+	})
+	return gatewayUsageCh
+}
 
 // recordGatewayUsage：Nomi 的费用按网关逐次记账（一轮里的每次模型调用一条，见 usage.RecordGatewayEvent）
 func recordGatewayUsage(e *util.Obj) {
 	ev := usage.GatewayUsageEventFromObj(e)
 	select {
-	case gatewayUsageQ <- ev:
+	case getGatewayUsageQ() <- ev:
 	default: // 队列满（极端情况）：丢这一条，不阻塞网关
 	}
 }
@@ -241,7 +250,6 @@ func wireUsage(router *contract.Router, userData string, desktopSvc *desktop.Ser
 		AccountEnv:  accounts.OfficialAccountEnv,
 		ZstdDecode:  func(b []byte) (string, error) { return cli.ZstdDecode(b, cli.ZstdMaxOutputBytes) },
 	})
-	usageRef.Store(s)
 	usageRef.Store(s)
 	// 第三方模型「按哪个已知模型处理」：计价也按它查
 	s.SetPriceAlias(gw.PriceAlias)

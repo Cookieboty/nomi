@@ -2,7 +2,7 @@
 # 列：状态(IMPL=已注册处理器 / STUB=procs.Install 补的 UNAVAILABLE 桩)  kind  过程名。
 # 规则：STUB 集合只减不增（shrink-only）；新增契约过程必须在 Go 端实现，禁止新增桩。
 # 更新：go test ./internal/procs/ -run TestCapabilityMatrix -update
-# 合计 689：已实现 689，桩 0。
+# 合计 690：已实现 690，桩 0。
 
 [agents] 已实现 3 / 桩 0
 IMPL	mutation	agents.scan
@@ -131,7 +131,7 @@ IMPL	mutation	cli.localAuthLogout
 IMPL	query	cli.localAuthStatus
 IMPL	query	cli.registry
 
-[cliAccount] 已实现 11 / 桩 0
+[cliAccount] 已实现 12 / 桩 0
 IMPL	query	cliAccount.list
 IMPL	mutation	cliAccount.loginCancel
 IMPL	mutation	cliAccount.loginInput
@@ -143,6 +143,7 @@ IMPL	mutation	cliAccount.refresh
 IMPL	mutation	cliAccount.remove
 IMPL	mutation	cliAccount.rename
 IMPL	mutation	cliAccount.setDefault
+IMPL	mutation	cliAccount.suggestPrompt
 
 [cliUpdate] 已实现 7 / 桩 0
 IMPL	query	cliUpdate.busy

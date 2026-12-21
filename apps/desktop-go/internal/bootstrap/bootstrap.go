@@ -112,36 +112,48 @@ type bootstrapApp struct {
 	secretsReady  atomic.Bool
 
 	botRT        *botrt.Runtime
+	botRTMu      sync.Mutex
 	cliAvailable atomic.Pointer[func() bool]
 }
 
 func (a *bootstrapApp) ensureBotRT() *botrt.Runtime {
-	if a.botRT == nil {
-		a.botRT = botrt.New(botrt.Options{})
-	}
+	a.botRTMu.Lock()
+	defer a.botRTMu.Unlock()
 	var conv *convstore.Store
 	if a.bundle != nil {
 		conv = a.bundle.Conversations
 	}
-	a.botRT.UpdateDeps(botrt.Options{
-		UserData:        a.userData,
-		ConvStore:       conv,
-		Router:          a.router,
-		ToolRegistry:    a.toolRegistry,
-		GatewaySvc:      a.gatewaySvc,
-		ProviderSvc:     a.providerSvc,
-		DesktopSvc:      a.desktopSvc,
-		B8:              a.b8,
-		Bundle:          a.bundle,
-		Browsers:        a.browsers,
-		DelegateSvc:     func() *delegate.Service { return delegateSvc.Load() },
-		HarnessOrch:     func() *harness.Orchestrator { return harnessOrch },
-		HarnessAccounts: func() *accounts.AccountService { return harnessAccounts },
+	opts := botrt.Options{
+		UserData:            a.userData,
+		ConvStore:           conv,
+		Router:              a.router,
+		ToolRegistry:        a.toolRegistry,
+		GatewaySvc:          a.gatewaySvc,
+		ProviderSvc:         a.providerSvc,
+		DesktopSvc:          a.desktopSvc,
+		Browsers:            a.browsers,
+		DelegateSvc:         func() *delegate.Service { return delegateSvc.Load() },
+		HarnessOrch:         func() *harness.Orchestrator { return harnessOrch },
+		HarnessAccounts:     func() *accounts.AccountService { return harnessAccounts },
 		ComputerSvc:         func() *computer.Service { return computerSvc },
 		UsageSvc:            func() *usage.UsageService { return usageRef.Load() },
 		ExternalGitRepoBusy: externalGitRepoBusy,
 		AppendContext:       appendContextMcpTools,
-	})
+	}
+	if a.b8 != nil {
+		opts.Bots, opts.BotConnectors, opts.Tasks, opts.Complete, opts.SetBotRunners = a.b8.Bots, a.b8.BotConnectors, a.b8.Tasks, a.b8.Complete, a.b8.SetBotRunners
+	}
+	if a.bundle != nil {
+		opts.CustomAgents, opts.Hooks = a.bundle.CustomAgents, a.bundle.Hooks
+	}
+	if a.botRT == nil {
+		a.botRT = botrt.New(opts)
+	} else if !a.handlersReady.Load() {
+		// During bootstrap late-bound services are installed in several domains.
+		// Once handlers are exposed, Runtime dependencies are immutable so request
+		// execution never races with another ensureBotRT call.
+		a.botRT.UpdateDeps(opts)
+	}
 	setComputerBotCanceller(a.botRT.CancelComputerBotRuns)
 	return a.botRT
 }
@@ -229,14 +241,21 @@ func (a *bootstrapApp) runCleanupsBounded(timeout time.Duration) {
 			var wg sync.WaitGroup
 			var activeMu sync.Mutex
 			active := make(map[string]time.Time, len(cleanups))
+			var deadline time.Time
+			if timeout > 0 {
+				deadline = time.Now().Add(timeout)
+			}
+			// 按注册逆序（LIFO）推进：前一项完成后再启动下一项；单项卡死时仅让出配额避免阻塞后续底层清理。
 			for i := len(cleanups) - 1; i >= 0; i-- {
 				item := cleanups[i]
+				itemDone := make(chan struct{})
 				activeMu.Lock()
 				active[item.name] = time.Now()
 				activeMu.Unlock()
 				wg.Add(1)
 				go func() {
 					defer wg.Done()
+					defer close(itemDone)
 					defer func() {
 						activeMu.Lock()
 						delete(active, item.name)
@@ -247,26 +266,55 @@ func (a *bootstrapApp) runCleanupsBounded(timeout time.Duration) {
 					}()
 					item.fn()
 				}()
+				if timeout <= 0 {
+					<-itemDone
+					continue
+				}
+				rem := time.Until(deadline)
+				if rem <= 0 {
+					continue
+				}
+				stepWait := rem / time.Duration(i+1)
+				if stepWait < 5*time.Millisecond {
+					stepWait = rem
+				}
+				t := time.NewTimer(stepWait)
+				select {
+				case <-itemDone:
+				case <-t.C:
+				}
+				t.Stop()
 			}
 			done := make(chan struct{})
 			go func() {
 				wg.Wait()
 				close(done)
 			}()
+			logPending := func() {
+				activeMu.Lock()
+				pending := make([]string, 0, len(active))
+				for name, started := range active {
+					pending = append(pending, name+"("+time.Since(started).Round(time.Millisecond).String()+")")
+				}
+				activeMu.Unlock()
+				log.Printf("[bootstrap] cleanup timed out after %v; pending=%v", timeout, pending)
+			}
 			if timeout <= 0 {
 				<-done
-			} else {
+			} else if rem := time.Until(deadline); rem <= 0 {
 				select {
 				case <-done:
-				case <-time.After(timeout):
-					activeMu.Lock()
-					pending := make([]string, 0, len(active))
-					for name, started := range active {
-						pending = append(pending, name+"("+time.Since(started).Round(time.Millisecond).String()+")")
-					}
-					activeMu.Unlock()
-					log.Printf("[bootstrap] cleanup timed out after %v; pending=%v", timeout, pending)
+				default:
+					logPending()
 				}
+			} else {
+				t := time.NewTimer(rem)
+				select {
+				case <-done:
+				case <-t.C:
+					logPending()
+				}
+				t.Stop()
 			}
 		}
 		if a.rootLog != nil {

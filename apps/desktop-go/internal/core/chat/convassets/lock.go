@@ -34,20 +34,34 @@ func (s *Store) lock() (func(), error) {
 	}
 	s.mu.Lock()
 	unlock := func() { s.mu.Unlock(); _ = unlockFile(f); _ = f.Close() }
-	next := index{Version: 1, References: map[string][]Attachment{}, Deleted: map[string]bool{}}
-	b, e := os.ReadFile(filepath.Join(s.root, "index.json"))
-	if e == nil {
-		e = json.Unmarshal(b, &next)
-	} else if os.IsNotExist(e) {
-		e = nil
-	}
-	if e == nil {
-		e = validateIndex(next)
-	}
-	if e != nil {
+	idxPath := filepath.Join(s.root, "index.json")
+	if st, stErr := os.Stat(idxPath); stErr == nil {
+		if s.idxOK && st.ModTime().UnixNano() == s.idxMtim && st.Size() == s.idxSize {
+			return unlock, nil
+		}
+		next := index{Version: 1, References: map[string][]Attachment{}, Deleted: map[string]bool{}}
+		b, e := os.ReadFile(idxPath)
+		if e == nil {
+			e = json.Unmarshal(b, &next)
+		}
+		if e == nil {
+			e = validateIndex(next)
+		}
+		if e != nil {
+			unlock()
+			return nil, e
+		}
+		s.state = next
+		s.idxMtim = st.ModTime().UnixNano()
+		s.idxSize = st.Size()
+		s.idxOK = true
+		return unlock, nil
+	} else if os.IsNotExist(stErr) {
+		s.state = index{Version: 1, References: map[string][]Attachment{}, Deleted: map[string]bool{}}
+		s.idxOK = false
+		return unlock, nil
+	} else {
 		unlock()
-		return nil, e
+		return nil, stErr
 	}
-	s.state = next
-	return unlock, nil
 }
