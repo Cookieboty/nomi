@@ -96,6 +96,8 @@ AppData/
 
 # pnpm dev:web -- --data .nomi-web：无界面宿主的数据目录，secrets 未加密（scripts/dev-web/start.mjs）
 .nomi-web/
+# 空间画板本地工作区数据（apps/desktop-go/internal/core/workspace/studio/store.go）
+.nomi/
 # pnpm screenshots:site 的输出（scripts/site-screenshots）
 .site-shots/
 
