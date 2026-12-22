@@ -15,6 +15,7 @@ func (s *Store) ResolveImage(ctx context.Context, conversation, id string) (stri
 	if err := ctx.Err(); err != nil {
 		return "", nil, err
 	}
+	owner, _ := ResolveOwner(conversation)
 	id = strings.TrimPrefix(id, "attachment:")
 	// 历史引用有三种形态：带会话 id 的新 url、旧图 chat-asset://images/<file>、裸附件 id。
 	// url 里的会话 id 只当提示：能不能读始终由本会话的附件索引决定，索引里没有就拒绝，
@@ -22,7 +23,7 @@ func (s *Store) ResolveImage(ctx context.Context, conversation, id string) (stri
 	if match := attachmentURL.FindStringSubmatch(id); match != nil {
 		id = match[2]
 	}
-	refs, err := s.List(conversation)
+	refs, err := s.List(owner)
 	if err != nil {
 		return "", nil, err
 	}
@@ -38,7 +39,7 @@ func (s *Store) ResolveImage(ctx context.Context, conversation, id string) (stri
 		if !legacyImage.MatchString(id) {
 			return "", nil, ErrNotFound
 		}
-		a, b, e := s.ResolveReference(conversation, id)
+		a, b, e := s.ResolveReference(owner, id)
 		if e != nil {
 			// 老图也已经被清理过了：对调用方同样只是「这张没了」，统一成 ErrNotFound。
 			if os.IsNotExist(e) {
@@ -51,7 +52,7 @@ func (s *Store) ResolveImage(ctx context.Context, conversation, id string) (stri
 		}
 		return a.MIME, b, nil
 	}
-	a, b, err := s.Read(conversation, owned)
+	a, b, err := s.Read(owner, owned)
 	if err != nil {
 		return "", nil, err
 	}
@@ -88,6 +89,7 @@ func (s *Store) Definitions(options ...ToolOptions) []tools.Definition {
 			if err := tools.CheckDataSend(ctx, ec.Provider); err != nil {
 				return nil, err
 			}
+			owner, _ := ResolveOwner(ec.ConversationID)
 			if path != "" {
 				if len(options) == 0 || options[0].ReadPath == nil {
 					return nil, errors.New("permission_denied")
@@ -100,7 +102,7 @@ func (s *Store) Definitions(options ...ToolOptions) []tools.Definition {
 				if !valid || int64(w)*int64(h) > 80000000 {
 					return nil, errors.New("invalid_image")
 				}
-				a, err := s.Import(ec.ConversationID, ec.ToolCallID, name, "workspace", b)
+				a, err := s.Import(owner, ec.ToolCallID, name, "workspace", b)
 				if err != nil {
 					return nil, err
 				}
@@ -108,12 +110,12 @@ func (s *Store) Definitions(options ...ToolOptions) []tools.Definition {
 			}
 			id = strings.TrimPrefix(id, "attachment:")
 			if match := attachmentURL.FindStringSubmatch(id); match != nil {
-				if match[1] != ec.ConversationID {
+				if match[1] != owner && match[1] != ec.ConversationID {
 					return nil, ErrNotFound
 				}
 				id = match[2]
 			}
-			a, _, err := s.Read(ec.ConversationID, id)
+			a, _, err := s.Read(owner, id)
 			if err != nil {
 				return nil, err
 			}

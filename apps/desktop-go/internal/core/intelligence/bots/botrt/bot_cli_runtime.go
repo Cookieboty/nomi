@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"math"
+	"regexp"
 	"strings"
 	"time"
 
@@ -11,11 +12,14 @@ import (
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/ai/sdk/facade"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/cliplugins/builtin"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/contract/gen"
+	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/chat/convassets"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/chat/mainchat"
 	mainchathost "github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/chat/mainchat/host"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/coding/cli"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/foundation/deps"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/intelligence/bots"
+	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/workspace/desktop"
+	dparse "github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/workspace/desktop/parse"
 	util "github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/jsutil"
 )
 
@@ -247,6 +251,103 @@ func (a *Runtime) invokeHeadlessCLI(ctx context.Context, rt *bots.BotRuntimeSpec
 	}, mainchathost.Deps{Gateway: a.gatewaySvc, Accounts: a.getHarnessAccounts()}, prompt, onDelta)
 }
 
+var botHeadlessAttachmentRe = regexp.MustCompile(`path="attachment:([A-Za-z0-9_-]{1,200})"`)
+
+const (
+	headlessAttachmentFileMaxChars  = 24000
+	headlessAttachmentTotalMaxChars = 48000
+)
+
+func (a *Runtime) inlineBotAttachmentsWithBudget(botID, content string, seen map[string]bool, remaining *int) (string, bool) {
+	if a == nil || a.convStore == nil || strings.TrimSpace(botID) == "" || *remaining <= 0 || !strings.Contains(content, `path="attachment:`) {
+		return content, false
+	}
+	assets := a.convStore.Assets()
+	if assets == nil {
+		return content, false
+	}
+	matches := botHeadlessAttachmentRe.FindAllStringSubmatch(content, -1)
+	if len(matches) == 0 {
+		return content, false
+	}
+	owner := convassets.BotAttachmentOwnerID(botID)
+	var extras []string
+	for _, match := range matches {
+		if *remaining <= 0 {
+			break
+		}
+		id := match[1]
+		if seen[id] {
+			continue
+		}
+		seen[id] = true
+		att, path, handled, err := assets.FilePath(owner, "attachment:"+id)
+		if err != nil || !handled {
+			continue
+		}
+		res := dparse.ParseFile(path, dparse.ParseOptions{})
+		if !res.OK {
+			continue
+		}
+		if err := assets.VerifyFile(owner, att.ID, path); err != nil {
+			continue
+		}
+		text := res.Text
+		if text == "" {
+			continue
+		}
+		limit := min(headlessAttachmentFileMaxChars, *remaining)
+		runes := []rune(text)
+		if len(runes) > limit {
+			text = string(runes[:limit]) + "\n…(truncated)"
+			*remaining = 0
+		} else {
+			*remaining -= len(runes)
+		}
+		extras = append(extras, desktop.WrapUntrusted("attachment:"+att.ID, text))
+	}
+	if len(extras) == 0 {
+		return content, false
+	}
+	return content + "\n\n" + strings.Join(extras, "\n\n"), true
+}
+
+func (a *Runtime) inlineBotAttachmentsInText(botID, text string) string {
+	remaining := headlessAttachmentTotalMaxChars
+	out, changed := a.inlineBotAttachmentsWithBudget(botID, text, map[string]bool{}, &remaining)
+	if changed {
+		return out
+	}
+	return text
+}
+
+func (a *Runtime) inlineBotAttachmentsForHeadless(botID string, msgs []blm.ChatMessage) []blm.ChatMessage {
+	if a == nil || a.convStore == nil || strings.TrimSpace(botID) == "" || len(msgs) == 0 {
+		return msgs
+	}
+	if a.convStore.Assets() == nil {
+		return msgs
+	}
+	remaining := headlessAttachmentTotalMaxChars
+	var out []blm.ChatMessage
+	seen := map[string]bool{}
+	for i, m := range msgs {
+		next, changed := a.inlineBotAttachmentsWithBudget(botID, m.Content, seen, &remaining)
+		if !changed {
+			continue
+		}
+		if out == nil {
+			out = make([]blm.ChatMessage, len(msgs))
+			copy(out, msgs)
+		}
+		out[i].Content = next
+	}
+	if out != nil {
+		return out
+	}
+	return msgs
+}
+
 func (a *Runtime) runBotHeadlessCLI(
 	ctx context.Context,
 	rt *bots.BotRuntimeSpec,
@@ -256,6 +357,7 @@ func (a *Runtime) runBotHeadlessCLI(
 	priorTrace []map[string]any,
 	schema map[string]any,
 ) (bots.LLMResponse, error) {
+	msgs = a.inlineBotAttachmentsForHeadless(botID, msgs)
 	prompt := buildHeadlessCLIPrompt(msgs, schema)
 	if ctx.Err() == nil {
 		if _, hasDeadline := ctx.Deadline(); !hasDeadline {
@@ -328,6 +430,9 @@ func (a *Runtime) completeForBotSpec(bot *bots.BotSpec, fallback deps.CompleteFu
 		cm := make([]blm.ChatMessage, 0, len(msgs))
 		for _, m := range msgs {
 			cm = append(cm, blm.ChatMessage{Role: m.Role, Content: m.Content})
+		}
+		if bot != nil && bot.ID != "" {
+			cm = a.inlineBotAttachmentsForHeadless(bot.ID, cm)
 		}
 		prompt := buildHeadlessCLIPrompt(cm, nil)
 		if _, hasDeadline := ctx.Deadline(); !hasDeadline {

@@ -180,6 +180,9 @@ export function parseHostFiles(detail: unknown): HostDroppedFile[] {
 }
 if (goHostTransport) {
   // 拖放目标：Wails 只把落在 data-file-drop-target 元素上的文件交给宿主
+  const mark = () => document.body?.setAttribute('data-file-drop-target', '');
+  if (document.body) mark();
+  else document.addEventListener('DOMContentLoaded', mark, { once: true });
   // 粘贴的文件 WebKit 不给路径：请宿主读系统剪贴板里的文件路径，同样经 nomi:host-files 送回
   window.addEventListener(
     'paste',

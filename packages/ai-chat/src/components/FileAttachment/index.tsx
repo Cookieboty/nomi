@@ -12,25 +12,29 @@ import type { FileAttachment } from '../../services/fileAttachments';
 
 import styles from './index.module.css';
 
-const FilePreview: React.FC<{ file: FileAttachment; onClose: () => void }> = ({
-  file,
-  onClose,
-}) => {
+const FilePreview: React.FC<{
+  file: FileAttachment;
+  conversationId?: string;
+  onClose: () => void;
+}> = ({ file, conversationId: explicitConversationId, onClose }) => {
   const resource = useResourceContext();
   const [text, setText] = useState(file.text);
   const [error, setError] = useState('');
-  const [conversationId, setConversationId] = useState<string>();
+  const [conversationId, setConversationId] = useState<string | undefined>(explicitConversationId);
   const attachmentId = file.path.startsWith('attachment:') ? file.path.slice(11) : undefined;
   useEffect(() => {
     let disposed = false;
     const scope = resource?.scope.id;
-    if (!attachmentId || !scope) return;
+    if (!attachmentId || (!explicitConversationId && !scope)) return;
     void (async () => {
-      let id: string | undefined;
-      if (scope.startsWith('nomi:')) id = scope.slice(5);
-      else if (scope.startsWith('cli:')) {
-        const state = await api.conversations.state();
-        id = state.conversations.find((m) => m.tabId === scope.slice(4))?.id as string | undefined;
+      let id = explicitConversationId;
+      if (!id && scope) {
+        if (scope.startsWith('nomi:')) id = scope.slice(5);
+        else if (scope.startsWith('cli:')) {
+          const state = await api.conversations.state();
+          id = state.conversations.find((m) => m.tabId === scope.slice(4))?.id as
+            string | undefined;
+        }
       }
       if (!id || disposed) return;
       setConversationId(id);
@@ -47,7 +51,7 @@ const FilePreview: React.FC<{ file: FileAttachment; onClose: () => void }> = ({
     return () => {
       disposed = true;
     };
-  }, [attachmentId, file.text, resource?.scope.id]);
+  }, [attachmentId, explicitConversationId, file.text, resource?.scope.id]);
   return createPortal(
     <Modal open onClose={onClose} title={file.name} size="lg" data-testid="file-preview">
       <div className={styles.previewBody}>
@@ -82,10 +86,11 @@ const FilePreview: React.FC<{ file: FileAttachment; onClose: () => void }> = ({
   );
 };
 
-export const FileChip: React.FC<{ file: FileAttachment; onRemove?: () => void }> = ({
-  file,
-  onRemove,
-}) => {
+export const FileChip: React.FC<{
+  file: FileAttachment;
+  conversationId?: string;
+  onRemove?: () => void;
+}> = ({ file, conversationId, onRemove }) => {
   const [open, setOpen] = useState(false);
   return (
     <div className={styles.chip} data-testid="file-chip">
@@ -108,18 +113,21 @@ export const FileChip: React.FC<{ file: FileAttachment; onRemove?: () => void }>
           <Icon icon={X} size={12} />
         </button>
       )}
-      {open && <FilePreview file={file} onClose={() => setOpen(false)} />}
+      {open && (
+        <FilePreview file={file} conversationId={conversationId} onClose={() => setOpen(false)} />
+      )}
     </div>
   );
 };
 
-export const FileChipRow: React.FC<{ files: FileAttachment[]; className?: string }> = ({
-  files,
-  className,
-}) => (
+export const FileChipRow: React.FC<{
+  files: FileAttachment[];
+  conversationId?: string;
+  className?: string;
+}> = ({ files, conversationId, className }) => (
   <div className={`${styles.row} ${className ?? ''}`} data-testid="message-files">
     {files.map((f) => (
-      <FileChip key={f.id} file={f} />
+      <FileChip key={f.id} file={f} conversationId={conversationId} />
     ))}
   </div>
 );

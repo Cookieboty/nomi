@@ -1,4 +1,4 @@
-﻿import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react';
 
 import {
   currentHostDropTargetId,
@@ -32,7 +32,7 @@ export function useDragDrop(
   useEffect(
     () =>
       onHostOnlyFiles((list, target) => {
-        const targetId = hostDropTargetId(target) || currentHostDropTargetId();
+        const targetId = target ? hostDropTargetId(target) : currentHostDropTargetId();
         if (targetId ? targetId !== dropTargetId : !isOnlyVisibleComposer(containerRef.current)) {
           return;
         }
@@ -47,13 +47,25 @@ export function useDragDrop(
     if (!isGoHost() || typeof MutationObserver === 'undefined') return;
     const element = containerRef.current;
     if (!element) return;
+    const body = document.body;
     const sync = () => {
-      const active = element.classList.contains('file-drop-target-active');
-      setDragOver(active);
-      if (active) setCurrentHostDropTarget(dropTargetId);
+      const exactActive = element.classList.contains('file-drop-target-active');
+      const bodyFallbackActive =
+        !exactActive &&
+        Boolean(body?.classList.contains('file-drop-target-active')) &&
+        isOnlyVisibleComposer(element);
+      setDragOver(exactActive || bodyFallbackActive);
+      if (exactActive) {
+        setCurrentHostDropTarget(dropTargetId);
+      } else if (bodyFallbackActive) {
+        setCurrentHostDropTarget('');
+      } else if (currentHostDropTargetId() === dropTargetId) {
+        setCurrentHostDropTarget('');
+      }
     };
     const mo = new MutationObserver(sync);
     mo.observe(element, { attributes: true, attributeFilter: ['class'] });
+    if (body) mo.observe(body, { attributes: true, attributeFilter: ['class'] });
     sync();
     return () => mo.disconnect();
   }, [containerRef, dropTargetId]);
@@ -98,7 +110,9 @@ export function useDragDrop(
     // multiple composers or intercept a drop already handled by another target.
     const onWindowDrag = (e: DragEvent) => {
       if (!hasFiles(e) || e.defaultPrevented) return;
-      if (e.target instanceof Element && e.target.closest('[data-file-drop-target]')) return;
+      if (e.target instanceof Element && e.target.closest('[data-nomi-composer-drop-target]')) {
+        return;
+      }
       if (!isOnlyVisibleComposer(element)) return;
       if (e.type === 'drop') onDrop(e);
       else onDragOver(e);

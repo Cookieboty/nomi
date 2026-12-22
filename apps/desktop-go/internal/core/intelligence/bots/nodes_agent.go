@@ -31,9 +31,14 @@ func execAgent(ctx context.Context, d NodeExecutorDeps, nctx NodeExecContext) (N
 	renderedBrief := EvalTemplate(briefTpl, nctx.Env)
 
 	isManualClean := nctx.Run != nil && nctx.Run.TriggerKind == "manual" && !nctx.Run.TaintedFromExternal
+	var triggerUserText string
+	if nctx.Run != nil {
+		triggerUserText = extractTriggerUserText(nctx.Run.TriggerPayload)
+	}
+	hasAttachments := HasAttachmentReference(triggerUserText) || HasAttachmentReference(renderedBrief)
 	isoReady := d.ComputerIsolationReady != nil && d.ComputerIsolationReady()
 	_, explicitNodeTools := cfg["tools"]
-	tools, err := agentToolsForCapsWithIsolation(cfg, nctx.Bot.Capabilities, isManualClean, isoReady)
+	tools, err := agentToolsForCapsWithIsolation(cfg, nctx.Bot.Capabilities, isManualClean, isoReady, hasAttachments)
 	if err != nil {
 		return NodeExecResult{}, err
 	}
@@ -117,7 +122,7 @@ func execAgent(ctx context.Context, d NodeExecutorDeps, nctx NodeExecContext) (N
 	if nctx.Run != nil && !nctx.Run.TaintedFromExternal && nctx.Bot.Capabilities.ComputerAllowedForRun(isManualClean, isoReady) {
 		computerPolicy = cloneComputerPolicy(nctx.Bot.Capabilities.Computer)
 	}
-	if (driver == "" || driver == "builtin") && projectID == "" && len(nctx.Bot.Capabilities.AllowedPaths) == 0 && resolvedCwd == "" && (isManualClean || computerPolicy != nil) && personalOrComputerToolsOnly(tools) {
+	if (driver == "" || driver == "builtin") && projectID == "" && len(nctx.Bot.Capabilities.AllowedPaths) == 0 && resolvedCwd == "" && ((isManualClean || computerPolicy != nil) && personalOrComputerToolsOnly(tools) || (isManualClean && hasAttachments)) {
 		allowedPaths = []string{}
 	} else if !isManualClean && (driver == "" || driver == "builtin") && effectiveRT != nil && effectiveRT.Kind == "cli" && projectID == "" && len(nctx.Bot.Capabilities.AllowedPaths) == 0 && resolvedCwd == "" {
 		allowedPaths = []string{}
@@ -227,7 +232,7 @@ func execAgent(ctx context.Context, d NodeExecutorDeps, nctx NodeExecContext) (N
 		EnableDelegationTools: isManualClean && hasScope && nctx.Bot.Capabilities.DelegationEnabled(),
 		Computer:              computerPolicy,
 		Tainted:               nctx.Run.TaintedFromExternal,
-		HasAttachments:        HasAttachmentReference(extractTriggerUserText(nctx.Run.TriggerPayload)) || HasAttachmentReference(renderedBrief),
+		HasAttachments:        hasAttachments,
 	})
 	if err != nil {
 		var partialOut any
@@ -378,7 +383,8 @@ func agentToolsForCaps(cfg map[string]any, caps CapabilityGrant, isManualClean b
 	return agentToolsForCapsWithIsolation(cfg, caps, isManualClean, false)
 }
 
-func agentToolsForCapsWithIsolation(cfg map[string]any, caps CapabilityGrant, isManualClean, isoReady bool) ([]string, error) {
+func agentToolsForCapsWithIsolation(cfg map[string]any, caps CapabilityGrant, isManualClean, isoReady bool, allowAttachments ...bool) ([]string, error) {
+	canReadAttachments := isManualClean && len(allowAttachments) > 0 && allowAttachments[0]
 	personalGrants, nonPersonalGrants := SplitCapabilityTools(caps.AllowedTools)
 	computerGrants := caps.AllowedComputerTools(isManualClean, isoReady)
 	raw, ok := cfg["tools"]
@@ -427,7 +433,7 @@ func agentToolsForCapsWithIsolation(cfg map[string]any, caps CapabilityGrant, is
 		if IsDelegationTool(name) && (!isManualClean || !caps.DelegationEnabled()) {
 			return nil, fmt.Errorf("%w: delegation tool %q disabled", ErrActionDenied, name)
 		}
-		if IsProjectTool(name) && !caps.ProjectOpsEnabled() && !(isManualClean && IsAttachmentReadTool(name)) {
+		if IsProjectTool(name) && !caps.ProjectOpsEnabled() && !(canReadAttachments && IsAttachmentReadTool(name)) {
 			return nil, fmt.Errorf("%w: project tool %q disabled", ErrActionDenied, name)
 		}
 		if len(nonPersonalGrants) > 0 && !slices.Contains(nonPersonalGrants, name) {

@@ -7,7 +7,6 @@ import (
 	"io"
 	"os"
 	"path/filepath"
-	"strings"
 
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/ai/bundleigbase/tools"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/ai/runtime/igtools"
@@ -74,36 +73,12 @@ func attachmentToolOptions(userData string, d *desktop.Service, sharedConv ...*c
 	}}
 }
 
-const botManualConversationPrefix = "bot:manual:"
-
-// botAttachmentOwnerID mirrors the frontend owner namespace used when a Bot
-// composer imports an attachment. Bot runtime conversation ids contain ':',
-// while convassets intentionally accepts only safe ids.
 func botAttachmentOwnerID(botID string) string {
-	var b strings.Builder
-	b.WriteString("bot_manual_")
-	for _, r := range botID {
-		switch {
-		case r >= 'a' && r <= 'z', r >= 'A' && r <= 'Z', r >= '0' && r <= '9', r == '_', r == '-':
-			b.WriteRune(r)
-		default:
-			b.WriteByte('_')
-		}
-	}
-	if b.Len() == len("bot_manual_") {
-		b.WriteString("unknown")
-	}
-	if b.Len() > 200 {
-		return b.String()[:200]
-	}
-	return b.String()
+	return convassets.BotAttachmentOwnerID(botID)
 }
 
 func conversationAttachmentOwner(conversationID string) (string, bool) {
-	if !strings.HasPrefix(conversationID, botManualConversationPrefix) {
-		return conversationID, false
-	}
-	return botAttachmentOwnerID(strings.TrimPrefix(conversationID, botManualConversationPrefix)), true
+	return convassets.ResolveOwner(conversationID)
 }
 
 // Adapt storage ownership to the existing filesystem tools. No parser, paging

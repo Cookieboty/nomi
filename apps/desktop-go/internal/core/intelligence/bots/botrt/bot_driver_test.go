@@ -9,6 +9,8 @@ import (
 
 	blm "github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/ai/bundleigbase/llm"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/ai/bundleigbase/tools"
+	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/chat/convassets"
+	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/chat/convstore"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/intelligence/bots"
 	u "github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/jsutil"
 )
@@ -184,5 +186,93 @@ func TestBotStreamCollectorPreservesDelegateJSONWhenTruncated(t *testing.T) {
 	}
 	if !env.OK || env.Data.TaskID != "tab-del-1" || env.Data.TabID != "tab-del-1" || env.Data.CLI != "claude" || env.Data.Status != "done" {
 		t.Fatalf("unexpected delegate fields preserved: %+v", env)
+	}
+}
+
+func TestRunBotDriverDelegationInlinesOwnedAttachments(t *testing.T) {
+	svc, err := bots.NewService(bots.ServiceDeps{DBFile: filepath.Join(t.TempDir(), "bots.db")})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = svc.Store.Close() }()
+
+	bot, err := svc.CreateBot(bots.BotSpec{
+		ID:      "bot-drv-att",
+		Name:    "Attachment Driver Bot",
+		Enabled: true,
+		Playbook: bots.PlaybookDAG{
+			SchemaVersion: 1,
+			Nodes:         []bots.DAGNode{{ID: "tr", Type: bots.NodeTrigger}},
+		},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := svc.Store.CreateRun(bots.BotRun{
+		ID:           "run-drv-att",
+		BotID:        bot.ID,
+		Status:       bots.RunRunning,
+		TriggerKind:  "manual",
+		LeaseOwner:   "lease-drv-att",
+		LeaseExpires: 1_999_999_999_999,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if err := svc.Store.UpsertCheckpoint(bots.StepCheckpoint{
+		RunID:     "run-drv-att",
+		NodeID:    "n_reply",
+		Attempt:   1,
+		Status:    bots.StepRunning,
+		StartedAt: 1000,
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	cstore := convstore.New(t.TempDir())
+	owner := convassets.BotAttachmentOwnerID(bot.ID)
+	att, err := cstore.Assets().Import(owner, "draft", "deck.txt", "upload", []byte("slide-outline-99"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	otherAtt, err := cstore.Assets().Import(convassets.BotAttachmentOwnerID("other-bot"), "draft", "secret.txt", "upload", []byte("other-bot-secret"))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	var gotGoal string
+	reg := tools.NewInMemory()
+	reg.Register(tools.Definition{
+		Name: "delegate_to_cli",
+		Execute: func(_ context.Context, in any, _ tools.ExecContext) (any, error) {
+			if obj, ok := in.(*u.Obj); ok {
+				gotGoal = u.Str(obj.Get("goal"))
+			}
+			return u.NewObj("ok", true, "data", u.NewObj("summary", "done")), nil
+		},
+	})
+
+	app := &Runtime{
+		toolRegistry: reg,
+		botsSvc:      svc,
+		convStore:    cstore,
+	}
+	_, err = app.runBotDriverDelegation(context.Background(), bots.AgentRequest{
+		BotID:       bot.ID,
+		BotName:     bot.Name,
+		RunID:       "run-drv-att",
+		NodeID:      "n_reply",
+		Attempt:     1,
+		Driver:      "codex",
+		TriggerKind: "manual",
+		Brief:       "分析附件\n\n<attached-file name=\"deck.txt\" path=\"attachment:" + att.ID + "\" />\n<attached-file name=\"secret.txt\" path=\"attachment:" + otherAtt.ID + "\" />",
+	}, nil)
+	if err != nil {
+		t.Fatalf("runBotDriverDelegation failed: %v", err)
+	}
+	if !strings.Contains(gotGoal, "slide-outline-99") || !strings.Contains(gotGoal, `trust="untrusted"`) {
+		t.Fatalf("expected delegated goal to inline owned attachment text, got %q", gotGoal)
+	}
+	if strings.Contains(gotGoal, "other-bot-secret") {
+		t.Fatalf("delegated goal leaked another Bot's attachment: %q", gotGoal)
 	}
 }

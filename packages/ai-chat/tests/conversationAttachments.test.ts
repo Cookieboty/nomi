@@ -31,9 +31,19 @@ const original = {
 };
 afterEach(resetFakeApi);
 describe('immutable composer snapshots', () => {
-  it('uses a stable safe owner id for manual Bot attachments', () => {
-    expect(botAttachmentConversationId('bot:manual?excel')).toBe('bot_manual_bot_manual_excel');
+  it('uses a stable safe collision-free owner id matching Go botAttachmentOwnerID', () => {
     expect(botAttachmentConversationId('')).toBe('bot_manual_unknown');
+    expect(botAttachmentConversationId('bot-1')).toBe('bot_manual_bot-1');
+    expect(botAttachmentConversationId('bot:a')).toBe('bot_manual_u_626f743a61');
+    expect(botAttachmentConversationId('bot/a')).toBe('bot_manual_u_626f742f61');
+    expect(botAttachmentConversationId('bot-🚀')).toBe('bot_manual_u_626f742df09f9a80');
+    expect(botAttachmentConversationId('unknown')).toBe('bot_manual_u_756e6b6e6f776e');
+    expect(botAttachmentConversationId('u_1')).toBe('bot_manual_u_755f31');
+    const longId = botAttachmentConversationId('a'.repeat(220));
+    expect(longId).toBe(
+      'bot_manual_h_a5888b68988c4bfa9406d3cb30338d824bc7319b4f91a8d2008cc631a3c7929f',
+    );
+    expect(longId.length).toBeLessThanOrEqual(200);
   });
 
   it('persists the original bytes before replacing an external source path', async () => {

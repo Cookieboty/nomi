@@ -11,6 +11,7 @@ import (
 
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/cliplugins/builtin"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/contract"
+	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/chat/convassets"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/chat/convstore"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/coding/agents"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/coding/cli"
@@ -202,10 +203,16 @@ func wireHarness(router *contract.Router, userData, home string, hp hostPorts, g
 				return text, nil
 			}
 			id, err := journal.ConversationForTab(tabID)
+			if err != nil && o != nil {
+				if parent := o.DelegatedConversation(tabID); parent != "" {
+					id, err = parent, nil
+				}
+			}
 			if err != nil {
 				return "", err
 			}
-			return journal.Assets().DeliveryPayload(id, text)
+			owner, _ := convassets.ResolveOwner(id)
+			return journal.Assets().DeliveryPayload(owner, text)
 		},
 		ImageStore: &cli.MessageImageStore{ChatRoot: filepath.Join(userData, "chat"), DirOK: cliImageDirectoryAllowed},
 		Accounts:   accPort,

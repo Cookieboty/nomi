@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"strings"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/chat/chatassets"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/chat/convassets"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/chat/convstore"
@@ -185,7 +186,11 @@ func registerIgTools(browser igtools.AgentBrowser, r tools.Registry, profile *ai
 				if gate == nil || gate(turn) {
 					return true
 				}
-				refs, err := assets.List(turn.ConversationID)
+				if strings.Contains(turn.ConvoText, "attachment:") {
+					return true
+				}
+				owner, _ := convassets.ResolveOwner(turn.ConversationID)
+				refs, err := assets.List(owner)
 				return err == nil && len(refs) > 0
 			}
 		}

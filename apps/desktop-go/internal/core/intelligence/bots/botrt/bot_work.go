@@ -73,6 +73,50 @@ func (w *botWork) grantedInput(name string, in any) bool {
 	if name == "desktop_request_scope" {
 		return w.store.CanRequestManualScope(w.run, w.lease)
 	}
+	if name == "view_image" {
+		r, err := w.store.GetRun(w.run)
+		if err != nil || r.Status != bots.RunRunning || r.LeaseOwner != w.lease {
+			return false
+		}
+		if r.TriggerKind != "manual" || r.TaintedFromExternal {
+			return false
+		}
+		b, err := w.store.GetBot(r.BotID)
+		if err != nil || !b.Enabled {
+			return false
+		}
+		live, err := b.SelectWorkflow(r.WorkflowID)
+		if err != nil {
+			return false
+		}
+		snapshot := r.PlaybookSnapshot
+		if live.Capabilities.ProjectOpsEnabled() && (snapshot == nil || snapshot.Capabilities.ProjectOpsEnabled()) {
+			return true
+		}
+		// Without project access, view_image may only address owned conversation attachments.
+		var rawID, rawPath string
+		if args, ok := in.(map[string]any); ok {
+			rawID = u.Str(args["attachment_id"])
+			rawPath = u.Str(args["path"])
+		} else {
+			o := u.AsObj(in)
+			rawID = u.Str(o.Get("attachment_id"))
+			rawPath = u.Str(o.Get("path"))
+		}
+		if (rawID == "") == (rawPath == "") {
+			return false
+		}
+		ref := rawID
+		if rawPath != "" {
+			if !strings.HasPrefix(rawPath, igtools.ConversationFilesRoot) {
+				return false
+			}
+			ref = strings.TrimPrefix(rawPath, igtools.ConversationFilesRoot)
+		} else {
+			ref = strings.TrimPrefix(ref, igtools.ConversationFilesRoot)
+		}
+		return bots.IsSafeAttachmentID(ref)
+	}
 	if !isComputer && !isPersonal && !isDelegation && !isProject {
 		r, err := w.store.GetRun(w.run)
 		if err != nil || r.Status != bots.RunRunning || r.LeaseOwner != w.lease {
@@ -162,7 +206,8 @@ func (w *botWork) grantedInput(name string, in any) bool {
 		if name == "fs_list" || name == "fs_search" {
 			return igtools.IsConversationFilesRoot(path)
 		}
-		return strings.HasPrefix(path, igtools.ConversationFilesRoot) && !igtools.IsConversationFilesRoot(path)
+		id, ok := strings.CutPrefix(path, igtools.ConversationFilesRoot)
+		return ok && bots.IsSafeAttachmentID(id)
 	}
 	return true
 }

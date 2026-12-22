@@ -167,3 +167,19 @@ func TestExecAgentInfersCliDriverAndForwardsRuntimeConfig(t *testing.T) {
 		t.Fatalf("scheduled run must not infer delegated driver, got %q", got.Driver)
 	}
 }
+
+func TestAgentToolsAttachmentReadRequiresAttachmentsAndCleanManual(t *testing.T) {
+	cfg := map[string]any{"tools": []string{"fs_read_text"}}
+	disabled := false
+	caps := CapabilityGrant{ProjectOps: &disabled}
+	if _, err := agentToolsForCapsWithIsolation(cfg, caps, true, false); err == nil {
+		t.Fatal("expected fs_read_text denied without projectOps or attachments")
+	}
+	if _, err := agentToolsForCapsWithIsolation(cfg, caps, false, false, true); err == nil {
+		t.Fatal("expected fs_read_text denied on non-manual run even with attachments")
+	}
+	got, err := agentToolsForCapsWithIsolation(cfg, caps, true, false, true)
+	if err != nil || len(got) != 1 || got[0] != "fs_read_text" {
+		t.Fatalf("expected clean manual run with attachments to allow fs_read_text, got %v err=%v", got, err)
+	}
+}

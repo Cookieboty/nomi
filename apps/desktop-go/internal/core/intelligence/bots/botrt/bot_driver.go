@@ -141,6 +141,9 @@ func (a *Runtime) runBotDriverDelegation(ctx context.Context, req bots.AgentRequ
 		RecordDelegation:  w.recordDelegation,
 	})
 	goal := req.Brief
+	if manualClean && strings.Contains(goal, `path="attachment:`) {
+		goal = a.inlineBotAttachmentsInText(req.BotID, goal)
+	}
 	if manualClean && req.ProjectID == "" && req.Cwd == "" && (len(req.Projects) > 0 || scratchDir != "") {
 		if projCtx := bots.BuildProjectsPromptContextWithScratch(req.Projects, req.ActiveProject, req.ProjectBound, scratchDir); projCtx != "" {
 			goal = projCtx + "\n\n" + goal

@@ -543,8 +543,7 @@ func (a *Runtime) wireBotRunners(chatFacade *facade.Chat, mcpSvc *mcpbridge.Serv
 			}
 			msgs = append(msgs, blm.ChatMessage{Role: "user", Content: prompt})
 
-			if req.InteractiveReply || req.EnableProjectTools || req.EnableDelegationTools || req.Computer != nil || len(req.Tools) > 0 {
-				interactive := req.TriggerKind == "manual" && !req.Tainted
+			if req.InteractiveReply || req.EnableProjectTools || req.EnableDelegationTools || req.Computer != nil || len(req.Tools) > 0 || (interactive && (req.HasAttachments || bots.HasAttachmentReference(req.Prompt))) {
 				role := "agent-tools"
 				resolvedTools := a.resolveBotTools(req.Tools, req.EnableProjectTools, req.EnableDelegationTools, interactive, req.HasAttachments || bots.HasAttachmentReference(req.Prompt))
 				if req.Computer != nil {

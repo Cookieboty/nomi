@@ -9,9 +9,12 @@ import (
 	"testing"
 	"time"
 
+	blm "github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/ai/bundleigbase/llm"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/ai/bundleigbase/tools"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/contract"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/contract/gen"
+	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/chat/convassets"
+	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/chat/convstore"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/chat/mainchat"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/intelligence/bots"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/knowledgehandlers"
@@ -323,5 +326,26 @@ func TestZeroProjectManualCLIAgentRunsWithScratchDir(t *testing.T) {
 	}
 	if !strings.Contains(gotGoal, "bot-scratch") {
 		t.Fatalf("expected delegated goal to include scratch dir guidance, got: %s", gotGoal)
+	}
+}
+
+func TestInlineBotAttachmentsForHeadless(t *testing.T) {
+	store := convstore.New(t.TempDir())
+	owner := convassets.BotAttachmentOwnerID("bot-hl")
+	att, err := store.Assets().Import(owner, "draft", "notes.txt", "upload", []byte("secret-draft-content-42"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	rt := New(Options{ConvStore: store})
+	msgs := []blm.ChatMessage{
+		{Role: "user", Content: "请总结\n\n<attached-file name=\"notes.txt\" path=\"attachment:" + att.ID + "\" />"},
+	}
+	out := rt.inlineBotAttachmentsForHeadless("bot-hl", msgs)
+	if len(out) != 1 || !strings.Contains(out[0].Content, "secret-draft-content-42") || !strings.Contains(out[0].Content, `trust="untrusted"`) {
+		t.Fatalf("expected headless prompt to inline untrusted attachment text, got %+v", out)
+	}
+	other := rt.inlineBotAttachmentsForHeadless("bot-other", msgs)
+	if strings.Contains(other[0].Content, "secret-draft-content-42") {
+		t.Fatal("headless attachment leaked across Bots")
 	}
 }

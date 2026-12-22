@@ -99,8 +99,25 @@ func TestResolveBotToolsAndGrantRequestScope(t *testing.T) {
 	if noProject.grantedInput("fs_read_text", map[string]any{"path": "/tmp/private"}) || noProject.grantedInput("fs_search", map[string]any{"root": "/tmp", "path": "attachment:"}) {
 		t.Fatal("attachment access must not grant access to ordinary files")
 	}
+	for _, bad := range []string{"attachment:", "attachment:../secret", "attachment:a/b", "attachment:bad id"} {
+		if noProject.grantedInput("fs_read_text", map[string]any{"path": bad}) {
+			t.Fatalf("expected invalid attachment ref %q denied", bad)
+		}
+	}
 	if noProject.grantedInput("fs_write_text", map[string]any{"path": "attachment:a1"}) {
 		t.Fatal("expected clean manual Bot without project ops to deny file writes")
+	}
+	if !noProject.grantedInput("view_image", map[string]any{"attachment_id": "a1"}) || !noProject.grantedInput("view_image", map[string]any{"path": "attachment:a1"}) {
+		t.Fatal("expected clean manual Bot to allow view_image for owned attachment refs")
+	}
+	for _, bad := range []map[string]any{
+		{"path": "/tmp/private.png"},
+		{"path": "attachment:../secret"},
+		{"attachment_id": "a1", "path": "attachment:a1"},
+	} {
+		if noProject.grantedInput("view_image", bad) {
+			t.Fatalf("expected view_image denied for %v", bad)
+		}
 	}
 }
 

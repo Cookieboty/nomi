@@ -19,7 +19,7 @@ var (
 	gateRandom     = regexp.MustCompile(`随机|抽签|抽奖|骰子|掷|抛硬币|硬币|选一个|帮我选|random|dice|coin|pick`)
 	gateUndo       = regexp.MustCompile(`撤销|撤回|恢复|还原|改回|回滚|undo|revert|restore`)
 	gatePermission = regexp.MustCompile(`权限|授权|允许|访问|permission|access|allow`)
-	gateFiles      = regexp.MustCompile(`文件|目录|文件夹|桌面|下载|文档|路径|保存|存到|存成|写入|读取|打开|整理|归档|移动|移到|挪|重命名|改名|删除|删掉|新建|创建|废纸篓|回收站|图片|照片|截图|表格|笔记|项目|仓库|发版|工程|~\/|[a-z]:\\|\/users\/|\/home\/|\.(?:md|txt|pdf|docx?|xlsx?|csv|json|png|jpe?g|ts|js|py|go)\b|file|folder|dir|path|desktop|download|document`)
+	gateFiles      = regexp.MustCompile(`attachment:|<attached-file|文件|目录|文件夹|桌面|下载|文档|路径|保存|存到|存成|写入|读取|打开|整理|归档|移动|移到|挪|重命名|改名|删除|删掉|新建|创建|废纸篓|回收站|图片|照片|截图|表格|笔记|项目|仓库|发版|工程|~\/|[a-z]:\\|\/users\/|\/home\/|\.(?:md|txt|pdf|docx?|xlsx?|csv|json|png|jpe?g|ts|js|py|go)\b|file|folder|dir|path|desktop|download|document`)
 	gateDelegate   = regexp.MustCompile(`agents|委派|代码|编程|开发|项目|仓库|工程|发版|bug|修复|报错|测试|重构|部署|需求|审查|调研|网站|网页|应用|插件|功能|实现|claude|codex|grok|gemini|dsh|github|commit|review|research|code|repo|deploy|feature|fix`)
 	// 派出去的事（agent 或后台的 Nomi）：问进度、要停下时也提供查询 / 停止
 	gateFollow = regexp.MustCompile(`后台|派|委派|任务|进度|好了没|好了吗|做完|做好|停下|停止|别做|不用做|取消|background|task|progress|status|stop|cancel`)

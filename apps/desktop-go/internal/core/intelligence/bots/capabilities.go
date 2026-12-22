@@ -153,11 +153,11 @@ func IsProjectTool(name string) bool {
 	return false
 }
 
-// IsAttachmentReadTool identifies the read-only filesystem tools that can
+// IsAttachmentReadTool identifies the read-only filesystem/media tools that can
 // access current conversation attachments through attachment:<id>.
 func IsAttachmentReadTool(name string) bool {
 	switch name {
-	case "fs_list", "fs_stat", "fs_read_text", "fs_search", "fs_summarize":
+	case "fs_list", "fs_stat", "fs_read_text", "fs_search", "fs_summarize", "view_image":
 		return true
 	}
 	return false
@@ -167,6 +167,21 @@ func IsAttachmentReadTool(name string) bool {
 // persisted conversation attachment reference.
 func HasAttachmentReference(text string) bool {
 	return strings.Contains(text, "<attached-file") && strings.Contains(text, "attachment:")
+}
+
+// IsSafeAttachmentID mirrors convassets.validID so attachment permission checks
+// reject path separators, traversal segments, and unexpected characters.
+func IsSafeAttachmentID(id string) bool {
+	if len(id) == 0 || len(id) > 200 {
+		return false
+	}
+	for i := 0; i < len(id); i++ {
+		c := id[i]
+		if !((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '_' || c == '-') {
+			return false
+		}
+	}
+	return true
 }
 
 // SplitCapabilityTools separates personal grants from explicitly allowlisted non-personal tools.
