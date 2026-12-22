@@ -385,7 +385,6 @@ var legacyGoFileSizeLimits = map[string]int{
 	"internal/core/coding/cli/session_history_service.go":     1368,
 	"internal/core/coding/cli/harness/orchestrator_claude.go": 1321,
 	"internal/core/coding/cli/harness/orchestrator_acp.go":    1312,
-	"internal/core/workspace/desktop/permission_broker.go":    1281,
 	"internal/core/workspace/desktop/parse/pdfjs_text.go":     1270,
 	"internal/core/workspace/desktop/parse/pdfjs_font.go":     1253,
 	"internal/core/coding/cli/delegate/core.go":               1220,
