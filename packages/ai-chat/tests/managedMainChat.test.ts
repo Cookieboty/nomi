@@ -966,3 +966,94 @@ it('binding state unknown（需要确认恢复）转换为友好提示，不再�
     client.close();
   }
 });
+
+it('准备期主动取消触发双抛竞态（runtimeCancel 报 unknown + runtimeSend 报 stale）时按已停止收尾', async () => {
+  let state: Record<string, unknown> = { ...base, backend: 'antigravity', generation: 4 };
+  let rejectSend: ((err: Error) => void) | undefined;
+  const update = vi.fn();
+  const client = createTestClient(
+    appContract,
+    {
+      'conversations.runtimeState': () => state,
+      'conversations.messages': () => ({ messages, bytes: 1 }),
+      'conversations.runtimeSend': () =>
+        new Promise<typeof token>((_, reject) => {
+          rejectSend = reject;
+        }),
+      'conversations.runtimeCancel': () => {
+        state = {
+          ...base,
+          backend: 'antigravity',
+          generation: 7,
+          phase: 'canceled',
+          recovery: 'unknown',
+        };
+        const err = new Error('conversationruntime: binding state unknown; caller must resolve');
+        err.name = 'ContractError';
+        (err as { code?: string }).code = 'RUNTIME_FAILED';
+        throw err;
+      },
+    } as never,
+    { caller: { surface: 'chat', trusted: true } },
+  );
+
+  const controller = new AbortController();
+  try {
+    const task = sendManagedConversation(
+      client.api,
+      'c',
+      '今天天气怎么样',
+      update,
+      controller.signal,
+    );
+    await vi.waitFor(() => expect(rejectSend).toBeDefined());
+    controller.abort();
+    const staleErr = new Error(
+      'conversationruntime: event/command does not own the active attempt',
+    );
+    staleErr.name = 'ContractError';
+    (staleErr as { code?: string }).code = 'RUNTIME_STALE';
+    rejectSend!(staleErr);
+    await expect(task).resolves.toBeUndefined();
+    expect(update).toHaveBeenCalledWith(messages);
+  } finally {
+    client.close();
+  }
+});
+
+it('非取消场景下 RUNTIME_STALE / RUNTIME_BUSY / RUNTIME_UNAVAILABLE 转为友好中文提示', async () => {
+  const client = createTestClient(
+    appContract,
+    {
+      'conversations.runtimeState': () => ({ ...base, backend: 'antigravity' }),
+      'conversations.messages': () => ({ messages, bytes: 1 }),
+      'conversations.runtimeSend': () => {
+        const err = new Error('conversationruntime: event/command does not own the active attempt');
+        err.name = 'ContractError';
+        (err as { code?: string }).code = 'RUNTIME_STALE';
+        throw err;
+      },
+    } as never,
+    { caller: { surface: 'chat', trusted: true } },
+  );
+
+  try {
+    let caught: unknown;
+    try {
+      await sendManagedConversation(client.api, 'c', '继续', vi.fn());
+    } catch (e) {
+      caught = e;
+    }
+    const hint = toErrorHint(caught);
+    expect(hint.code).toBe(SDKErrorCodes.E_RUNTIME_STALE);
+    expect(hint.title).toBe('会话状态已更新');
+    expect(hint.description).not.toContain('conversationruntime');
+
+    const busyHint = toErrorHint(
+      formatManagedRuntimeError(Object.assign(new Error('RUNTIME_BUSY'), { code: 'RUNTIME_BUSY' })),
+    );
+    expect(busyHint.description).not.toContain('RUNTIME_BUSY');
+  } finally {
+    client.close();
+  }
+});

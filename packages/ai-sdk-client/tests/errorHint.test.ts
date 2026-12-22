@@ -76,3 +76,26 @@ describe('E_RUNTIME_UNRESOLVED', () => {
     expect(hint.description).toBe('choose how to resume');
   });
 });
+
+describe('managed runtime error hints', () => {
+  it('E_RUNTIME_STALE → 会话状态已更新', () => {
+    const hint = toErrorHint(new SDKError(SDKErrorCodes.E_RUNTIME_STALE, '状态已变化，请重试'));
+    expect(hint.code).toBe(SDKErrorCodes.E_RUNTIME_STALE);
+    expect(hint.title).toBe('会话状态已更新');
+    expect(hint.description).toBe('状态已变化，请重试');
+  });
+
+  it('E_RUNTIME_BUSY → 会话正在处理中', () => {
+    const hint = toErrorHint(new SDKError(SDKErrorCodes.E_RUNTIME_BUSY, '正在执行上一轮'));
+    expect(hint.code).toBe(SDKErrorCodes.E_RUNTIME_BUSY);
+    expect(hint.title).toBe('会话正在处理中');
+    expect(hint.description).toBe('正在执行上一轮');
+  });
+
+  it('E_RUNTIME_UNAVAILABLE → 运行时暂不可用', () => {
+    const hint = toErrorHint(new SDKError(SDKErrorCodes.E_RUNTIME_UNAVAILABLE, '运行时不可用'));
+    expect(hint.code).toBe(SDKErrorCodes.E_RUNTIME_UNAVAILABLE);
+    expect(hint.title).toBe('运行时暂不可用');
+    expect(hint.description).toBe('运行时不可用');
+  });
+});

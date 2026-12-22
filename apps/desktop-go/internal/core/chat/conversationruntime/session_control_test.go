@@ -439,3 +439,77 @@ func TestSessionCancelWithoutAnyOutputDoesNotAppendEmptyAssistantEntry(t *testin
 		t.Fatalf("empty cancel appended unexpected entry: %+v", msgs)
 	}
 }
+
+func TestSessionCancelTurnAfterStaleHealGenerationAdvance(t *testing.T) {
+	t.Run("active_turn_after_rebind", func(t *testing.T) {
+		f := newFakeRuntime("r")
+		entered, release := make(chan struct{}), make(chan struct{})
+		f.setRecovery(func(ctx context.Context, _ RecoveryRequest) RecoveryResult {
+			close(entered)
+			select {
+			case <-ctx.Done():
+				return RecoveryResult{Kind: RecoveryUnknown}
+			case <-release:
+				return RecoveryResult{Kind: RecoveryNew, NativeSessionID: "late_native"}
+			}
+		})
+		c := testSession(t, f, nil)
+		before := c.State().Generation
+		// 模拟 sendWithStaleHeal 在同一会话上先完成重绑 Select（generation +1）
+		expectErrIs(t, c.Select(sessionTarget(f, "r-rebound")), nil)
+		afterSwitch := c.State().Generation
+		if afterSwitch != before+1 {
+			t.Fatalf("generation after switch = %d, want %d", afterSwitch, before+1)
+		}
+		done := make(chan error, 1)
+		go func() {
+			_, err := c.StartAt(context.Background(), Request{MessageID: "u1", TurnID: "turn_u1", Text: "hi"}, afterSwitch)
+			done <- err
+		}()
+		awaitTest(t, entered)
+		// 使用重绑前的 before 代次取消，必须能命中新代次并真正终止准备中的尝试
+		res, err := c.CancelTurn(context.Background(), "turn_u1", before)
+		if errors.Is(err, ErrStaleEvent) {
+			t.Fatalf("CancelTurn rejected rebound active turn as stale: %v", err)
+		}
+		if res.Kind != CancelStopped || c.State().Phase != PhaseCanceled {
+			t.Fatalf("unexpected cancel outcome: res=%+v state=%+v err=%v", res, c.State(), err)
+		}
+		close(release)
+		expectErrIs(t, awaitTest(t, done), ErrStaleEvent)
+		if _, starts, _ := f.counts(); starts != 0 {
+			t.Fatalf("canceled preparation still started runtime: starts=%d", starts)
+		}
+	})
+
+	t.Run("before_start_after_rebind_fences_late_start", func(t *testing.T) {
+		f := newFakeRuntime("r")
+		c := testSession(t, f, nil)
+		before := c.State().Generation
+		expectErrIs(t, c.Select(sessionTarget(f, "r-rebound")), nil)
+		afterSwitch := c.State().Generation
+		res, err := c.CancelTurn(context.Background(), "turn_u1", before)
+		expectErrIs(t, err, nil)
+		if res.Kind != CancelStopped {
+			t.Fatalf("expected CancelStopped, got %+v", res)
+		}
+		if _, err := c.StartAt(context.Background(), Request{MessageID: "u1", TurnID: "turn_u1", Text: "hi"}, afterSwitch); !errors.Is(err, ErrStaleEvent) {
+			t.Fatalf("late StartAt was not fenced after CancelTurn: %v", err)
+		}
+	})
+
+	t.Run("other_completed_turn_still_rejects_stale_cancel", func(t *testing.T) {
+		f := newFakeRuntime("r")
+		c := testSession(t, f, nil)
+		before := c.State().Generation
+		sendFake(t, c, "other")
+		f.call(t, 0).complete(t, "done", Activity{Known: true})
+		genAfter := c.State().Generation
+		if _, err := c.CancelTurn(context.Background(), "turn_u1", before); !errors.Is(err, ErrStaleEvent) {
+			t.Fatalf("expected ErrStaleEvent for unrelated completed turn, got %v", err)
+		}
+		if c.State().Generation != genAfter {
+			t.Fatalf("stale cancel mutated generation: got %d want %d", c.State().Generation, genAfter)
+		}
+	})
+}

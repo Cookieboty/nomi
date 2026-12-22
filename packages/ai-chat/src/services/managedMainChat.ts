@@ -75,9 +75,30 @@ function isRuntimeUnresolvedError(err: unknown): boolean {
   );
 }
 
+function isAbortLikeError(err: unknown): boolean {
+  return err instanceof Error && err.name === 'AbortError';
+}
+
+function isRuntimeBusyError(err: unknown): boolean {
+  const code = errorCodeOf(err);
+  const msg = err instanceof Error ? err.message : String(err);
+  return code === 'RUNTIME_BUSY' || msg.includes('RUNTIME_BUSY');
+}
+
+function isRuntimeUnavailableError(err: unknown): boolean {
+  const code = errorCodeOf(err);
+  const msg = err instanceof Error ? err.message : String(err);
+  return code === 'RUNTIME_UNAVAILABLE' || msg.includes('RUNTIME_UNAVAILABLE');
+}
+
 export function isStaleRuntimeError(err: unknown): boolean {
   const msg = err instanceof Error ? err.message : String(err);
-  return errorCodeOf(err) === 'RUNTIME_STALE' || msg.includes('RUNTIME_STALE');
+  return (
+    errorCodeOf(err) === 'RUNTIME_STALE' ||
+    msg.includes('RUNTIME_STALE') ||
+    msg.includes('does not own the active attempt') ||
+    msg.includes('stale native binding')
+  );
 }
 
 export function formatManagedRuntimeError(err: unknown): string {
@@ -114,6 +135,9 @@ export function formatManagedRuntimeError(err: unknown): string {
 }
 
 export function wrapManagedSendError(err: unknown): Error {
+  if (isAbortLikeError(err)) {
+    return err as Error;
+  }
   if (isRequestTooLargeError(err)) {
     return new SDKError(SDKErrorCodes.E_REQUEST_TOO_LARGE, formatManagedRuntimeError(err), {
       retryable: false,
@@ -125,6 +149,27 @@ export function wrapManagedSendError(err: unknown): Error {
     return new SDKError(
       SDKErrorCodes.E_RUNTIME_UNRESOLVED,
       t('ui.chat-settings.managed-error-unresolved'),
+      { retryable: false, hint: 'dismiss', cause: err },
+    );
+  }
+  if (isStaleRuntimeError(err)) {
+    return new SDKError(SDKErrorCodes.E_RUNTIME_STALE, t('ui.chat-settings.managed-error-stale'), {
+      retryable: false,
+      hint: 'dismiss',
+      cause: err,
+    });
+  }
+  if (isRuntimeBusyError(err)) {
+    return new SDKError(SDKErrorCodes.E_RUNTIME_BUSY, t('ui.chat-settings.managed-error-busy'), {
+      retryable: false,
+      hint: 'dismiss',
+      cause: err,
+    });
+  }
+  if (isRuntimeUnavailableError(err)) {
+    return new SDKError(
+      SDKErrorCodes.E_RUNTIME_UNAVAILABLE,
+      t('ui.chat-settings.managed-error-unavailable'),
       { retryable: false, hint: 'dismiss', cause: err },
     );
   }
@@ -562,10 +607,24 @@ export async function sendManagedConversation(
     }
   }
   const off = api.on('conversations.runtimeChanged', update);
+  let cancelTask: Promise<ManagedRuntimeState | undefined> | undefined;
   const cancel = (): void => {
-    void api.conversations
-      .runtimeCancel({ id, turnId, beforeGeneration: initial.generation })
-      .then(update, reject);
+    const beforeGeneration = token ? Math.max(0, token.generation - 1) : initial.generation;
+    cancelTask = api.conversations.runtimeCancel({ id, turnId, beforeGeneration }).then(
+      (st) => {
+        update(st);
+        return st;
+      },
+      async (cerr) => {
+        if (signal?.aborted && (isRuntimeUnresolvedError(cerr) || isStaleRuntimeError(cerr))) {
+          const st = await api.conversations.runtimeState({ id }).catch(() => undefined);
+          if (st && token) update(st);
+          return st;
+        }
+        reject(cerr);
+        return undefined;
+      },
+    );
   };
   signal?.addEventListener('abort', cancel, { once: true });
   admissionTimer = setTimeout(() => {
@@ -578,25 +637,78 @@ export async function sendManagedConversation(
     const wireText =
       !options?.retry && isCliBackend ? stripInlineTextForPathAttachments(text) : text;
     const wireModelOverride = toWireModelOverride(options?.modelOverride);
-    token = await Promise.race([
-      api.conversations.runtimeSend({
-        id,
-        messageId,
-        turnId,
-        text: wireText,
-        ...(options?.artifactRefs?.length ? { artifactRefs: options.artifactRefs } : {}),
-        expectedGeneration: initial.generation,
-        ...(options?.systemExtra?.trim() ? { systemExtra: options.systemExtra } : {}),
-        ...(options?.customAgentId?.trim() ? { customAgentId: options.customAgentId } : {}),
-        ...(options?.customAgentVars ? { customAgentVars: options.customAgentVars } : {}),
-        ...(wireModelOverride ? { modelOverride: wireModelOverride } : {}),
-        ...(options?.images?.length ? { images: options.images } : {}),
-        ...(options?.retry ? { retry: true } : {}),
-      }),
-      done.then((): never => {
-        throw new Error(t('ui.chat-settings.managed-observation-timeout'));
-      }),
-    ]);
+    try {
+      token = await Promise.race([
+        api.conversations.runtimeSend({
+          id,
+          messageId,
+          turnId,
+          text: wireText,
+          ...(options?.artifactRefs?.length ? { artifactRefs: options.artifactRefs } : {}),
+          expectedGeneration: initial.generation,
+          ...(options?.systemExtra?.trim() ? { systemExtra: options.systemExtra } : {}),
+          ...(options?.customAgentId?.trim() ? { customAgentId: options.customAgentId } : {}),
+          ...(options?.customAgentVars ? { customAgentVars: options.customAgentVars } : {}),
+          ...(wireModelOverride ? { modelOverride: wireModelOverride } : {}),
+          ...(options?.images?.length ? { images: options.images } : {}),
+          ...(options?.retry ? { retry: true } : {}),
+        }),
+        done.then((): never => {
+          throw new Error(t('ui.chat-settings.managed-observation-timeout'));
+        }),
+      ]);
+    } catch (sendErr) {
+      if (signal?.aborted && (isStaleRuntimeError(sendErr) || isRuntimeUnresolvedError(sendErr))) {
+        if (admissionTimer !== undefined) {
+          clearTimeout(admissionTimer);
+          admissionTimer = undefined;
+        }
+        const finalState =
+          (cancelTask ? await cancelTask : undefined) ??
+          (await api.conversations.runtimeState({ id }).catch(() => undefined));
+        resetManagedBaseMessages(baseState);
+        const result = await api.conversations
+          .messages({
+            id,
+            view: 'display',
+            limit: DISPLAY_PAGE_LIMIT,
+            maxBytes: DISPLAY_MAX_BYTES,
+          })
+          .catch(() => undefined);
+        if (result) {
+          options?.onWindowMeta?.({ hasEarlier: Boolean(result.more || result.truncated) });
+          onUpdate(result.messages as unknown as ChatMessage[]);
+        }
+        if (
+          !finalState ||
+          finalState.phase === 'canceled' ||
+          finalState.phase === 'idle' ||
+          finalState.phase === 'completed'
+        ) {
+          settled = true;
+          return;
+        }
+        if (finalState.phase === 'uncertain' || finalState.phase === 'failed-pre-submit') {
+          settled = true;
+          const detail = finalState.detail || finalState.phase;
+          if (
+            isAutoAbandonableState(finalState) &&
+            typeof api.conversations.runtimeResolve === 'function'
+          ) {
+            await api.conversations
+              .runtimeResolve({
+                id,
+                decision: 'abandon',
+                confirm: true,
+                expectedGeneration: finalState.generation,
+              })
+              .catch(() => undefined);
+          }
+          throw wrapManagedSendError(new Error(detail));
+        }
+      }
+      throw sendErr;
+    }
     if (admissionTimer !== undefined) {
       clearTimeout(admissionTimer);
       admissionTimer = undefined;

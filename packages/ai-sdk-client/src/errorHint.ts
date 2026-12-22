@@ -68,6 +68,18 @@ const HINT_TEXT: Partial<Record<SDKErrorCode, { title: string; description: stri
     title: '需要先确认会话恢复方式',
     description: '本次没有发送请求：需要先确认如何恢复上一个会话。',
   },
+  [SDKErrorCodes.E_RUNTIME_STALE]: {
+    title: '会话状态已更新',
+    description: '会话状态已变化，请重试刚才的操作。',
+  },
+  [SDKErrorCodes.E_RUNTIME_BUSY]: {
+    title: '会话正在处理中',
+    description: '当前会话正在执行上一轮请求，请等待完成或先点击停止。',
+  },
+  [SDKErrorCodes.E_RUNTIME_UNAVAILABLE]: {
+    title: '运行时暂不可用',
+    description: '当前 CLI 运行时不可用，请检查安装状态或配置后重试。',
+  },
   [SDKErrorCodes.SEAM_NOT_INJECTED]: {
     title: '依赖未注入',
     description: '缺少对应的运行时依赖（如 ASR / TTS），请确认 Provider 挂载或稍后再试。',

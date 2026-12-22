@@ -89,6 +89,13 @@ func TestHelperAcpProcess(t *testing.T) {
 				send(map[string]any{"jsonrpc": "2.0", "id": req.ID, "error": map[string]any{"code": -32000, "message": "Authentication required"}})
 				continue
 			}
+			if mode == "new_exit" {
+				fmt.Fprintln(os.Stderr, "upstream cloudcode timeout")
+				os.Exit(1)
+			}
+			if mode == "new_hang" {
+				continue
+			}
 			counter++
 			availModes := []any{map[string]any{"id": "default"}}
 			if mode == "set_mode_grok" {
@@ -341,6 +348,8 @@ func TestRecoverClassification(t *testing.T) {
 		{"no_load_cap", cr.Binding{ID: "b1", NativeSessionID: "old-sid"}, cr.RecoveryUnknown, ""},
 		{"hang", cr.Binding{ID: "b1", NativeSessionID: "old-sid"}, cr.RecoveryUnknown, ""},
 		{"new_refused", cr.Binding{}, cr.RecoveryError, ""},
+		{"new_exit", cr.Binding{}, cr.RecoveryError, ""},
+		{"new_hang", cr.Binding{}, cr.RecoveryUnknown, ""},
 		{"init_fail", cr.Binding{}, cr.RecoveryError, ""},
 	}
 	for _, c := range cases {
@@ -348,7 +357,7 @@ func TestRecoverClassification(t *testing.T) {
 			r, release := newHelperRuntime(t, "gemini", c.mode)
 			defer release()
 			timeout := 15 * time.Second
-			if c.mode == "hang" {
+			if c.mode == "hang" || c.mode == "new_hang" {
 				timeout = 300 * time.Millisecond
 			}
 			cctx, cancel := context.WithTimeout(context.Background(), timeout)
@@ -356,6 +365,9 @@ func TestRecoverClassification(t *testing.T) {
 			got := r.Recover(cctx, cr.RecoveryRequest{Token: token, Previous: c.prev})
 			if got.Kind != c.want {
 				t.Fatalf("mode %s: got %s (%s), want %s", c.mode, got.Kind, got.Detail, c.want)
+			}
+			if c.mode == "new_exit" && !strings.Contains(got.Detail, "upstream cloudcode timeout") {
+				t.Fatalf("mode %s: expected stderr detail, got %q", c.mode, got.Detail)
 			}
 			if c.sid != "" && got.NativeSessionID != c.sid {
 				t.Fatalf("mode %s: sid=%q, want %q", c.mode, got.NativeSessionID, c.sid)

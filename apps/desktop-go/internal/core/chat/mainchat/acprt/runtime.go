@@ -482,11 +482,28 @@ func (r *Runtime) Recover(ctx context.Context, q cr.RecoveryRequest) cr.Recovery
 
 	sid, err := r.startNewSession(ctx, w)
 	if err != nil || sid == "" {
+		var failure, stderr string
+		if w != nil {
+			w.mu.Lock()
+			failure, stderr = w.failure, w.stderr
+			w.mu.Unlock()
+		}
 		if ctx.Err() == nil && err != nil && explicitRefusal(err) && w != nil && stop(context.Background(), w) {
-			return cr.RecoveryResult{Kind: cr.RecoveryError, Detail: "official ACP session/new explicitly refused before user input"}
+			detail := "official ACP session/new explicitly refused before user input"
+			if extra := formatFailureDetail(failure, err, stderr, ""); extra != "" {
+				detail += ": " + extra
+			}
+			return cr.RecoveryResult{Kind: cr.RecoveryError, Detail: detail}
+		}
+		if ctx.Err() == nil && (w == nil || stop(ctx, w)) {
+			detail := "official ACP session/new failed before user input"
+			if extra := formatFailureDetail(failure, err, stderr, ""); extra != "" {
+				detail += ": " + extra
+			}
+			return cr.RecoveryResult{Kind: cr.RecoveryError, Detail: detail}
 		}
 		if w != nil && stop(ctx, w) {
-			return cr.RecoveryResult{Kind: cr.RecoveryUnknown, Detail: "official ACP session/new failed before user input"}
+			return cr.RecoveryResult{Kind: cr.RecoveryUnknown, Detail: "official ACP session/new interrupted before user input"}
 		}
 		return cr.RecoveryResult{Kind: cr.RecoveryUnknown, Detail: "ACP startup termination unconfirmed"}
 	}

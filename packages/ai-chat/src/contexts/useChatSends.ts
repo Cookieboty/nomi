@@ -211,7 +211,7 @@ export function useChatSends(options: SendsOptions) {
           throw new Error(t('ui.media.artifact-send-failed'));
       } catch (error) {
         outcome = controller.signal.aborted || isAbortError(error) ? 'stopped' : 'error';
-        dispatch({ type: 'SET_ERROR', payload: errorMessage(error) });
+        if (!isAbortError(error)) dispatch({ type: 'SET_ERROR', payload: errorMessage(error) });
         if (artifactRefs?.length) throw error;
       } finally {
         // 本轮未委派时清掉主进程 turn pin，避免泄漏到下一轮
@@ -300,7 +300,9 @@ export function useChatSends(options: SendsOptions) {
         });
       } catch (error) {
         outcome = controller.signal.aborted || isAbortError(error) ? 'stopped' : 'error';
-        if (turn.isActive()) dispatch({ type: 'SET_ERROR', payload: errorMessage(error) });
+        if (turn.isActive() && !isAbortError(error)) {
+          dispatch({ type: 'SET_ERROR', payload: errorMessage(error) });
+        }
       } finally {
         void clearTurnPin(reqId);
         if (controller.signal.aborted && outcome === 'done') outcome = 'stopped';

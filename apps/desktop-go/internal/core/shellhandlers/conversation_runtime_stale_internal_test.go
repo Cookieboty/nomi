@@ -3,7 +3,9 @@ package shellhandlers
 import (
 	"context"
 	"errors"
+	"sync"
 	"testing"
+	"time"
 
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/contract"
 	cr "github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/chat/conversationruntime"
@@ -114,5 +116,135 @@ func TestSendFailMapsUnknownStateToUnresolved(t *testing.T) {
 	// 其他契约路径（如取消）保持原映射，不随发送路径一起改。
 	if err := runtimeFail(cr.ErrUnknownState); !errors.As(err, &ce) || ce.Code != "RUNTIME_FAILED" {
 		t.Fatalf("runtimeFail changed unexpectedly: %+v", err)
+	}
+}
+
+type staleHealSessionRuntime struct {
+	mu      sync.Mutex
+	entered chan struct{}
+	release chan struct{}
+	cancels int
+}
+
+func (f *staleHealSessionRuntime) Capabilities() cr.Capabilities {
+	return cr.Capabilities{Resume: true, Cancel: true, Approval: true, PermissionModes: []string{"ask"}, Budget: 8192}
+}
+
+func (f *staleHealSessionRuntime) Recover(ctx context.Context, _ cr.RecoveryRequest) cr.RecoveryResult {
+	close(f.entered)
+	select {
+	case <-ctx.Done():
+		return cr.RecoveryResult{Kind: cr.RecoveryUnknown}
+	case <-f.release:
+		return cr.RecoveryResult{Kind: cr.RecoveryNew, NativeSessionID: "rebound_native"}
+	}
+}
+
+func (f *staleHealSessionRuntime) Start(context.Context, cr.RuntimeRequest, func(cr.Event) error) cr.SubmitResult {
+	return cr.SubmitResult{Kind: cr.SubmitNotSent}
+}
+
+func (f *staleHealSessionRuntime) Cancel(context.Context, cr.AttemptToken) cr.CancelResult {
+	f.mu.Lock()
+	f.cancels++
+	f.mu.Unlock()
+	return cr.CancelResult{Kind: cr.CancelStopped, Work: cr.Activity{Known: true}}
+}
+
+func (f *staleHealSessionRuntime) Approve(context.Context, cr.ApprovalDecision) error { return nil }
+
+type staleHealSessionAdapter struct {
+	session *cr.Session
+	rt      *staleHealSessionRuntime
+	backend string
+	first   bool
+}
+
+func (a *staleHealSessionAdapter) State(string) (cr.SessionState, error) {
+	st := a.session.State()
+	st.Backend = a.backend
+	return st, nil
+}
+
+func (a *staleHealSessionAdapter) Resolve(_ string, _ string, _ bool, _ *uint64) error {
+	return errors.New("unexpected resolve")
+}
+
+func (a *staleHealSessionAdapter) Switch(_ context.Context, _ string, opts mainchat.SwitchOptions) (cr.SwitchOutcome, error) {
+	if err := a.session.Select(cr.Target{
+		Runtime: a.rt,
+		Identity: cr.NativeIdentity{
+			DriverID: opts.Backend, Transport: "fake", DriverVersion: "2", ResumeProtocol: "fake",
+			Executable: "/fake/" + opts.Backend, Source: "local", AccountID: "acct", ConfigDir: "/cfg", Cwd: "/cwd", ConfigGen: 2,
+		},
+		Env: cr.CompatibilityKey{Model: "fake", PermissionMode: "ask"},
+	}); err != nil {
+		return cr.SwitchOutcome{}, err
+	}
+	return cr.SwitchOutcome{}, nil
+}
+
+func (a *staleHealSessionAdapter) Send(ctx context.Context, _ string, req cr.Request, expected uint64) (cr.AttemptToken, error) {
+	if !a.first {
+		a.first = true
+		return cr.AttemptToken{}, cr.ErrStaleBinding
+	}
+	return a.session.StartAt(ctx, req, expected)
+}
+
+func TestSendWithStaleHealConcurrentCancelWithInitialGeneration(t *testing.T) {
+	sess, err := cr.NewSession("c", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	rt := &staleHealSessionRuntime{entered: make(chan struct{}), release: make(chan struct{})}
+	if err := sess.Select(cr.Target{
+		Runtime: rt,
+		Identity: cr.NativeIdentity{
+			DriverID: "antigravity", Transport: "fake", DriverVersion: "1", ResumeProtocol: "fake",
+			Executable: "/fake/antigravity", Source: "local", AccountID: "acct", ConfigDir: "/cfg", Cwd: "/cwd", ConfigGen: 1,
+		},
+		Env: cr.CompatibilityKey{Model: "fake", PermissionMode: "ask"},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	before := sess.State().Generation
+	adapter := &staleHealSessionAdapter{session: sess, rt: rt, backend: "antigravity"}
+
+	sendDone := make(chan error, 1)
+	go func() {
+		_, e := sendWithStaleHeal(context.Background(), adapter, "c", cr.Request{MessageID: "u1", TurnID: "turn_u1", Text: "hi"}, before)
+		sendDone <- e
+	}()
+
+	select {
+	case <-rt.entered:
+	case <-time.After(3 * time.Second):
+		t.Fatal("rebound send never entered Recover")
+	}
+
+	// 使用重绑前的 before 代次取消正在准备中的新代次尝试。
+	res, cancelErr := sess.CancelTurn(context.Background(), "turn_u1", before)
+	if errors.Is(cancelErr, cr.ErrStaleEvent) {
+		t.Fatalf("CancelTurn rejected rebound send with ErrStaleEvent: %v", cancelErr)
+	}
+	if res.Kind != cr.CancelStopped || sess.State().Phase != cr.PhaseCanceled {
+		t.Fatalf("unexpected cancel outcome: res=%+v state=%+v err=%v", res, sess.State(), cancelErr)
+	}
+	rt.mu.Lock()
+	cancels := rt.cancels
+	rt.mu.Unlock()
+	if cancels != 1 {
+		t.Fatalf("expected native Cancel to be called once, got %d", cancels)
+	}
+
+	close(rt.release)
+	select {
+	case sendErr := <-sendDone:
+		if !errors.Is(sendErr, cr.ErrStaleEvent) {
+			t.Fatalf("expected canceled sendWithStaleHeal to return ErrStaleEvent, got %v", sendErr)
+		}
+	case <-time.After(3 * time.Second):
+		t.Fatal("canceled sendWithStaleHeal never returned")
 	}
 }

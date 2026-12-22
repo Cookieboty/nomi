@@ -671,7 +671,7 @@ export function useManagedResend({
         });
       } catch (error) {
         outcome = controller.signal.aborted || isAbortError(error) ? 'stopped' : 'error';
-        dispatch({ type: 'SET_ERROR', payload: errorMessage(error) });
+        if (!isAbortError(error)) dispatch({ type: 'SET_ERROR', payload: errorMessage(error) });
       } finally {
         if (controller.signal.aborted && outcome === 'done') outcome = 'stopped';
         const key = convoKey(turn.convoId);
