@@ -137,8 +137,7 @@ it('saves from the marketplace, references a pinned version, then edits the same
     await expect(preview.getByText('继续修改')).toHaveCount(0);
     await c.plugins.setEnabled({ id: 'nomi.artifact-library', enabled: true });
     await expect(page.getByTestId('sidebar-artifact-library')).toBeVisible();
-    await newChat.click();
-    if (menu === 'menu') await page.getByTestId('new-chat-nomi').click();
+    await openNomiChat(page, e);
     await expect(page.getByTestId('document-delivery')).toHaveCount(0);
     write = 'deliver-summary';
     await e.send('deliver-summary');
