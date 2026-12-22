@@ -5,16 +5,11 @@ All notable changes to Nomi. Generated from [changesets](.changeset/) by
 
 ## Unreleased
 
-### Fixes
-
-- **desktop:** 修复 Bot 粘贴、拖入文件时会话错位和流式回复重连丢字的问题，支持读取会话中的 XLSX、DOCX 附件。修复 Codex 兼容性、续聊模型选择、移动端中继退出和知识库检索一致性问题。 (`@nomi-ai/contract` patch)
-- **macOS:** 正式版安装包通过 Apple 公证和 Gatekeeper 校验后才发布。旧签名版本首次升级时打开 DMG，拖入「应用程序」替换一次即可。
-
 ### Maintenance
 
 - **release:** empty changeset after archiving 2.6.7
 
-## 2.6.7 — 2026-12-21
+## 2.6.7 — 2026-12-22
 
 ### Features
 
@@ -24,6 +19,9 @@ All notable changes to Nomi. Generated from [changesets](.changeset/) by
 ### Fixes
 
 - **chat:** 输入框的 Tab 补全优先提示本轮明确的下一步，过滤否定结论、代码示例和截断的长句。Esc 只收起当前会话的提示。 (`@nomi-ai/i18n` patch)
+- **chat,bots,plugins:** 统一 Bot 附件归属与无头 CLI 附件读取、校验工作流可执行步骤并优化控制台与插件空间画板加载；按会话去重非破坏性授权并收紧浏览器接管权限；修复托管会话准备期取消竞态、ACP 启动失败分类及运行时友好错误提示。 (`@nomi-ai/ai-sdk-client` patch, `@nomi-ai/i18n` patch, `@nomi-ai/studio-canvas` patch)
+- **desktop:** 修复 Bot 粘贴、拖入文件时会话错位和流式回复重连丢字的问题，支持读取会话中的 XLSX、DOCX 附件。修复 Codex 兼容性、续聊模型选择、移动端中继退出和知识库检索一致性问题。 (`@nomi-ai/contract` patch)
+- **macOS:** 正式版安装包通过 Apple 公证和 Gatekeeper 校验后才发布。旧签名版本首次升级时打开 DMG，拖入「应用程序」替换一次即可。
 
 ## 2.6.6 — 2026-12-20
 
