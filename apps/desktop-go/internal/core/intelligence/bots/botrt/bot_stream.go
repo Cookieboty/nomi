@@ -401,9 +401,13 @@ func (s *botStreamCollector) flushDeltaLocked() {
 	if svc := s.botsSvc(); svc != nil {
 		payload = svc.RecordLiveStreamDelta(s.runID, s.botID, s.nodeID, delta, fullText)
 	} else {
+		offset := utf16Len(fullText) - utf16Len(delta)
+		if offset < 0 {
+			offset = 0
+		}
 		payload = s.base("delta")
 		payload["text"] = delta
-		payload["offset"] = utf16Len(fullText) - utf16Len(delta)
+		payload["offset"] = offset
 	}
 	if payload != nil {
 		s.app.emitBotRunStream(payload)

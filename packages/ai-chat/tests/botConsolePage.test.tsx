@@ -7,8 +7,16 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vite
 const mockApi = vi.hoisted(() => ({
   hasTransport: vi.fn(() => false),
   on: vi.fn(() => () => {}),
+  hostOnlyListeners: new Set<
+    (files: Array<{ path: string; name: string; url?: string; size?: number }>) => void
+  >(),
   conversations: {
     attachmentImport: vi.fn(async () => ({ id: 'att-report', name: 'report.xlsx' })),
+    attachmentRead: vi.fn(async () => ({
+      attachment: { id: 'att-docx', name: 'report.docx' },
+      data: btoa('docx-preview'),
+    })),
+    attachmentSaveAs: vi.fn(async () => ({ saved: true })),
   },
   bots: {
     list: vi.fn(async () => []),
@@ -59,7 +67,14 @@ vi.mock('../src/services/api', () => ({
   hostDropTargetId: vi.fn(() => ''),
   hostPathForFile: vi.fn(async () => ''),
   isGoHost: vi.fn(() => false),
-  onHostOnlyFiles: vi.fn(() => () => {}),
+  onHostOnlyFiles: vi.fn(
+    (fn: (files: Array<{ path: string; name: string; url?: string; size?: number }>) => void) => {
+      mockApi.hostOnlyListeners.add(fn);
+      return () => {
+        mockApi.hostOnlyListeners.delete(fn);
+      };
+    },
+  ),
   setCurrentHostDropTarget: vi.fn(),
   hasTransport: mockApi.hasTransport,
   api: {
@@ -94,6 +109,7 @@ import { BotChatPanel } from '../src/components/Bots/BotChatPanel';
 import {
   applyBotRuntime,
   extractRunPreviewText,
+  hasExecutableSteps,
   readBotPreview,
   readBotRuntime,
 } from '../src/components/Bots/botDefaults';
@@ -2152,6 +2168,217 @@ describe('BotsPage Console & Panels', () => {
     expect(within(firstComposer).queryByText('dropped.txt')).toBeNull();
   });
 
+  it('renders Bot attachment chips instead of raw XML, previews with Bot owner id, and restores attachments on edit-retry', async () => {
+    const rawMsg =
+      '帮我分析有没有调整的地方\n\n<attached-file name="report.docx" path="attachment:85a901a1fe6c80403b57571b" />';
+    const bot = {
+      id: 'bot-att',
+      name: '小熊饼干',
+      enabled: true,
+      triggers: [],
+      schedulePolicy: { mode: 'serial' as const },
+      playbook: { schemaVersion: 1, nodes: [], edges: [] },
+      capabilities: {},
+      budget: {},
+    };
+    const failedRun = {
+      id: 'run-att-1',
+      botId: 'bot-att',
+      status: 'failed' as const,
+      triggerKind: 'manual',
+      triggerPayload: { message: rawMsg },
+      hopCount: 0,
+      taintedFromExternal: false,
+      usage: { inputTokens: 0, outputTokens: 0, totalTokens: 0, costUsd: 0 },
+      startedAt: Date.now() - 1_000,
+      error: 'boom',
+    };
+    const { extractRunPreviewText } = await import('../src/components/Bots/botDefaults');
+    expect(extractRunPreviewText({ ...failedRun, status: 'completed', error: undefined })).toBe(
+      '帮我分析有没有调整的地方',
+    );
+    expect(
+      extractRunPreviewText({
+        ...failedRun,
+        status: 'completed',
+        error: undefined,
+        triggerPayload: {
+          message:
+            '<attached-file name="report.docx" path="attachment:85a901a1fe6c80403b57571b" />',
+        },
+      }),
+    ).toBe('report.docx');
+
+    const { container } = render(
+      <BotChatPanel
+        bot={bot}
+        runs={[failedRun]}
+        inbox={[]}
+        busy={false}
+        onSendMessage={vi.fn(async () => null)}
+        onGetRunDetail={vi.fn(async () => null)}
+        onCancelRun={vi.fn(async () => {})}
+        onResolveInbox={vi.fn(async () => {})}
+        onInspectXRay={vi.fn()}
+        onSwitchToDag={vi.fn()}
+      />,
+    );
+
+    expect(container.textContent).not.toContain('<attached-file');
+    expect(container.textContent).not.toContain('path="attachment:');
+    expect(screen.getByText('帮我分析有没有调整的地方')).toBeTruthy();
+    const chip = screen.getByTestId('file-chip');
+    expect(chip.textContent).toContain('report.docx');
+
+    fireEvent.click(within(chip).getByRole('button', { name: /report\.docx/ }));
+    await waitFor(() =>
+      expect(mockApi.conversations.attachmentRead).toHaveBeenCalledWith({
+        id: 'bot_manual_bot-att',
+        attachmentId: '85a901a1fe6c80403b57571b',
+      }),
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: /关闭|Close/ }));
+    fireEvent.click(screen.getByRole('button', { name: /编辑后重试|Edit|Retry/ }));
+    const input = screen.getByTestId('bot-chat-input') as HTMLTextAreaElement;
+    expect(input.value).toBe('帮我分析有没有调整的地方');
+    expect(screen.getByTestId('bot-chat-attachments').textContent).toContain('report.docx');
+  });
+
+  it('keeps native host-dropped images in Bot composer attachments', async () => {
+    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockResolvedValue(
+      new Response(new Uint8Array([0x89, 0x50, 0x4e, 0x47]), {
+        status: 200,
+        headers: { 'content-type': 'image/png' },
+      }),
+    );
+    try {
+      const ctrl = createMockController();
+      ctrl.runs = [];
+      mockApi.hasTransport.mockReturnValue(true);
+      render(
+        <BotsPage
+          active
+          controller={ctrl}
+          routeTarget={{ mode: 'studio', botId: 'bot-1', tab: 'chat', nonce: 1 }}
+        />,
+      );
+      await waitFor(() => expect(mockApi.hostOnlyListeners.size).toBeGreaterThan(0));
+      await act(async () => {
+        for (const fn of [...mockApi.hostOnlyListeners]) {
+          fn([{ path: '/tmp/shot.png', name: 'shot.png', url: '/__nomi/drop/shot', size: 4 }]);
+        }
+      });
+      expect(await screen.findByText('shot.png')).toBeTruthy();
+      expect(fetchSpy).toHaveBeenCalledWith('/__nomi/drop/shot');
+    } finally {
+      fetchSpy.mockRestore();
+    }
+  });
+
+  it('rehydrates a live Bot stream when a delta offset creates a gap', async () => {
+    const prevTransport = mockApi.hasTransport.getMockImplementation();
+    const prevOn = mockApi.on.getMockImplementation();
+    const listeners = new Map<string, (ev: unknown) => void>();
+    mockApi.hasTransport.mockReturnValue(true);
+    mockApi.on.mockImplementation(((event: string, cb: (ev: unknown) => void) => {
+      listeners.set(event, cb);
+      return () => {
+        listeners.delete(event);
+      };
+    }) as typeof mockApi.on);
+
+    try {
+      const now = Date.now();
+      const bot = {
+        id: 'bot-gap',
+        name: '缺口测试',
+        enabled: true,
+        triggers: [],
+        schedulePolicy: { mode: 'serial' },
+        budget: { maxStepsPerRun: 10, maxLoopIterations: 3, maxHops: 3 },
+        capabilities: { allowedTools: [] },
+        playbook: {
+          schemaVersion: 1,
+          nodes: [
+            { id: 'n_trigger', type: 'trigger', label: '触发器', position: { x: 0, y: 0 } },
+            { id: 'n_reply', type: 'llm', label: '智能回复', position: { x: 200, y: 0 } },
+          ],
+          edges: [{ id: 'e1', source: 'n_trigger', target: 'n_reply' }],
+        },
+      } as unknown as React.ComponentProps<typeof BotChatPanel>['bot'];
+
+      const runningRun = {
+        id: 'run-gap-1',
+        botId: 'bot-gap',
+        status: 'running',
+        triggerKind: 'manual',
+        triggerPayload: { message: '你好' },
+        hopCount: 0,
+        taintedFromExternal: false,
+        usage: { inputTokens: 0, outputTokens: 0, totalTokens: 0, costUsd: 0 },
+        startedAt: now - 2_000,
+      } as unknown as React.ComponentProps<typeof BotChatPanel>['runs'][number];
+
+      let callCount = 0;
+      const onGetRunDetail = vi.fn(async () => {
+        callCount += 1;
+        return {
+          run: runningRun,
+          checkpoints: [],
+          live: {
+            nodeId: 'n_reply',
+            seq: callCount === 1 ? 1 : 2,
+            text: callCount === 1 ? '甲' : '甲乙',
+            thinking: false,
+            startedAt: now - 2_000,
+            trace: [{ type: 'thinking', text: '思考中', at: now - 1_500, textAt: 0 }],
+          },
+        };
+      });
+
+      const { container } = render(
+        <BotChatPanel
+          bot={bot}
+          runs={[runningRun]}
+          inbox={[]}
+          busy={false}
+          onSendMessage={vi.fn(async () => null)}
+          onGetRunDetail={
+            onGetRunDetail as unknown as React.ComponentProps<typeof BotChatPanel>['onGetRunDetail']
+          }
+          onCancelRun={vi.fn(async () => {})}
+          onResolveInbox={vi.fn(async () => {})}
+          onInspectXRay={vi.fn()}
+          onSwitchToDag={vi.fn()}
+        />,
+      );
+
+      await waitFor(() => expect(container.textContent).toContain('甲'));
+      // Gap: current text length is 1 ("甲"), seq 3 arrives at offset 2 ("丙").
+      act(() => {
+        listeners.get('bots.runStream')?.({
+          runId: 'run-gap-1',
+          botId: 'bot-gap',
+          nodeId: 'n_reply',
+          seq: 3,
+          kind: 'delta',
+          offset: 2,
+          text: '丙',
+        });
+      });
+
+      await waitFor(() => expect(onGetRunDetail).toHaveBeenCalledTimes(2));
+      await waitFor(() => expect(container.textContent).toContain('甲乙丙'));
+      expect(container.textContent).not.toContain('甲丙');
+    } finally {
+      if (prevTransport) mockApi.hasTransport.mockImplementation(prevTransport);
+      else mockApi.hasTransport.mockReturnValue(false);
+      if (prevOn) mockApi.on.mockImplementation(prevOn);
+      else mockApi.on.mockImplementation(() => () => {});
+    }
+  });
+
   it('shows a workflow in the sidebar only while enabled', () => {
     const onOpenChat = vi.fn();
     const onCreate = vi.fn();
@@ -3653,5 +3880,168 @@ describe('BotsPage Console & Panels', () => {
         payload: { mode: 'discard' },
       });
     });
+  });
+
+  it('auto-repairs a trigger-only Bot before sending a chat message', async () => {
+    const ctrl = createMockController();
+    const triggerOnlyBot: BotsDataController['bots'][number] = {
+      ...ctrl.bots[0]!,
+      id: 'bot-trigger-only',
+      name: '小熊饼干',
+      enabled: true,
+      playbook: {
+        schemaVersion: 1,
+        nodes: [
+          {
+            id: 'n_trigger',
+            type: 'trigger',
+            label: '触发器',
+            position: { x: 80, y: 140 },
+            config: { kind: 'manual' },
+          },
+        ],
+        edges: [],
+      },
+    };
+    ctrl.bots = [triggerOnlyBot];
+    ctrl.updateBot = vi.fn(async (next) => {
+      ctrl.bots = [next];
+      return next;
+    });
+    ctrl.triggerManual = vi.fn(async (botId, payload) => ({
+      id: 'run-repaired-1',
+      botId,
+      status: 'queued',
+      triggerKind: 'manual',
+      triggerPayload: payload,
+      startedAt: Date.now(),
+      usage: { inputTokens: 0, outputTokens: 0, totalTokens: 0, costUsd: 0 },
+    }));
+
+    render(
+      <BotsPage
+        active
+        controller={ctrl}
+        routeTarget={{ mode: 'studio', botId: 'bot-trigger-only', tab: 'chat', nonce: 1 }}
+      />,
+    );
+
+    const input = screen.getByTestId('bot-chat-input');
+    fireEvent.change(input, { target: { value: '帮我分析文档' } });
+    fireEvent.keyDown(input, { key: 'Enter' });
+
+    await waitFor(() => {
+      expect(ctrl.updateBot).toHaveBeenCalledTimes(1);
+      expect(ctrl.triggerManual).toHaveBeenCalledWith('bot-trigger-only', {
+        message: '帮我分析文档',
+        text: '帮我分析文档',
+      });
+    });
+    const repaired = (ctrl.updateBot as ReturnType<typeof vi.fn>).mock.calls[0][0];
+    expect(hasExecutableSteps(repaired.playbook)).toBe(true);
+    expect(repaired.playbook.nodes.some((n: { id: string }) => n.id === 'n_reply')).toBe(true);
+    expect(repaired.playbook.edges.some((e: { source: string }) => e.source === 'n_trigger')).toBe(
+      true,
+    );
+  });
+
+  it('shows warning banner and one-click Smart Reply repair for trigger-only DAG', async () => {
+    const ctrl = createMockController();
+    const triggerOnlyBot: BotsDataController['bots'][number] = {
+      ...ctrl.bots[0]!,
+      id: 'bot-dag-empty',
+      name: 'Empty DAG Bot',
+      enabled: true,
+      playbook: {
+        schemaVersion: 1,
+        nodes: [
+          {
+            id: 'n_trigger',
+            type: 'trigger',
+            label: 'Trigger',
+            position: { x: 80, y: 140 },
+            config: { kind: 'manual' },
+          },
+        ],
+        edges: [],
+      },
+    };
+    ctrl.bots = [triggerOnlyBot];
+    ctrl.validateDag = vi.fn(async () => ({
+      valid: true,
+      issues: [
+        {
+          severity: 'warning',
+          nodeId: 'n_trigger',
+          code: 'no_executable_steps',
+          message: 'playbook has no executable step connected after trigger',
+        },
+      ],
+    }));
+
+    render(
+      <BotsPage
+        active
+        controller={ctrl}
+        routeTarget={{ mode: 'studio', botId: 'bot-dag-empty', tab: 'dag', nonce: 1 }}
+      />,
+    );
+
+    const banner = await screen.findByTestId('dag-no-executable-banner');
+    expect(banner).toBeTruthy();
+    expect(screen.getByTestId('dag-warnings-toggle')).toBeTruthy();
+    expect(screen.queryByText(/校验通过|^Valid$/)).toBeNull();
+
+    fireEvent.click(screen.getByTestId('dag-add-starter-reply'));
+    await waitFor(() => {
+      expect(screen.queryByTestId('dag-no-executable-banner')).toBeNull();
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: /保存 Bot|Save Bot/ }));
+    await waitFor(() => expect(ctrl.updateBot).toHaveBeenCalledTimes(1));
+    const saved = (ctrl.updateBot as ReturnType<typeof vi.fn>).mock.calls[0][0];
+    expect(hasExecutableSteps(saved.playbook)).toBe(true);
+    expect(saved.playbook.nodes.some((n: { id: string }) => n.id === 'n_reply')).toBe(true);
+  });
+
+  it('repairs missing reply node when switching runtime on a trigger-only Bot', () => {
+    const triggerOnly: BotsDataController['bots'][number] = {
+      id: 'bot-rt-empty',
+      name: 'Trigger Only',
+      description: 'Helper',
+      enabled: true,
+      triggers: [{ id: 'tr1', kind: 'manual', enabled: true }],
+      schedulePolicy: { mode: 'serial', maxConcurrency: 1 },
+      playbook: {
+        schemaVersion: 1,
+        nodes: [
+          {
+            id: 'n_trigger',
+            type: 'trigger',
+            label: 'Trigger',
+            position: { x: 80, y: 140 },
+            config: { kind: 'manual' },
+          },
+        ],
+        edges: [],
+      },
+      capabilities: {},
+      budget: { maxStepsPerRun: 30, maxLoopIterations: 5, maxHops: 5 },
+    };
+
+    const nextNomi = applyBotRuntime(triggerOnly, { kind: 'nomi', modelRef: 'openai/gpt-4o' });
+    expect(hasExecutableSteps(nextNomi.playbook)).toBe(true);
+    expect(nextNomi.playbook.nodes[1]?.type).toBe('llm');
+    expect(nextNomi.playbook.nodes[1]?.config?.model).toBe('openai/gpt-4o');
+
+    const nextCli = applyBotRuntime(triggerOnly, {
+      kind: 'cli',
+      cli: 'codex',
+      source: 'local',
+    });
+    expect(hasExecutableSteps(nextCli.playbook)).toBe(true);
+    expect(nextCli.playbook.nodes[1]?.type).toBe('agent');
+    expect(nextCli.playbook.nodes[1]?.config?.driver).toBe('codex');
+    expect(nextCli.capabilities.allowedCustomAgents).toEqual(['codex']);
   });
 });

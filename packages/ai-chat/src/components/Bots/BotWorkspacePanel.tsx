@@ -1,7 +1,7 @@
 import { brand } from '@nomi-ai/types';
 import { Button, EmptyState, Icon, Input, Select, t } from '@nomi-ai/ui';
 import { IconPlus, IconRobot, IconTrash } from '@tabler/icons-react';
-import React, { Suspense, useMemo, useState } from 'react';
+import React, { Suspense, useEffect, useMemo, useState } from 'react';
 
 import { providerOverrideActive } from '../../services/providerClient';
 import { confirmDialog } from '../ConfirmDialog';
@@ -9,7 +9,13 @@ import { PanelFallback } from '../PanelFallback';
 import type { SubagentPaneActions } from '../SubagentPane';
 
 import { BotChatPanel } from './BotChatPanel';
-import { findUnboundExternalTriggers, readBotRuntime } from './botDefaults';
+import {
+  ensureBotExecutablePlaybook,
+  ensurePlaybookExecutable,
+  findUnboundExternalTriggers,
+  hasExecutableSteps,
+  readBotRuntime,
+} from './botDefaults';
 import { BotHeaderBar, type BotTab } from './BotHeaderBar';
 import { BotRunsPanel } from './BotRunsPanel';
 import styles from './Bots.module.css';
@@ -104,7 +110,22 @@ export const BotWorkspacePanel: React.FC<BotWorkspacePanelProps> = ({
     [data.runs, effectiveBotId],
   );
 
-  if (!draftBot) {
+  const selectedFlow = draftBot?.workflows?.find((w) => w.id === workflowId);
+  const activeFlow = selectedFlow ?? draftBot;
+  const activeFlowId = selectedFlow?.id ?? 'primary';
+  const activePlaybook = activeFlow?.playbook;
+  const activePlaybookSig = useMemo(
+    () => (activePlaybook ? JSON.stringify(activePlaybook) : ''),
+    [activePlaybook],
+  );
+  useEffect(() => {
+    if (botTab !== 'dag' || !effectiveBotId || !draftBot || !activePlaybook) return;
+    const snapshot = selectedFlow ? { ...draftBot, ...selectedFlow, id: draftBot.id } : draftBot;
+    onScheduleValidate(activePlaybook, snapshot);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [botTab, effectiveBotId, activeFlowId, activePlaybookSig]);
+
+  if (!draftBot || !activeFlow) {
     return (
       <div className={styles.content}>
         <EmptyState
@@ -127,8 +148,6 @@ export const BotWorkspacePanel: React.FC<BotWorkspacePanelProps> = ({
     );
   }
 
-  const selectedFlow = draftBot.workflows?.find((w) => w.id === workflowId);
-  const activeFlow = selectedFlow ?? draftBot;
   const changeFlow = (id: string) => {
     setWorkflowId(id);
     onSetRunDetail(null);
@@ -271,8 +290,19 @@ export const BotWorkspacePanel: React.FC<BotWorkspacePanelProps> = ({
           busy={busy}
           onSendMessage={async (text, workflow) => {
             if (!draftBot.id) return null;
-            return workflow && workflow !== 'primary'
-              ? data.triggerManual(draftBot.id, { message: text, text }, workflow)
+            const targetWorkflow = workflow && workflow !== 'primary' ? workflow : undefined;
+            const sourceBot = activeBot ?? draftBot;
+            const targetPlaybook = targetWorkflow
+              ? (sourceBot.workflows?.find((w) => w.id === targetWorkflow)?.playbook ??
+                sourceBot.playbook)
+              : sourceBot.playbook;
+            if (!hasExecutableSteps(targetPlaybook)) {
+              const repaired = ensureBotExecutablePlaybook(sourceBot, targetWorkflow);
+              const saved = await data.updateBot(repaired);
+              if (!dirty && saved?.id) onClearDraft(saved.id);
+            }
+            return targetWorkflow
+              ? data.triggerManual(draftBot.id, { message: text, text }, targetWorkflow)
               : data.triggerManual(draftBot.id, { message: text, text });
           }}
           onGetRunDetail={data.getRunDetail}
@@ -375,6 +405,19 @@ export const BotWorkspacePanel: React.FC<BotWorkspacePanelProps> = ({
                 );
               }}
               validationIssues={issues}
+              onRepairExecutableStep={() => {
+                const repaired = ensurePlaybookExecutable(activeFlow.playbook, {
+                  triggerKind:
+                    activeFlow.triggers?.[0]?.kind || draftBot.triggers[0]?.kind || 'manual',
+                  roleText: activeFlow.description || draftBot.description,
+                  runtime: readBotRuntime(draftBot),
+                });
+                updateFlow({ playbook: repaired });
+                onScheduleValidate(
+                  repaired,
+                  selectedFlow ? { ...draftBot, ...selectedFlow, id: draftBot.id } : draftBot,
+                );
+              }}
               runDetail={scopedRunDetail}
               onExitXRay={() => onSetRunDetail(null)}
               onGenerateFromPrompt={(prompt) =>

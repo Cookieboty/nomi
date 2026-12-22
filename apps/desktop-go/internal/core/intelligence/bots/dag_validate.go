@@ -174,10 +174,16 @@ func ValidateDAG(dag PlaybookDAG, budget BudgetPolicy, caps CapabilityGrant) Val
 				}
 			}
 		}
+		hasExecutable := false
 		for _, n := range dag.Nodes {
 			if n.ID != "" && !seen[n.ID] {
 				addWarn(n.ID, "unreachable_node", "node is unreachable from trigger nodes")
+			} else if n.ID != "" && n.Type != NodeTrigger {
+				hasExecutable = true
 			}
+		}
+		if !hasExecutable {
+			addWarn(triggerIDs[0], "no_executable_steps", "playbook has no executable step connected after trigger")
 		}
 	}
 
@@ -189,6 +195,59 @@ func ValidateDAG(dag PlaybookDAG, budget BudgetPolicy, caps CapabilityGrant) Val
 		}
 	}
 	return ValidationResult{Valid: valid, Issues: issues}
+}
+
+// DAGHasExecutableSteps reports whether at least one non-trigger node is reachable
+// from any trigger node along valid non-self-loop edges.
+func DAGHasExecutableSteps(dag PlaybookDAG) bool {
+	nodeMap := make(map[string]DAGNode, len(dag.Nodes))
+	adj := make(map[string][]string, len(dag.Nodes))
+	queue := make([]string, 0, 1)
+	seen := make(map[string]bool, len(dag.Nodes))
+	for _, n := range dag.Nodes {
+		id := strings.TrimSpace(n.ID)
+		if id == "" {
+			continue
+		}
+		if _, dup := nodeMap[id]; dup {
+			continue
+		}
+		nodeMap[id] = n
+		if n.Type == NodeTrigger {
+			queue = append(queue, id)
+			seen[id] = true
+		}
+	}
+	if len(queue) == 0 {
+		return false
+	}
+	for _, e := range dag.Edges {
+		if e.Source == e.Target {
+			continue
+		}
+		if _, okSrc := nodeMap[e.Source]; !okSrc {
+			continue
+		}
+		if _, okDst := nodeMap[e.Target]; !okDst {
+			continue
+		}
+		adj[e.Source] = append(adj[e.Source], e.Target)
+	}
+	for len(queue) > 0 {
+		cur := queue[0]
+		queue = queue[1:]
+		for _, nxt := range adj[cur] {
+			if seen[nxt] {
+				continue
+			}
+			if nodeMap[nxt].Type != NodeTrigger {
+				return true
+			}
+			seen[nxt] = true
+			queue = append(queue, nxt)
+		}
+	}
+	return false
 }
 
 func tidSlice(in []string) []string { return in }

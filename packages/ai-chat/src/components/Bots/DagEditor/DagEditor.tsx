@@ -12,6 +12,8 @@ import {
 import '@xyflow/react/dist/style.css';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 
+import { hasExecutableSteps } from '../botDefaults';
+
 import { BotFlowNode } from './BotFlowNode';
 import styles from './DagEditor.module.css';
 import { DagToolbar } from './DagToolbar';
@@ -47,6 +49,7 @@ export interface DagEditorProps {
   onReplayFromStep?: (nodeId: string) => void;
   onOpenHITL?: () => void;
   onExitXRay?: () => void;
+  onRepairExecutableStep?: () => void;
 }
 
 const DagCanvasInner: React.FC<DagEditorProps> = ({
@@ -64,6 +67,7 @@ const DagCanvasInner: React.FC<DagEditorProps> = ({
   onReplayFromStep,
   onOpenHITL,
   onExitXRay,
+  onRepairExecutableStep,
 }) => {
   useLocale();
   const [viewMode, setViewMode] = useState<'canvas' | 'yaml'>('canvas');
@@ -161,10 +165,27 @@ const DagCanvasInner: React.FC<DagEditorProps> = ({
       selectedNode ? runDetail?.checkpoints.find((c) => c.nodeId === selectedNode.id) : undefined,
     [runDetail, selectedNode],
   );
+  const missingExecutableStep = useMemo(() => !hasExecutableSteps(dag), [dag]);
   const errorIssues = useMemo(
     () => validationIssues.filter((i) => i.severity === 'error'),
     [validationIssues],
   );
+  const warningIssues = useMemo(() => {
+    const warnings = validationIssues.filter((i) => i.severity === 'warning');
+    if (missingExecutableStep && !warnings.some((i) => i.code === 'no_executable_steps')) {
+      const triggerNodeId = dag.nodes.find((n) => n.type === 'trigger')?.id;
+      return [
+        ...warnings,
+        {
+          severity: 'warning',
+          nodeId: triggerNodeId,
+          code: 'no_executable_steps',
+          message: String(t('ui.bots.dag-no-executable-steps')),
+        },
+      ];
+    }
+    return warnings;
+  }, [dag.nodes, missingExecutableStep, validationIssues]);
 
   const applyYamlDraft = () => {
     try {
@@ -199,6 +220,8 @@ const DagCanvasInner: React.FC<DagEditorProps> = ({
         viewMode={viewMode}
         paletteOpen={paletteOpen}
         errorIssues={errorIssues}
+        warningIssues={warningIssues}
+        missingExecutableStep={missingExecutableStep}
         showIssues={showIssues}
         onTogglePalette={() => setPaletteOpen((v) => !v)}
         onToggleIssues={() => setShowIssues((v) => !v)}
@@ -206,6 +229,7 @@ const DagCanvasInner: React.FC<DagEditorProps> = ({
         onSwitchMode={switchMode}
         onSave={onSave}
         onTestRun={onTestRun}
+        onRepairExecutableStep={onRepairExecutableStep}
         onFocusNode={(nodeId) => setSelectedNodeId(nodeId)}
       />
 

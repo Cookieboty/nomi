@@ -6,6 +6,7 @@ import {
   IconSend,
   IconSparkles,
   IconSquare,
+  IconX,
 } from '@tabler/icons-react';
 import React, { useCallback, useContext, useEffect, useId, useMemo, useRef, useState } from 'react';
 
@@ -16,7 +17,11 @@ import {
   botAttachmentConversationId,
   persistComposerAttachments,
 } from '../../services/conversationAttachments';
-import { joinFileAttachments, type FileAttachment } from '../../services/fileAttachments';
+import {
+  joinFileAttachments,
+  splitFileAttachments,
+  type FileAttachment,
+} from '../../services/fileAttachments';
 import type { HarnessTraceEvent } from '../../services/harnessClient';
 import type { ConvMessage } from '../../types/conversation';
 import { deriveStatus } from '../../utils/convStatus';
@@ -29,8 +34,9 @@ import { MinimalOpenProvider } from '../Conversation/MinimalSteps';
 import { StatusLine } from '../Conversation/StatusLine';
 import { useTranscriptViewMode } from '../Conversation/transcriptViewContext';
 import { DesktopConfirmDock } from '../DesktopConfirmDock';
+import { FileChipRow } from '../FileAttachment';
 import {
-  addFilesToList,
+  mergeFilesList,
   processHostDroppedFiles,
   processOtherFiles,
 } from '../MessageInput/fileHandlers';
@@ -47,6 +53,7 @@ import {
   extractRunPreviewText,
   extractRunReplyText,
   extractTriggerMessage,
+  isRawTriggerOutput,
   isUnsuccessfulRun,
   writeBotPreview,
 } from './botDefaults';
@@ -75,6 +82,24 @@ interface OptimisticTurn {
   text: string;
   startedAt: number;
 }
+
+const BotUserMessage: React.FC<{ text: string; conversationId?: string }> = ({
+  text,
+  conversationId,
+}) => {
+  const { text: bodyText, files } = useMemo(() => splitFileAttachments(text), [text]);
+  if (!bodyText && files.length === 0) return null;
+  return (
+    <div className={styles.userRow}>
+      <div className={styles.userStack}>
+        {files.length > 0 && (
+          <FileChipRow files={files} conversationId={conversationId} className={styles.userFiles} />
+        )}
+        {bodyText && <div className={styles.userBubble}>{bodyText}</div>}
+      </div>
+    </div>
+  );
+};
 
 const BotRunningBody: React.FC<{
   run: BotRun;
@@ -189,7 +214,20 @@ const BotChatPanelInner: React.FC<BotChatPanelProps> = ({
   const composerRef = useRef<HTMLDivElement>(null);
   const composerDropTargetId = useId();
   const [attachments, setAttachments] = useState<FileAttachment[]>([]);
+  const attachmentsRef = useRef<FileAttachment[]>([]);
   const [attachmentError, setAttachmentError] = useState('');
+  const mountedRef = useRef(true);
+  const rehydratingRef = useRef<Set<string>>(new Set());
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
+  const updateAttachments = useCallback((next: FileAttachment[]) => {
+    attachmentsRef.current = next;
+    setAttachments(next);
+  }, []);
   const [optimistic, setOptimistic] = useState<OptimisticTurn[]>([]);
   const [detailsByRunId, setDetailsByRunId] = useState<Record<string, BotRunDetail>>({});
   const scrollEndRef = useRef<HTMLDivElement | null>(null);
@@ -197,6 +235,10 @@ const BotChatPanelInner: React.FC<BotChatPanelProps> = ({
   const optSeqRef = useRef(0);
 
   const botId = bot.id ?? '';
+  const attachmentOwnerId = useMemo(
+    () => (botId ? botAttachmentConversationId(botId) : undefined),
+    [botId],
+  );
   const confirmCtx = useContext(BotConfirmDockContext);
   const pane = useSubagentPane();
   const hasSideTabs = Boolean(pane && sideTabItems(pane.tabs).length > 0);
@@ -213,7 +255,25 @@ const BotChatPanelInner: React.FC<BotChatPanelProps> = ({
         .sort((a, b) => a.startedAt - b.startedAt),
     [botId, runs],
   );
-  const liveStreams = useBotRunStream(botId, orderedRuns, detailsByRunId);
+  const handleNeedRehydrate = useCallback(
+    (runId: string) => {
+      if (!runId || rehydratingRef.current.has(runId)) return;
+      rehydratingRef.current.add(runId);
+      void onGetRunDetail(runId)
+        .then((detail) => {
+          if (!mountedRef.current || !detail) return;
+          setDetailsByRunId((prev) => ({ ...prev, [runId]: detail }));
+        })
+        .catch(() => {
+          /* ignore background rehydrate failure */
+        })
+        .finally(() => {
+          rehydratingRef.current.delete(runId);
+        });
+    },
+    [onGetRunDetail],
+  );
+  const liveStreams = useBotRunStream(botId, orderedRuns, detailsByRunId, handleNeedRehydrate);
 
   const columnMessages = useMemo<ConvMessage[]>(() => {
     const out: ConvMessage[] = [];
@@ -372,17 +432,26 @@ const BotChatPanelInner: React.FC<BotChatPanelProps> = ({
 
   const latestId = orderedRuns[orderedRuns.length - 1]?.id ?? '';
   const buffered = bufferedAfter === latestId;
-  const fillDraft = (text: string) => {
+  const fillDraft = (rawText: string) => {
     setSendFailed(null);
-    setInput(text);
+    const { text: bodyText, files } = splitFileAttachments(rawText);
+    setInput(bodyText);
+    if (files.length > 0) {
+      updateAttachments(files);
+      setAttachmentError('');
+    }
     inputRef.current?.focus();
   };
 
-  const appendAttachments = useCallback((incoming: FileAttachment[]) => {
-    if (!incoming.length) return;
-    setAttachmentError('');
-    setAttachments((current) => addFilesToList(current, incoming, setAttachmentError));
-  }, []);
+  const appendAttachments = useCallback(
+    (incoming: FileAttachment[]) => {
+      if (!incoming.length) return;
+      const merged = mergeFilesList(attachmentsRef.current, incoming);
+      updateAttachments(merged.files);
+      setAttachmentError(merged.error);
+    },
+    [updateAttachments],
+  );
 
   const takeFiles = useCallback(
     (list: File[]) => {
@@ -395,11 +464,21 @@ const BotChatPanelInner: React.FC<BotChatPanelProps> = ({
 
   const takeHostFiles = useCallback(
     async (list: HostDroppedFile[]) => {
-      if (!active || sending || !bot.enabled || composerRef.current?.closest('[hidden]')) return;
+      if (
+        !active ||
+        sending ||
+        !bot.enabled ||
+        composerRef.current?.closest('[hidden], [inert], [aria-hidden="true"]')
+      ) {
+        return;
+      }
       const files = list.filter((file) => !file.isDir);
       if (!files.length) return;
       const processed = await processHostDroppedFiles(files, setAttachmentError);
-      appendAttachments(processed.files);
+      const imageAttachments = processed.images.length
+        ? await processOtherFiles(processed.images, setAttachmentError)
+        : [];
+      appendAttachments([...processed.files, ...imageAttachments]);
     },
     [active, appendAttachments, bot.enabled, sending],
   );
@@ -441,12 +520,12 @@ const BotChatPanelInner: React.FC<BotChatPanelProps> = ({
         );
       setThinking(route.routing && !workflowId);
       localId = `opt_${++optSeqRef.current}`;
-      setOptimistic((prev) => [...prev, { localId, text: displayText, startedAt: Date.now() }]);
+      setOptimistic((prev) => [...prev, { localId, text: message, startedAt: Date.now() }]);
       if (route.routing && !workflowId) {
         const turn = await route.chat(message);
         setOptimistic((prev) => prev.filter((item) => item.localId !== localId));
         setInput('');
-        setAttachments([]);
+        updateAttachments([]);
         writeBotPreview(botId, turn.reply);
         return;
       }
@@ -458,14 +537,14 @@ const BotChatPanelInner: React.FC<BotChatPanelProps> = ({
         if (['batch', 'reactive'].includes(bot.schedulePolicy.mode)) {
           setBufferedAfter(latestId);
           setInput('');
-          setAttachments([]);
+          updateAttachments([]);
         } else {
           setSendFailed('');
         }
         return;
       }
       setInput('');
-      setAttachments([]);
+      updateAttachments([]);
       if (botId) writeBotPreview(botId, displayText);
       setOptimistic((prev) =>
         prev.map((item) => (item.localId === localId ? { ...item, runId: created.id } : item)),
@@ -573,9 +652,7 @@ const BotChatPanelInner: React.FC<BotChatPanelProps> = ({
                     const task = route.tasks.find((w) => w.id === turn.workflowId);
                     return (
                       <div key={turn.id} className={styles.turn}>
-                        <div className={styles.userRow}>
-                          <div className={styles.userBubble}>{turn.message}</div>
-                        </div>
+                        <BotUserMessage text={turn.message} conversationId={attachmentOwnerId} />
                         <div className={styles.botRow}>
                           <BotAvatar seed={botId || bot.name} icon={bot.icon} size="sm" />
                           <div className={styles.botReply}>
@@ -631,9 +708,7 @@ const BotChatPanelInner: React.FC<BotChatPanelProps> = ({
                       data-testid={`bot-chat-turn-${run.id}`}
                     >
                       {userPrompt && (
-                        <div className={styles.userRow}>
-                          <div className={styles.userBubble}>{userPrompt}</div>
-                        </div>
+                        <BotUserMessage text={userPrompt} conversationId={attachmentOwnerId} />
                       )}
 
                       <div className={styles.botRow}>
@@ -733,7 +808,19 @@ const BotChatPanelInner: React.FC<BotChatPanelProps> = ({
                             <>
                               <div className={styles.botMarkdown}>
                                 <AssistantBody
-                                  text={replyText || t('ui.bots.chat-empty-output')}
+                                  text={
+                                    replyText ||
+                                    (detail?.checkpoints.length &&
+                                    detail.checkpoints.every(
+                                      (cp) =>
+                                        cp.nodeId === 'n_trigger' ||
+                                        isRawTriggerOutput(cp.output) ||
+                                        bot.playbook.nodes.find((n) => n.id === cp.nodeId)?.type ===
+                                          'trigger',
+                                    )
+                                      ? t('ui.bots.chat-empty-trigger-only')
+                                      : t('ui.bots.chat-empty-output'))
+                                  }
                                   trace={settledTrace}
                                   live={false}
                                   endedAt={run.finishedAt ?? undefined}
@@ -789,9 +876,7 @@ const BotChatPanelInner: React.FC<BotChatPanelProps> = ({
 
                 {pendingOptimistic.map((opt) => (
                   <div key={opt.localId} className={styles.turn}>
-                    <div className={styles.userRow}>
-                      <div className={styles.userBubble}>{opt.text}</div>
-                    </div>
+                    <BotUserMessage text={opt.text} conversationId={attachmentOwnerId} />
                     <div className={styles.botRow}>
                       <BotAvatar
                         seed={botId || bot.name}
@@ -976,12 +1061,12 @@ const BotChatPanelInner: React.FC<BotChatPanelProps> = ({
                           className={styles.attachmentRemove}
                           aria-label={t('ui.knowledge-local.remove-file', file.name)}
                           onClick={() =>
-                            setAttachments((current) =>
-                              current.filter((item) => item.id !== file.id),
+                            updateAttachments(
+                              attachmentsRef.current.filter((item) => item.id !== file.id),
                             )
                           }
                         >
-                          ×
+                          <Icon icon={IconX} size={12} />
                         </button>
                       </span>
                     ))}

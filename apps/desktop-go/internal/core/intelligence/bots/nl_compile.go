@@ -68,6 +68,8 @@ Required node configs:
 			val := ValidateDAG(spec.Playbook, spec.Budget, spec.Capabilities)
 			if cron != "" && (len(spec.Triggers) != 1 || spec.Triggers[0].Kind != "schedule" || !spec.Triggers[0].Enabled) {
 				fallbackReason = "model missed the requested schedule"
+			} else if val.Valid && !DAGHasExecutableSteps(spec.Playbook) {
+				fallbackReason = "generated workflow has no executable steps after trigger"
 			} else if val.Valid {
 				return spec, val, nil
 			} else if len(val.Issues) > 0 {
@@ -119,6 +121,9 @@ func PreviewCompiledSpec(prompt, raw string) (ValidationResult, string, bool) {
 			reason = val.Issues[0].Message
 		}
 		return val, reason, false
+	}
+	if !DAGHasExecutableSteps(spec.Playbook) {
+		return val, "generated workflow has no executable steps after trigger", false
 	}
 	return val, "", true
 }
