@@ -147,6 +147,9 @@ type PermissionBroker struct {
 	convGrants map[string]map[string]bool
 	// convCommandCwds：对话 → 「本会话始终执行」过的工作目录；目录里的普通命令不再问
 	convCommandCwds map[string]map[string]bool
+	// convApprovedOps：前台 chat 对话内用户已亲手点击「允许」过的同类命令/操作签名，
+	// 避免同一对话对同一种命令反复弹窗（仅内存，重启清空，跨对话隔离）。
+	convApprovedOps map[string]map[string]bool
 	// rulesSuspendedUntil：读过外部内容后写过文件 → 命令白名单暂停到这个时间（用户亲手确认一次命令就清零）。
 	// 按对话记（convRulesSuspended）；没有对话的（桌面角色窗口等）记在 rulesSuspendedUntil
 	rulesSuspendedUntil float64
@@ -178,7 +181,7 @@ type BrokerOpts struct {
 }
 
 func NewPermissionBroker(file string, envBase GuardEnv, opts BrokerOpts) *PermissionBroker {
-	b := &PermissionBroker{file: file, envBase: envBase, nowFn: opts.Now, sessionAllowed: map[string]bool{}, taint: map[<-chan struct{}]bool{}, convGrants: map[string]map[string]bool{}, convCommandCwds: map[string]map[string]bool{},
+	b := &PermissionBroker{file: file, envBase: envBase, nowFn: opts.Now, sessionAllowed: map[string]bool{}, taint: map[<-chan struct{}]bool{}, convGrants: map[string]map[string]bool{}, convCommandCwds: map[string]map[string]bool{}, convApprovedOps: map[string]map[string]bool{},
 		convRulesSuspended: map[string]float64{}, pending: map[string]*pendingConfirm{}}
 	if b.nowFn == nil {
 		b.nowFn = nowMs
@@ -521,6 +524,9 @@ func (b *PermissionBroker) AuthorizeIn(i AuthorizeInput) Decision {
 		return b.Authorize(i)
 	}
 	mode := b.PermissionMode()
+	if managedMode, ok := managedPermissionModeFrom(i.Signal); ok {
+		mode = managedMode
+	}
 	if mode == "plan" && i.Danger != "read" {
 		return "blocked"
 	}
@@ -566,6 +572,7 @@ func (b *PermissionBroker) SetPolicy(tool string, danger Danger, p any) {
 	b.mu.Lock()
 	b.settings.Policies.Set(tool, SanitizePolicy(danger, p))
 	delete(b.sessionAllowed, tool)
+	b.clearToolConvApprovalsLocked(tool)
 	b.saveLocked()
 	b.mu.Unlock()
 	b.notify()
@@ -660,8 +667,14 @@ func (b *PermissionBroker) Authorize(i AuthorizeInput) Decision {
 	if mode == "auto" && !i.IgnoreMode && !mandatoryBrowserConsent(i) && i.Force == nil && !b.IsTainted(i.Signal) && !hardAutoCmd {
 		return "auto"
 	}
+	conv := tools.ConversationFrom(i.Signal)
 	// 本会话始终执行：这个对话里点过的当前工作目录，后续普通命令直接执行（「逐项确认」模式下不认）
-	if conv := tools.ConversationFrom(i.Signal); conv != "" && mode != "manual" && b.convCommandAllowed(conv, i) {
+	if conv != "" && mode != "manual" && b.convCommandAllowed(conv, i) {
+		return "auto"
+	}
+	// 同对话同类命令/操作去重：前台非「逐项确认」且用户未显式设成「每次询问」时，
+	// 本对话已亲手允许过的同一种命令 / 同站点浏览器操作 / 非破坏性工具不再反复弹窗。
+	if conv != "" && mode != "manual" && !b.explicitAsksAlways(i) && b.convOpApproved(conv, i) {
 		return "auto"
 	}
 	// 命令白名单：用户记过的命令前缀直接执行（跳过 workspace_run 的强制确认）。以下情况不认，照常审核 / 确认：
@@ -669,7 +682,6 @@ func (b *PermissionBroker) Authorize(i AuthorizeInput) Decision {
 	if rule := b.commandRuleFor(i); rule != "" && b.commandRulesApply(i, mode) {
 		return "auto"
 	}
-	conv := tools.ConversationFrom(i.Signal)
 	if i.Approved && i.Force == nil && mode != "manual" && !b.asksAlways(i) {
 		return "auto"
 	}
@@ -801,6 +813,9 @@ func (b *PermissionBroker) promptConfirmWith(i AuthorizeInput, review *CommandRe
 		}
 	}
 	decision, remember, session, req := b.ask(req, i.Signal)
+	if decision == "allowed" && BackgroundFrom(i.Signal) == nil && conv != "" && mode != "manual" && !b.explicitAsksAlways(i) {
+		b.approveConvOp(conv, i)
+	}
 	if decision == "allowed" && session && req.SessionCommand != "" {
 		b.allowConvCommand(conv, i)
 	}
@@ -857,10 +872,30 @@ func (b *PermissionBroker) suspendCommandRules(conv string) {
 	until := b.nowFn() + commandRulesSuspendMs
 	if conv != "" {
 		b.convRulesSuspended[conv] = until
+		if ops := b.convApprovedOps[conv]; ops != nil {
+			for k := range ops {
+				if strings.HasPrefix(k, "cmd:") {
+					delete(ops, k)
+				}
+			}
+		}
 	} else {
 		b.rulesSuspendedUntil = until
 	}
 	b.mu.Unlock()
+}
+
+// explicitAsksAlways：用户显式把这个工具设成了「每次都询问」（不含 ToolDefaultPolicy 默认值）
+func (b *PermissionBroker) explicitAsksAlways(i AuthorizeInput) bool {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	v, ok := b.settings.Policies.Get(i.Tool)
+	if !ok {
+		return false
+	}
+	var raw any
+	_ = json.Unmarshal(v, &raw)
+	return raw != nil && SanitizePolicy(i.Danger, raw) == "ask"
 }
 
 // asksAlways：这个工具的设置是「每次都询问」（用户设的，或浏览器操作这类默认如此的）

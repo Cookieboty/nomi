@@ -11,8 +11,10 @@ import (
 	"unicode/utf8"
 
 	blm "github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/ai/bundleigbase/llm"
+	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/ai/bundleigbase/tools"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/ai/sdk/facade"
 	cr "github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/chat/conversationruntime"
+	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/i18n"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/workspace/desktop"
 	util "github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/jsutil"
 	"github.com/google/uuid"
@@ -84,8 +86,9 @@ func (h *Handlers) ManagedAgentTarget(id string) (cr.Target, error) {
 }
 
 type managedApprovalReply struct {
-	allow        bool
-	allowSession bool
+	allow    bool
+	remember bool
+	session  bool
 }
 
 type agentRun struct {
@@ -337,6 +340,9 @@ func (m *managedAgent) Start(ctx context.Context, r cr.RuntimeRequest, accept fu
 		if !textOnly {
 			mode := mapManagedPermissionMode(m.cfg.PermissionMode)
 			runCtx = desktop.WithManagedPermissionMode(operation, mode)
+			if m.convID != "" {
+				runCtx = tools.WithConversation(runCtx, m.convID)
+			}
 			runCtx = desktop.WithManagedConfirm(runCtx, func(sigCtx context.Context, req desktop.ConfirmRequest) (string, bool, bool, desktop.ConfirmRequest) {
 				if !ack() {
 					return "denied", false, false, req
@@ -356,8 +362,9 @@ func (m *managedAgent) Start(ctx context.Context, r cr.RuntimeRequest, accept fu
 					ID:          req.ID,
 					Tool:        req.Tool,
 					Summary:     req.Summary,
-					ArgsPreview: req.ArgsJSON,
+					ArgsPreview: formatManagedApprovalPreview(req),
 					Danger:      string(req.Danger),
+					Options:     buildManagedApprovalOptions(req),
 				}
 				if req.Review != nil {
 					info.Risk = req.Review.Risk
@@ -371,7 +378,16 @@ func (m *managedAgent) Start(ctx context.Context, r cr.RuntimeRequest, accept fu
 				select {
 				case reply := <-ch:
 					if reply.allow {
-						return "allowed", reply.allowSession, reply.allowSession, req
+						rem, sess := reply.remember, reply.session
+						// 兼容 mobilecp 对非命令可记住卡片发送 "allow_session"
+						if sess && req.SessionCommand == "" && req.Rememberable {
+							rem, sess = true, false
+						}
+						// 兼容外部传入 "allow_always" 但仅支持 sessionCommand 的卡片
+						if rem && !req.Rememberable && req.SessionCommand != "" {
+							rem, sess = false, true
+						}
+						return "allowed", rem, sess, req
 					}
 					return "denied", false, false, req
 				case <-sigCtx.Done():
@@ -715,12 +731,88 @@ func (m *managedAgent) Approve(_ context.Context, d cr.ApprovalDecision) error {
 	if r == nil || ch == nil {
 		return cr.ErrStaleEvent
 	}
-	allowSession := d.Allow && (d.OptionID == "allow_session" || d.OptionID == "allow_always")
+	reply := managedApprovalReply{allow: d.Allow}
+	if d.Allow {
+		switch d.OptionID {
+		case "allow_session":
+			reply.session = true
+		case "allow_always":
+			reply.remember = true
+		}
+	}
 	select {
-	case ch <- managedApprovalReply{allow: d.Allow, allowSession: allowSession}:
+	case ch <- reply:
 	default:
 	}
 	return nil
+}
+
+func buildManagedApprovalOptions(req desktop.ConfirmRequest) []cr.ApprovalOption {
+	if req.SessionCommand == "" && !req.Rememberable {
+		return nil
+	}
+	opts := []cr.ApprovalOption{
+		{ID: "allow_once", Kind: "allow_once", Name: i18n.T("ui.chat-settings.allow")},
+	}
+	if req.SessionCommand != "" {
+		opts = append(opts, cr.ApprovalOption{
+			ID:   "allow_session",
+			Kind: "allow_always",
+			Name: i18n.T("ui.chat-settings.session-command-always"),
+		})
+	}
+	if req.Rememberable {
+		label := i18n.T("ui.chat-settings.sandbox-allow-always")
+		switch {
+		case req.RememberRule != "":
+			label = i18n.T("ui.chat-settings.approval-allow-always-target", req.RememberRule)
+		case req.RememberGroup == "files":
+			label = i18n.T("ui.chat-settings.approval-allow-edits-session")
+		}
+		opts = append(opts, cr.ApprovalOption{
+			ID:   "allow_always",
+			Kind: "allow_always",
+			Name: label,
+		})
+	}
+	opts = append(opts, cr.ApprovalOption{
+		ID:   "reject_once",
+		Kind: "reject_once",
+		Name: i18n.T("ui.chat-settings.deny"),
+	})
+	return opts
+}
+
+func formatManagedApprovalPreview(req desktop.ConfirmRequest) string {
+	if req.Preview != nil {
+		if p := strings.TrimSpace(*req.Preview); p != "" {
+			return p
+		}
+	}
+	raw := strings.TrimSpace(req.ArgsJSON)
+	if raw == "" || raw == "{}" || raw == "null" {
+		return ""
+	}
+	var obj map[string]any
+	if json.Unmarshal([]byte(raw), &obj) == nil && len(obj) > 0 {
+		allScalar := true
+		for _, v := range obj {
+			switch v.(type) {
+			case nil, bool, float64, string:
+			default:
+				allScalar = false
+			}
+			if !allScalar {
+				break
+			}
+		}
+		if allScalar {
+			if compact, err := json.Marshal(obj); err == nil && len(compact) <= 160 {
+				return string(compact)
+			}
+		}
+	}
+	return req.ArgsJSON
 }
 
 func decodeManagedImages(raw []string) []blm.ChatImage {

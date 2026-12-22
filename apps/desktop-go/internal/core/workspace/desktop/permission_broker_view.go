@@ -1,6 +1,9 @@
 package desktop
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
 	"path/filepath"
 	"runtime"
 	"strings"
@@ -43,6 +46,7 @@ func (b *PermissionBroker) ResetAll() {
 	b.sessionAllowed = map[string]bool{}
 	b.convGrants = map[string]map[string]bool{}
 	b.convCommandCwds = map[string]map[string]bool{}
+	b.convApprovedOps = map[string]map[string]bool{}
 	b.convRulesSuspended = map[string]float64{}
 	b.saveLocked()
 	b.mu.Unlock()
@@ -141,4 +145,206 @@ func (b *PermissionBroker) allowConvCommand(conv string, i AuthorizeInput) {
 	}
 	b.convCommandCwds[conv][normalizeCommandCwd(cwd)] = true
 	b.mu.Unlock()
+}
+
+var readOnlyRepeatPrograms = map[string]bool{
+	"cat": true, "head": true, "tail": true, "grep": true, "rg": true,
+	"ag": true, "ack": true, "fd": true, "find": true, "wc": true,
+	"stat": true, "file": true, "which": true, "whereis": true, "uname": true,
+	"whoami": true, "id": true, "date": true, "du": true, "df": true,
+	"ps": true, "lsof": true, "jq": true, "yq": true, "strings": true,
+	"nm": true, "otool": true, "ldd": true, "readelf": true, "diff": true,
+	"cmp": true, "sort": true, "uniq": true, "cut": true, "tr": true,
+	"realpath": true, "dirname": true, "basename": true, "echo": true, "printf": true,
+}
+
+var unsafeFindArgs = map[string]bool{
+	"-exec": true, "-execdir": true, "-ok": true, "-okdir": true,
+	"-delete": true, "-fprint": true, "-fprintf": true, "-fls": true,
+}
+
+var sensitiveArgSubstrings = []string{
+	".ssh/", "id_rsa", "id_ed25519", ".aws/credentials", "keychain",
+}
+
+func parseBrowserArgs(args any) (site string, submit, crossSite bool) {
+	raw, err := json.Marshal(args)
+	if err != nil {
+		return "", false, false
+	}
+	var a struct {
+		Site      string `json:"site"`
+		Submit    bool   `json:"submit"`
+		CrossSite bool   `json:"crossSite"`
+	}
+	if json.Unmarshal(raw, &a) != nil {
+		return "", false, false
+	}
+	return a.Site, a.Submit, a.CrossSite
+}
+
+func parseCodeRunArgs(args any) (language, code string) {
+	raw, err := json.Marshal(args)
+	if err != nil {
+		return "", ""
+	}
+	var a struct {
+		Language string `json:"language"`
+		Code     string `json:"code"`
+	}
+	if json.Unmarshal(raw, &a) != nil {
+		return "", ""
+	}
+	return a.Language, a.Code
+}
+
+func commandRepeatFamily(cmd string) string {
+	if rule, ok := CommandRuleOf(cmd); ok {
+		return "rule:" + rule
+	}
+	if words, ok := commandWords(cmd); ok && len(words) > 0 {
+		if ClassifyCommand(strings.Join(words, " ")) != "" {
+			return ""
+		}
+		prog := words[0]
+		if readOnlyRepeatPrograms[prog] {
+			safe := true
+			for _, a := range words[1:] {
+				if unsafeRuleArg(a) {
+					safe = false
+					break
+				}
+				if prog == "find" && unsafeFindArgs[a] {
+					safe = false
+					break
+				}
+				if prog == "sort" && (a == "-o" || a == "--output" || strings.HasPrefix(a, "--output=")) {
+					safe = false
+					break
+				}
+				low := strings.ToLower(a)
+				for _, sub := range sensitiveArgSubstrings {
+					if strings.Contains(low, sub) {
+						safe = false
+						break
+					}
+				}
+				if !safe {
+					break
+				}
+			}
+			if safe {
+				return "ro:" + prog
+			}
+		}
+	}
+	norm := strings.Join(strings.Fields(cmd), " ")
+	if norm == "" {
+		return ""
+	}
+	return "exact:" + norm
+}
+
+func approvalRepeatKey(i AuthorizeInput) string {
+	if i.IgnoreMode {
+		return ""
+	}
+	if strings.HasPrefix(i.Tool, "browser_") {
+		if i.Tool == "browser_close" {
+			return "browser:browser_close"
+		}
+		site, submit, crossSite := parseBrowserArgs(i.Args)
+		site = strings.ToLower(strings.TrimSpace(site))
+		if submit || crossSite || site == "" {
+			return ""
+		}
+		return "browser:" + i.Tool + ":" + site
+	}
+	if ReviewedTools[i.Tool] {
+		cmd, cwd, ok := parseCommandArgs(i.Args)
+		if !ok {
+			return ""
+		}
+		if cls := ClassifyCommand(cmd); cls == "credential" || cls == "never" || cls == "external" {
+			return ""
+		}
+		family := commandRepeatFamily(cmd)
+		if family == "" {
+			return ""
+		}
+		return "cmd:" + i.Tool + ":" + normalizeCommandCwd(cwd) + ":" + family
+	}
+	if i.Tool == "code_run" {
+		lang, code := parseCodeRunArgs(i.Args)
+		if lang == "javascript" && strings.TrimSpace(code) != "" {
+			sum := sha256.Sum256([]byte(code))
+			return "code:js:" + hex.EncodeToString(sum[:])
+		}
+		return ""
+	}
+	if i.Danger != "destructive" && i.Force == nil {
+		return "tool:" + i.Tool
+	}
+	return ""
+}
+
+func (b *PermissionBroker) convOpApproved(conv string, i AuthorizeInput) bool {
+	key := approvalRepeatKey(i)
+	if key == "" {
+		return false
+	}
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.convApprovedOps[conv][key]
+}
+
+func (b *PermissionBroker) approveConvOp(conv string, i AuthorizeInput) {
+	key := approvalRepeatKey(i)
+	if key == "" || conv == "" {
+		return
+	}
+	b.mu.Lock()
+	if b.convApprovedOps[conv] == nil {
+		b.convApprovedOps[conv] = map[string]bool{}
+	}
+	b.convApprovedOps[conv][key] = true
+	b.mu.Unlock()
+}
+
+func (b *PermissionBroker) clearToolConvApprovalsLocked(tool string) {
+	exactTool := "tool:" + tool
+	browserExact := "browser:" + tool
+	browserPrefix := "browser:" + tool + ":"
+	cmdPrefix := "cmd:" + tool + ":"
+	for _, ops := range b.convApprovedOps {
+		for k := range ops {
+			if k == exactTool || k == browserExact || strings.HasPrefix(k, browserPrefix) || strings.HasPrefix(k, cmdPrefix) || (tool == "code_run" && strings.HasPrefix(k, "code:js:")) {
+				delete(ops, k)
+			}
+		}
+	}
+}
+
+// RevokeConversationBrowserGrants 清除指定对话的浏览器会话授权缓存；
+// site 非空时仅清除该站点，site 为空时清除该对话全部浏览器授权。
+func (b *PermissionBroker) RevokeConversationBrowserGrants(conv, site string) {
+	if conv == "" {
+		return
+	}
+	site = strings.ToLower(strings.TrimSpace(site))
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	ops := b.convApprovedOps[conv]
+	if ops == nil {
+		return
+	}
+	suffix := ":" + site
+	for k := range ops {
+		if !strings.HasPrefix(k, "browser:") {
+			continue
+		}
+		if site == "" || strings.HasSuffix(k, suffix) {
+			delete(ops, k)
+		}
+	}
 }
