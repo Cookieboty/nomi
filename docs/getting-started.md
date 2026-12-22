@@ -22,7 +22,9 @@ Nomi·诺米的官网是 https://withnomi.app。让每一种 AI 能力，都为�
 
 Linux AppImage：`chmod +x Nomi-<版本号>.AppImage && ./Nomi-<版本号>.AppImage`。
 
-macOS 安装包已签名但尚未公证：若提示「已损坏」，先把 Nomi 拖到「应用程序」，再执行 `sudo xattr -dr com.apple.quarantine /Applications/Nomi.app`。Windows 若弹出 SmartScreen，点「更多信息 → 仍要运行」。
+macOS 打开 DMG，将 Nomi 拖到「应用程序」，再从那里打开。首次启动时，macOS 可能会要求确认打开从互联网下载的应用。若系统提示应用已损坏，请从官方 Release 重新下载并核对 `SHA256SUMS`。
+
+Windows 若弹出 SmartScreen，点「更多信息 → 仍要运行」。
 
 ### 首次引导
 
@@ -82,7 +84,9 @@ Download the installer for your system from [GitHub Releases](https://github.com
 
 Linux AppImage: `chmod +x Nomi-<version>.AppImage && ./Nomi-<version>.AppImage`.
 
-The macOS build is signed but not notarized. If macOS says Nomi “is damaged”, move it into Applications, then run `sudo xattr -dr com.apple.quarantine /Applications/Nomi.app`. If Windows shows SmartScreen, click “More info → Run anyway”.
+On macOS, open the DMG and drag Nomi into Applications. Launch it from there. macOS may ask you to confirm the first launch. If macOS reports damage, download a fresh copy from the official release and check it against `SHA256SUMS`.
+
+If Windows shows SmartScreen, click “More info → Run anyway”.
 
 ### First-run onboarding
 

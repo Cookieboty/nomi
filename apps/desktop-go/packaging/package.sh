@@ -7,7 +7,8 @@
 # 环境：
 #   NOMI_VERSION     缺省读仓库根目录 package.json 的 version
 #   SKIP_FRONTEND=1  已构建 frontend/dist 时跳过
-#   MAC_SIGN_IDENTITY  非空 → codesign --options runtime --timestamp（Developer ID，不公证）；空 → ad-hoc（-）
+#   MAC_SIGN_IDENTITY  Developer ID Application 签名身份，留空仅供开发构建
+#   MAC_NOTARY_PROFILE  notarytool 钥匙串凭据名，指定时公证 app 和 DMG，发版必填
 #   WIN_SIGN_PFX / WIN_SIGN_PASSWORD  非空 → signtool 签 Nomi.exe 与安装器（与 2.0.4 同一证书：2.0.4 签过名时
 #                      electron-updater 会校验新安装器的发布者，不一致就拒绝更新）；空 → 不签
 set -euo pipefail
@@ -20,6 +21,10 @@ OUT="$APP/dist-pkg"
 WORK="$APP/dist-pkg/.work-$TARGET"
 VERSION="${NOMI_VERSION:-$(sed -n 's/^  "version": "\(.*\)",$/\1/p' "$ROOT/package.json" | head -1)}"
 LDFLAGS="-s -w -X github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/hostports.AppVersion=$VERSION"
+if [[ "$TARGET" == mac-* && ( "${GITHUB_REF:-}" == refs/tags/v* || "${MAC_NOTARIZE:-}" == 1 || -n "${MAC_NOTARY_PROFILE:-}" ) ]]; then
+  : "${MAC_SIGN_IDENTITY:?macOS 发版缺少 Developer ID Application 签名身份}"
+  : "${MAC_NOTARY_PROFILE:?macOS 发版缺少 Apple 公证凭据}"
+fi
 rm -rf "$WORK"; mkdir -p "$OUT" "$WORK"
 log() { echo "::group::$*" 2>/dev/null || true; echo "== $*"; }
 endg() { echo "::endgroup::" 2>/dev/null || true; }
@@ -70,22 +75,33 @@ mac-arm64|mac-x64)
   plutil -lint "$BUNDLE/Contents/Info.plist"
   log "codesign"
   if [ -n "${MAC_SIGN_IDENTITY:-}" ]; then
-    codesign --force --deep --options runtime --timestamp --entitlements "$HERE/mac/entitlements.plist" \
+    codesign --force --options runtime --timestamp --entitlements "$HERE/mac/entitlements.plist" \
       --sign "$MAC_SIGN_IDENTITY" ${MAC_KEYCHAIN:+--keychain "$MAC_KEYCHAIN"} "$BUNDLE"
   else
     echo "::warning::MAC_SIGN_IDENTITY 为空 → ad-hoc 签名（Gatekeeper 会拦，仅供 CI 验证）"
-    codesign --force --deep --options runtime --entitlements "$HERE/mac/entitlements.plist" --sign - "$BUNDLE"
+    codesign --force --options runtime --entitlements "$HERE/mac/entitlements.plist" --sign - "$BUNDLE"
   fi
   codesign --verify --deep --strict --verbose=2 "$BUNDLE"
   endg
+  if [ -n "${MAC_NOTARY_PROFILE:-}" ]; then
+    log "notarize Nomi.app"
+    bash "$HERE/mac/notarize.sh" "$BUNDLE"
+    endg
+  fi
   if [ "$ARCH" = arm64 ]; then DMG="Nomi-$VERSION-arm64.dmg"; ZIP="Nomi-$VERSION-arm64-mac.zip"
   else DMG="Nomi-$VERSION.dmg"; ZIP="Nomi-$VERSION-mac.zip"; fi
   log "dmg/zip"
-  ( cd "$WORK" && ditto -c -k --sequesterRsrc --keepParent Nomi.app "$OUT/$ZIP" )
-  bash "$HERE/mac/build-dmg.sh" "$BUNDLE" "$ASSETS/icon.icns" "$VERSION" "$OUT/$DMG" "$WORK/dmg-build"
+  # 只从已贴票的 app 生成发布包。DMG 贴票后才移入输出目录，清单哈希覆盖最终字节。
+  ( cd "$WORK" && ditto -c -k --sequesterRsrc --keepParent Nomi.app "$ZIP" )
+  bash "$HERE/mac/build-dmg.sh" "$BUNDLE" "$ASSETS/icon.icns" "$VERSION" "$WORK/$DMG" "$WORK/dmg-build"
   if [ -n "${MAC_SIGN_IDENTITY:-}" ]; then
-    codesign --force --timestamp --sign "$MAC_SIGN_IDENTITY" ${MAC_KEYCHAIN:+--keychain "$MAC_KEYCHAIN"} "$OUT/$DMG"
+    codesign --force --timestamp --identifier "com.cookieboty.nomi.dmg.$ARCH" \
+      --sign "$MAC_SIGN_IDENTITY" ${MAC_KEYCHAIN:+--keychain "$MAC_KEYCHAIN"} "$WORK/$DMG"
   fi
+  if [ -n "${MAC_NOTARY_PROFILE:-}" ]; then
+    bash "$HERE/mac/notarize.sh" "$WORK/$DMG"
+  fi
+  mv "$WORK/$ZIP" "$WORK/$DMG" "$OUT/"
   endg
   ;;
 windows)

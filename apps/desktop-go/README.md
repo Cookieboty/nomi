@@ -90,7 +90,8 @@ apps/desktop-go/packaging/package.sh mac-arm64   # mac-x64 | windows | linux
 
 只在对应平台上跑（mac x64 由 arm64 交叉编译）。产物在 `apps/desktop-go/dist-pkg/`，文件名沿用 2.0.4 的 electron-builder 命名
 （`Nomi-<版本>-arm64.dmg`、`Nomi-Setup-<版本>.exe`、`Nomi-<版本>.AppImage`、`nomi_<版本>_amd64.deb` 等）。
-版本号默认读仓库根目录 `package.json`（`NOMI_VERSION` 覆盖）；`MAC_SIGN_IDENTITY` 非空时用 Developer ID 签名（不公证）。
+版本号默认读仓库根目录 `package.json`（`NOMI_VERSION` 覆盖）。本地 macOS 构建默认使用临时签名，仅供测试。
+正式分发需要同时设置 `MAC_SIGN_IDENTITY` 和 `MAC_NOTARY_PROFILE`，详见[签名与公证](../../docs/RELEASE.md#macos-签名与公证)。
 
 自动更新：读 Release 里的 `latest-go.json`（`packaging/update-manifest.py` 生成），下载并校验 SHA-256；用户点「重启更新」后
 mac 原地替换 Nomi.app 并重新打开（`-mac.zip`，校验签名与 Team ID），Windows 静默运行安装器，Linux 替换 AppImage。

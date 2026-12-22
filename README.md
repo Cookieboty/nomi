@@ -114,11 +114,7 @@ Get the latest builds for macOS, Windows, Linux, Android, and iOS from [GitHub R
 
 Installed desktop copies offer updates in-app.
 
-> **macOS says the app is damaged?** The app is signed but not notarized yet. After moving it to Applications, run:
->
-> ```bash
-> sudo xattr -dr com.apple.quarantine /Applications/Nomi.app
-> ```
+> **macOS** — Open the DMG, drag Nomi to Applications, then launch it from there. If an update opens a DMG after a signing team change, quit Nomi and replace the old copy once.
 >
 > **Windows SmartScreen?** Once you've confirmed the installer came from this repo's Releases, choose "More info → Run anyway".
 

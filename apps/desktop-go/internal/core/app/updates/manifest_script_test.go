@@ -123,7 +123,16 @@ func checkManifest(t *testing.T, path, dir string) manifest {
 			t.Fatalf("%s entry wrong: %+v", key, e)
 		}
 	}
-	// mac 的 file 仍是 dmg（≤ 2.1.2 只认它），update 是原地替换用的 -mac.zip
+	// 旧团队签名的客户端只读 update。必须让它们拿到 DMG，不能走会拒绝跨团队签名的原地替换。
+	var legacy struct {
+		Platforms map[string]struct {
+			File   string          `json:"file"`
+			Update json.RawMessage `json:"update"`
+		} `json:"platforms"`
+	}
+	if err := json.Unmarshal(raw, &legacy); err != nil {
+		t.Fatal(err)
+	}
 	zips := map[string]string{"darwin-arm64": "Nomi-" + v + "-arm64-mac.zip", "darwin-amd64": "Nomi-" + v + "-mac.zip"}
 	for _, key := range []string{"darwin-arm64", "darwin-amd64", "windows-amd64", "linux-amd64", "linux-amd64-deb"} {
 		e, ok := m.Platforms[key]
@@ -132,11 +141,14 @@ func checkManifest(t *testing.T, path, dir string) manifest {
 		}
 		checkEntry(key, e)
 		if zip, mac := zips[key]; mac {
-			if e.Update == nil || e.Update.File != zip {
-				t.Fatalf("%s: update = %+v, want %s", key, e.Update, zip)
+			if old := legacy.Platforms[key]; old.Update != nil || old.File != strings.TrimSuffix(zip, "-mac.zip")+".dmg" {
+				t.Fatalf("%s: legacy client must receive only the DMG, got %+v", key, old)
 			}
-			checkEntry(key+" update", *e.Update)
-		} else if e.Update != nil {
+			if e.MacUpdate == nil || e.MacUpdate.File != zip {
+				t.Fatalf("%s: macUpdate = %+v, want %s", key, e.MacUpdate, zip)
+			}
+			checkEntry(key+" macUpdate", *e.MacUpdate)
+		} else if e.MacUpdate != nil {
 			t.Fatalf("%s: unexpected update entry", key)
 		}
 		k := key
@@ -154,7 +166,7 @@ func checkManifest(t *testing.T, path, dir string) manifest {
 		if m.ReleaseNotes != "" && info.ReleaseNotes != m.ReleaseNotes {
 			t.Fatalf("%s: releaseNotes not passed to UpdateInfo: %v", key, info.ReleaseNotes)
 		}
-		if e.Update != nil {
+		if e.MacUpdate != nil {
 			// 应用可原地替换时选中 zip
 			g.SwapTarget = func() (string, bool) { return "/Applications/Nomi.app", true }
 			if _, err := g.CheckForUpdates(); err != nil {
@@ -163,7 +175,7 @@ func checkManifest(t *testing.T, path, dir string) manifest {
 			g.mu.Lock()
 			p, b := g.pending, g.swapBundle
 			g.mu.Unlock()
-			if p == nil || p.File != e.Update.File || b != "/Applications/Nomi.app" {
+			if p == nil || p.File != e.MacUpdate.File || b != "/Applications/Nomi.app" {
 				t.Fatalf("%s swap: pending %+v bundle %q", key, p, b)
 			}
 		}

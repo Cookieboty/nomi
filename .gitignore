@@ -24,6 +24,21 @@ build/
 .env.test.local
 .env.production.local
 
+# Developer ID signing identities and App Store Connect keys
+*.p12
+*.pfx
+*.p8
+*.key
+*.pem
+*.csr
+*.certSigningRequest
+*.cer
+*.keychain-db
+*.mobileprovision
+p12-password.txt
+NOMI_APPLE_API_*.txt
+Nomi-Signing-Backup-*/
+
 npm-debug.log*
 yarn-debug.log*
 yarn-error.log*

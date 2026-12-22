@@ -6,14 +6,27 @@ set -u
 DMG=$1; OUT=$2; mkdir -p "$OUT"; OUT=$(cd "$OUT" && pwd); R="$OUT/report.md"; ok=1
 HERE="$(cd "$(dirname "$0")" && pwd)"
 { echo "### mac: $(basename "$DMG") ($(stat -f%z "$DMG") bytes)"; } >> "$R"
+if [ "${MAC_NOTARIZE:-}" = 1 ]; then
+  # 在新的 runner 上复验下载的成品，不能依赖打包机的公证缓存。
+  xcrun stapler validate "$DMG" >> "$R" 2>&1 || exit 1
+  spctl --assess --type open --context context:primary-signature --verbose=4 "$DMG" >> "$R" 2>&1 || exit 1
+fi
 MNT=$(hdiutil attach -nobrowse -readonly "$DMG" | awk -F'\t' '/\/Volumes\//{print $NF}' | tail -1)
-rm -rf /Applications/Nomi.app; ditto "$MNT/Nomi.app" /Applications/Nomi.app; hdiutil detach "$MNT" -quiet
+[ -n "$MNT" ] && [ -d "$MNT/Nomi.app" ] || exit 1
+trap 'hdiutil detach "$MNT" -quiet' EXIT
 APP=/Applications/Nomi.app
+[ ! -e "$APP" ] || { echo "Refusing to overwrite $APP" >&2; exit 1; }
+ditto "$MNT/Nomi.app" "$APP" || exit 1
+hdiutil detach "$MNT" -quiet || exit 1
+trap - EXIT
 {
   echo '```'; echo '$ codesign -dv --verbose=4'; codesign -dv --verbose=4 "$APP" 2>&1 | grep -v '^Hash\|CDHash=\|CandidateCDHash'
   echo '$ codesign --verify --deep --strict'; codesign --verify --deep --strict --verbose=2 "$APP" 2>&1
   echo '$ codesign -d --entitlements :-'; codesign -d --entitlements - --xml "$APP" 2>/dev/null | plutil -p - 2>&1
-  echo '$ spctl -a -vv（未公证 → 预期 rejected / Unnotarized Developer ID）'; spctl -a -vv -t exec "$APP" 2>&1
+  if [ "${MAC_NOTARIZE:-}" = 1 ]; then
+    xcrun stapler validate "$APP" 2>&1 || exit 1
+    spctl --assess --type execute --verbose=4 "$APP" 2>&1 || exit 1
+  fi
   echo '$ du -sh'; du -sh "$APP"
   echo '$ lipo -archs'; lipo -archs "$APP/Contents/MacOS/Nomi"
   echo '```'

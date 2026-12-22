@@ -114,11 +114,7 @@ Go + Wails · macOS Apple 芯片安装包约 25 MB · MIT · [源代码](https:/
 
 已安装的桌面版本会在应用内提示更新。
 
-> **macOS 提示「已损坏」？** 当前包已签名但尚未公证。拖到「应用程序」后执行：
->
-> ```bash
-> sudo xattr -dr com.apple.quarantine /Applications/Nomi.app
-> ```
+> **macOS** 打开 DMG，将 Nomi 拖进「应用程序」，从那里启动。签名团队变更后，如果更新时打开了 DMG，请退出 Nomi，拖入并替换旧版一次。
 >
 > **Windows 弹出 SmartScreen？** 确认安装包来自本仓库 Releases 后，选「更多信息 → 仍要运行」。
 

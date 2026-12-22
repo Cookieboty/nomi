@@ -8,6 +8,7 @@ All notable changes to Nomi. Generated from [changesets](.changeset/) by
 ### Fixes
 
 - **desktop:** 修复 Bot 粘贴、拖入文件时会话错位和流式回复重连丢字的问题，支持读取会话中的 XLSX、DOCX 附件。修复 Codex 兼容性、续聊模型选择、移动端中继退出和知识库检索一致性问题。 (`@nomi-ai/contract` patch)
+- **macOS:** 正式版安装包通过 Apple 公证和 Gatekeeper 校验后才发布。旧签名版本首次升级时打开 DMG，拖入「应用程序」替换一次即可。
 
 ### Maintenance
 
