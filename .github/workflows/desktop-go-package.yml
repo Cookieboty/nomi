@@ -61,6 +61,11 @@ jobs:
     outputs:
       version: ${{ steps.ver.outputs.version }}
     steps:
+      - name: check notarize ref
+        if: github.event_name == 'workflow_dispatch' && inputs.notarize && github.ref != 'refs/heads/main' && !startsWith(github.ref, 'refs/tags/v')
+        run: |
+          echo "::error::notarize 试跑只允许在 main 或 v* tag 上执行（当前 ref: $GITHUB_REF）"
+          exit 1
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4
       - uses: actions/setup-node@v4
@@ -113,6 +118,7 @@ jobs:
           printf '%s' "$NOMI_MAC_P12" | base64 --decode > "$P12"
           printf '%s' "$NOMI_APPLE_API_KEY" | base64 --decode > "$P8"
           KC="$RUNNER_TEMP/nomi-sign.keychain-db"; KP="$(uuidgen)"
+          echo "::add-mask::$KP"
           security create-keychain -p "$KP" "$KC"
           security set-keychain-settings -lut 9000 "$KC"
           security unlock-keychain -p "$KP" "$KC"
@@ -150,12 +156,28 @@ jobs:
       - name: codesign -dv
         if: startsWith(matrix.target, 'mac-')
         run: |
-          D=$(ls apps/desktop-go/dist-pkg/*.zip); T=$(mktemp -d); ditto -x -k "$D" "$T"
+          redact() {
+            sed -E \
+              -e 's/^((Authority|origin)=Developer ID Application: ).*(\([A-Z0-9]+\))/\1<redacted> \3/' \
+              -e 's/^((Authority|origin)=Developer ID Application: )([^<].*)/\1<redacted>/' \
+              -e 's/(subject\.CN\] = ")[^"]*(")/\1<redacted>\2/g'
+          }
+          D=$(ls apps/desktop-go/dist-pkg/*.zip); T=$(mktemp -d)
+          trap 'rm -rf "$T"' EXIT
+          ditto -x -k "$D" "$T"
+          INFO=$(codesign -dv --verbose=4 "$T/Nomi.app" 2>&1)
           if [ "$MAC_NOTARIZE" = 1 ]; then
+            printf '%s\n' "$INFO" | grep -qx "TeamIdentifier=$MAC_TEAM_ID" || { echo "::error::Nomi.app TeamIdentifier 不等于 $MAC_TEAM_ID"; exit 1; }
             xcrun stapler validate "$T/Nomi.app"
-            spctl --assess --type execute --verbose=4 "$T/Nomi.app"
+            spctl --assess --type execute --verbose=4 "$T/Nomi.app" 2>&1 | redact
           fi
-          { echo '```'; codesign -dv --verbose=4 "$T/Nomi.app" 2>&1 | grep -v 'Hash'; codesign -d -r- "$T/Nomi.app" 2>&1; lipo -archs "$T/Nomi.app/Contents/MacOS/Nomi"; echo '```'; } | tee -a "$GITHUB_STEP_SUMMARY"
+          {
+            echo '```'
+            printf '%s\n' "$INFO" | grep -v 'Hash' | redact
+            codesign -d -r- "$T/Nomi.app" 2>&1 | redact
+            lipo -archs "$T/Nomi.app/Contents/MacOS/Nomi"
+            echo '```'
+          } | tee -a "$GITHUB_STEP_SUMMARY"
       # 应用内更新用的就是这个 zip：用 updates 包的真实代码解压、校验签名 / Bundle ID / Team ID 并替换一次
       - name: in-place update check (mac)
         if: startsWith(matrix.target, 'mac-')
@@ -170,7 +192,7 @@ jobs:
         if: always() && runner.os == 'macOS' && env.MAC_NOTARIZE == '1'
         run: |
           KC="$RUNNER_TEMP/nomi-sign.keychain-db"
-          if [ -f "$KC" ]; then security delete-keychain "$KC"; fi
+          if [ -f "$KC" ]; then security delete-keychain "$KC" || rm -f "$KC"; fi
       - name: cleanup windows cert
         if: always() && env.WIN_SIGN_PFX != ''
         run: rm -f "$WIN_SIGN_PFX"
@@ -220,9 +242,14 @@ jobs:
         with: { sparse-checkout: apps/desktop-go/ci }
       - uses: actions/download-artifact@v4
         with: { name: 'nomi-go-${{ matrix.target }}', path: pkg }
+      - uses: actions/download-artifact@v4
+        if: matrix.target == 'mac-arm64'
+        with: { name: 'nomi-go-mac-x64', path: pkg-x64 }
       - name: verify mac
         if: runner.os == 'macOS'
-        run: apps/desktop-go/ci/verify-mac.sh "pkg/Nomi-$V-arm64.dmg" shots
+        run: |
+          apps/desktop-go/ci/verify-mac.sh "pkg/Nomi-$V-arm64.dmg" shots
+          apps/desktop-go/ci/verify-mac.sh --static-only "pkg-x64/Nomi-$V.dmg" shots
       - name: verify windows
         if: runner.os == 'Windows'
         shell: pwsh

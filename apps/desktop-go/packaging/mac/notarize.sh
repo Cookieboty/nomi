@@ -5,10 +5,16 @@ target="${1:?usage: notarize.sh <Nomi.app|installer.dmg>}"
 auth=(--keychain-profile "${MAC_NOTARY_PROFILE:?missing notarytool profile}")
 if [ -n "${MAC_KEYCHAIN:-}" ]; then auth+=(--keychain "$MAC_KEYCHAIN"); fi
 
+redact_cert_cn() {
+  sed -E \
+    -e 's/^((Authority|origin)=Developer ID Application: ).*(\([A-Z0-9]+\))/\1<redacted> \3/' \
+    -e 's/^((Authority|origin)=Developer ID Application: )([^<].*)/\1<redacted>/'
+}
+
 case "$target" in
   *.app)
     tmp=$(mktemp -d)
-    trap 'rm -f "$tmp/Nomi.zip"; rmdir "$tmp"' EXIT
+    trap 'rm -rf "$tmp"' EXIT
     upload="$tmp/Nomi.zip"
     ditto -c -k --sequesterRsrc --keepParent "$target" "$upload"
     ;;
@@ -29,8 +35,13 @@ fi
 
 xcrun stapler staple "$target"
 xcrun stapler validate "$target"
-codesign --verify --strict --verbose=2 "$target"
 case "$target" in
-  *.app) spctl --assess --type execute --verbose=4 "$target" ;;
-  *.dmg) spctl --assess --type open --context context:primary-signature --verbose=4 "$target" ;;
+  *.app)
+    codesign --verify --deep --strict --verbose=2 "$target"
+    spctl --assess --type execute --verbose=4 "$target" 2>&1 | redact_cert_cn
+    ;;
+  *.dmg)
+    codesign --verify --strict --verbose=2 "$target"
+    spctl --assess --type open --context context:primary-signature --verbose=4 "$target" 2>&1 | redact_cert_cn
+    ;;
 esac

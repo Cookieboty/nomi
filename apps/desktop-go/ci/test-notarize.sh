@@ -28,20 +28,36 @@ SH
 cat > "$work/spctl" <<'SH'
 #!/usr/bin/env bash
 echo "spctl $*" >> "$TRACE"
+echo "origin=Developer ID Application: Private Name (5MGG282G34)" >&2
+echo "source=Notarized Developer ID" >&2
 test "${FAIL_AT:-}" != gatekeeper
 SH
-printf '#!/bin/sh\nexit 0\n' > "$work/codesign"
+cat > "$work/codesign" <<'SH'
+#!/usr/bin/env bash
+echo "codesign $*" >> "$TRACE"
+exit 0
+SH
 chmod +x "$work/xcrun" "$work/spctl" "$work/codesign"
 
 export SCENARIO=Accepted
-bash "$script" "$work/Nomi.app"
+app_out=$(bash "$script" "$work/Nomi.app" 2>&1)
+printf '%s\n' "$app_out"
+! printf '%s\n' "$app_out" | grep -q 'Private Name'
+printf '%s\n' "$app_out" | grep -Fq 'origin=Developer ID Application: <redacted> (5MGG282G34)'
 grep -q 'notarytool submit .*\.zip$' "$TRACE"
 grep -Fxq "stapler staple $work/Nomi.app" "$TRACE"
+grep -Fxq "codesign --verify --deep --strict --verbose=2 $work/Nomi.app" "$TRACE"
 grep -q 'spctl .*--type execute ' "$TRACE"
 dmg="$work/Nomi Installer.dmg"
-bash "$script" "$dmg"
+: > "$TRACE"
+dmg_out=$(bash "$script" "$dmg" 2>&1)
+printf '%s\n' "$dmg_out"
+! printf '%s\n' "$dmg_out" | grep -q 'Private Name'
+printf '%s\n' "$dmg_out" | grep -Fq 'origin=Developer ID Application: <redacted> (5MGG282G34)'
 grep -Fxq "notarytool submit $dmg" "$TRACE"
 grep -Fxq "stapler validate $dmg" "$TRACE"
+grep -Fxq "codesign --verify --strict --verbose=2 $dmg" "$TRACE"
+if grep -q 'codesign .*--deep' "$TRACE"; then exit 1; fi
 grep -q 'spctl .*--type open ' "$TRACE"
 
 for status in Invalid 'In Progress' timeout; do
