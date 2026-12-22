@@ -139,6 +139,41 @@ func TestConversationFilesUseExistingFilesystemTools(t *testing.T) {
 		}
 	}
 }
+
+func TestBotConversationFilesUseBotOwnerNamespace(t *testing.T) {
+	e := newFileToolEnv(t)
+	owner := botAttachmentOwnerID("bot-1")
+	a, err := e.store.Assets().Import(owner, "draft", "report.csv", "upload", []byte("name,value\nalpha,42\n"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	ref := "attachment:" + a.ID
+	botConversation := "bot:manual:bot-1"
+
+	out, err := e.defs["fs_list"].Execute(context.Background(), u.NewObj("path", "attachment:"), tools.ExecContext{ConversationID: botConversation})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if out.(*u.Obj).Get("ok") != true || !strings.Contains(u.Stringify(out), ref) {
+		t.Fatal(u.Stringify(out))
+	}
+
+	out, err = e.defs["fs_read_text"].Execute(context.Background(), u.NewObj("path", ref), tools.ExecContext{ConversationID: botConversation})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if out.(*u.Obj).Get("ok") != true || !strings.Contains(u.Stringify(out), "alpha,42") {
+		t.Fatal(u.Stringify(out))
+	}
+
+	other, err := e.defs["fs_read_text"].Execute(context.Background(), u.NewObj("path", ref), tools.ExecContext{ConversationID: "bot:manual:bot-2"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if other.(*u.Obj).Get("ok") == true {
+		t.Fatal("attachment leaked between Bot owners")
+	}
+}
 func TestFilesystemReaderRechecksDeletionAndDeliveryIntegrity(t *testing.T) {
 	for _, deletion := range []bool{false, true} {
 		t.Run(map[bool]string{false: "tamper", true: "delete"}[deletion], func(t *testing.T) {

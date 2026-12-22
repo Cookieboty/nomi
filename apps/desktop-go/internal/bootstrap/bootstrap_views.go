@@ -314,11 +314,18 @@ func islandHost(sh shell.Shell, desktopSvc *desktop.Service, isl *island.Service
 
 // sendHostFiles：本机文件路径交给对话页（ai-chat services/api.ts 的 nomi:host-files，按文件名配对）
 // sendHostFiles：detail 是路径数组（粘贴）或 hostdrop.Entry 数组（拖放）
-func sendHostFiles[T string | hostdrop.Entry](sh shell.Shell, paths []T) {
+func sendHostFiles[T string | hostdrop.Entry](
+	sh shell.Shell,
+	paths []T,
+	target *shell.FileDropTarget,
+) {
 	if x, ok := sh.(interface {
 		ExecJS(shell.WindowKind, string)
 	}); ok {
-		b, _ := json.Marshal(paths)
-		x.ExecJS(shell.Chat, "window.dispatchEvent(new CustomEvent('nomi:host-files',{detail:"+string(b)+"}))")
+		payload, _ := json.Marshal(struct {
+			Files  []T                   `json:"files"`
+			Target *shell.FileDropTarget `json:"target,omitempty"`
+		}{Files: paths, Target: target})
+		x.ExecJS(shell.Chat, "window.dispatchEvent(new CustomEvent('nomi:host-files',{detail:"+string(payload)+"}))")
 	}
 }

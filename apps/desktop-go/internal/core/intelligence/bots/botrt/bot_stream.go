@@ -403,7 +403,7 @@ func (s *botStreamCollector) flushDeltaLocked() {
 	} else {
 		payload = s.base("delta")
 		payload["text"] = delta
-		payload["fullText"] = fullText
+		payload["offset"] = utf16Len(fullText) - utf16Len(delta)
 	}
 	if payload != nil {
 		s.app.emitBotRunStream(payload)

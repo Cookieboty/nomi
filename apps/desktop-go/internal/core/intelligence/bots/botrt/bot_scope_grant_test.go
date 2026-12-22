@@ -13,7 +13,7 @@ import (
 
 func TestResolveBotToolsAndGrantRequestScope(t *testing.T) {
 	reg := tools.NewInMemory()
-	for _, name := range []string{"desktop_request_scope", "fs_list", "ask_user"} {
+	for _, name := range []string{"desktop_request_scope", "fs_list", "fs_read_text", "ask_user"} {
 		n := name
 		reg.Register(tools.Definition{
 			Name:    n,
@@ -39,6 +39,22 @@ func TestResolveBotToolsAndGrantRequestScope(t *testing.T) {
 	}
 	if got := app.resolveBotTools([]string{"desktop_request_scope", "fs_list"}, true, false, true); !slices.Contains(got, "desktop_request_scope") {
 		t.Fatalf("expected explicit desktop_request_scope allowed for interactive project bot, got %v", got)
+	}
+	if got := app.resolveBotTools(nil, false, false, true, true); !slices.Contains(got, "fs_read_text") {
+		t.Fatalf("expected clean manual Bot to receive attachment read tools, got %v", got)
+	}
+	if got := app.resolveBotTools(nil, false, false, true); got == nil || len(got) != 0 {
+		t.Fatalf("expected explicit empty allowlist without grants or attachments, got %#v", got)
+	}
+	if got := app.resolveBotTools([]string{"fs_list"}, false, false, true); got == nil || len(got) != 0 {
+		t.Fatalf("expected project tools blocked without a grant or attachments, got %#v", got)
+	}
+	empty := &Runtime{toolRegistry: tools.NewInMemory()}
+	if got := empty.resolveBotTools(nil, false, false, true, true); got == nil || len(got) != 0 {
+		t.Fatalf("expected explicit empty allowlist with no attachment tools, got %#v", got)
+	}
+	if got := app.resolveBotTools(nil, false, false, false); slices.Contains(got, "fs_read_text") {
+		t.Fatalf("expected non-interactive Bot to omit attachment read tools, got %v", got)
 	}
 
 	s, err := bots.NewStore(filepath.Join(t.TempDir(), "grant.db"), nil)
@@ -73,8 +89,18 @@ func TestResolveBotToolsAndGrantRequestScope(t *testing.T) {
 	if (&botWork{store: s, run: "r_sched", lease: "l1"}).granted("desktop_request_scope") {
 		t.Fatal("expected scheduled run denied desktop_request_scope")
 	}
-	if (&botWork{store: s, run: "r_noproj", lease: "l1"}).granted("desktop_request_scope") {
+	noProject := &botWork{store: s, run: "r_noproj", lease: "l1"}
+	if noProject.granted("desktop_request_scope") {
 		t.Fatal("expected projectOps=false bot denied desktop_request_scope")
+	}
+	if !noProject.grantedInput("fs_read_text", map[string]any{"path": "attachment:a1"}) || !noProject.grantedInput("fs_search", map[string]any{"root": "attachment:"}) {
+		t.Fatal("expected clean manual Bot to read conversation attachments")
+	}
+	if noProject.grantedInput("fs_read_text", map[string]any{"path": "/tmp/private"}) || noProject.grantedInput("fs_search", map[string]any{"root": "/tmp", "path": "attachment:"}) {
+		t.Fatal("attachment access must not grant access to ordinary files")
+	}
+	if noProject.grantedInput("fs_write_text", map[string]any{"path": "attachment:a1"}) {
+		t.Fatal("expected clean manual Bot without project ops to deny file writes")
 	}
 }
 

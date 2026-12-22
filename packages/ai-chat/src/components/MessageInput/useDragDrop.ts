@@ -1,11 +1,26 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+﻿import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react';
 
-import { isGoHost, onHostOnlyFiles } from '../../services/api';
+import {
+  currentHostDropTargetId,
+  hostDropTargetId,
+  isGoHost,
+  onHostOnlyFiles,
+  setCurrentHostDropTarget,
+} from '../../services/api';
 import type { HostDroppedFile } from '../../services/api';
+
+function isOnlyVisibleComposer(element: HTMLElement | null): boolean {
+  const visible = Array.from(document.querySelectorAll('[data-nomi-composer-drop-target]')).filter(
+    (node) => !node.closest('[hidden], [inert], [aria-hidden="true"]'),
+  );
+  return visible.length === 1 && visible[0] === element;
+}
 
 export function useDragDrop(
   takeFiles: (list: File[]) => boolean,
   takeHostFiles: (list: HostDroppedFile[]) => Promise<void>,
+  containerRef: RefObject<HTMLElement | null>,
+  dropTargetId: string,
 ) {
   const [dragOver, setDragOver] = useState(false);
 
@@ -16,22 +31,32 @@ export function useDragDrop(
 
   useEffect(
     () =>
-      onHostOnlyFiles((list) => {
+      onHostOnlyFiles((list, target) => {
+        const targetId = hostDropTargetId(target) || currentHostDropTargetId();
+        if (targetId ? targetId !== dropTargetId : !isOnlyVisibleComposer(containerRef.current)) {
+          return;
+        }
         setDragOver(false);
         void takeHostFilesRef.current(list);
       }),
-    [],
+    [containerRef, dropTargetId],
   );
 
-  // Wails 在拖动经过时给 body 加 file-drop-target-active，据此高亮输入框
+  // Wails native drag events add the active class to the exact data-file-drop-target element.
   useEffect(() => {
-    if (!isGoHost() || typeof MutationObserver === 'undefined' || !document.body) return;
-    const body = document.body;
-    const sync = () => setDragOver(body.classList.contains('file-drop-target-active'));
+    if (!isGoHost() || typeof MutationObserver === 'undefined') return;
+    const element = containerRef.current;
+    if (!element) return;
+    const sync = () => {
+      const active = element.classList.contains('file-drop-target-active');
+      setDragOver(active);
+      if (active) setCurrentHostDropTarget(dropTargetId);
+    };
     const mo = new MutationObserver(sync);
-    mo.observe(body, { attributes: true, attributeFilter: ['class'] });
+    mo.observe(element, { attributes: true, attributeFilter: ['class'] });
+    sync();
     return () => mo.disconnect();
-  }, []);
+  }, [containerRef, dropTargetId]);
 
   const takeFilesRef = useRef(takeFiles);
   useLayoutEffect(() => {
@@ -39,32 +64,66 @@ export function useDragDrop(
   }, [takeFiles]);
 
   useEffect(() => {
+    const element = containerRef.current;
+    if (!element) return;
+
     const hasFiles = (e: DragEvent) => !!e.dataTransfer?.types.includes('Files');
-    const onOver = (e: DragEvent) => {
+    const onDragEnter = (e: DragEvent) => {
       if (!hasFiles(e)) return;
       e.preventDefault();
+      setCurrentHostDropTarget(dropTargetId);
       if (e.dataTransfer) e.dataTransfer.dropEffect = 'copy';
       setDragOver(true);
     };
-    const onLeave = (e: DragEvent) => {
-      if (!e.relatedTarget) setDragOver(false);
-    };
-    const onDrop = (e: DragEvent) => {
-      setDragOver(false);
+    const onDragOver = (e: DragEvent) => {
       if (!hasFiles(e)) return;
       e.preventDefault();
-      const files = Array.from(e.dataTransfer?.files ?? []);
-      takeFilesRef.current(files);
+      setCurrentHostDropTarget(dropTargetId);
+      if (e.dataTransfer) e.dataTransfer.dropEffect = 'copy';
+      setDragOver(true);
     };
-    window.addEventListener('dragover', onOver);
-    window.addEventListener('dragleave', onLeave);
-    window.addEventListener('drop', onDrop);
+    const onDragLeave = (e: DragEvent) => {
+      const next = e.relatedTarget;
+      if (!(next instanceof Node) || !element.contains(next)) setDragOver(false);
+    };
+    const onDrop = (e: DragEvent) => {
+      if (!hasFiles(e)) return;
+      e.preventDefault();
+      setCurrentHostDropTarget(dropTargetId);
+      setDragOver(false);
+      takeFilesRef.current(Array.from(e.dataTransfer?.files ?? []));
+    };
+
+    // Keep window-wide drops for a single visible composer. Never guess between
+    // multiple composers or intercept a drop already handled by another target.
+    const onWindowDrag = (e: DragEvent) => {
+      if (!hasFiles(e) || e.defaultPrevented) return;
+      if (e.target instanceof Element && e.target.closest('[data-file-drop-target]')) return;
+      if (!isOnlyVisibleComposer(element)) return;
+      if (e.type === 'drop') onDrop(e);
+      else onDragOver(e);
+    };
+    const onWindowLeave = (e: DragEvent) => {
+      if (!e.relatedTarget) setDragOver(false);
+    };
+
+    element.addEventListener('dragenter', onDragEnter);
+    element.addEventListener('dragover', onDragOver);
+    element.addEventListener('dragleave', onDragLeave);
+    element.addEventListener('drop', onDrop);
+    window.addEventListener('dragover', onWindowDrag);
+    window.addEventListener('drop', onWindowDrag);
+    window.addEventListener('dragleave', onWindowLeave);
     return () => {
-      window.removeEventListener('dragover', onOver);
-      window.removeEventListener('dragleave', onLeave);
-      window.removeEventListener('drop', onDrop);
+      element.removeEventListener('dragenter', onDragEnter);
+      element.removeEventListener('dragover', onDragOver);
+      element.removeEventListener('dragleave', onDragLeave);
+      element.removeEventListener('drop', onDrop);
+      window.removeEventListener('dragover', onWindowDrag);
+      window.removeEventListener('drop', onWindowDrag);
+      window.removeEventListener('dragleave', onWindowLeave);
     };
-  }, []);
+  }, [containerRef, dropTargetId]);
 
   return dragOver;
 }

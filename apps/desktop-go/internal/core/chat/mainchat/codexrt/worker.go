@@ -73,6 +73,7 @@ func officialArgs(cfg Config) []string {
 			args = append(args, "-c", `model="`+model+`"`)
 		}
 		args = appendCodexMcpArgs(args, cfg.McpServers)
+		args = appendCodexWindowsCompatibilityArgs(args)
 		args = append(args, "app-server")
 		return args
 	}
@@ -92,8 +93,25 @@ func officialArgs(cfg Config) []string {
 	args = append(args, launch.Args...)
 	args = append(args, cfg.ExtraArgs...)
 	args = appendCodexMcpArgs(args, cfg.McpServers)
+	args = appendCodexWindowsCompatibilityArgs(args)
 	args = append(args, "app-server")
 	return args
+}
+
+// appendCodexWindowsCompatibilityArgs applies the Windows compatibility setting used when
+// Codex is hosted by Nomi as a detached app-server child. The default elevated
+// backend creates a shared private desktop for each exec_command. On some
+// Windows desktop/session configurations that call fails with ERROR_ACCESS_DENIED
+// (CreateDesktopW ... 5). This keeps Codex's file and permission sandbox while disabling only
+// the private-desktop layer that is incompatible with some host sessions.
+// The second setting falls back from the resumable command process manager in
+// Codex versions where the private-desktop setting is unavailable. Nomi consumes
+// completed command items and does not depend on Codex write_stdin sessions.
+func appendCodexWindowsCompatibilityArgs(args []string) []string {
+	if runtime.GOOS != "windows" {
+		return args
+	}
+	return append(args, "-c", `windows.sandbox_private_desktop=false`, "-c", `features.unified_exec=false`)
 }
 
 // strippedEnv are credential/account overrides the official CLI must never

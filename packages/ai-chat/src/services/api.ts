@@ -66,7 +66,7 @@ export async function recoverHostTransport(timeoutMs = 3000): Promise<boolean> {
 const HOST_FILES_EVENT = 'nomi:host-files';
 const HOST_FILES_TTL_MS = 5_000;
 const HOST_FILES_WAIT_MS = 500;
-let hostDropped: { path: string; at: number }[] = [];
+let hostDropped: { path: string; at: number; targetId?: string }[] = [];
 const hostDropWaiters = new Set<() => void>();
 
 /** 宿主送来的一个拖入文件：本机路径 + 一次性临时地址（拖放时有，粘贴时没有）+ 大小 */
@@ -77,6 +77,36 @@ export interface HostDroppedFile {
   url?: string;
   size?: number;
 }
+
+export interface HostDropTarget {
+  id?: string;
+  attributes?: Record<string, string>;
+}
+
+export const COMPOSER_DROP_TARGET_ATTRIBUTE = 'data-nomi-composer-drop-target';
+
+let currentHostDropTarget = '';
+
+export function setCurrentHostDropTarget(id: string): void {
+  currentHostDropTarget = id;
+}
+
+export function currentHostDropTargetId(): string {
+  return currentHostDropTarget;
+}
+
+export function hostDropTargetId(target: HostDropTarget | undefined): string {
+  return target?.attributes?.[COMPOSER_DROP_TARGET_ATTRIBUTE] ?? '';
+}
+
+function composerDropTargetIdFromNode(node: EventTarget | null): string {
+  if (!(node instanceof Element)) return '';
+  return (
+    node
+      .closest<HTMLElement>(`[${COMPOSER_DROP_TARGET_ATTRIBUTE}]`)
+      ?.getAttribute(COMPOSER_DROP_TARGET_ATTRIBUTE) ?? ''
+  );
+}
 /**
  * macOS / Linux 上 Wails 的原生拖放层接走了 drop：网页收不到 DOM drop、没有 File，只有宿主送来的路径。
  * 宿主事件之后这么久内（以及之前 1 秒内）网页都没收到带文件的 drop / paste，就当作「只有宿主」交给订阅方
@@ -84,15 +114,47 @@ export interface HostDroppedFile {
 const HOST_ONLY_WAIT_MS = 300;
 const DOM_FILES_WINDOW_MS = 1_000;
 let lastDomFilesAt = -Infinity;
-const hostOnlyListeners = new Set<(files: HostDroppedFile[]) => void>();
+const hostOnlyListeners = new Set<(files: HostDroppedFile[], target?: HostDropTarget) => void>();
 
 /** 订阅只有宿主路径的拖入文件（macOS / Linux 的 Go 版）；返回取消函数 */
-export function onHostOnlyFiles(fn: (files: HostDroppedFile[]) => void): () => void {
+export function onHostOnlyFiles(
+  fn: (files: HostDroppedFile[], target?: HostDropTarget) => void,
+): () => void {
   hostOnlyListeners.add(fn);
   return () => hostOnlyListeners.delete(fn);
 }
 
 type HostFileDetail = string | { path?: unknown; url?: unknown; size?: unknown; isDir?: unknown };
+
+function parseHostDropTarget(value: unknown): HostDropTarget | undefined {
+  if (!value || typeof value !== 'object') return undefined;
+  const raw = value as Record<string, unknown>;
+  const attrs = raw.attributes;
+  const attributes =
+    attrs && typeof attrs === 'object'
+      ? Object.fromEntries(
+          Object.entries(attrs as Record<string, unknown>).filter(
+            (entry): entry is [string, string] => typeof entry[1] === 'string',
+          ),
+        )
+      : undefined;
+  const id = typeof raw.id === 'string' ? raw.id : undefined;
+  if (!id && !attributes) return undefined;
+  return { ...(id ? { id } : {}), ...(attributes ? { attributes } : {}) };
+}
+
+export function parseHostFilesEvent(detail: unknown): {
+  files: HostDroppedFile[];
+  target?: HostDropTarget;
+} {
+  if (Array.isArray(detail)) return { files: parseHostFiles(detail) };
+  if (!detail || typeof detail !== 'object') return { files: [] };
+  const event = detail as { files?: unknown; target?: unknown };
+  return {
+    files: parseHostFiles(event.files),
+    target: parseHostDropTarget(event.target),
+  };
+}
 
 /** nomi:host-files 的 detail：路径数组（粘贴）或 {path,url,size,isDir?} 数组（拖放） */
 export function parseHostFiles(detail: unknown): HostDroppedFile[] {
@@ -118,21 +180,21 @@ export function parseHostFiles(detail: unknown): HostDroppedFile[] {
 }
 if (goHostTransport) {
   // 拖放目标：Wails 只把落在 data-file-drop-target 元素上的文件交给宿主
-  const mark = () => document.body?.setAttribute('data-file-drop-target', '');
-  if (document.body) mark();
-  else document.addEventListener('DOMContentLoaded', mark, { once: true });
   // 粘贴的文件 WebKit 不给路径：请宿主读系统剪贴板里的文件路径，同样经 nomi:host-files 送回
   window.addEventListener(
     'paste',
     (e) => {
       if (!e.clipboardData?.files.length) return;
+      const target = composerDropTargetIdFromNode(e.target);
+      setCurrentHostDropTarget(target);
       const w = window as unknown as {
         webkit?: { messageHandlers?: { external?: { postMessage(m: string): void } } };
         chrome?: { webview?: { postMessage(m: string): void } };
       };
       try {
+        const suffix = target ? `:${encodeURIComponent(target)}` : '';
         (w.webkit?.messageHandlers?.external ?? w.chrome?.webview)?.postMessage(
-          'nomi:clipboard-files',
+          `nomi:clipboard-files${suffix}`,
         );
       } catch {
         /* 没有宿主消息通道：粘贴的文件没有路径 */
@@ -143,17 +205,23 @@ if (goHostTransport) {
   // 网页自己收到了带文件的 drop / paste：宿主送来的路径按文件名配对，不另走「只有宿主」
   const markDomFiles = (e: DragEvent | ClipboardEvent) => {
     const files = 'dataTransfer' in e ? e.dataTransfer?.files : e.clipboardData?.files;
-    if (files?.length) lastDomFilesAt = Date.now();
+    if (files?.length) {
+      lastDomFilesAt = Date.now();
+      setCurrentHostDropTarget(composerDropTargetIdFromNode(e.target));
+    }
   };
   window.addEventListener('drop', markDomFiles, true);
   window.addEventListener('paste', markDomFiles, true);
   window.addEventListener(HOST_FILES_EVENT, (e) => {
-    const files = parseHostFiles((e as CustomEvent<unknown>).detail);
+    const { files, target } = parseHostFilesEvent((e as CustomEvent<unknown>).detail);
     if (!files.length) return;
     const now = Date.now();
+    const targetId = hostDropTargetId(target);
     hostDropped = [
       ...hostDropped.filter((d) => now - d.at < HOST_FILES_TTL_MS),
-      ...files.filter((f) => !f.isDir).map((f) => ({ path: f.path, at: now })),
+      ...files
+        .filter((f) => !f.isDir)
+        .map((f) => ({ path: f.path, at: now, targetId: targetId || currentHostDropTarget })),
     ];
     for (const w of [...hostDropWaiters]) w();
     // 目录没有临时地址，只插入路径。剪贴板的纯路径仍由 DOM paste 处理。
@@ -163,7 +231,7 @@ if (goHostTransport) {
       // 这批路径不会再有 File 来配对，从配对缓存里拿掉
       const taken = new Set(files.map((f) => f.path));
       hostDropped = hostDropped.filter((d) => !taken.has(d.path));
-      for (const fn of [...hostOnlyListeners]) fn(files);
+      for (const fn of [...hostOnlyListeners]) fn(files, target);
     }, HOST_ONLY_WAIT_MS);
   });
 }
@@ -171,10 +239,13 @@ if (goHostTransport) {
 const baseName = (p: string) => p.split(/[\\/]/).pop() ?? '';
 
 /** 取出（并消费）一个文件名相同、还没过期的宿主路径 */
-function takeHostDropped(name: string): string {
+function takeHostDropped(name: string, targetId = currentHostDropTarget): string {
   const now = Date.now();
   const i = hostDropped.findIndex(
-    (d) => now - d.at < HOST_FILES_TTL_MS && baseName(d.path) === name,
+    (d) =>
+      now - d.at < HOST_FILES_TTL_MS &&
+      baseName(d.path) === name &&
+      (!targetId || !d.targetId || d.targetId === targetId),
   );
   if (i < 0) return '';
   const [hit] = hostDropped.splice(i, 1);
@@ -187,11 +258,12 @@ function takeHostDropped(name: string): string {
  */
 export async function hostPathForFile(file: File): Promise<string> {
   if (typeof window === 'undefined' || !goHostTransport) return '';
-  const hit = takeHostDropped(file.name);
+  const targetId = currentHostDropTarget;
+  const hit = takeHostDropped(file.name, targetId);
   if (hit) return hit;
   return new Promise<string>((resolve) => {
     const done = () => {
-      const p = takeHostDropped(file.name);
+      const p = takeHostDropped(file.name, targetId);
       if (!p) return;
       hostDropWaiters.delete(done);
       clearTimeout(timer);

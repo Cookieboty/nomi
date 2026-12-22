@@ -134,15 +134,47 @@ func TestVectorCacheClearsRemovedEntriesAndSupportsReplacement(t *testing.T) {
 	if !idx.vecValid || len(idx.vecCache) != 2 {
 		t.Fatalf("expected two cached vectors, valid=%v len=%d", idx.vecValid, len(idx.vecCache))
 	}
+	var seqBefore int64
+	if err := idx.db.QueryRow("SELECT seq FROM docs WHERE id = ?", "d1").Scan(&seqBefore); err != nil {
+		t.Fatal(err)
+	}
 	put("d1", 2)
 	if len(idx.vecCache) != 3 {
 		t.Fatalf("replacement should refresh cache, got %d entries", len(idx.vecCache))
+	}
+	var seqAfter int64
+	if err := idx.db.QueryRow("SELECT seq FROM docs WHERE id = ?", "d1").Scan(&seqAfter); err != nil {
+		t.Fatal(err)
+	}
+	if seqAfter != seqBefore {
+		t.Fatalf("updating a document changed seq from %d to %d", seqBefore, seqAfter)
 	}
 	idx.Remove("d1")
 	for _, entry := range idx.vecCache[:cap(idx.vecCache)] {
 		if entry.docID == "d1" || entry.vec != nil && entry.docID == "d1" {
 			t.Fatalf("removed document remains referenced in vector cache: %+v", entry)
 		}
+	}
+}
+
+func TestVectorCacheRemembersOverBudgetDecisionUntilMutation(t *testing.T) {
+	idx := NewIndex("")
+	t.Cleanup(func() { _ = idx.Close() })
+	idx.vecMu.Lock()
+	idx.vecBudgetKnown = true
+	idx.vecOverBudget = true
+	idx.vecValid = false
+	idx.vecMu.Unlock()
+	entries, cached := idx.ensureVecCacheLocked()
+	if cached || entries != nil {
+		t.Fatalf("over-budget cache should stay disabled, cached=%v entries=%v", cached, entries)
+	}
+	idx.Put(&DocRec{ID: "d1", SourceID: "s1", Status: "ok"})
+	idx.vecMu.Lock()
+	known, over := idx.vecBudgetKnown, idx.vecOverBudget
+	idx.vecMu.Unlock()
+	if known || over {
+		t.Fatalf("mutation must invalidate the cached budget decision, known=%v over=%v", known, over)
 	}
 }
 

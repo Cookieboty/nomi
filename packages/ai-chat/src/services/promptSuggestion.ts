@@ -22,6 +22,17 @@ type View = Pick<ManagedRuntimeView, 'managed' | 'backend' | 'source' | 'account
 export function suggestionTarget(tab: Tab | null, view?: View | null): Target | null {
   if (!tab && !view) return null;
   if (!tab && (!view?.managed || view.backend === 'api')) {
+    if (view?.managed && view.backend === 'api' && view.model) {
+      const model = splitRef(view.model);
+      if (model && model.provider.trim() && model.model.trim()) {
+        return {
+          kind: 'api',
+          source: 'gateway',
+          provider: model.provider,
+          model: model.model,
+        };
+      }
+    }
     return { kind: 'api', source: 'gateway' };
   }
   const runtime = tab ?? view!;

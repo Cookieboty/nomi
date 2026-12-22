@@ -72,6 +72,14 @@ describe('AI 续聊提示', () => {
       provider: 'p',
       model: 'm',
     });
+    expect(
+      suggestionTarget(null, { managed: true, backend: 'api', model: 'provider/current-model' }),
+    ).toEqual({
+      kind: 'api',
+      source: 'gateway',
+      provider: 'provider',
+      model: 'current-model',
+    });
     expect(suggestionTarget(null, { managed: false, backend: '' })).toEqual({
       kind: 'api',
       source: 'gateway',

@@ -75,13 +75,20 @@ func (x *KnowledgeIndex) ensureVecCacheLocked() ([]cachedVecEntry, bool) {
 		x.touchVecIdleLocked()
 		return x.vecCache, true
 	}
-	var payloadBytes int64
-	if err := x.db.QueryRow(`SELECT COALESCE(SUM(length(vec)), 0) FROM chunks WHERE vec IS NOT NULL`).Scan(&payloadBytes); err != nil {
+	if x.vecBudgetKnown && x.vecOverBudget {
 		return nil, false
 	}
-	if payloadBytes > vecCacheMaxBytes {
-		resetVecCacheLocked(x)
-		return nil, false
+	if !x.vecBudgetKnown {
+		var payloadBytes int64
+		if err := x.db.QueryRow(`SELECT COALESCE(SUM(length(vec)), 0) FROM chunks WHERE vec IS NOT NULL`).Scan(&payloadBytes); err != nil {
+			return nil, false
+		}
+		x.vecBudgetKnown = true
+		x.vecOverBudget = payloadBytes > vecCacheMaxBytes
+		if x.vecOverBudget {
+			resetVecCacheLocked(x)
+			return nil, false
+		}
 	}
 	rows, err := x.db.Query(
 		`SELECT c.id, c.doc_id, d.source_id, d.embed_model, c.vec

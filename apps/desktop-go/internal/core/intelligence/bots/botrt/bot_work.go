@@ -62,6 +62,10 @@ type botWork struct {
 
 // A snapshot can narrow the available tools but must never restore a withdrawn grant.
 func (w *botWork) granted(name string) bool {
+	return w.grantedInput(name, nil)
+}
+
+func (w *botWork) grantedInput(name string, in any) bool {
 	isComputer := bots.IsComputerTool(name)
 	isPersonal := bots.IsPersonalTool(name)
 	isDelegation := bots.IsDelegationTool(name)
@@ -142,10 +146,23 @@ func (w *botWork) granted(name string) bool {
 			return false
 		}
 	}
-	if isProject {
-		if !live.Capabilities.ProjectOpsEnabled() || (snapshot != nil && !snapshot.Capabilities.ProjectOpsEnabled()) {
+	if isProject && (!live.Capabilities.ProjectOpsEnabled() || (snapshot != nil && !snapshot.Capabilities.ProjectOpsEnabled())) {
+		// Without project access, shared file tools may only address owned attachments.
+		if !bots.IsAttachmentReadTool(name) || r.TriggerKind != "manual" || r.TaintedFromExternal {
 			return false
 		}
+		key := "path"
+		if name == "fs_search" {
+			key = "root"
+		}
+		path := u.Str(u.AsObj(in).Get(key))
+		if args, ok := in.(map[string]any); ok {
+			path = u.Str(args[key])
+		}
+		if name == "fs_list" || name == "fs_search" {
+			return igtools.IsConversationFilesRoot(path)
+		}
+		return strings.HasPrefix(path, igtools.ConversationFilesRoot) && !igtools.IsConversationFilesRoot(path)
 	}
 	return true
 }
@@ -629,7 +646,7 @@ func (w *botWork) bind(defs []tools.Definition) []tools.Definition {
 				w.mu.Unlock()
 				return nil, ctx.Err()
 			}
-			if !w.granted(toolName) {
+			if !w.grantedInput(toolName, in) {
 				w.mu.Unlock()
 				return nil, bots.ErrActionDenied
 			}

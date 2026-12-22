@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import {
+  botAttachmentConversationId,
   importAttachment,
   persistComposerAttachments,
 } from '../src/services/conversationAttachments';
@@ -30,6 +31,11 @@ const original = {
 };
 afterEach(resetFakeApi);
 describe('immutable composer snapshots', () => {
+  it('uses a stable safe owner id for manual Bot attachments', () => {
+    expect(botAttachmentConversationId('bot:manual?excel')).toBe('bot_manual_bot_manual_excel');
+    expect(botAttachmentConversationId('')).toBe('bot_manual_unknown');
+  });
+
   it('persists the original bytes before replacing an external source path', async () => {
     const imported: unknown[] = [];
     installFakeApi({

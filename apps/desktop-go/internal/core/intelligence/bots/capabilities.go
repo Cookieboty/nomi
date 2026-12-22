@@ -153,6 +153,22 @@ func IsProjectTool(name string) bool {
 	return false
 }
 
+// IsAttachmentReadTool identifies the read-only filesystem tools that can
+// access current conversation attachments through attachment:<id>.
+func IsAttachmentReadTool(name string) bool {
+	switch name {
+	case "fs_list", "fs_stat", "fs_read_text", "fs_search", "fs_summarize":
+		return true
+	}
+	return false
+}
+
+// HasAttachmentReference reports whether user-visible text contains a
+// persisted conversation attachment reference.
+func HasAttachmentReference(text string) bool {
+	return strings.Contains(text, "<attached-file") && strings.Contains(text, "attachment:")
+}
+
 // SplitCapabilityTools separates personal grants from explicitly allowlisted non-personal tools.
 func SplitCapabilityTools(allowed []string) (personal []string, nonPersonal []string) {
 	for _, name := range allowed {

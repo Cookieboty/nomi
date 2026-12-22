@@ -75,19 +75,23 @@ type cachedVecEntry struct {
 
 // KnowledgeIndex：文档 → 分块 → SQLite (WAL + FTS5) + 向量混合索引
 type KnowledgeIndex struct {
-	mu       sync.RWMutex
-	file     string
-	db       *sql.DB
-	closed   bool
-	vecMu       sync.Mutex
-	vecValid    bool
-	vecCache    []cachedVecEntry
-	vecTimer    *time.Timer
-	vecTouchGen uint64
+	mu             sync.RWMutex
+	file           string
+	db             *sql.DB
+	closed         bool
+	vecMu          sync.Mutex
+	vecValid       bool
+	vecCache       []cachedVecEntry
+	vecTimer       *time.Timer
+	vecTouchGen    uint64
+	vecBudgetKnown bool
+	vecOverBudget  bool
 }
 
 func (x *KnowledgeIndex) invalidateVecCache() {
 	x.vecMu.Lock()
+	x.vecBudgetKnown = false
+	x.vecOverBudget = false
 	resetVecCacheLocked(x)
 	x.vecMu.Unlock()
 }
@@ -399,7 +403,7 @@ func putTx(tx *sql.Tx, d *DocRec) error {
 	if _, err := tx.Exec(`DELETE FROM chunks_fts WHERE rowid IN (SELECT rowid FROM chunks WHERE doc_id = ?)`, d.ID); err != nil {
 		return err
 	}
-	if _, err := tx.Exec(`DELETE FROM docs WHERE id = ?`, d.ID); err != nil {
+	if _, err := tx.Exec(`DELETE FROM chunks WHERE doc_id = ?`, d.ID); err != nil {
 		return err
 	}
 	chunks := d.Chunks
@@ -412,7 +416,20 @@ func putTx(tx *sql.Tx, d *DocRec) error {
 	}
 	if _, err := tx.Exec(
 		`INSERT INTO docs(id, source_id, path, title, ext, mtime, size, indexed_at, status, error, ocr, embed_model, chunk_count)
-		 VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+			VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+			ON CONFLICT(id) DO UPDATE SET
+				source_id = excluded.source_id,
+				path = excluded.path,
+				title = excluded.title,
+				ext = excluded.ext,
+				mtime = excluded.mtime,
+				size = excluded.size,
+				indexed_at = excluded.indexed_at,
+				status = excluded.status,
+				error = excluded.error,
+				ocr = excluded.ocr,
+				embed_model = excluded.embed_model,
+				chunk_count = excluded.chunk_count`,
 		d.ID, d.SourceID, d.Path, d.Title, d.Ext, d.Mtime, d.Size, d.IndexedAt, d.Status, d.Error, ocrInt, d.EmbedModel, len(chunks),
 	); err != nil {
 		return err

@@ -223,25 +223,33 @@ func (a *bootstrapApp) runLifecycle() error {
 				}
 				return
 			}
-			switch msg {
-			case "nomi:clipboard-files":
+			switch {
+			case msg == "nomi:clipboard-files" || strings.HasPrefix(msg, "nomi:clipboard-files:"):
 				// 对话页粘贴了文件：WebKit 不给路径，从系统剪贴板读（访达 / 资源管理器里复制的文件）
-				if c, ok := a.sh.(interface{ ClipboardFilePaths() []string }); ok {
-					if paths := c.ClipboardFilePaths(); len(paths) > 0 {
-						sendHostFiles(a.sh, paths)
+				var target *shell.FileDropTarget
+				if encoded, ok := strings.CutPrefix(msg, "nomi:clipboard-files:"); ok {
+					if id, err := url.PathUnescape(encoded); err == nil && id != "" {
+						target = &shell.FileDropTarget{Attributes: map[string]string{
+							"data-nomi-composer-drop-target": id,
+						}}
 					}
 				}
-			case "nomi:island:hidden":
+				if c, ok := a.sh.(interface{ ClipboardFilePaths() []string }); ok {
+					if paths := c.ClipboardFilePaths(); len(paths) > 0 {
+						sendHostFiles(a.sh, paths, target)
+					}
+				}
+			case msg == "nomi:island:hidden":
 				a.isl.Hidden()
-			case "nomi:island:open":
+			case msg == "nomi:island:open":
 				a.isl.Opened()
-			case "nomi:island:dismiss":
+			case msg == "nomi:island:dismiss":
 				a.isl.Dismiss()
 			default:
 				islandPageMessage(a.isl, msg)
 			}
 		},
-		OnFilesDropped: func(k shell.WindowKind, paths []string) {
+		OnFilesDropped: func(k shell.WindowKind, paths []string, target *shell.FileDropTarget) {
 			switch k {
 			case shell.Mascot:
 				// 拖到桌面角色：只认桌面角色窗口，只取第一个文件
@@ -250,7 +258,7 @@ func (a *bootstrapApp) runLifecycle() error {
 				// 路径交给对话页按文件名配对（ai-chat services/api.ts 的 nomi:host-files）；
 				// 带上一次性临时地址，网页没收到 DOM drop 时（macOS / Linux）据此读出文件
 				a.previewResources.GrantDropped(paths)
-				sendHostFiles(a.sh, drops.Add(paths))
+				sendHostFiles(a.sh, drops.Add(paths), target)
 			}
 		},
 		IslandLayout: func() (shell.Rect, string, bool) {

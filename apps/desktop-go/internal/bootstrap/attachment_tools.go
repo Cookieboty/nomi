@@ -7,6 +7,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"strings"
 
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/ai/bundleigbase/tools"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/ai/runtime/igtools"
@@ -73,6 +74,38 @@ func attachmentToolOptions(userData string, d *desktop.Service, sharedConv ...*c
 	}}
 }
 
+const botManualConversationPrefix = "bot:manual:"
+
+// botAttachmentOwnerID mirrors the frontend owner namespace used when a Bot
+// composer imports an attachment. Bot runtime conversation ids contain ':',
+// while convassets intentionally accepts only safe ids.
+func botAttachmentOwnerID(botID string) string {
+	var b strings.Builder
+	b.WriteString("bot_manual_")
+	for _, r := range botID {
+		switch {
+		case r >= 'a' && r <= 'z', r >= 'A' && r <= 'Z', r >= '0' && r <= '9', r == '_', r == '-':
+			b.WriteRune(r)
+		default:
+			b.WriteByte('_')
+		}
+	}
+	if b.Len() == len("bot_manual_") {
+		b.WriteString("unknown")
+	}
+	if b.Len() > 200 {
+		return b.String()[:200]
+	}
+	return b.String()
+}
+
+func conversationAttachmentOwner(conversationID string) (string, bool) {
+	if !strings.HasPrefix(conversationID, botManualConversationPrefix) {
+		return conversationID, false
+	}
+	return botAttachmentOwnerID(strings.TrimPrefix(conversationID, botManualConversationPrefix)), true
+}
+
 // Adapt storage ownership to the existing filesystem tools. No parser, paging
 // format or new model-facing read tool is introduced here.
 func conversationFiles(userData string, store *convassets.Store, sharedConv ...*convstore.Store) *igtools.ConversationFiles {
@@ -87,14 +120,17 @@ func conversationFiles(userData string, store *convassets.Store, sharedConv ...*
 			if err := ctx.Err(); err != nil {
 				return nil, err
 			}
-			rows, err := conv().Messages(ec.ConversationID, 0)
-			if err != nil {
-				return nil, err
+			owner, botOwned := conversationAttachmentOwner(ec.ConversationID)
+			if !botOwned {
+				rows, err := conv().Messages(ec.ConversationID, 0)
+				if err != nil {
+					return nil, err
+				}
+				if err = store.AssociateMessages(ec.ConversationID, rows); err != nil {
+					return nil, err
+				}
 			}
-			if err = store.AssociateMessages(ec.ConversationID, rows); err != nil {
-				return nil, err
-			}
-			refs, err := store.List(ec.ConversationID)
+			refs, err := store.List(owner)
 			if err != nil {
 				return nil, err
 			}
@@ -105,7 +141,8 @@ func conversationFiles(userData string, store *convassets.Store, sharedConv ...*
 			return files, ctx.Err()
 		},
 		Resolve: func(ctx context.Context, ec tools.ExecContext, ref string) (igtools.ReadFile, bool, error) {
-			a, path, handled, err := store.FilePath(ec.ConversationID, ref)
+			owner, _ := conversationAttachmentOwner(ec.ConversationID)
+			a, path, handled, err := store.FilePath(owner, ref)
 			if !handled || err != nil {
 				return igtools.ReadFile{}, handled, err
 			}
@@ -113,7 +150,7 @@ func conversationFiles(userData string, store *convassets.Store, sharedConv ...*
 				if err := ctx.Err(); err != nil {
 					return err
 				}
-				return store.VerifyFile(ec.ConversationID, a.ID, path)
+				return store.VerifyFile(owner, a.ID, path)
 			}}, true, nil
 		},
 	}

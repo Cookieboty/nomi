@@ -12,6 +12,16 @@ export function bytesBase64(bytes: Uint8Array): string {
   return btoa(binary);
 }
 
+/**
+ * Bot chat attachments are stored in a private owner namespace instead of the
+ * runtime conversation id, which contains a colon and is rejected by the
+ * attachment store's id validator.
+ */
+export function botAttachmentConversationId(botId: string): string {
+  const safeBotId = botId.replace(/[^A-Za-z0-9_-]/g, '_');
+  return `bot_manual_${safeBotId || 'unknown'}`.slice(0, 200);
+}
+
 /** Chunk frames stay below the contract WebSocket's 16 MiB read limit. */
 export async function importAttachment(input: {
   id: string;

@@ -328,7 +328,8 @@ func (a *Runtime) botTools(grants []string, interactive bool) []string {
 // resolveBotTools resolves the effective tool slice orthogonally:
 // personal tools in explicitGrants are additive and never suppress default
 // registry project/delegation tools when ProjectOps or Delegation is enabled.
-func (a *Runtime) resolveBotTools(explicitGrants []string, enableProject, enableDelegation, interactive bool) []string {
+func (a *Runtime) resolveBotTools(explicitGrants []string, enableProject, enableDelegation, interactive bool, attachmentRequest ...bool) []string {
+	allowAttachments := len(attachmentRequest) > 0 && attachmentRequest[0] && interactive
 	personal, nonPersonal := bots.SplitCapabilityTools(explicitGrants)
 	if len(nonPersonal) > 0 {
 		out := make([]string, 0, len(explicitGrants))
@@ -336,7 +337,7 @@ func (a *Runtime) resolveBotTools(explicitGrants []string, enableProject, enable
 			if bots.IsComputerTool(name) {
 				continue
 			}
-			if bots.IsProjectTool(name) && !enableProject {
+			if bots.IsProjectTool(name) && !enableProject && !(allowAttachments && bots.IsAttachmentReadTool(name)) {
 				continue
 			}
 			if bots.IsDelegationTool(name) && (!enableDelegation || !interactive) {
@@ -357,10 +358,19 @@ func (a *Runtime) resolveBotTools(explicitGrants []string, enableProject, enable
 		return out
 	}
 	if !enableProject && !enableDelegation {
-		if !interactive || len(personal) == 0 {
+		if !interactive {
 			return []string{}
 		}
-		return slices.Clone(personal)
+		// A nil tool list tells the chat facade to expose the entire registry.
+		out := append([]string{}, personal...)
+		if allowAttachments && a.toolRegistry != nil {
+			for _, d := range a.toolRegistry.List() {
+				if bots.IsAttachmentReadTool(d.Name) && !slices.Contains(out, d.Name) {
+					out = append(out, d.Name)
+				}
+			}
+		}
+		return out
 	}
 	names := []string{}
 	if a.toolRegistry != nil {
@@ -377,6 +387,7 @@ func (a *Runtime) resolveBotTools(explicitGrants []string, enableProject, enable
 				continue
 			}
 			allowedByCategory := (enableProject && bots.IsProjectTool(d.Name)) ||
+				(allowAttachments && bots.IsAttachmentReadTool(d.Name)) ||
 				(enableProject && interactive && d.Name == "desktop_request_scope") ||
 				(enableDelegation && interactive && bots.IsDelegationTool(d.Name)) ||
 				isBenignBotBuiltin(d.Name)
@@ -535,7 +546,7 @@ func (a *Runtime) wireBotRunners(chatFacade *facade.Chat, mcpSvc *mcpbridge.Serv
 			if req.InteractiveReply || req.EnableProjectTools || req.EnableDelegationTools || req.Computer != nil || len(req.Tools) > 0 {
 				interactive := req.TriggerKind == "manual" && !req.Tainted
 				role := "agent-tools"
-				resolvedTools := a.resolveBotTools(req.Tools, req.EnableProjectTools, req.EnableDelegationTools, interactive)
+				resolvedTools := a.resolveBotTools(req.Tools, req.EnableProjectTools, req.EnableDelegationTools, interactive, req.HasAttachments || bots.HasAttachmentReference(req.Prompt))
 				if req.Computer != nil {
 					for _, name := range resolveBotComputerTools(req.Computer, interactive, a.computerIsolationReadyFn(), nil) {
 						if !slices.Contains(resolvedTools, name) {
@@ -822,7 +833,8 @@ func (a *Runtime) wireBotRunners(chatFacade *facade.Chat, mcpSvc *mcpbridge.Serv
 			if len(allowedIDs) > 0 {
 				extra["hasProjects"] = true
 			}
-			agentTools := a.resolveBotTools(req.Tools, req.EnableProjectTools, req.EnableDelegationTools, interactive)
+			allowAttachments := (req.HasAttachments || bots.HasAttachmentReference(req.Brief)) && !req.ExplicitNodeTools
+			agentTools := a.resolveBotTools(req.Tools, req.EnableProjectTools, req.EnableDelegationTools, interactive, allowAttachments)
 			if req.Computer != nil {
 				var explicitFilter []string
 				if req.ExplicitNodeTools {

@@ -25,6 +25,7 @@ interface RawRunStreamEvent {
   kind: 'reset' | 'delta' | 'thinking' | 'trace';
   text?: string;
   fullText?: string;
+  offset?: number;
   active?: boolean;
   event?: Record<string, unknown>;
   trace?: Record<string, unknown>[];
@@ -296,12 +297,24 @@ function applyStreamEvent(cur: CachedRunStream, ev: RawRunStreamEvent): CachedRu
     const delta = typeof ev.text === 'string' ? ev.text : '';
     if (!delta) return cur;
     const fullText = typeof ev.fullText === 'string' ? ev.fullText : undefined;
+    const offset =
+      typeof ev.offset === 'number' && ev.offset >= 0 ? Math.floor(ev.offset) : undefined;
+    let text = fullText ?? cur.text + delta;
+    if (fullText === undefined && offset !== undefined) {
+      const currentLength = cur.text.length;
+      const end = offset + delta.length;
+      if (currentLength >= end) {
+        text = cur.text;
+      } else if (currentLength > offset) {
+        text = cur.text + delta.slice(currentLength - offset);
+      }
+    }
     return {
       ...cur,
       nodeId: ev.nodeId ?? cur.nodeId,
       seq,
       thinking: false,
-      text: fullText ?? cur.text + delta,
+      text,
     };
   }
   if (ev.kind === 'thinking') {

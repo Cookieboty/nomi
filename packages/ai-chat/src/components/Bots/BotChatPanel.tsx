@@ -7,10 +7,16 @@ import {
   IconSparkles,
   IconSquare,
 } from '@tabler/icons-react';
-import React, { useContext, useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useContext, useEffect, useId, useMemo, useRef, useState } from 'react';
 
 import { SubagentOutboxProvider } from '../../contexts/SubagentOutboxContext';
 import { SubagentPaneProvider, useSubagentPane } from '../../contexts/SubagentPaneContext';
+import type { HostDroppedFile } from '../../services/api';
+import {
+  botAttachmentConversationId,
+  persistComposerAttachments,
+} from '../../services/conversationAttachments';
+import { joinFileAttachments, type FileAttachment } from '../../services/fileAttachments';
 import type { HarnessTraceEvent } from '../../services/harnessClient';
 import type { ConvMessage } from '../../types/conversation';
 import { deriveStatus } from '../../utils/convStatus';
@@ -23,6 +29,12 @@ import { MinimalOpenProvider } from '../Conversation/MinimalSteps';
 import { StatusLine } from '../Conversation/StatusLine';
 import { useTranscriptViewMode } from '../Conversation/transcriptViewContext';
 import { DesktopConfirmDock } from '../DesktopConfirmDock';
+import {
+  addFilesToList,
+  processHostDroppedFiles,
+  processOtherFiles,
+} from '../MessageInput/fileHandlers';
+import { useDragDrop } from '../MessageInput/useDragDrop';
 import { SessionDetailsProvider } from '../SessionDetails';
 import { ChangesUiProvider } from '../SessionWorkspace';
 import type { SubagentPaneActions } from '../SubagentPane';
@@ -174,6 +186,10 @@ const BotChatPanelInner: React.FC<BotChatPanelProps> = ({
   const [sendFailed, setSendFailed] = useState<string | null>(null);
   const [bufferedAfter, setBufferedAfter] = useState<string | null>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
+  const composerRef = useRef<HTMLDivElement>(null);
+  const composerDropTargetId = useId();
+  const [attachments, setAttachments] = useState<FileAttachment[]>([]);
+  const [attachmentError, setAttachmentError] = useState('');
   const [optimistic, setOptimistic] = useState<OptimisticTurn[]>([]);
   const [detailsByRunId, setDetailsByRunId] = useState<Record<string, BotRunDetail>>({});
   const scrollEndRef = useRef<HTMLDivElement | null>(null);
@@ -362,51 +378,94 @@ const BotChatPanelInner: React.FC<BotChatPanelProps> = ({
     inputRef.current?.focus();
   };
 
+  const appendAttachments = useCallback((incoming: FileAttachment[]) => {
+    if (!incoming.length) return;
+    setAttachmentError('');
+    setAttachments((current) => addFilesToList(current, incoming, setAttachmentError));
+  }, []);
+
+  const takeFiles = useCallback(
+    (list: File[]) => {
+      if (!list.length || sending || !bot.enabled) return false;
+      void processOtherFiles(list, setAttachmentError).then(appendAttachments);
+      return true;
+    },
+    [appendAttachments, bot.enabled, sending],
+  );
+
+  const takeHostFiles = useCallback(
+    async (list: HostDroppedFile[]) => {
+      if (!active || sending || !bot.enabled || composerRef.current?.closest('[hidden]')) return;
+      const files = list.filter((file) => !file.isDir);
+      if (!files.length) return;
+      const processed = await processHostDroppedFiles(files, setAttachmentError);
+      appendAttachments(processed.files);
+    },
+    [active, appendAttachments, bot.enabled, sending],
+  );
+
+  const dragOver = useDragDrop(takeFiles, takeHostFiles, composerRef, composerDropTargetId);
+
   const sendText = async (suggestion?: { message: string; workflowId: string }) => {
     const trimmed = (suggestion?.message ?? input).trim();
-    if ((!trimmed && !suggestion) || sending || busy || !bot.enabled) return;
-    const displayText =
-      trimmed ||
-      t(
-        'ui.bots.route-run',
-        route.tasks.find((task) => task.id === suggestion?.workflowId)?.name ?? bot.name,
-      );
+    if ((!trimmed && !suggestion && !attachments.length) || sending || busy || !bot.enabled) return;
     const workflowId = suggestion?.workflowId ?? route.selected?.id;
-    if (!suggestion && route.routing && route.mode !== 'chat' && isExampleRequest(trimmed)) {
+    if (
+      !suggestion &&
+      !attachments.length &&
+      route.routing &&
+      route.mode !== 'chat' &&
+      isExampleRequest(trimmed)
+    ) {
       setSendFailed(null);
       setInput('');
       void example.show();
       return;
     }
     example.close();
-    setThinking(route.routing && !workflowId);
     setSending(true);
     setSendFailed(null);
     setBufferedAfter(null);
-    const localId = `opt_${++optSeqRef.current}`;
-    setOptimistic((prev) => [...prev, { localId, text: displayText, startedAt: Date.now() }]);
+    let localId = '';
     try {
+      const prepared = attachments.length
+        ? await persistComposerAttachments(botAttachmentConversationId(botId), attachments, [])
+        : { files: attachments, images: [], imageNote: '' };
+      const message = joinFileAttachments(trimmed, prepared.files);
+      const displayText =
+        trimmed ||
+        prepared.files.map((file) => file.name).join(', ') ||
+        t(
+          'ui.bots.route-run',
+          route.tasks.find((task) => task.id === suggestion?.workflowId)?.name ?? bot.name,
+        );
+      setThinking(route.routing && !workflowId);
+      localId = `opt_${++optSeqRef.current}`;
+      setOptimistic((prev) => [...prev, { localId, text: displayText, startedAt: Date.now() }]);
       if (route.routing && !workflowId) {
-        const turn = await route.chat(trimmed);
+        const turn = await route.chat(message);
         setOptimistic((prev) => prev.filter((item) => item.localId !== localId));
         setInput('');
+        setAttachments([]);
         writeBotPreview(botId, turn.reply);
         return;
       }
       const created = workflowId
-        ? await onSendMessage(trimmed, workflowId)
-        : await onSendMessage(trimmed);
+        ? await onSendMessage(message, workflowId)
+        : await onSendMessage(message);
       if (!created?.id) {
         setOptimistic((prev) => prev.filter((item) => item.localId !== localId));
         if (['batch', 'reactive'].includes(bot.schedulePolicy.mode)) {
           setBufferedAfter(latestId);
           setInput('');
+          setAttachments([]);
         } else {
           setSendFailed('');
         }
         return;
       }
       setInput('');
+      setAttachments([]);
       if (botId) writeBotPreview(botId, displayText);
       setOptimistic((prev) =>
         prev.map((item) => (item.localId === localId ? { ...item, runId: created.id } : item)),
@@ -899,31 +958,69 @@ const BotChatPanelInner: React.FC<BotChatPanelProps> = ({
                 />
               </div>
             )}
-            <div className={styles.composerBox}>
-              <textarea
-                ref={inputRef}
-                readOnly={sending}
-                aria-keyshortcuts={
-                  route.routing
-                    ? 'Control+Enter Meta+Enter Control+Shift+Enter Meta+Shift+Enter'
-                    : undefined
-                }
-                className={styles.composerInput}
-                aria-label={t('ui.bots.chat-placeholder', bot.name)}
-                placeholder={
-                  route.selected
-                    ? t('ui.bots.chat-workflow-prompt')
-                    : t('ui.bots.chat-placeholder', bot.name)
-                }
-                rows={1}
-                value={sending ? '' : input}
-                onChange={(e) => {
-                  setInput(e.target.value);
-                  setSendFailed(null);
-                }}
-                onKeyDown={handleKeyDown}
-                data-testid="bot-chat-input"
-              />
+            <div
+              ref={composerRef}
+              className={styles.composerBox}
+              data-file-drop-target=""
+              data-nomi-composer-drop-target={composerDropTargetId}
+              data-drop-active={dragOver ? 'true' : undefined}
+            >
+              <div className={styles.composerMain}>
+                {attachments.length > 0 && (
+                  <div className={styles.attachmentRow} data-testid="bot-chat-attachments">
+                    {attachments.map((file) => (
+                      <span className={styles.attachmentChip} key={file.id}>
+                        <span className={styles.attachmentName}>{file.name}</span>
+                        <button
+                          type="button"
+                          className={styles.attachmentRemove}
+                          aria-label={t('ui.knowledge-local.remove-file', file.name)}
+                          onClick={() =>
+                            setAttachments((current) =>
+                              current.filter((item) => item.id !== file.id),
+                            )
+                          }
+                        >
+                          ×
+                        </button>
+                      </span>
+                    ))}
+                  </div>
+                )}
+                {attachmentError && (
+                  <div className={styles.attachmentError} role="status">
+                    {attachmentError}
+                  </div>
+                )}
+                <textarea
+                  ref={inputRef}
+                  readOnly={sending}
+                  aria-keyshortcuts={
+                    route.routing
+                      ? 'Control+Enter Meta+Enter Control+Shift+Enter Meta+Shift+Enter'
+                      : undefined
+                  }
+                  className={styles.composerInput}
+                  aria-label={t('ui.bots.chat-placeholder', bot.name)}
+                  placeholder={
+                    route.selected
+                      ? t('ui.bots.chat-workflow-prompt')
+                      : t('ui.bots.chat-placeholder', bot.name)
+                  }
+                  rows={1}
+                  value={sending ? '' : input}
+                  onChange={(e) => {
+                    setInput(e.target.value);
+                    setSendFailed(null);
+                  }}
+                  onKeyDown={handleKeyDown}
+                  onPaste={(event) => {
+                    const files = Array.from(event.clipboardData.files);
+                    if (files.length && takeFiles(files)) event.preventDefault();
+                  }}
+                  data-testid="bot-chat-input"
+                />
+              </div>
               <IconButton
                 size="md"
                 variant="primary"
@@ -934,7 +1031,7 @@ const BotChatPanelInner: React.FC<BotChatPanelProps> = ({
                     : t('ui.knowledge-local.send')
                 }
                 icon={<Icon icon={route.selected ? IconPlayerPlay : IconSend} size={16} />}
-                disabled={!bot.enabled || !input.trim() || sending || busy}
+                disabled={!bot.enabled || (!input.trim() && !attachments.length) || sending || busy}
                 onClick={() => void sendText()}
                 data-testid="bot-chat-send"
               />

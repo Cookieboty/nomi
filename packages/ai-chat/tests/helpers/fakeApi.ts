@@ -180,6 +180,9 @@ export function fakeApiModule(): {
   hostPathForFile: (file: File) => string;
   hostAssetUrl: (url: string) => string;
   onHostOnlyFiles: (fn: unknown) => () => void;
+  hostDropTargetId: () => string;
+  currentHostDropTargetId: () => string;
+  setCurrentHostDropTarget: (id: string) => void;
   isGoHost: () => boolean;
 } {
   const api = new Proxy(
@@ -197,6 +200,9 @@ export function fakeApiModule(): {
     hasTransport: () => state().impl !== null,
     installHostBackends: () => undefined,
     onHostOnlyFiles: () => () => undefined,
+    hostDropTargetId: () => '',
+    currentHostDropTargetId: () => '',
+    setCurrentHostDropTarget: () => undefined,
     isGoHost: () => false,
     hostPathForFile: () => '',
     hostAssetUrl: (url: string) => url,

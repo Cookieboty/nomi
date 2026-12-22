@@ -31252,6 +31252,7 @@ type EventBotsRunStream struct {
 	BotId  string                     `json:"botId"`
 	NodeId *string                    `json:"nodeId,omitempty"`
 	Seq    *int64                     `json:"seq,omitempty"`
+	Offset *int64                     `json:"offset,omitempty"`
 	Kind   EventBotsRunStreamKind     `json:"kind"`
 	Text   *string                    `json:"text,omitempty"`
 	Active *bool                      `json:"active,omitempty"`
@@ -31262,7 +31263,7 @@ type EventBotsRunStream struct {
 
 func (x *EventBotsRunStream) UnmarshalJSON(data []byte) error {
 	type plain EventBotsRunStream
-	return unmarshalLooseJSON(data, (*plain)(x), &x.Extra, "runId", "botId", "nodeId", "seq", "kind", "text", "active", "event", "trace")
+	return unmarshalLooseJSON(data, (*plain)(x), &x.Extra, "runId", "botId", "nodeId", "seq", "offset", "kind", "text", "active", "event", "trace")
 }
 
 func (x EventBotsRunStream) MarshalJSON() ([]byte, error) {

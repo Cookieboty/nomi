@@ -39,6 +39,7 @@ type LLMRequest struct {
 	EnableDelegationTools bool                  `json:"enableDelegationTools,omitempty"`
 	Computer              *ComputerPolicy       `json:"computer,omitempty"`
 	Tainted               bool                  `json:"tainted"`
+	HasAttachments        bool                  `json:"-"`
 }
 
 type LLMResponse struct {
@@ -76,6 +77,7 @@ type AgentRequest struct {
 	EnableDelegationTools bool                  `json:"enableDelegationTools,omitempty"`
 	Computer              *ComputerPolicy       `json:"computer,omitempty"`
 	Tainted               bool                  `json:"tainted"`
+	HasAttachments        bool                  `json:"-"`
 }
 
 type AgentResponse struct {
@@ -371,7 +373,9 @@ func execLLM(ctx context.Context, d NodeExecutorDeps, nctx NodeExecContext, cfg 
 	}
 	if nctx.Run != nil {
 		req.TriggerKind = nctx.Run.TriggerKind
+		req.HasAttachments = HasAttachmentReference(extractTriggerUserText(nctx.Run.TriggerPayload))
 	}
+	req.HasAttachments = req.HasAttachments || HasAttachmentReference(renderedPrompt)
 
 	isoReady := d.ComputerIsolationReady != nil && d.ComputerIsolationReady()
 	isManualClean := nctx.Run != nil && nctx.Run.TriggerKind == "manual" && !nctx.Run.TaintedFromExternal

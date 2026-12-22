@@ -133,6 +133,18 @@ func ComputeRunTiming(run BotRun, cps []StepCheckpoint, nowMs int64) (activeStar
 	return 0, activeDurationMs
 }
 
+func utf16Len(s string) int {
+	n := 0
+	for _, r := range s {
+		if r >= 0x10000 {
+			n += 2
+		} else {
+			n++
+		}
+	}
+	return n
+}
+
 func (s *Service) nowMs() int64 {
 	if s != nil && s.d.Now != nil {
 		return s.d.Now()
@@ -193,8 +205,9 @@ func (s *Service) RecordLiveStreamReset(runID, botID, nodeID string, startedAt i
 	return payload
 }
 
-// RecordLiveStreamDeltaSnapshot appends delta to the in-memory snapshot in O(len(delta))
-// without allocating fullText, advancing seq once per coalesced flush window.
+// RecordLiveStreamDeltaSnapshot appends delta to the in-memory snapshot in O(len(delta)).
+// Every observed snapshot version gets its own sequence so a reconnect cannot hide
+// a later coalesced flush behind the earlier version.
 func (s *Service) RecordLiveStreamDeltaSnapshot(runID, nodeID, delta string) {
 	if s == nil || runID == "" || delta == "" {
 		return
@@ -203,10 +216,8 @@ func (s *Service) RecordLiveStreamDeltaSnapshot(runID, nodeID, delta string) {
 	f := false
 	s.liveMu.Lock()
 	tr := s.ensureLiveTrackerLocked(runID)
-	if !tr.hasUnflushedDelta {
-		tr.seq++
-		tr.hasUnflushedDelta = true
-	}
+	tr.seq++
+	tr.hasUnflushedDelta = true
 	tr.nodeID = nodeID
 	tr.textBuf.WriteString(delta)
 	tr.thinking = &f
@@ -229,6 +240,10 @@ func (s *Service) RecordLiveStreamDelta(runID, botID, nodeID, delta, fullText st
 	}
 	seq := tr.seq
 	tr.nodeID = nodeID
+	offset := utf16Len(fullText) - utf16Len(delta)
+	if offset < 0 {
+		offset = 0
+	}
 	if fullText != "" || tr.textBuf.Len() == 0 {
 		tr.textBuf.Reset()
 		tr.textBuf.WriteString(fullText)
@@ -238,12 +253,12 @@ func (s *Service) RecordLiveStreamDelta(runID, botID, nodeID, delta, fullText st
 	s.liveMu.Unlock()
 
 	payload := map[string]any{
-		"runId":    runID,
-		"botId":    botID,
-		"kind":     "delta",
-		"text":     delta,
-		"fullText": fullText,
-		"seq":      seq,
+		"runId":  runID,
+		"botId":  botID,
+		"kind":   "delta",
+		"text":   delta,
+		"offset": offset,
+		"seq":    seq,
 	}
 	if nodeID != "" {
 		payload["nodeId"] = nodeID

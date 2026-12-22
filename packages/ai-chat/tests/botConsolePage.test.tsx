@@ -7,6 +7,9 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vite
 const mockApi = vi.hoisted(() => ({
   hasTransport: vi.fn(() => false),
   on: vi.fn(() => () => {}),
+  conversations: {
+    attachmentImport: vi.fn(async () => ({ id: 'att-report', name: 'report.xlsx' })),
+  },
   bots: {
     list: vi.fn(async () => []),
     dialogue: vi.fn(async () => []),
@@ -52,11 +55,18 @@ const mockApi = vi.hoisted(() => ({
 }));
 
 vi.mock('../src/services/api', () => ({
+  currentHostDropTargetId: vi.fn(() => ''),
+  hostDropTargetId: vi.fn(() => ''),
+  hostPathForFile: vi.fn(async () => ''),
+  isGoHost: vi.fn(() => false),
+  onHostOnlyFiles: vi.fn(() => () => {}),
+  setCurrentHostDropTarget: vi.fn(),
   hasTransport: mockApi.hasTransport,
   api: {
     on: mockApi.on,
     desktop: { state: async () => ({ pending: [] }) },
     bots: mockApi.bots,
+    conversations: mockApi.conversations,
     blackboards: mockApi.blackboards,
     connectors: mockApi.connectors,
     connections: mockApi.connections,
@@ -332,6 +342,41 @@ function createMockController(): BotsDataController {
 }
 
 describe('BotsPage Console & Panels', () => {
+  it('persists Bot files before sending and uses an attachment reference', async () => {
+    const ctrl = createMockController();
+    ctrl.runs = [];
+    mockApi.hasTransport.mockReturnValue(true);
+    render(
+      <BotsPage
+        active
+        controller={ctrl}
+        routeTarget={{ mode: 'studio', botId: 'bot-1', tab: 'chat', nonce: 1 }}
+      />,
+    );
+
+    const input = screen.getByTestId('bot-chat-input');
+    // Binary ZIP header, no OS path: the composer must upload the original bytes.
+    const file = new File([new Uint8Array([0x50, 0x4b, 3, 4, 0, 0])], 'report.xlsx', {
+      type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+    });
+    fireEvent.paste(input, { clipboardData: { files: [file] } });
+    expect(await screen.findByText('report.xlsx')).toBeTruthy();
+    fireEvent.change(input, { target: { value: '读取这个文件' } });
+    fireEvent.keyDown(input, { key: 'Enter' });
+
+    await waitFor(() => expect(ctrl.triggerManual).toHaveBeenCalled());
+    expect(mockApi.conversations.attachmentImport).toHaveBeenCalledWith(
+      expect.objectContaining({ id: 'bot_manual_bot-1', name: 'report.xlsx', data: 'UEsDBAAA' }),
+    );
+    expect(ctrl.triggerManual).toHaveBeenCalledWith(
+      'bot-1',
+      expect.objectContaining({
+        message: expect.stringContaining('path="attachment:att-report"'),
+        text: expect.stringContaining('path="attachment:att-report"'),
+      }),
+    );
+  });
+
   function workflowController() {
     const ctrl = createMockController();
     ctrl.runs = [];
@@ -444,6 +489,32 @@ describe('BotsPage Console & Panels', () => {
     await waitFor(() =>
       expect(ctrl.triggerManual).toHaveBeenCalledWith('bot-1', { message: text, text }, 'reports'),
     );
+  });
+
+  it('keeps pasted files in chat-only mode without starting a workflow', async () => {
+    const ctrl = workflowController();
+    mockApi.hasTransport.mockReturnValue(true);
+    render(
+      <BotsPage
+        active
+        controller={ctrl}
+        routeTarget={{ mode: 'studio', botId: 'bot-1', tab: 'chat', nonce: 1 }}
+      />,
+    );
+    fireEvent.click(screen.getByRole('combobox', { name: /对话模式或任务流|Chat mode/ }));
+    fireEvent.click(screen.getByRole('option', { name: /仅聊天|Chat only/ }));
+    const input = screen.getByTestId('bot-chat-input');
+    fireEvent.paste(input, { clipboardData: { files: [new File(['example'], 'notes.txt')] } });
+    expect(await screen.findByText('notes.txt')).toBeTruthy();
+    fireEvent.keyDown(input, { key: 'Enter' });
+    await waitFor(() =>
+      expect(mockApi.bots.chat).toHaveBeenCalledWith({
+        botId: 'bot-1',
+        message: expect.stringContaining('path="attachment:att-report"'),
+        chatOnly: true,
+      }),
+    );
+    expect(ctrl.triggerManual).not.toHaveBeenCalled();
   });
 
   it('shows example input and result, supports chat only, and never runs if intent recognition fails', async () => {
@@ -2033,6 +2104,54 @@ describe('BotsPage Console & Panels', () => {
     });
   });
 
+  it('keeps pasted and dropped files in the Bot composer that received them', async () => {
+    const bot = (id: string) => ({
+      id,
+      name: id,
+      enabled: true,
+      triggers: [],
+      schedulePolicy: { mode: 'serial' as const },
+      playbook: { schemaVersion: 1, nodes: [], edges: [] },
+      capabilities: {},
+      budget: {},
+    });
+    const panelProps = (id: string) => ({
+      bot: bot(id),
+      runs: [],
+      inbox: [],
+      busy: false,
+      onSendMessage: vi.fn(async () => null),
+      onGetRunDetail: vi.fn(async () => null),
+      onCancelRun: vi.fn(async () => {}),
+      onResolveInbox: vi.fn(async () => {}),
+      onInspectXRay: vi.fn(),
+      onSwitchToDag: vi.fn(),
+    });
+
+    render(
+      <>
+        <BotChatPanel {...panelProps('first-bot')} />
+        <BotChatPanel {...panelProps('second-bot')} />
+      </>,
+    );
+
+    const inputs = screen.getAllByTestId('bot-chat-input');
+    const firstComposer = inputs[0]!.closest('[data-file-drop-target]') as HTMLElement;
+    const secondComposer = inputs[1]!.closest('[data-file-drop-target]') as HTMLElement;
+    const pasted = new File(['pasted'], 'pasted.txt', { type: 'text/plain' });
+    const dropped = new File(['dropped'], 'dropped.txt', { type: 'text/plain' });
+
+    fireEvent.paste(inputs[1], { clipboardData: { files: [pasted] } });
+    await waitFor(() => expect(within(secondComposer).getByText('pasted.txt')).toBeTruthy());
+    expect(within(firstComposer).queryByText('pasted.txt')).toBeNull();
+
+    fireEvent.drop(inputs[1], {
+      dataTransfer: { types: ['Files'], files: [dropped] },
+    });
+    await waitFor(() => expect(within(secondComposer).getByText('dropped.txt')).toBeTruthy());
+    expect(within(firstComposer).queryByText('dropped.txt')).toBeNull();
+  });
+
   it('shows a workflow in the sidebar only while enabled', () => {
     const onOpenChat = vi.fn();
     const onCreate = vi.fn();
@@ -3341,6 +3460,7 @@ describe('BotsPage Console & Panels', () => {
           nodeId: 'n_reply',
           seq: 11,
           kind: 'delta',
+          offset: '继续按计划推进，'.length,
           text: '已完成版本号核查。',
         });
       });

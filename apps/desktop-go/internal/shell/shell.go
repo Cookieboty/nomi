@@ -16,6 +16,14 @@ const (
 	Island WindowKind = "island"
 )
 
+// FileDropTarget identifies the HTML element that received a native file drop.
+// Keep this type independent from the Wails implementation so other shells can
+// provide the same routing information.
+type FileDropTarget struct {
+	ElementID  string            `json:"id,omitempty"`
+	Attributes map[string]string `json:"attributes,omitempty"`
+}
+
 // Shell 是外壳要提供给核心的最小能力集
 type Shell interface {
 	// Show 创建（如已销毁）并显示窗口
@@ -149,8 +157,8 @@ type Config struct {
 	Fragment func(k WindowKind) (frag url.Values, release func())
 	// Pages：各窗口的页面路径（资产服务器上，如 /mascot/index.html）
 	Pages map[WindowKind]string
-	// OnFilesDropped：从系统拖到桌面角色 / 对话窗口（data-file-drop-target 元素）上的文件路径
-	OnFilesDropped func(k WindowKind, paths []string)
+	// OnFilesDropped：从系统拖到桌面角色 / 对话窗口（data-file-drop-target 元素）上的文件路径和目标
+	OnFilesDropped func(k WindowKind, paths []string, target *FileDropTarget)
 	// MascotSize 返回桌面角色窗口初始大小（按保存的缩放，夹到主屏工作区 = maxScaleForArea）；nil 时用 330×355
 	MascotSize func(work *Rect) (int, int)
 	// MascotPos 返回保存的桌面角色窗口位置（config.windowPosition）；无效时按 2.0.4 放到主屏工作区右下角

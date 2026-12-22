@@ -190,6 +190,15 @@ func (s *Service) refreshRelay() {
 			delete(sch.status, id)
 		}
 	}
+	// Stop may have changed the desired state while the device and pairing
+	// records were being read. Recheck at the same scheduler boundary that
+	// protects WaitGroup.Add so no worker can be registered after shutdown.
+	s.mu.Lock()
+	stillDesired := s.enabled && !s.stopped && s.relay.Enabled && s.relay.URL != ""
+	s.mu.Unlock()
+	if !stillDesired {
+		want = nil
+	}
 	for id, target := range want {
 		if _, ok := sch.workers[id]; ok {
 			continue // 已经在连了（设置里的地址会由它自己的下一次重连跟上）
@@ -211,7 +220,11 @@ func (s *Service) waitRelayBounded(timeout time.Duration) {
 	if sch == nil {
 		return
 	}
+	// Serialize Wait with refreshRelay's Add. A WaitGroup cannot safely start
+	// a new counter from zero while Wait is in progress.
+	sch.mu.Lock()
 	waitWGBounded(&sch.wg, timeout)
+	sch.mu.Unlock()
 }
 
 // relays：调度表

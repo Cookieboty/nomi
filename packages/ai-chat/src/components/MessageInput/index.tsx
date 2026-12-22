@@ -190,6 +190,7 @@ const MessageInputImpl: React.FC<MessageInputProps> = ({
   const [dismissedGhost, setDismissedGhost] = useState<string | null>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const fileInputId = useId();
+  const composerDropTargetId = useId();
   const containerRef = useRef<HTMLDivElement>(null);
   const segmentRefs = useRef<Map<number, HTMLTextAreaElement>>(new Map());
   const activeCursorRef = useRef<DraftInsertCursor | null>(null);
@@ -498,7 +499,7 @@ const MessageInputImpl: React.FC<MessageInputProps> = ({
       requestAnimationFrame(() => textareaRef.current?.focus());
     }
   }
-  const dragOver = useDragDrop(takeFiles, takeHostFiles);
+  const dragOver = useDragDrop(takeFiles, takeHostFiles, containerRef, composerDropTargetId);
 
   const pathDragOver = useFilePathDrop({
     zoneRef: dropZoneRef ?? containerRef,
@@ -942,7 +943,13 @@ const MessageInputImpl: React.FC<MessageInputProps> = ({
   };
 
   return (
-    <div ref={containerRef} className={styles.messageInputContainer} data-nomi-part="composer">
+    <div
+      ref={containerRef}
+      className={styles.messageInputContainer}
+      data-nomi-part="composer"
+      data-file-drop-target=""
+      data-nomi-composer-drop-target={composerDropTargetId}
+    >
       {chatError && (
         <ErrorHint
           error={chatError}

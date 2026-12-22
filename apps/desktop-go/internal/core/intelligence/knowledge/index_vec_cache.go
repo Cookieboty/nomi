@@ -54,6 +54,8 @@ func (x *KnowledgeIndex) syncVecDocPut(d *DocRec) {
 	x.vecMu.Lock()
 	defer x.vecMu.Unlock()
 	if !x.vecValid {
+		x.vecBudgetKnown = false
+		x.vecOverBudget = false
 		return
 	}
 	inserted := make([]cachedVecEntry, 0, len(d.Chunks))
@@ -106,9 +108,13 @@ func (x *KnowledgeIndex) syncVecDocPut(d *DocRec) {
 		out = append(out, inserted...)
 	}
 	if cachedVecBytes(out) > vecCacheMaxBytes {
+		x.vecBudgetKnown = true
+		x.vecOverBudget = true
 		resetVecCacheLocked(x)
 		return
 	}
+	x.vecBudgetKnown = true
+	x.vecOverBudget = false
 	x.vecCache = out
 	x.touchVecIdleLocked()
 }
@@ -117,6 +123,8 @@ func (x *KnowledgeIndex) syncVecDocRemove(docID string) {
 	x.vecMu.Lock()
 	defer x.vecMu.Unlock()
 	if !x.vecValid {
+		x.vecBudgetKnown = false
+		x.vecOverBudget = false
 		return
 	}
 	out := make([]cachedVecEntry, 0, len(x.vecCache))

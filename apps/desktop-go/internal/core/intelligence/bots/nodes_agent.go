@@ -227,6 +227,7 @@ func execAgent(ctx context.Context, d NodeExecutorDeps, nctx NodeExecContext) (N
 		EnableDelegationTools: isManualClean && hasScope && nctx.Bot.Capabilities.DelegationEnabled(),
 		Computer:              computerPolicy,
 		Tainted:               nctx.Run.TaintedFromExternal,
+		HasAttachments:        HasAttachmentReference(extractTriggerUserText(nctx.Run.TriggerPayload)) || HasAttachmentReference(renderedBrief),
 	})
 	if err != nil {
 		var partialOut any
@@ -426,7 +427,7 @@ func agentToolsForCapsWithIsolation(cfg map[string]any, caps CapabilityGrant, is
 		if IsDelegationTool(name) && (!isManualClean || !caps.DelegationEnabled()) {
 			return nil, fmt.Errorf("%w: delegation tool %q disabled", ErrActionDenied, name)
 		}
-		if IsProjectTool(name) && !caps.ProjectOpsEnabled() {
+		if IsProjectTool(name) && !caps.ProjectOpsEnabled() && !(isManualClean && IsAttachmentReadTool(name)) {
 			return nil, fmt.Errorf("%w: project tool %q disabled", ErrActionDenied, name)
 		}
 		if len(nonPersonalGrants) > 0 && !slices.Contains(nonPersonalGrants, name) {

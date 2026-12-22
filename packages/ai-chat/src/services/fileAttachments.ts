@@ -4,7 +4,7 @@
  * 显示时再从正文里拆出来画成卡片，所以不需要在消息结构里另加字段。
  * 路径经 `services/api` 的 hostPathForFile（宿主从原生拖放事件 / 剪贴板里拿）取；浏览器预览里拿不到路径。
  */
-import { hostPathForFile, type HostDroppedFile } from './api';
+import { hasTransport, hostPathForFile, type HostDroppedFile } from './api';
 import { bytesBase64 } from './conversationAttachments';
 
 export interface FileAttachment {
@@ -62,11 +62,11 @@ async function readText(f: File): Promise<string | undefined> {
   }
 }
 
-/** 既没路径也读不出文本的文件（浏览器里拖入的二进制）发了也没用，返回 null */
+/** 有宿主连接时可直接保存原件，剪贴板里的二进制文件不一定带本机路径。 */
 export async function fileAttachmentFrom(f: File): Promise<FileAttachment | null> {
   if (f.size > 50 * 1024 * 1024) return null;
   const [path, text, buf] = await Promise.all([pathOf(f), readText(f), f.arrayBuffer()]);
-  if (!path && text === undefined) return null;
+  if (!path && text === undefined && !hasTransport()) return null;
   return {
     id: newId(),
     name: f.name,
