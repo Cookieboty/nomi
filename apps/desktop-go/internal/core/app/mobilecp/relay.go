@@ -108,6 +108,7 @@ func setRelayBackoff(min, max, stable time.Duration) {
 type relayScheduler struct {
 	mu      sync.Mutex
 	wg      sync.WaitGroup
+	closed  bool
 	workers map[string]chan struct{}
 	// status：每个 worker 最近一次的连接结果（设备 id → 状态），给设置页看；worker 叫停时一起删
 	status map[string]relayWorkerStatus
@@ -196,7 +197,7 @@ func (s *Service) refreshRelay() {
 	s.mu.Lock()
 	stillDesired := s.enabled && !s.stopped && s.relay.Enabled && s.relay.URL != ""
 	s.mu.Unlock()
-	if !stillDesired {
+	if !stillDesired || sch.closed {
 		want = nil
 	}
 	for id, target := range want {
@@ -220,11 +221,13 @@ func (s *Service) waitRelayBounded(timeout time.Duration) {
 	if sch == nil {
 		return
 	}
-	// Serialize Wait with refreshRelay's Add. A WaitGroup cannot safely start
-	// a new counter from zero while Wait is in progress.
+	// Mark closed under sch.mu so refreshRelay cannot call wg.Add after we
+	// start waiting, then wait outside the lock so exiting workers calling
+	// setRelayStatus are never stalled until timeout.
 	sch.mu.Lock()
-	waitWGBounded(&sch.wg, timeout)
+	sch.closed = true
 	sch.mu.Unlock()
+	waitWGBounded(&sch.wg, timeout)
 }
 
 // relays：调度表

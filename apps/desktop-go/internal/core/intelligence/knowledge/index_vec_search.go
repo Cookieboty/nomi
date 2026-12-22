@@ -112,6 +112,9 @@ func (x *KnowledgeIndex) ensureVecCacheLocked() ([]cachedVecEntry, bool) {
 			}
 		}
 	}
+	if err := rows.Err(); err != nil {
+		return nil, false
+	}
 	x.vecCache = entries
 	x.vecValid = true
 	x.touchVecIdleLocked()

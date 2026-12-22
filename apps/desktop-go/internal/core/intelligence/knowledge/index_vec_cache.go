@@ -190,6 +190,9 @@ func (x *KnowledgeIndex) RemoveBatch(ids []string) {
 		}
 		x.vecCache = out
 		x.touchVecIdleLocked()
+	} else {
+		x.vecBudgetKnown = false
+		x.vecOverBudget = false
 	}
 	x.vecMu.Unlock()
 }

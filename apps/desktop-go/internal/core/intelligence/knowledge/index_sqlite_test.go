@@ -176,6 +176,18 @@ func TestVectorCacheRemembersOverBudgetDecisionUntilMutation(t *testing.T) {
 	if known || over {
 		t.Fatalf("mutation must invalidate the cached budget decision, known=%v over=%v", known, over)
 	}
+	idx.vecMu.Lock()
+	idx.vecBudgetKnown = true
+	idx.vecOverBudget = true
+	idx.vecValid = false
+	idx.vecMu.Unlock()
+	idx.RemoveBatch([]string{"d1"})
+	idx.vecMu.Lock()
+	known, over = idx.vecBudgetKnown, idx.vecOverBudget
+	idx.vecMu.Unlock()
+	if known || over {
+		t.Fatalf("RemoveBatch must invalidate the cached budget decision, known=%v over=%v", known, over)
+	}
 }
 
 func TestLegacyJSONMigrationAndServiceDispose(t *testing.T) {
