@@ -36,7 +36,7 @@ func hasText(l ListResult, sub string) bool {
 func TestRemoveEpisodeDiscardsInflightIngest(t *testing.T) {
 	for _, at := range []string{"complete", "embed"} {
 		t.Run(at, func(t *testing.T) {
-			fc := &fakeFacade{facts: map[string]bool{}, summaries: map[string]bool{}}
+			fc := &fakeFacade{}
 			n, calls := 0, 0
 			var g *gate
 			s := New(Deps{Root: t.TempDir(), Facade: func() Facade { return fc },
@@ -75,8 +75,8 @@ func TestRemoveEpisodeDiscardsInflightIngest(t *testing.T) {
 			close(g.release)
 			r := <-done
 			l := s.List("")
-			if r.Skipped != "forgotten" || len(l.Episodes) != 0 || len(l.Facts) != 0 || hasText(l, "成都") || len(fc.facts) != 0 || fc.summaries["c1"] {
-				t.Fatalf("stale ingest written: %+v episodes %d facts %+v facade %v %v", r, len(l.Episodes), l.Facts, fc.facts, fc.summaries)
+			if r.Skipped != "forgotten" || len(l.Episodes) != 0 || len(l.Facts) != 0 || hasText(l, "成都") {
+				t.Fatalf("stale ingest written: %+v episodes %d facts %+v", r, len(l.Episodes), l.Facts)
 			}
 			// 删除之后的新消息照常提炼
 			g = nil

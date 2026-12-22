@@ -79,7 +79,6 @@ func envName(id string) string {
 // State：state()
 func (s *Service) State() *u.Obj {
 	st := s.opts.Store
-	usage := st.Usage()
 	activeID := st.ActiveProviderID()
 	var effective any = undef
 	var resolvedModel any = undef
@@ -95,18 +94,10 @@ func (s *Service) State() *u.Obj {
 	}
 	effectiveModel := resolvedModel
 	if nullish(effectiveModel) && truthy(effective) {
-		for _, p := range st.Providers() {
-			if strictEq(prop(p, "id"), effective) {
-				effectiveModel = prop(p, "defaultModel")
+		for _, e := range s.opts.EnvEntries {
+			if e.ID == effective {
+				effectiveModel = aisdk.EnvProviderConfig(e).DefaultModel
 				break
-			}
-		}
-		if nullish(effectiveModel) {
-			for _, e := range s.opts.EnvEntries {
-				if e.ID == effective {
-					effectiveModel = aisdk.EnvProviderConfig(e).DefaultModel
-					break
-				}
 			}
 		}
 	}
@@ -123,7 +114,7 @@ func (s *Service) State() *u.Obj {
 			"hasKey", e.APIKey != "" || keyless,
 			"keyless", keyless,
 			"active", strictEq(activeID, e.ID),
-			"usage", spreadInto(emptyUsage(), prop(usage, e.ID)),
+			"usage", emptyUsage(),
 			"source", "env",
 		))
 	}
@@ -132,12 +123,12 @@ func (s *Service) State() *u.Obj {
 		roles[i] = r
 	}
 	return u.NewObj(
-		"providers", st.List(),
+		"providers", []any{},
 		"envProviders", envs,
 		"activeProviderId", activeID,
 		"effectiveProviderId", effective,
 		"effectiveModel", effectiveModel,
-		"routes", st.Routes(),
+		"routes", u.NewObj(),
 		"roles", roles,
 		"encryption", st.Encryption(),
 		"overrideId", strOrUndef(s.opts.OverrideID),
@@ -147,7 +138,6 @@ func (s *Service) State() *u.Obj {
 func (s *Service) assertKnown(id any) error {
 	known := false
 	if sid, ok := id.(string); ok {
-		known = s.opts.Store.Has(sid)
 		for _, e := range s.opts.EnvEntries {
 			if e.ID == sid {
 				known = true

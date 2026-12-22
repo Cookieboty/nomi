@@ -89,12 +89,12 @@ func TestShutdownRecoveryPreservesTraceAndAnchorsElapsedTime(t *testing.T) {
 		t.Fatal(err)
 	}
 	run, err := svc.Store.CreateRun(BotRun{
-		ID:          "run-rec",
-		BotID:       bot.ID,
-		Status:      RunRunning,
-		TriggerKind: "manual",
-		StartedAt:   t0,
-		LeaseOwner:  "lease-1",
+		ID:           "run-rec",
+		BotID:        bot.ID,
+		Status:       RunRunning,
+		TriggerKind:  "manual",
+		StartedAt:    t0,
+		LeaseOwner:   "lease-1",
 		LeaseExpires: t0 + 30_000,
 	})
 	if err != nil {
@@ -157,6 +157,31 @@ func TestShutdownRecoveryPreservesTraceAndAnchorsElapsedTime(t *testing.T) {
 	}
 	if det.Run.ActiveDurationMs != 20_000 {
 		t.Fatalf("expected active duration 20000ms (not 645m), got %d", det.Run.ActiveDurationMs)
+	}
+}
+
+func TestLiveStreamCoalescedSnapshotKeepsSequenceAndOffset(t *testing.T) {
+	svc := &Service{d: ServiceDeps{Now: func() int64 { return 100 }}}
+	reset := svc.RecordLiveStreamReset("run", "bot", "node", 100, nil)
+	if reset["seq"] != int64(1) {
+		t.Fatalf("reset seq = %v, want 1", reset["seq"])
+	}
+	svc.RecordLiveStreamDeltaSnapshot("run", "node", "A")
+	first := svc.RecordLiveStreamDelta("run", "bot", "node", "A", "A")
+	if first["seq"] != int64(2) || first["offset"] != 0 {
+		t.Fatalf("first event = %+v, want seq 2 offset 0", first)
+	}
+	svc.RecordLiveStreamDeltaSnapshot("run", "node", "B")
+	second := svc.RecordLiveStreamDelta("run", "bot", "node", "AB", "AB")
+	if second["seq"] != int64(3) || second["offset"] != 0 {
+		t.Fatalf("coalesced event = %+v, want seq 3 offset 0", second)
+	}
+	if _, ok := second["fullText"]; ok {
+		t.Fatal("delta event must not duplicate fullText")
+	}
+	live := svc.GetLiveRunState("run")
+	if live == nil || live.Text != "AB" || live.Seq != 3 {
+		t.Fatalf("live snapshot = %+v, want AB at seq 3", live)
 	}
 }
 

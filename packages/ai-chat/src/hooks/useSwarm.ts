@@ -34,9 +34,11 @@ export function useConversationSwarm(conversationId?: string): {
 
   useEffect(() => {
     if (!conversationId || !swarmClient.available()) {
-      setSwarm(null);
-      setProposal(null);
-      setNotifications([]);
+      queueMicrotask(() => {
+        setSwarm(null);
+        setProposal(null);
+        setNotifications([]);
+      });
       return;
     }
     let alive = true;
@@ -56,7 +58,7 @@ export function useConversationSwarm(conversationId?: string): {
       .catch(() => {
         if (alive) setNotifications([]);
       });
-    setProposal(null);
+    queueMicrotask(() => setProposal(null));
     const offChanged = swarmClient.onChanged((snap) => {
       if (!alive || snap.conversationId !== conversationId) return;
       setSwarm(snap);

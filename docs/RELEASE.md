@@ -16,7 +16,7 @@ Nomi 的安装包（`apps/desktop-go`，Go 内核 + Wails v3）由
 | PR → `main`                          | `desktop-go.yml`（只改 Go / 视图 / 内核时）；带 `ci:full` 标签才打安装包                                                                           |
 | push tag `v*`（≥ v2.0.5）            | **不重跑测试**（打 tag 前 main 上必须已全绿）→ 三平台打包 + 安装/启动验证 → `latest-go.json` → draft Release → 产物齐全后**自动发布**并标为 latest |
 | `workflow_dispatch`（在 tag ref 上） | 补跑：`publish=true` 才发布                                                                                                                        |
-| `workflow_dispatch`（在 `main` 上）  | 打一次 Go 安装包                                                                                                                                   |
+| `workflow_dispatch`（在 `main` 上）  | 打包并验证，勾选 `notarize` 可试跑正式签名和公证，不创建 Release                                                                                   |
 
 发一版：
 
@@ -46,18 +46,54 @@ Nomi 的安装包（`apps/desktop-go`，Go 内核 + Wails v3）由
    `latest.yml`、`latest-mac.yml`、`latest-linux.yml`。`release-draft` 检查这些文件齐全后把草稿发布为 latest。
    任一平台失败时 Release 停在 draft：修好后在该 tag 上手动重跑 `desktop-go-package`（勾选 `publish`）。
 
-签名：mac 只做 Developer ID 签名，不公证；Windows 签 `Nomi.exe` 与安装器；都与 2.0.4 用同一组证书。mac 证书缺失时，分支构建
-退化为 ad-hoc 并告警，**tag 发版直接失败**（2.0.4 不接受 ad-hoc 签名的更新）；Windows 证书缺失时不签名。仓库 Secrets
-（Settings → Secrets and variables → Actions）：
+## macOS 签名与公证
 
-| Secret                 | 用途                                                                             |
-| ---------------------- | -------------------------------------------------------------------------------- |
-| `MAC_CSC_LINK`         | Developer ID Application 证书 `.p12` 的 base64（或 `https://` / `file://` 地址） |
-| `MAC_CSC_KEY_PASSWORD` | 该 `.p12` 的密码                                                                 |
-| `WIN_CSC_LINK`         | Authenticode 代码签名证书 `.pfx` / `.p12` 的 base64                              |
-| `WIN_CSC_KEY_PASSWORD` | 该证书的密码                                                                     |
+正式版由团队 `5MGG282G34` 签名。Apple 芯片和 Intel 都发布 DMG，应用内更新使用 ZIP。
+`Developer ID Application` 用于签署 Nomi.app 和 DMG。`Developer ID Installer` 用于签署 PKG，当前流程无需上传这份证书。
 
-编码证书：`base64 -i cert.p12 | pbcopy`（macOS）或 `[Convert]::ToBase64String([IO.File]::ReadAllBytes("cert.pfx"))`（PowerShell）。
+### 准备凭据
+
+1. 在生成 Application 证书申请文件（CSR）的 Mac 上导入 Apple 签发的 `.cer`。打开「钥匙串访问 → 登录 → 我的证书」，展开 `Developer ID Application`，确认下方有配对的私钥。用 `security find-identity -v -p codesigning` 核对团队。
+2. 选中该签名身份，导出包含私钥的加密 `.p12`。只有 `.cer` 无法签名。找不到原私钥或备份时，在同一团队用新 CSR 重新申请 Application 证书。
+3. 在 App Store Connect 获取同一团队的 API 密钥、Key ID 和 Issuer ID。使用有公证权限的团队密钥。不要把密码或私钥放进仓库、工单或聊天。
+4. 在仓库 Settings → Secrets and variables → Actions 中配置下表的五项 `NOMI_*` 凭据。发布只使用 Nomi 的专用证书和公证凭据。换证时，将工作流的 `MAC_CERT_FINGERPRINT` 同步更新为 `security find-identity -v -p codesigning` 列出的新证书 40 位指纹。
+
+| Secret                  | 用途                                                        |
+| ----------------------- | ----------------------------------------------------------- |
+| `NOMI_MAC_P12`          | Developer ID Application 签名身份的加密 `.p12` 的 Base64    |
+| `NOMI_MAC_P12_PASSWORD` | 该 `.p12` 的导出密码                                        |
+| `NOMI_APPLE_API_KEY`    | App Store Connect 团队密钥 `.p8` 的 Base64                  |
+| `NOMI_APPLE_API_KEY_ID` | 该密钥的 Key ID                                             |
+| `NOMI_APPLE_API_ISSUER` | 签发该密钥的团队 Issuer ID                                  |
+| `WIN_CSC_LINK`          | Windows Authenticode 代码签名证书 `.pfx` / `.p12` 的 Base64 |
+| `WIN_CSC_KEY_PASSWORD`  | Windows 证书的密码                                          |
+
+可在仓库根目录用 GitHub CLI 更新 Mac 凭据。先用 `gh repo view` 确认目标仓库，替换下方路径，按提示输入密码和标识符。
+
+```bash
+set -o pipefail
+base64 -i /path/to/DeveloperIDApplication.p12 | gh secret set NOMI_MAC_P12
+gh secret set NOMI_MAC_P12_PASSWORD
+base64 -i /path/to/AuthKey_KEYID.p8 | gh secret set NOMI_APPLE_API_KEY
+gh secret set NOMI_APPLE_API_KEY_ID
+gh secret set NOMI_APPLE_API_ISSUER
+```
+
+### 试跑与验收
+
+- 在 Actions → desktop-go-package → Run workflow 选 `main` 并勾选 `notarize`。PR 与普通分支构建使用临时签名，不注入 Mac 签名和公证密钥。所有 `v*` 标签构建都要求正式签名与公证，包括手动重跑。
+- CI 在临时钥匙串中校验签名团队和公证凭据。先用 Hardened Runtime 和安全时间戳签署应用，提交临时 ZIP，等 Apple 返回 `Accepted` 后把票据附加到 Nomi.app。用它生成更新 ZIP 与 DMG，再签署、公证 DMG 并附加票据。两种架构都检查票据和 Gatekeeper，随后计算更新哈希。任何一步失败都会阻止发布。
+- 公证超时可用日志里的提交 ID 查询 `xcrun notarytool info <ID> --keychain-profile nomi-notary`。拒绝时查看同一 ID 的 `notarytool log`。在另一台 Mac 上用浏览器下载正式试跑的 DMG，拖入「应用程序」后打开，保留系统的下载隔离标记做验收。
+- 本地试跑前先在钥匙串保存公证凭据，将下方的路径、Key ID 和 Issuer ID 替换为团队密钥对应的值。将下方的签名身份替换为 `security find-identity` 显示的 40 位指纹。运行打包命令会提交应用和镜像到 Apple。
+
+```bash
+xcrun notarytool store-credentials nomi-notary --key /path/to/AuthKey_KEYID.p8 --key-id '<Key ID>' --issuer '<Issuer ID>'
+MAC_SIGN_IDENTITY='<Application 指纹>' MAC_NOTARY_PROFILE=nomi-notary apps/desktop-go/packaging/package.sh mac-arm64
+```
+
+**从旧签名团队迁移**时，旧版 Go 客户端会通过 DMG 提示用户手动覆盖一次。发布清单只在 `macUpdate` 下列出 ZIP，保留顶层 DMG 信息。不要同时写回原来的 `update` 字段，否则旧客户端会尝试用 ZIP 跨团队替换并被拒绝。新版仍校验签名、Bundle ID 和 Team ID。旧版 Electron 用户请直接下载 DMG 安装。
+
+Windows 仍在有证书时签署 `Nomi.exe` 与安装器，无证书时跳过签名。
 
 ### 2.0.4 → 新版（应用内升级）
 
@@ -67,10 +103,10 @@ Nomi 的安装包（`apps/desktop-go`，Go 内核 + Wails v3）由
 | 平台    | 2.0.4 下载                   | 安装方式                                                                                                                                      |
 | ------- | ---------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
 | Windows | `Nomi-Setup-X.Y.Z.exe`       | 以 `--updated --force-run` 运行 Go 安装器：沿用 2.0.4 的目录与卸载项，先静默跑 2.0.4 卸载器（保留数据），装完自动启动；签过名时要求同一发布者 |
-| macOS   | `Nomi-X.Y.Z[-arm64]-mac.zip` | Squirrel.Mac 替换 `Nomi.app`，要求新包满足 2.0.4 的签名要求（`com.cookieboty.nomi` + 同一 Team ID）                                           |
+| macOS   | `Nomi-X.Y.Z[-arm64]-mac.zip` | Squirrel.Mac 要求同一 Team ID，签名团队更换后需手动安装 DMG                                                                                   |
 | Linux   | `Nomi-X.Y.Z.AppImage`        | 替换原 AppImage 文件后启动                                                                                                                    |
 
-不出 blockmap：electron-updater 取不到 blockmap 时整包下载。用户数据由新版首次启动时迁移（`internal/migrate`）。
+不出 blockmap：electron-updater 取不到 blockmap 时整包下载。
 
 2.1.1 起 CI 不再验证这条升级路径（2.0.4 → 新版的应用内升级、electron-updater 解析 `latest*.yml`、Squirrel.Mac 签名标识、
 与 2.0.4 的 Info.plist 对比都已去掉）：`latest*.yml` 照常生成，但不保证 2.0.4 能升级成功。`verify` 只验证新安装包本身

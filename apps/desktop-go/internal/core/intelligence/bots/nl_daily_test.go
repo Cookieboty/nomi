@@ -25,3 +25,29 @@ func TestPromptClockFallbackOnMissedTrigger(t *testing.T) {
 		t.Fatalf("missed daily read: %+v %v", b, err)
 	}
 }
+
+func TestCompilePromptRejectsTriggerOnlySpec(t *testing.T) {
+	rawTriggerOnly := `{"name":"Empty","triggers":[{"id":"tr","kind":"manual","enabled":true}],"playbook":{"schemaVersion":1,"nodes":[{"id":"t","type":"trigger"}],"edges":[]}}`
+	if _, reason, ok := PreviewCompiledSpec("summarize notes", rawTriggerOnly); ok || reason == "" {
+		t.Fatalf("expected PreviewCompiledSpec to reject trigger-only DAG, got ok=%v reason=%q", ok, reason)
+	}
+	b, v, err := CompilePromptToDAG(context.Background(), "summarize notes", func(context.Context, string, string) (string, error) {
+		return rawTriggerOnly, nil
+	})
+	if err != nil || !v.Valid {
+		t.Fatalf("expected fallback valid spec, got err=%v val=%+v", err, v)
+	}
+	if !DAGHasExecutableSteps(b.Playbook) {
+		t.Fatalf("expected fallback spec to contain executable steps, got %+v", b.Playbook)
+	}
+	foundFallback := false
+	for _, iss := range v.Issues {
+		if iss.Code == "nl_compile_fallback" {
+			foundFallback = true
+			break
+		}
+	}
+	if !foundFallback {
+		t.Fatalf("expected nl_compile_fallback warning, got %+v", v.Issues)
+	}
+}

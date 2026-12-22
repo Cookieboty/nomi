@@ -124,12 +124,13 @@ type Connection struct {
 	pending  map[float64]*pending
 	order    []float64 // Map 插入序
 	closed   bool
+	closedCh chan struct{}
 	closeErr error
 	inbound  int
 }
 
 func NewConnection(child clisdk.ChildLike, h Handlers, opts ConnectionOptions) *Connection {
-	c := &Connection{child: child, handlers: h, opts: opts, pending: map[float64]*pending{}}
+	c := &Connection{child: child, handlers: h, opts: opts, pending: map[float64]*pending{}, closedCh: make(chan struct{})}
 	child.OnStdout(func(s string) { c.onData(s) })
 	child.OnClose(func(*int, string) { c.fail(errors.New(RPCExited)) })
 	child.OnError(func(e error) { c.fail(e) })
@@ -263,7 +264,22 @@ func (c *Connection) dispatch(msg Json) func() {
 
 		pr := c.handlers.OnRequest(method, params)
 		go func() {
-			result, err := pr.Wait()
+			defer func() {
+				c.mu.Lock()
+				c.inbound--
+				c.touchLocked()
+				c.mu.Unlock()
+			}()
+			var result any
+			var err error
+			if pr != nil {
+				select {
+				case <-pr.Done():
+					result, err = pr.Wait()
+				case <-c.closedCh:
+					return
+				}
+			}
 			if err != nil {
 				c.write(util.NewObj("jsonrpc", "2.0", "id", id, "error", util.NewObj("code", float64(-32603), "message", err.Error())))
 			} else {
@@ -272,10 +288,6 @@ func (c *Connection) dispatch(msg Json) func() {
 				}
 				c.write(util.NewObj("jsonrpc", "2.0", "id", id, "result", result))
 			}
-			c.mu.Lock()
-			c.inbound--
-			c.touchLocked()
-			c.mu.Unlock()
 		}()
 		return nil
 	}
@@ -410,6 +422,9 @@ func (c *Connection) fail(e error) {
 		return
 	}
 	c.closed = true
+	if c.closedCh != nil {
+		close(c.closedCh)
+	}
 	c.closeErr = e
 	var ps []*pending
 	for _, id := range append([]float64{}, c.order...) {

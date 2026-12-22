@@ -111,7 +111,7 @@ export function useFleetHost(
   const navActive = control?.navActive ?? open;
   const effectiveMounted = mounted || open;
   useEffect(() => {
-    if (open) setMounted(true);
+    if (open) queueMicrotask(() => setMounted(true));
   }, [open]);
   const [popover, setPopover] = useState(false);
   const [devDemoOn, setDevDemoOn] = useState(IS_DEV_SWARM_PREVIEW);

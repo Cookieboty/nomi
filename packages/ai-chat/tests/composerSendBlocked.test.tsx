@@ -6,7 +6,7 @@
  *     cwd 还没解析、cwd 换了而预览没跟上，都曾被误判成「预览属于别的会话」——新会话绝不能被挡住；
  *     真挡住的时候输入框上方要有可见说明与「回到原会话」。
  */
-import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import React from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 

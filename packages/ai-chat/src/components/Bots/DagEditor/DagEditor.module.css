@@ -113,6 +113,42 @@
   font-size: var(--cd-font-size-xs);
 }
 
+.warningToggleBtn {
+  color: var(--cd-color-warning);
+  background: var(--cd-color-warning-soft);
+  border-color: var(--cd-color-warning-border);
+}
+
+.warningBanner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--cd-space-2);
+  padding: var(--cd-space-2) var(--cd-space-4);
+  background: var(--cd-color-warning-soft);
+  color: var(--cd-color-warning);
+  border-bottom: 1px solid var(--cd-color-warning-border);
+  font-size: var(--cd-font-size-xs);
+}
+
+.warningBannerText {
+  display: flex;
+  align-items: center;
+  gap: var(--cd-space-1-5);
+}
+
+.warningIssueList {
+  display: flex;
+  flex-direction: column;
+  gap: var(--cd-space-1);
+  padding: var(--cd-space-2) var(--cd-space-4);
+  background: var(--cd-color-warning-soft);
+  color: var(--cd-color-warning);
+  border-bottom: 1px solid var(--cd-color-warning-border);
+  font-size: var(--cd-font-size-xs);
+}
+
 .issueRowBtn {
   background: transparent;
   border: none;

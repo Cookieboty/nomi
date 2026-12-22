@@ -127,10 +127,18 @@ func Sanitize(d *ExternalAgentDriver) bool {
 	}
 	if len(d.Args) > 0 {
 		cleanArgs := make([]string, 0, len(d.Args))
+		seenDoubleDash := false
 		for _, arg := range d.Args {
-			if strings.TrimSpace(arg) != "" {
-				cleanArgs = append(cleanArgs, arg)
+			if strings.TrimSpace(arg) == "" {
+				continue
 			}
+			if arg == "--" {
+				seenDoubleDash = true
+			}
+			if !IsHTTPProtocol(d.Protocol) && strings.Contains(arg, "{{prompt}}") && !seenDoubleDash {
+				return false
+			}
+			cleanArgs = append(cleanArgs, arg)
 		}
 		d.Args = cleanArgs
 	}

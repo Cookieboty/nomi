@@ -114,6 +114,13 @@ func (o *Orchestrator) collectTabRemovalLocked(id string, tab *util.Obj, sbxStat
 	delete(o.progress, id)
 	delete(o.autoTitlePending, id)
 	delete(o.projectPending, id)
+	delete(o.sendAborts, id)
+	delete(o.dormant, id)
+	delete(o.bgAgents, id)
+	delete(o.turnOrigin, id)
+	delete(o.nextOrigin, id)
+	delete(o.turnExits, id)
+	delete(o.stopRequested, id)
 	if b := str(tab, "backend"); isBuiltin(b) {
 		cl.dropBinding = o.dropTabBindingLocked(tab)
 		cl.releaseBackend = b

@@ -9,16 +9,9 @@
  * 选的档位登记在网关的标签绑定上，由网关写进这个 CLI 发出的请求。
  * 「默认模型」= 这个 CLI 在「模型」页分配的模型（属于当前供应商时）。
  */
-import {
-  BUILTIN_CLI_ORDER,
-  BUILTIN_MANIFESTS,
-  cliCapability,
-  isBuiltinCliId,
-} from '@nomi-ai/cli-catalog';
+import { BUILTIN_CLI_ORDER, cliCapability } from '@nomi-ai/cli-catalog';
 import {
   BrandIcon,
-  IconButton,
-  Icon,
   modelBrandOf,
   t,
   type ModelProviderTab,
@@ -26,11 +19,20 @@ import {
   type PickerProvider,
   type SelectOption,
 } from '@nomi-ai/ui';
-import { IconRefresh as RefreshCw } from '@tabler/icons-react';
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 
 import { useCliAccounts } from '../../hooks/useCliAccounts';
-import { accountDisplayLabel, type AccountKind } from '../../services/cliAccountClient';
+import {
+  CUSTOM,
+  EFFORT_ORDER,
+  OWN_TAB,
+  catalogEfforts,
+  cliFallbackBrand,
+  supportsReasoningEffort,
+  useCliModelCatalog,
+  validCatalog,
+} from '../../services/agentModelSelector';
+import { type AccountKind } from '../../services/cliAccountClient';
 import { useHasLocalLogin } from '../../services/cliLauncherClient';
 import {
   codingModelChoices,
@@ -44,12 +46,10 @@ import {
   type SourceSwitch,
 } from '../../services/cliSource';
 import { presetDisplayLabel, useDelegatePresets } from '../../services/delegateClient';
-import { gatewayClient, gatewayClientAvailable } from '../../services/gatewayClient';
 import {
   harnessClient,
   type BackendModelCatalog,
   type HarnessTabMeta,
-  type ModelCatalogModel,
   type ReasoningEffort,
   type TabSource,
 } from '../../services/harnessClient';
@@ -68,17 +68,15 @@ import { ContextWindowSlider } from './ContextWindowSlider';
 import { effortLabel, isAutoOrchestratorModel, thinkingLevelLabel } from './effortLabel';
 import menuStyles from './index.module.css';
 import type { EffortPageSource, ModelEffortSource, ModelPageSource } from './ModelEffortChip';
+import {
+  ModelCatalogErrorNotice,
+  ModelCatalogRefreshButton,
+  buildCatalogGroupedProviders,
+  resolveOfficialAccountView,
+  stripProviderPrefixLabel,
+} from './sharedModelPicker';
 
-const cliFallbackBrand = (backend: string): string | undefined => {
-  if (!isBuiltinCliId(backend)) return undefined;
-  const m = BUILTIN_MANIFESTS[backend];
-  return m.branding?.modelBrand ?? m.icon;
-};
-
-/** 官方来源标签的模型页里，CLI 自己那一页的标签 id（不会和网关供应商 id 撞上） */
-const OWN_TAB = '__cli';
-/** 模型页里的特殊选项（值不含 `/`，与 `供应商/模型` 区分）：当前模型不在目录里 / 切换来源的第 n 项 */
-const CUSTOM = '__custom';
+export { validCatalog };
 const SWITCH = 'switch:';
 /** 第三方模型名去掉厂商前缀（anthropic/claude-fable-5 → claude-fable-5）：左侧已有厂商筛选与分组标题 */
 const shortName = (s: string) => s.slice(s.lastIndexOf('/') + 1);
@@ -89,111 +87,10 @@ const ACCOUNT_KINDS = BUILTIN_CLI_ORDER.filter((id): id is AccountKind =>
 );
 
 /**
- * 没有文档化思考深度控制的后端（Gemini ACP / dsh）：
- * 不暴露可操作的档位 UI，避免假装可调。
- */
-const NO_REASONING_BACKENDS = new Set(['gemini', 'dsh']);
-
-/** 档位由浅到深的顺序（只用于排序 CLI 返回的值，不代表某个模型支持哪些） */
-const EFFORT_ORDER: ReasoningEffort[] = [
-  'minimal',
-  'low',
-  'medium',
-  'high',
-  'xhigh',
-  'max',
-  'ultra',
-];
-
-/** 主进程返回的目录做结构校验：无效 / 空后端一律当作「不支持」 */
-export function validCatalog(c: unknown): BackendModelCatalog | null {
-  if (!c || typeof c !== 'object') return null;
-  const cat = c as Partial<BackendModelCatalog>;
-  if (typeof cat.backend !== 'string' || !Array.isArray(cat.models)) return null;
-  const okModel = (m: unknown) =>
-    !!m &&
-    typeof (m as ModelCatalogModel).id === 'string' &&
-    Array.isArray((m as ModelCatalogModel).efforts);
-  if (!cat.models.every(okModel)) return null;
-  if (cat.defaultModel && !okModel(cat.defaultModel)) return null;
-  return { ...cat, defaultModel: cat.defaultModel ?? null } as BackendModelCatalog;
-}
-
-function catalogSourceArg(source: TabSource): 'local' | 'thirdParty' | undefined {
-  return source === 'local' || source === 'thirdParty' ? source : undefined;
-}
-
-/** 向主进程要目录（官方：主进程从 CLI 读取并缓存；第三方：网关的模型）；IPC 本身失败当作不支持 */
-function fetchCatalog(
-  backend: string,
-  refresh: boolean,
-  source: TabSource,
-): Promise<BackendModelCatalog | null> {
-  const src = catalogSourceArg(source);
-  const opts = {
-    ...(refresh ? { refresh } : {}),
-    ...(src ? { source: src } : {}),
-  };
-  return harnessClient
-    .modelCatalog(backend as HarnessTabMeta['backend'], opts)
-    .then(validCatalog)
-    .catch(() => null);
-}
-
-/**
  * 某个后端的模型目录。catalog：undefined = 还在读；null = 该后端不支持切换（按钮整体不渲染）。
- * refresh 让主进程重新读；重读失败时保留原目录。第三方来源在网关的供应商 / 模型变化时自动重读。
  */
 export function useCatalog(backend: string, source: TabSource) {
-  // 目录按「后端 + 来源」存放：换了来源（官方 / 第三方）旧目录自动作废，回到「还在读」
-  const key = `${backend}|${source}`;
-  const src = catalogSourceArg(source);
-  const memCached = harnessClient.cachedModelCatalog(
-    backend as HarnessTabMeta['backend'],
-    src ? { source: src } : {},
-  );
-  const cached = memCached === undefined ? undefined : validCatalog(memCached);
-  const activeKeyRef = useRef(key);
-  activeKeyRef.current = key;
-  const refreshSeqRef = useRef(0);
-  const [st, setSt] = useState<{ key: string; catalog: BackendModelCatalog | null } | null>(null);
-  const catalog = st?.key === key ? st.catalog : cached;
-  const [refreshing, setRefreshing] = useState(false);
-  useEffect(() => {
-    let alive = true;
-    setRefreshing(false);
-    const load = () =>
-      void fetchCatalog(backend, false, source).then((c) => {
-        if (alive) setSt({ key: `${backend}|${source}`, catalog: c });
-      });
-    load();
-    const off =
-      source === 'thirdParty' && gatewayClientAvailable()
-        ? gatewayClient.onChanged(load)
-        : () => undefined;
-    return () => {
-      alive = false;
-      refreshSeqRef.current++;
-      off();
-    };
-  }, [backend, source]);
-  const refresh = () => {
-    const reqKey = key;
-    const seq = ++refreshSeqRef.current;
-    setRefreshing(true);
-    void fetchCatalog(backend, true, source).then((c) => {
-      if (activeKeyRef.current !== reqKey || refreshSeqRef.current !== seq) return;
-      if (c) setSt({ key: reqKey, catalog: c });
-      setRefreshing(false);
-    });
-  };
-  return { catalog, refreshing, refresh };
-}
-
-/** 目录里所有模型档位的并集（自定义的未知模型 / CLI 没告诉我们默认模型时用） */
-function catalogEfforts(catalog: BackendModelCatalog): ReasoningEffort[] {
-  const set = new Set(catalog.models.flatMap((m) => m.efforts));
-  return EFFORT_ORDER.filter((e) => set.has(e));
+  return useCliModelCatalog(backend, source);
 }
 
 export interface CliChipInput {
@@ -287,7 +184,7 @@ export function useCliModelEffortSource({
   );
   // Gemini / dsh：没有文档化的思考深度控制，整后端禁用；其余看 CLI 是否声明该模型支持
   // （第三方来源不经 CLI 的参数，由网关写进请求，后端本身有没有档位参数无关）
-  const backendBlocksEffort = !thirdParty && NO_REASONING_BACKENDS.has(tab.backend);
+  const backendBlocksEffort = !thirdParty && !supportsReasoningEffort(tab.backend);
   const noReasoning = thirdParty
     ? !thirdPartyProfile
     : backendBlocksEffort || (!!info && !info.reasoning);
@@ -339,13 +236,12 @@ export function useCliModelEffortSource({
   // 第三方供应商单独成行；按钮和「模型」行只显示模型名；待选模型态显示「选择模型」。
   const selectedModel = current ? currentModel : catalog.defaultModel;
   const selectedLabel = selectedModel?.label;
-  const providerPrefix = selectedLabel?.indexOf(' / ') ?? -1;
   const modelLabel = needsModelPick
     ? t('ui.models.choose-a-model')
     : thirdParty && selectedModel
-      ? providerPrefix >= 0
-        ? selectedLabel!.slice(providerPrefix + 3)
-        : (selectedLabel ?? splitRef(selectedModel.id)?.model ?? selectedModel.id)
+      ? (stripProviderPrefixLabel(selectedLabel) ??
+        splitRef(selectedModel.id)?.model ??
+        selectedModel.id)
       : (selectedLabel ?? current ?? defaultLabel ?? t('ui.providers-schedule.default-model'));
   // 没有显式覆盖时也显示 CLI 的实际默认档位，让底部按钮直接反映当前设置。
   const chipEffort = needsModelPick ? null : (effort ?? defaultEffort);
@@ -381,14 +277,11 @@ export function useCliModelEffortSource({
     () => loggedInAccounts.find((a) => a.active) ?? accounts.find((a) => a.active),
     [loggedInAccounts, accounts],
   );
-  const pinnedAccount = tab.accountId ? accounts.find((a) => a.id === tab.accountId) : undefined;
-  const accountLabel = tab.accountId
-    ? pinnedAccount
-      ? accountDisplayLabel(pinnedAccount)
-      : t('ui.models.removed-account')
-    : defaultAccount
-      ? accountDisplayLabel(defaultAccount)
-      : t('ui.chat-settings.official-accounts');
+  const {
+    label: accountLabel,
+    value: accountValue,
+    options: accountOptions,
+  } = resolveOfficialAccountView(accounts, loggedInAccounts, tab.accountId, defaultAccount);
 
   useEffect(() => {
     if (!note) return;
@@ -418,35 +311,13 @@ export function useCliModelEffortSource({
     const toCatalog = new Map<string, string>();
     const meta = (ref: string) => modelMeta?.get(ref);
     if (thirdParty) {
-      // 网关给出了两个以上供应商才分标签；否则整份目录是一个供应商（模型 id 照原样，可能带厂商前缀）
-      const split = (thirdPartyTabs?.length ?? 0) > 1;
-      const one = provider?.id ?? 'gateway';
-      const byPid = new Map<string, PickerModel[]>();
-      for (const m of catalog.models) {
-        const pid = (split && providerOfRef(m.id)) || one;
-        const id = split && providerOfRef(m.id) ? m.id.slice(pid.length + 1) : m.id;
-        const g = meta(m.id);
-        toCatalog.set(`${pid}/${id}`, m.id);
-        if (!byPid.has(pid)) byPid.set(pid, []);
-        byPid.get(pid)!.push({
-          ...g,
-          id,
-          label: m.label ?? g?.label,
-          reasoning: g?.reasoning ?? m.reasoning,
-        });
-      }
-      const named = new Map((thirdPartyTabs ?? []).map((p) => [p.id, p]));
-      const pickerList: PickerProvider[] = [...byPid].map(([pid, models]) => ({
-        id: pid,
-        name: named.get(pid)?.name ?? provider?.name ?? pid,
-        brand: providerBrand(gateway, pid),
-        ...(named.get(pid)?.hint ? { hint: named.get(pid)!.hint } : {}),
-        models,
-      }));
-      // 标签顺序跟随网关里供应商的顺序
-      const order = new Map((thirdPartyTabs ?? []).map((p, i) => [p.id, i]));
-      pickerList.sort((a, b) => (order.get(a.id) ?? 1e9) - (order.get(b.id) ?? 1e9));
-      return { pickerList, toCatalog };
+      return buildCatalogGroupedProviders({
+        gateway,
+        catalog,
+        provider,
+        thirdPartyTabs,
+        modelMeta,
+      });
     }
     const own: PickerProvider = {
       id: OWN_TAB,
@@ -672,26 +543,15 @@ export function useCliModelEffortSource({
   };
 
   const refreshButton = (
-    <IconButton
-      size="sm"
-      data-testid="model-refresh"
-      disabled={refreshing}
-      label={t('ui.chat-settings.reload-the-model-list-from', sourceName)}
-      onClick={onRefresh}
-      icon={
-        <span className={refreshing ? menuStyles.spin : undefined}>
-          <Icon icon={RefreshCw} size={13} />
-        </span>
-      }
+    <ModelCatalogRefreshButton
+      sourceName={sourceName}
+      refreshing={refreshing}
+      onRefresh={onRefresh}
     />
   );
   // 模型页的提示（读不到目录的原因）：放在选择器顶部
   const catalogNotice = catalog.error ?? catalog.refreshError;
-  const pickerNotice = catalogNotice ? (
-    <div className="cd-model-picker__notice" role="status" data-testid="model-error">
-      {t('ui.chat-settings.couldn-t-read-the-model-list-from', sourceName, catalogNotice)}
-    </div>
-  ) : null;
+  const pickerNotice = <ModelCatalogErrorNotice sourceName={sourceName} error={catalogNotice} />;
 
   const hasProvider = !!provider;
 
@@ -950,22 +810,8 @@ export function useCliModelEffortSource({
             rowLabel: t('ui.models.account'),
             rowValue: accountLabel,
             rowAriaLabel: t('ui.models.switch-official-account', accountLabel),
-            value:
-              (tab.accountId && loggedInAccounts.some((a) => a.id === tab.accountId)
-                ? tab.accountId
-                : defaultAccount?.id) ?? '',
-            options: loggedInAccounts.map((a) => {
-              const display = accountDisplayLabel(a);
-              return {
-                value: a.id,
-                label: display,
-                description: a.identity?.plan ?? '',
-                hint: [a.identity?.name, a.identity?.email].find(
-                  (x) => x && x.trim().toLowerCase() !== display.toLowerCase(),
-                ),
-                testId: `account-${a.id}`,
-              };
-            }),
+            value: accountValue,
+            options: accountOptions,
             onChange: pickAccount,
           }
         : null,

@@ -7,32 +7,34 @@ import { createFakeServer, flush, makeProfile } from './fakeServer';
 
 type StreamFn = (...a: unknown[]) => AsyncIterable<unknown>;
 
-const session = { id: 'a', title: 't', createdAt: 1, updatedAt: 1 };
+const tool = { name: 'echo', description: 'Echo', parametersJsonSchema: {} };
 
 describe('ClientAIClient · 门面 → 契约过程', () => {
   it('无参方法调用对应过程，返回值原样', async () => {
-    const server = createFakeServer({ 'ai.sessions.list': () => [session] });
+    const server = createFakeServer({ 'ai.tools.list': () => [tool] });
     const client = new ClientAIClient({ transport: server.connect() });
-    const sessions = client.sessions as { list: () => Promise<unknown> };
-    await expect(sessions.list()).resolves.toEqual([session]);
-    expect(server.calls.map((c) => c.name)).toEqual(['ai.sessions.list']);
+    const tools = client.tools as { list: () => Promise<unknown> };
+    await expect(tools.list()).resolves.toEqual([tool]);
+    expect(server.calls.map((c) => c.name)).toEqual(['ai.tools.list']);
   });
 
   it('位置参数按 AI_METHODS 打包成具名入参', async () => {
     const server = createFakeServer({
-      'ai.sessions.rename': (input) => ({ ...session, title: (input as { title: string }).title }),
+      'ai.tools.setEnabled': () => undefined,
       'ai.tools.confirm': () => undefined,
       'ai.avatar.gesture': () => undefined,
     });
     const client = new ClientAIClient({ transport: server.connect() });
-    const sessions = client.sessions as { rename: (id: string, t: string) => Promise<unknown> };
-    await expect(sessions.rename('a', 'new')).resolves.toMatchObject({ title: 'new' });
-    const tools = client.tools as { confirm: (...a: unknown[]) => Promise<void> };
+    const tools = client.tools as {
+      setEnabled: (name: string, enabled: boolean) => Promise<void>;
+      confirm: (...a: unknown[]) => Promise<void>;
+    };
+    await tools.setEnabled('echo', false);
     await tools.confirm('c1', false, 'nope');
     const avatar = client.avatar as { gesture: (g: string) => Promise<void> };
     await avatar.gesture('wave');
     expect(server.calls.map((c) => c.input)).toEqual([
-      { id: 'a', title: 'new' },
+      { name: 'echo', enabled: false },
       { reqId: 'c1', ok: false, reason: 'nope' },
       { name: 'wave' },
     ]);
@@ -71,10 +73,12 @@ describe('ClientAIClient · 门面 → 契约过程', () => {
   });
 
   it('入参不合契约：本地校验失败，SDKError(IPC_ERROR)，不发到内核', async () => {
-    const server = createFakeServer({ 'ai.sessions.get': () => undefined });
+    const server = createFakeServer({ 'ai.tools.setEnabled': () => undefined });
     const client = new ClientAIClient({ transport: server.connect() });
-    const sessions = client.sessions as { get: (id: unknown) => Promise<unknown> };
-    await expect(sessions.get(42)).rejects.toMatchObject({ code: SDKErrorCodes.IPC_ERROR });
+    const tools = client.tools as { setEnabled: (n: unknown, e: unknown) => Promise<unknown> };
+    await expect(tools.setEnabled(42, 'yes')).rejects.toMatchObject({
+      code: SDKErrorCodes.IPC_ERROR,
+    });
     expect(server.calls).toHaveLength(0);
   });
 
@@ -103,8 +107,8 @@ describe('ClientAIClient · 门面 → 契约过程', () => {
     const client = new ClientAIClient({ transport: createFakeServer().connect() });
     await client.dispose();
     expect(() => client.on('agent:step', () => undefined)).toThrowError(SDKError);
-    const sessions = client.sessions as { list: () => Promise<unknown> };
-    await expect(sessions.list()).rejects.toMatchObject({ code: SDKErrorCodes.DISPOSED });
+    const tools = client.tools as { list: () => Promise<unknown> };
+    await expect(tools.list()).rejects.toMatchObject({ code: SDKErrorCodes.DISPOSED });
   });
 });
 
@@ -181,20 +185,21 @@ describe('ClientAIClient · 流', () => {
 
   it('内核报错：已收到的 chunk 先排空，再抛 SDKError(IPC_STREAM_ABORTED)', async () => {
     const server = createFakeServer({
-      'ai.tts.stream': async function* () {
-        yield { reqId: 'r', seq: 0, mime: 'audio/mp3', data: new Uint8Array([1]) };
+      'ai.chat.stream': async function* () {
+        yield { type: 'delta', content: 'hi' };
         throw new Error('boom');
       },
     });
     const client = new ClientAIClient({ transport: server.connect() });
-    const iter = (client.tts as { stream: StreamFn }).stream('x')[Symbol.asyncIterator]();
+    const stream = (client.chat as { stream: StreamFn }).stream({ reqId: 'e1', messages: [] });
+    const iter = stream[Symbol.asyncIterator]();
     const first = await iter.next();
-    expect((first.value as { data: unknown }).data).toBeInstanceOf(Uint8Array);
+    expect(first.value).toEqual({ type: 'delta', content: 'hi' });
     await expect(iter.next()).rejects.toMatchObject({
       code: SDKErrorCodes.IPC_STREAM_ABORTED,
       message: expect.stringContaining('boom'),
     });
-    expect(server.calls[0]!.input).toEqual({ text: 'x' });
+    expect(server.calls[0]!.input).toEqual({ reqId: 'e1', messages: [] });
   });
 
   it('dispose：唤醒挂起的 next()，并取消所有进行中的流', async () => {
@@ -251,7 +256,7 @@ describe('ClientAIClient · 事件', () => {
     client.on('irrelevant', (p) => seen.push(p));
     await flush();
     server.publish('ai.agent.step', { step: 1 });
-    server.publish('ai.tts.end', { reqId: 'r' });
+    server.publish('ai.agent.turnEnd', { turnId: 'r', ok: true });
     await flush();
     expect(seen).toEqual([{ step: 1 }]);
 
@@ -283,14 +288,14 @@ describe('ClientAIClient · 事件', () => {
   });
 
   it('dispose 释放订阅与连接', async () => {
-    const server = createFakeServer({ 'ai.sessions.list': () => [] });
+    const server = createFakeServer({ 'ai.tools.list': () => [] });
     const client = new ClientAIClient({ transport: server.connect() });
     const seen: unknown[] = [];
-    client.on('tts:end', (p) => seen.push(p));
-    await (client.sessions as { list: () => Promise<unknown> }).list();
+    client.on('agent:turn-end', (p) => seen.push(p));
+    await (client.tools as { list: () => Promise<unknown> }).list();
     await client.dispose();
     await flush();
-    server.publish('ai.tts.end', { reqId: 'late' });
+    server.publish('ai.agent.turnEnd', { turnId: 'late', ok: true });
     await flush();
     expect(seen).toEqual([]);
   });

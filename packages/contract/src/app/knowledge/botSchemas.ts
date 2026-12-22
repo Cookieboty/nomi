@@ -105,6 +105,16 @@ export const BotBudgetPolicy = z.object({
   stepTimeoutMs: z.number().int().optional(),
 });
 
+export const BotRuntimeSpec = z.object({
+  kind: z.enum(['nomi', 'cli']),
+  modelRef: z.string().max(300).nullable().optional(),
+  cli: z.string().min(1).max(64).optional(),
+  source: z.enum(['local', 'official', 'thirdParty']).optional(),
+  accountId: z.string().max(256).optional(),
+  model: z.string().max(300).optional(),
+  reasoningEffort: z.string().max(32).optional(),
+});
+
 export const BotSpecSchema = z.looseObject({
   workflows: z
     .array(
@@ -125,6 +135,7 @@ export const BotSpecSchema = z.looseObject({
   enabled: z.boolean(),
   source: z.string().optional(),
   version: z.number().int().optional(),
+  runtime: BotRuntimeSpec.optional(),
   triggers: z.array(BotTriggerSpec),
   schedulePolicy: BotSchedulePolicy,
   playbook: BotPlaybookDAG,

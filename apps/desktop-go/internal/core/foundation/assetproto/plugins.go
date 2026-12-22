@@ -134,19 +134,58 @@ func resolveSafeRel(root, rawPathname string, mimeFor func(string) string) strin
 	return real
 }
 
+var cspHostRe = regexp.MustCompile(`^[A-Za-z0-9.\-:\[\]]{1,255}$`)
+
+func pluginHTMLCSP(r *http.Request, rawURL string) string {
+	sources := []string{"'self'"}
+	u, ok := parseURL(rawURL)
+	if ok && u.Protocol == PluginScheme+":" && pluginIDRe.MatchString(u.Hostname) {
+		prefix := GatewayPrefix + PluginScheme + "/" + u.Hostname + "/"
+		seen := map[string]bool{}
+		add := func(origin string) {
+			src := origin + prefix
+			if !seen[src] {
+				seen[src] = true
+				sources = append(sources, src)
+			}
+		}
+		// sandbox="allow-scripts" 使插件 iframe 处于 opaque origin ('self' 不匹配任何 URL)，
+		// 显式放行当前插件目录下的 Wails 网关源，避免外部 JS/CSS 被 CSP 拦截。
+		for _, origin := range []string{
+			"wails://wails.localhost",
+			"wails://localhost",
+			"wails://wails",
+			"http://wails.localhost",
+			"https://wails.localhost",
+		} {
+			add(origin)
+		}
+		if r != nil && cspHostRe.MatchString(r.Host) {
+			scheme := "http"
+			if r.URL != nil && (r.URL.Scheme == "http" || r.URL.Scheme == "https" || r.URL.Scheme == "wails") {
+				scheme = r.URL.Scheme
+			} else if r.TLS != nil {
+				scheme = "https"
+			}
+			add(scheme + "://" + r.Host)
+		}
+	}
+	return "default-src " + strings.Join(sources, " ") + " 'unsafe-inline' 'unsafe-eval' blob: data:; connect-src 'none'; form-action 'none'; base-uri 'none'; frame-src 'self';"
+}
+
 // ServePluginAsset 提供 plugin:// 资产，支持 HTTP Range 与安全隔离响应头。
 func ServePluginAsset(w http.ResponseWriter, r *http.Request, rawURL string, resolveRoot func(pluginID string) string) {
 	file := ResolvePluginAssetURL(rawURL, resolveRoot)
-	serveFileWithRange(w, r, file, PluginMimeFor, false)
+	serveFileWithRange(w, r, file, PluginMimeFor, false, pluginHTMLCSP(r, rawURL))
 }
 
 // ServeWorkbenchAsset 提供 workbench-asset:// 媒体文件，支持 HTTP Range（用于循环视频平滑播放）。
 func ServeWorkbenchAsset(w http.ResponseWriter, r *http.Request, mediaRoot, rawURL string) {
 	file := ResolveWorkbenchAssetURL(mediaRoot, rawURL)
-	serveFileWithRange(w, r, file, WorkbenchMimeFor, true)
+	serveFileWithRange(w, r, file, WorkbenchMimeFor, true, "")
 }
 
-func serveFileWithRange(w http.ResponseWriter, r *http.Request, file string, mimeFor func(string) string, allowConditionalCache bool) {
+func serveFileWithRange(w http.ResponseWriter, r *http.Request, file string, mimeFor func(string) string, allowConditionalCache bool, htmlCSP string) {
 	var f *os.File
 	var st os.FileInfo
 	var err error
@@ -172,8 +211,8 @@ func serveFileWithRange(w http.ResponseWriter, r *http.Request, file string, mim
 	h.Set("Access-Control-Allow-Origin", "*")
 	h.Set("Cache-Control", "no-store")
 	ext := strings.ToLower(extname(file))
-	if ext == ".html" || ext == ".htm" {
-		h.Set("Content-Security-Policy", "default-src 'self' 'unsafe-inline' 'unsafe-eval' blob: data:; connect-src 'none'; form-action 'none'; base-uri 'none'; frame-src 'self';")
+	if htmlCSP != "" && (ext == ".html" || ext == ".htm") {
+		h.Set("Content-Security-Policy", htmlCSP)
 	}
 	modtime := time.Time{}
 	if allowConditionalCache {

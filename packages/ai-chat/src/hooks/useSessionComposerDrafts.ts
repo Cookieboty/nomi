@@ -93,8 +93,18 @@ export function useSessionComposerDrafts() {
       }
       prev = next;
     };
+    const onDropBucket = (ev: Event) => {
+      const detail = (ev as CustomEvent<string>).detail;
+      if (typeof detail === 'string' && detail.startsWith('tab:')) {
+        draftStore.dropPrivate(detail);
+      }
+    };
     window.addEventListener(CONVERSATIONS_CHANGED_EVENT, sync);
-    return () => window.removeEventListener(CONVERSATIONS_CHANGED_EVENT, sync);
+    window.addEventListener('nomi:drop-preview-bucket', onDropBucket);
+    return () => {
+      window.removeEventListener(CONVERSATIONS_CHANGED_EVENT, sync);
+      window.removeEventListener('nomi:drop-preview-bucket', onDropBucket);
+    };
   }, [ipcClient, draftStore]);
 
   return { draftStore, draftKey: activeKey };

@@ -48,9 +48,20 @@ import (
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/workspace/studio"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/hostports"
 	util "github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/jsutil"
-	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/migrate"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/shell"
 )
+
+type mcpLogger struct{}
+
+func (mcpLogger) Info(msg string, a ...any) {
+	log.Println(append([]any{"[mcp]", msg}, a...)...)
+}
+func (mcpLogger) Warn(msg string, a ...any) {
+	log.Println(append([]any{"[mcp] WARN", msg}, a...)...)
+}
+func (mcpLogger) Error(msg string, a ...any) {
+	log.Println(append([]any{"[mcp] ERROR", msg}, a...)...)
+}
 
 func (a *bootstrapApp) initDomains() {
 	// 知识库 / 记忆 / 定时 / 本地模型 / 导出 / 扩展；Desktop 与桌面工具共用同一个 DesktopService。
@@ -96,6 +107,7 @@ func (a *bootstrapApp) initDomains() {
 				Source: runner.Source, Model: val(runner.Model), AccountID: val(runner.AccountId), Effort: val(runner.ReasoningEffort),
 			}, mainchathost.Deps{Gateway: a.gatewaySvc, Accounts: harnessAccounts}, prompt)
 		},
+		DefaultBotCLI: func() *gen.BotsGenerateFromPromptInputRunner { return a.ensureBotRT().DefaultCLIRunner() },
 		UserData:     a.userData,
 		Router:       a.router,
 		Secrets:      security.NewSecretBox("extensions"),
@@ -125,8 +137,9 @@ func (a *bootstrapApp) initDomains() {
 		Confirm:        knowledgehandlers.ConfirmAdapter{B: a.desktopSvc.Broker},
 		DeferBotsStart: true,
 	})
-	closeContextMcp := wireContextMcp(a.userData, a.desktopSvc, a.b8.Mem, a.b8.KB, a.bundle.Conversations.Assets(), a.bundle.Studio)
+	closeContextMcp := wireContextMcpWithStore(a.userData, a.bundle.Conversations, a.desktopSvc, a.b8.Mem, a.b8.KB, a.bundle.Conversations.Assets(), a.bundle.Studio)
 	a.addCleanup("context-mcp", closeContextMcp)
+	a.addCleanup("bot-cli-mcp", a.ensureBotRT().WireCliMcp())
 	// 内存 ProviderStore + ProviderService（providers.* 契约过程 + providers.changed）
 	providerBox := security.NewSecretBox("providers")
 	// GatewayStore：userData/gateway/store.json（格式 / 迁移 / 归档见 gwstore）
@@ -157,24 +170,32 @@ func (a *bootstrapApp) initDomains() {
 	})
 	// UsageService（构造 + start；网关 init 后 autoSync）
 	a.addCleanup("usage", wireUsage(a.router, a.userData, a.desktopSvc, a.gatewaySvc))
-	// 2.0.4 密钥迁移屏障。窗口先出（page-loaded mascot），再迁密钥（唯一一次钥匙串授权框），
-	// 之后才 gateway Init（含 EnsurePrivacyKey）+ Start；读密钥的契约过程先等它。被拒 = secretsFailed，当空。
-	secretGate := migrate.StartSecrets(a.userData, security.NewSecretBox("migrate"), security.NewElectronSafeStorage(),
-		firstWindowShown(), 10*time.Second, func(r migrate.Result) {
-			if err := a.gatewaySvc.InitAfterMigration(r.SecretsMigrated > 0 || len(r.SecretsFailed) > 0); err != nil {
-				log.Printf("[gateway] store init failed: %v", err)
+	// 网关 Init 读 OS 钥匙串（macOS 上约 1s），放到后台协程以免推迟建窗；
+	// 读密钥的契约过程与后台任务等网关就绪后再放行。
+	gatewayReady := make(chan struct{})
+	go func() {
+		defer close(gatewayReady)
+		if err := a.gatewaySvc.InitLocked(); err != nil {
+			log.Printf("[gateway] store init failed: %v", err)
+		}
+		if a.b8.Ext != nil && a.b8.Ext.Plugins() != nil {
+			if a.b8.Ext.Plugins().MigrateLegacyProviders(a.gatewaySvc.Store.View().Providers()) && a.providerSvc != nil {
+				a.providerSvc.NotifyChanged()
 			}
-			if a.b8.Ext != nil && a.b8.Ext.Plugins() != nil {
-				if a.b8.Ext.Plugins().MigrateLegacyProviders(a.gatewaySvc.Store.View().Providers()) && a.providerSvc != nil {
-					a.providerSvc.NotifyChanged()
-				}
-			}
-			a.gatewaySvc.Start()
-			hostports.Stage("secrets-ready")
-			a.secretsReady.Store(true)
-			a.maybeWakeTasks()
-		})
-	a.router.GateBefore(secretGatedPrefixes, secretGate.Wait)
+		}
+		a.gatewaySvc.Start()
+		hostports.Stage("secrets-ready")
+		a.secretsReady.Store(true)
+		a.maybeWakeTasks()
+	}()
+	a.router.GateBefore(secretGatedPrefixes, func(ctx context.Context) error {
+		select {
+		case <-gatewayReady:
+			return nil
+		case <-ctx.Done():
+			return ctx.Err()
+		}
+	})
 	a.addCleanup("gateway", a.gatewaySvc.Dispose)
 	providerSvc, llmRegistry := shellhandlers.NewProviderRuntimeWithReason(providerBox, processEnv(), nomiUsageRecorder(), func(role string) (*aiproviders.GatewayResolution, string) {
 		r, reason := a.gatewaySvc.NomiRouteWithReason(role)
@@ -296,8 +317,8 @@ func (a *bootstrapApp) initDomains() {
 		a.b8.Bots.SetBrowserHandoffResolver(a.browsers.ClearRecoveredInbox)
 	}
 	registerIgTools(a.browsers, a.toolRegistry, userProfile, &a.aiFacade, a.b8.KB, a.b8.Mem, a.b8.Ext, a.desktopSvc,
-		imgDeps, a.b8.Tasks, a.b8.Conns, a.bundle.Conversations.Assets(), a.userData)
-	for _, def := range markExternalReads(a.bundle.Conversations.Assets().Definitions(attachmentToolOptions(a.userData, a.desktopSvc)), a.desktopSvc.Broker.MarkRead) {
+		imgDeps, a.b8.Tasks, a.b8.Conns, a.bundle.Conversations.Assets(), a.userData, a.bundle.Conversations)
+	for _, def := range markExternalReads(a.bundle.Conversations.Assets().Definitions(attachmentToolOptions(a.userData, a.desktopSvc, a.bundle.Conversations)), a.desktopSvc.Broker.MarkRead) {
 		a.toolRegistry.Register(def)
 	}
 	if a.bundle != nil && a.bundle.Studio != nil {
@@ -374,7 +395,7 @@ func (a *bootstrapApp) initDomains() {
 		},
 	})
 	a.chatFacadeRef.Store(chatFacade)
-	a.wireBotRunners(chatFacade, mcpSvc)
+	a.ensureBotRT().WireRunners(chatFacade, mcpSvc)
 	// desktop.attachRuntime（工具结果接收者 / 摘要补全）+ prepareChat（会话工作区 + 外发检查）
 	a.desktopSvc.AttachRuntime(shellhandlers.DesktopRuntimeHooks(a.providerSvc, llmRegistry, a.gatewaySvc,
 		func(ctx context.Context, role string, msgs []blm.ChatMessage) (string, error) {
@@ -418,6 +439,7 @@ func (a *bootstrapApp) initDomains() {
 				gwstore.ApplyNomiContextWithTokens(options, method, a.gatewaySvc.NomiContextWithTokens)
 			}
 			prep := a.desktopSvc.ChatPrep()
+			prep.Broker.HasCLI = a.hasCLI
 			// 用户对话（带工具的一轮）：追加「现在做还是派出去」的判断规则（docs/features/scheduling-calendar.md）
 			prep.AfterWorkspace = func(options map[string]any, method string) error {
 				// 只在对话说到要派出去的事时带（和派出去的工具同一个门槛，见 igtools.DispatchRelevant）
@@ -434,7 +456,7 @@ func (a *bootstrapApp) initDomains() {
 				if !side && method == "agentStream" && options["role"] == "chat" {
 					applySwarmCoordinatorHint(options, conv)
 					if a.b8.Tasks != nil && tools.Sticky(conv, "dispatch-hint", igtools.DispatchRelevantFor(options["messages"])) {
-						_, err := delegate.ApplyDispatchHint(options)
+						_, err := delegate.ApplyDispatchHint(options, a.hasCLI())
 						return err
 					}
 				}
@@ -519,6 +541,7 @@ func (a *bootstrapApp) initDomains() {
 	a.aiFacade.Register(a.router)
 	// 持续任务的 Nomi 无界面执行（docs/features/scheduling-calendar.md）：工具白名单 + 不冒气泡；审批走 broker 的后台模式
 	a.b8.Tasks.RegisterExecutor("nomi", tasks.NewNomiExecutor(tasks.NomiDeps{
+		CliAvailable: a.hasCLI,
 		AgentStream: func(ctx context.Context, msgs []blm.ChatMessage, toolNames []string, extra map[string]any, emit func(blm.ChatChunk)) error {
 			role := "agent-tools"
 			if tm, ok := extra["taskModel"].(string); ok {
@@ -630,7 +653,7 @@ func (a *bootstrapApp) initDomains() {
 			return pid, model
 		},
 		CostOf: func(model string, in, out int64) (float64, bool) {
-			s := usageSvcRef.Load()
+			s := usageRef.Load()
 			if s == nil {
 				return 0, false
 			}
@@ -689,19 +712,5 @@ func (a *bootstrapApp) initDomains() {
 	a.addCleanup("knowledge-b8", a.b8.Stop)
 }
 
-// 读 / 写密钥（网关 store、供应商 token、语音 key、AI 聊天）的契约过程：2.0.4 密钥迁移完成前先等
+// 读 / 写密钥（网关 store、供应商 token、语音 key、AI 聊天）的契约过程：网关初始化完成前先等
 var secretGatedPrefixes = []string{"gateway.", "providers.", "ai.", "voice.", "tts.", "usage.", "harness.", "cli.", "cliAccount.", "delegate.", "local.", "bots.", "blackboards.", "connectors."}
-
-// firstWindowShown：任一窗口页面加载完（桌面角色被设置隐藏时是主窗口）就关闭
-func firstWindowShown() <-chan struct{} {
-	out := make(chan struct{})
-	go func() {
-		select {
-		case <-hostports.Reached("page-loaded mascot"):
-		case <-hostports.Reached("page-loaded chat"):
-		case <-hostports.Reached("page-loaded main"):
-		}
-		close(out)
-	}()
-	return out
-}

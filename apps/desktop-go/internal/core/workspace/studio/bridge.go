@@ -10,7 +10,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/app/plugins"
+	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/foundation/pluginport"
 )
 
 const maxExportBytes = 32 << 20 // 32 MiB
@@ -46,11 +46,11 @@ func mapStudioBridgeErr(err error) error {
 	}
 }
 
-func registerBridgeSpec(br *plugins.BridgeRouter, method, perm string, fn plugins.BridgeHandler) {
-	br.Register(plugins.BridgeMethodSpec{
+func registerBridgeSpec(br pluginport.BridgeRegistrar, method, perm string, fn pluginport.BridgeHandler) {
+	br.Register(pluginport.BridgeMethodSpec{
 		Method:             method,
 		RequiredPermission: perm,
-		Handler: func(ctx context.Context, call plugins.BridgeCallContext, params map[string]any) (any, error) {
+		Handler: func(ctx context.Context, call pluginport.BridgeCallContext, params map[string]any) (any, error) {
 			res, err := fn(ctx, call, params)
 			if err != nil {
 				return nil, mapStudioBridgeErr(err)
@@ -75,7 +75,7 @@ func decodeParams[T any](params map[string]any) (T, error) {
 	return out, nil
 }
 
-func declaredBridgeStudioTypes(p plugins.InstalledPlugin) map[string]bool {
+func declaredBridgeStudioTypes(p pluginport.InstalledPlugin) map[string]bool {
 	out := make(map[string]bool, len(p.Manifest.Contributes.Studios))
 	for _, st := range p.Manifest.Contributes.Studios {
 		if t := strings.TrimSpace(st.StudioType); t != "" && t != "markdown" {
@@ -85,7 +85,7 @@ func declaredBridgeStudioTypes(p plugins.InstalledPlugin) map[string]bool {
 	return out
 }
 
-func authorizeBridgeDoc(svc *Service, call plugins.BridgeCallContext, docID string) (StudioDocument, error) {
+func authorizeBridgeDoc(svc *Service, call pluginport.BridgeCallContext, docID string) (StudioDocument, error) {
 	declared := declaredBridgeStudioTypes(call.Plugin)
 	if len(declared) == 0 {
 		return StudioDocument{}, fmt.Errorf("%w: plugin declares no studio contributions", ErrEscape)
@@ -116,22 +116,22 @@ func authorizeBridgeDoc(svc *Service, call plugins.BridgeCallContext, docID stri
 	return doc, nil
 }
 
-func pluginAuthor(call plugins.BridgeCallContext) string {
+func pluginAuthor(call pluginport.BridgeCallContext) string {
 	return "plugin:" + call.Plugin.ID
 }
 
 // RegisterBridgeMethods mounts Studio microkernel RPCs and secure file export onto M0's BridgeRouter.
 func RegisterBridgeMethods(
-	br *plugins.BridgeRouter,
+	br pluginport.BridgeRegistrar,
 	svc *Service,
-	pluginSvc *plugins.Service,
+	pluginSvc pluginport.RegistryPort,
 	saveFile func(title, defaultName, filterName string, exts []string) (string, error),
 ) {
 	if br == nil || svc == nil {
 		return
 	}
 
-	registerBridgeSpec(br, "studio.listDocs", "bridge:studio.read", func(_ context.Context, call plugins.BridgeCallContext, params map[string]any) (any, error) {
+	registerBridgeSpec(br, "studio.listDocs", "bridge:studio.read", func(_ context.Context, call pluginport.BridgeCallContext, params map[string]any) (any, error) {
 		f, err := decodeParams[ListFilter](params)
 		if err != nil {
 			return nil, err
@@ -168,7 +168,7 @@ func RegisterBridgeMethods(
 		return out, nil
 	})
 
-	registerBridgeSpec(br, "studio.getDoc", "bridge:studio.read", func(_ context.Context, call plugins.BridgeCallContext, params map[string]any) (any, error) {
+	registerBridgeSpec(br, "studio.getDoc", "bridge:studio.read", func(_ context.Context, call pluginport.BridgeCallContext, params map[string]any) (any, error) {
 		docID, _ := params["docId"].(string)
 		if _, err := authorizeBridgeDoc(svc, call, docID); err != nil {
 			return nil, err
@@ -177,7 +177,7 @@ func RegisterBridgeMethods(
 		return svc.GetDoc(docID, includePayloads)
 	})
 
-	registerBridgeSpec(br, "studio.getOutline", "bridge:studio.read", func(_ context.Context, call plugins.BridgeCallContext, params map[string]any) (any, error) {
+	registerBridgeSpec(br, "studio.getOutline", "bridge:studio.read", func(_ context.Context, call pluginport.BridgeCallContext, params map[string]any) (any, error) {
 		docID, _ := params["docId"].(string)
 		if _, err := authorizeBridgeDoc(svc, call, docID); err != nil {
 			return nil, err
@@ -185,7 +185,7 @@ func RegisterBridgeMethods(
 		return svc.GetOutline(docID)
 	})
 
-	registerBridgeSpec(br, "studio.getItems", "bridge:studio.read", func(_ context.Context, call plugins.BridgeCallContext, params map[string]any) (any, error) {
+	registerBridgeSpec(br, "studio.getItems", "bridge:studio.read", func(_ context.Context, call pluginport.BridgeCallContext, params map[string]any) (any, error) {
 		in, err := decodeParams[struct {
 			DocID   string   `json:"docId"`
 			ItemIDs []string `json:"itemIds"`
@@ -199,7 +199,7 @@ func RegisterBridgeMethods(
 		return svc.GetItems(in.DocID, in.ItemIDs)
 	})
 
-	registerBridgeSpec(br, "studio.getRevisionDiff", "bridge:studio.read", func(_ context.Context, call plugins.BridgeCallContext, params map[string]any) (any, error) {
+	registerBridgeSpec(br, "studio.getRevisionDiff", "bridge:studio.read", func(_ context.Context, call pluginport.BridgeCallContext, params map[string]any) (any, error) {
 		in, err := decodeParams[struct {
 			DocID    string `json:"docId"`
 			Revision int    `json:"revision"`
@@ -213,7 +213,7 @@ func RegisterBridgeMethods(
 		return svc.GetRevisionDiff(in.DocID, in.Revision)
 	})
 
-	registerBridgeSpec(br, "studio.readAssetUrl", "bridge:studio.read", func(_ context.Context, call plugins.BridgeCallContext, params map[string]any) (any, error) {
+	registerBridgeSpec(br, "studio.readAssetUrl", "bridge:studio.read", func(_ context.Context, call pluginport.BridgeCallContext, params map[string]any) (any, error) {
 		docID, _ := params["docId"].(string)
 		if _, err := authorizeBridgeDoc(svc, call, docID); err != nil {
 			return nil, err
@@ -226,18 +226,18 @@ func RegisterBridgeMethods(
 		return map[string]any{"url": u}, nil
 	})
 
-	registerBridgeSpec(br, "studio.listPlugins", "bridge:studio.read", func(_ context.Context, _ plugins.BridgeCallContext, _ map[string]any) (any, error) {
+	registerBridgeSpec(br, "studio.listPlugins", "bridge:studio.read", func(_ context.Context, _ pluginport.BridgeCallContext, _ map[string]any) (any, error) {
 		if pluginSvc == nil {
-			return []plugins.PluginStudioAsset{}, nil
+			return []pluginport.PluginStudioAsset{}, nil
 		}
 		assets := pluginSvc.ActiveStudioAssets()
 		if assets == nil {
-			assets = []plugins.PluginStudioAsset{}
+			assets = []pluginport.PluginStudioAsset{}
 		}
 		return assets, nil
 	})
 
-	registerBridgeSpec(br, "studio.createDoc", "bridge:studio.write", func(_ context.Context, call plugins.BridgeCallContext, params map[string]any) (any, error) {
+	registerBridgeSpec(br, "studio.createDoc", "bridge:studio.write", func(_ context.Context, call pluginport.BridgeCallContext, params map[string]any) (any, error) {
 		in, err := decodeParams[CreateDocInput](params)
 		if err != nil {
 			return nil, err
@@ -262,7 +262,7 @@ func RegisterBridgeMethods(
 		return svc.CreateDoc(in)
 	})
 
-	registerBridgeSpec(br, "studio.upsertItems", "bridge:studio.write", func(_ context.Context, call plugins.BridgeCallContext, params map[string]any) (any, error) {
+	registerBridgeSpec(br, "studio.upsertItems", "bridge:studio.write", func(_ context.Context, call pluginport.BridgeCallContext, params map[string]any) (any, error) {
 		in, err := decodeParams[UpsertItemsInput](params)
 		if err != nil {
 			return nil, err
@@ -278,7 +278,7 @@ func RegisterBridgeMethods(
 		return map[string]any{"document": doc, "updatedItemIds": updated}, nil
 	})
 
-	registerBridgeSpec(br, "studio.patchItems", "bridge:studio.write", func(_ context.Context, call plugins.BridgeCallContext, params map[string]any) (any, error) {
+	registerBridgeSpec(br, "studio.patchItems", "bridge:studio.write", func(_ context.Context, call pluginport.BridgeCallContext, params map[string]any) (any, error) {
 		in, err := decodeParams[PatchItemsInput](params)
 		if err != nil {
 			return nil, err
@@ -290,7 +290,7 @@ func RegisterBridgeMethods(
 		return svc.PatchItems(in)
 	})
 
-	registerBridgeSpec(br, "studio.updatePages", "bridge:studio.write", func(_ context.Context, call plugins.BridgeCallContext, params map[string]any) (any, error) {
+	registerBridgeSpec(br, "studio.updatePages", "bridge:studio.write", func(_ context.Context, call pluginport.BridgeCallContext, params map[string]any) (any, error) {
 		in, err := decodeParams[struct {
 			DocID            string       `json:"docId"`
 			ExpectedRevision int          `json:"expectedRevision"`
@@ -305,7 +305,7 @@ func RegisterBridgeMethods(
 		return svc.UpdatePages(in.DocID, in.ExpectedRevision, in.Pages)
 	})
 
-	registerBridgeSpec(br, "studio.upsertEdges", "bridge:studio.write", func(_ context.Context, call plugins.BridgeCallContext, params map[string]any) (any, error) {
+	registerBridgeSpec(br, "studio.upsertEdges", "bridge:studio.write", func(_ context.Context, call pluginport.BridgeCallContext, params map[string]any) (any, error) {
 		in, err := decodeParams[struct {
 			DocID            string       `json:"docId"`
 			ExpectedRevision int          `json:"expectedRevision"`
@@ -321,7 +321,7 @@ func RegisterBridgeMethods(
 		return svc.UpsertEdges(in.DocID, in.ExpectedRevision, in.Edges, in.Replace)
 	})
 
-	registerBridgeSpec(br, "studio.arrangeLayout", "bridge:studio.write", func(_ context.Context, call plugins.BridgeCallContext, params map[string]any) (any, error) {
+	registerBridgeSpec(br, "studio.arrangeLayout", "bridge:studio.write", func(_ context.Context, call pluginport.BridgeCallContext, params map[string]any) (any, error) {
 		in, err := decodeParams[ArrangeLayoutInput](params)
 		if err != nil {
 			return nil, err
@@ -332,7 +332,7 @@ func RegisterBridgeMethods(
 		return svc.ArrangeLayout(in)
 	})
 
-	registerBridgeSpec(br, "studio.addComment", "bridge:studio.write", func(_ context.Context, call plugins.BridgeCallContext, params map[string]any) (any, error) {
+	registerBridgeSpec(br, "studio.addComment", "bridge:studio.write", func(_ context.Context, call pluginport.BridgeCallContext, params map[string]any) (any, error) {
 		in, err := decodeParams[AddCommentInput](params)
 		if err != nil {
 			return nil, err
@@ -348,7 +348,7 @@ func RegisterBridgeMethods(
 		return map[string]any{"annotation": ann, "headRevision": doc.HeadRevision}, nil
 	})
 
-	registerBridgeSpec(br, "studio.replyComment", "bridge:studio.write", func(_ context.Context, call plugins.BridgeCallContext, params map[string]any) (any, error) {
+	registerBridgeSpec(br, "studio.replyComment", "bridge:studio.write", func(_ context.Context, call pluginport.BridgeCallContext, params map[string]any) (any, error) {
 		in, err := decodeParams[struct {
 			DocID        string `json:"docId"`
 			AnnotationID string `json:"annotationId"`
@@ -368,7 +368,7 @@ func RegisterBridgeMethods(
 		return map[string]any{"annotation": ann, "headRevision": doc.HeadRevision}, nil
 	})
 
-	registerBridgeSpec(br, "studio.resolveComment", "bridge:studio.write", func(_ context.Context, call plugins.BridgeCallContext, params map[string]any) (any, error) {
+	registerBridgeSpec(br, "studio.resolveComment", "bridge:studio.write", func(_ context.Context, call pluginport.BridgeCallContext, params map[string]any) (any, error) {
 		in, err := decodeParams[struct {
 			DocID             string `json:"docId"`
 			AnnotationID      string `json:"annotationId"`
@@ -389,7 +389,7 @@ func RegisterBridgeMethods(
 		return map[string]any{"annotation": ann, "headRevision": doc.HeadRevision}, nil
 	})
 
-	registerBridgeSpec(br, "studio.acceptRevision", "bridge:studio.write", func(_ context.Context, call plugins.BridgeCallContext, params map[string]any) (any, error) {
+	registerBridgeSpec(br, "studio.acceptRevision", "bridge:studio.write", func(_ context.Context, call pluginport.BridgeCallContext, params map[string]any) (any, error) {
 		in, err := decodeParams[struct {
 			DocID   string   `json:"docId"`
 			ItemIDs []string `json:"itemIds"`
@@ -403,7 +403,7 @@ func RegisterBridgeMethods(
 		return svc.AcceptRevision(in.DocID, in.ItemIDs)
 	})
 
-	registerBridgeSpec(br, "studio.restoreRevision", "bridge:studio.write", func(_ context.Context, call plugins.BridgeCallContext, params map[string]any) (any, error) {
+	registerBridgeSpec(br, "studio.restoreRevision", "bridge:studio.write", func(_ context.Context, call pluginport.BridgeCallContext, params map[string]any) (any, error) {
 		in, err := decodeParams[struct {
 			DocID    string `json:"docId"`
 			Revision int    `json:"revision"`
@@ -417,7 +417,7 @@ func RegisterBridgeMethods(
 		return svc.RestoreRevision(in.DocID, in.Revision, pluginAuthor(call))
 	})
 
-	registerBridgeSpec(br, "studio.handoff", "bridge:studio.write", func(_ context.Context, call plugins.BridgeCallContext, params map[string]any) (any, error) {
+	registerBridgeSpec(br, "studio.handoff", "bridge:studio.write", func(_ context.Context, call pluginport.BridgeCallContext, params map[string]any) (any, error) {
 		in, err := decodeParams[HandoffInput](params)
 		if err != nil {
 			return nil, err
@@ -438,7 +438,7 @@ func RegisterBridgeMethods(
 		return svc.Handoff(in)
 	})
 
-	registerBridgeSpec(br, "export.saveFile", "bridge:studio.export", func(_ context.Context, _ plugins.BridgeCallContext, params map[string]any) (any, error) {
+	registerBridgeSpec(br, "export.saveFile", "bridge:studio.export", func(_ context.Context, _ pluginport.BridgeCallContext, params map[string]any) (any, error) {
 		return handleBridgeExport(params, saveFile)
 	})
 }

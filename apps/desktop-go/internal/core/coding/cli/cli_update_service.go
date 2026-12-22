@@ -18,6 +18,7 @@ import (
 	"time"
 
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/cliplugins/builtin"
+	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/foundation/utils"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/i18n"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/provider/usage"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/jsutil"
@@ -88,7 +89,7 @@ func UpdateRecipesForPlatform(kind, bin, method, scope, platform string) []Updat
 	if bin != "" && (su == "always" || su == "native" && (method == "native" || method == "unknown")) {
 		recipes = append(recipes, UpdateRecipe{Kind: kind, Via: "self", Argv: []string{bin, "update"}})
 	}
-	if pkg := NpmPkg[kind]; pkg != "" {
+	if pkg := npmPkgFor(kind); pkg != "" {
 		argv := []string{npmCommand(), "install", "-g", pkg + "@latest"}
 		if scope == "user" {
 			argv = append(argv, "--prefix", UserPrefix())
@@ -472,7 +473,7 @@ func (s *CliUpdateService) setPreferred(kind, bin string) {
 	s.mu.Unlock()
 
 	PreferCliBin(kind, bin)
-	if err := os.WriteFile(s.preferredPath, data, 0o666); err != nil && s.d.Logger != nil {
+	if err := utils.WritePrivateFileAtomic(s.preferredPath, data); err != nil && s.d.Logger != nil {
 		s.d.Logger.Warn("cli-update preferred save failed", err)
 	}
 }
@@ -537,7 +538,7 @@ func (s *CliUpdateService) Environment() *util.Obj {
 	}
 	reqs := []any{}
 	for _, k := range builtin.Ordered {
-		need := CliMinNodeMajor[k]
+		need := cliMinNodeMajorFor(k)
 		if need <= 0 {
 			continue
 		}
@@ -569,7 +570,7 @@ func (s *CliUpdateService) save() error {
 }
 
 func (s *CliUpdateService) saveLocked() error {
-	return os.WriteFile(s.cachePath, []byte(util.StringifyIndent(s.cache, "  ")), 0o666)
+	return utils.WritePrivateFileAtomic(s.cachePath, []byte(util.StringifyIndent(s.cache, "  ")))
 }
 
 var errCuTypeError = errors.New("TypeError: Cannot use 'in' operator")
@@ -669,7 +670,7 @@ func (s *CliUpdateService) refreshLatest() {
 		got := make([]string, len(latestKinds))
 		var wg sync.WaitGroup
 		for i, k := range latestKinds {
-			pkg := NpmPkg[k]
+			pkg := npmPkgFor(k)
 			if pkg == "" {
 				continue
 			}
@@ -813,7 +814,7 @@ func emptyInspectRows() []*util.Obj {
 	out := make([]*util.Obj, 0, len(inspectKinds))
 	platform := usage.Platform()
 	for _, kind := range inspectKinds {
-		hasNpm := NpmPkg[kind] != ""
+		hasNpm := npmPkgFor(kind) != ""
 		hasScript := scriptForPlatform(kind, platform) != ""
 		installSup := IsUpdatable(kind) && (hasNpm || hasScript)
 		out = append(out, util.NewObj("kind", kind, "path", nil, "version", nil, "latest", nil,
@@ -843,7 +844,7 @@ func (s *CliUpdateService) rowsFromLocal(local []localProbe) ([]*util.Obj, error
 		if v := lt.Get(r.kind); v != nil {
 			lv = v
 		}
-		hasNpm := NpmPkg[r.kind] != ""
+		hasNpm := npmPkgFor(r.kind) != ""
 		hasScript := scriptForPlatform(r.kind, platform) != ""
 		method := GuessInstallMethod(r.bin)
 		if r.kind == "dsh" && r.bin != "" {
@@ -1059,7 +1060,7 @@ type cuChecks struct {
 func (s *CliUpdateService) checkRequirements(kind, scope string) cuChecks {
 	var c cuChecks
 	c.requirements = []any{}
-	need := CliMinNodeMajor[kind]
+	need := cliMinNodeMajorFor(kind)
 	nodeV := s.probe.NodeVersion()
 	major := util.ToNumber("x")
 	if nodeV != "" {

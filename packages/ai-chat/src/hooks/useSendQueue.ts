@@ -10,9 +10,17 @@
  * 列表同时存进会话（services/pendingSendsStore）：应用在这一轮中途重启（如更新）后恢复，不悄悄丢；
  * 交出去 / 删除 / 撤回 / 合成之后同步改存下的那份。
  */
-import { t as tr } from '@nomi-ai/ui';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
+import {
+  buildFlushPendingBatches,
+  canAutoDispatchHead,
+  resolveEnqueueMode,
+  resolvePendingDispatchText,
+  restoreFailedQueueHead,
+  safePersistPending,
+  unlockTextOnlyPendingItem,
+} from '../services/pendingQueueEngine';
 import {
   mergeRestoredPending,
   type PendingSendStore,
@@ -20,7 +28,6 @@ import {
 } from '../services/pendingSendsStore';
 import {
   mergePending,
-  mergePendingBatches,
   newPendingId,
   requeue,
   takeSteer,
@@ -91,12 +98,20 @@ export function useSendQueue(
   /** 这一轮能不能插入（后端 capabilities.steer；false / 缺省 = 一律排队，诚实标注） */
   canSteer = false,
 ) {
-  const [items, setItems] = useState<PendingSend[]>(() =>
-    mergeStored([], store?.read(resetKey) ?? []),
+  const [queueState, setQueueState] = useState<{ key?: string; items: PendingSend[] }>(() => ({
+    key: resetKey,
+    items: mergeStored([], store?.read(resetKey) ?? []),
+  }));
+  const items = useMemo(
+    () => (queueState.key === resetKey ? queueState.items : []),
+    [queueState.items, queueState.key, resetKey],
   );
-  const [failure, setFailure] = useState<SendFailure | undefined>(undefined);
-  const failureRef = useRef<SendFailure | undefined>(undefined);
-  const itemsRef = useRef(items);
+  const [failureState, setFailureState] = useState<{
+    key?: string;
+    failure?: SendFailure;
+  }>({});
+  const failure = failureState.key === resetKey ? failureState.failure : undefined;
+  const itemsRef = useRef(queueState.items);
   const sendRef = useRef(send);
   const steerRef = useRef(steer);
   const canSteerRef = useRef(canSteer);
@@ -110,16 +125,13 @@ export function useSendQueue(
    * 同步结果（测试 / 浏览器预览）就地吞掉；写失败也不挡发送（下一次改再写）
    */
   const persistNow = useCallback(async (why: PersistWhy = 'update'): Promise<void> => {
-    try {
-      await storeRef.current?.persist(why, itemsRef.current);
-    } catch {
-      /* 写失败不挡发送：下一次改再写 */
-    }
+    safePersistPending(storeRef.current, keyRef.current, itemsRef.current, why, false);
   }, []);
-  sendRef.current = send;
-  steerRef.current = steer;
-  canSteerRef.current = canSteer;
-  failureRef.current = failure;
+  useEffect(() => {
+    sendRef.current = send;
+    steerRef.current = steer;
+    canSteerRef.current = canSteer;
+  }, [send, steer, canSteer]);
   /** 换成另一个会话 / 标签的组（第一次挂上也算）时读回：内核（或本地）里存下的那份并进当前列表 */
   const adoptStore = useCallback((next: PendingSendStore | undefined) => {
     storeRef.current = next;
@@ -127,7 +139,7 @@ export function useSendQueue(
     const restored = mergeStored(itemsRef.current, next.read(keyRef.current));
     if (restored.length !== itemsRef.current.length) {
       itemsRef.current = restored;
-      setItems(restored);
+      setQueueState({ key: keyRef.current, items: restored });
     }
     next.save(keyRef.current, itemsRef.current);
     void next.persist('read', itemsRef.current).catch(() => undefined);
@@ -141,38 +153,36 @@ export function useSendQueue(
   }, [persistNow, store]);
   /** 队列代次：resetKey 每变一次（切换会话）加一。交付期间切走过（含 A→B→A），交不出去的消息不再回到队列（#254） */
   const queueGen = useRef(0);
+  const inflight = useRef(false);
   useEffect(() => {
     queueGen.current += 1;
-    setFailure(undefined);
+    inflight.current = false;
     if (steerTimer.current !== undefined) {
       clearTimeout(steerTimer.current);
       steerTimer.current = undefined;
     }
   }, [resetKey]);
-  /** 已派发但还没观察到进入忙碌态：防止状态更新前重复派发 */
-  const inflight = useRef(false);
   /** 正在交付的插入消息（交付期间不重复交） */
   const delivering = useRef(false);
   const [tick, setTick] = useState(0);
 
   // 先把改过的列表记进 ref，再渲染：交付判断读最新值，不等渲染
-  const commit = useCallback((next: PendingSend[], save = true) => {
-    itemsRef.current = next;
-    setItems(next);
-    if (save) storeRef.current?.save(keyRef.current, next);
-  }, []);
+  const commit = useCallback(
+    (next: PendingSend[], save = true) => {
+      itemsRef.current = next;
+      setQueueState({ key: resetKey, items: next });
+      if (save) storeRef.current?.save(keyRef.current, next);
+    },
+    [resetKey],
+  );
 
-  // 变化时清空队列：使用 React 官方 setState-during-render 模式（避免 effect 内 setState 的级联渲染）。
-  // 切换会话只清界面上的（别的会话存下的不动）：新的组挂上（store 换了）后再读回它自己存下的那份
-  const [prevResetKey, setPrevResetKey] = useState(resetKey);
-  if (prevResetKey !== resetKey) {
-    setPrevResetKey(resetKey);
-    if (keyRef.current !== resetKey) {
-      keyRef.current = resetKey;
-      itemsRef.current = [];
-      if (items.length) setItems([]);
-    }
-  }
+  // 变化时清空当前界面上的队列。通过 queueState.key 派生空列表，避免在渲染阶段
+  // 直接更新 state 或 ref。旧会话的数据仍留在持久化存储中，新的 store effect 会读回它。
+  useEffect(() => {
+    if (keyRef.current === resetKey) return;
+    keyRef.current = resetKey;
+    itemsRef.current = [];
+  }, [resetKey]);
 
   /** 把列表里可插入的纯文本消息合成一条交给这一轮；交不出去的改为排队 */
   const deliver = useCallback(async () => {
@@ -229,60 +239,79 @@ export function useSendQueue(
       inflight.current = false;
       return;
     }
-    if (!items.length || inflight.current || delivering.current) return;
-    // 重启后图片附件丢失的条目暂停自动发送：等用户重新附上、删除或明确选择「仅发文字」
-    if (items[0]?.attachmentsMissing) return;
-    // 自动发送失败的那条停在队首：等用户「重试」或手动再发，不自动重试、不循环
-    if (failureRef.current && failureRef.current.id === items[0]?.id) return;
+    if (
+      !canAutoDispatchHead({
+        queue: items,
+        blocked: inflight.current || delivering.current,
+        hasFailure: Boolean(failure && failure.id === items[0]?.id),
+      })
+    ) {
+      return;
+    }
     inflight.current = true;
     const [next, ...rest] = items;
-    // 自动发出的：存下的那份去掉它，并记下「这一轮收到了」（见 pendingSendsStore.settle）；
-    // 发送失败时整条放回队首并给出可见原因（对齐 harnessPendingQueue 的保底）
-    commit(rest);
-    void persistNow('deliver');
-    const sendOpts: QueueOpts | undefined = next!.images?.length
-      ? { images: next!.images }
-      : next!.kb
-        ? { kb: true }
-        : undefined;
-    const sendText =
-      !next!.text.trim() && next!.images?.length
-        ? tr('ui.knowledge-local.please-take-a-look-at-this-image')
-        : next!.text;
-    window.setTimeout(() => {
-      void Promise.resolve()
-        .then(() => sendRef.current(sendText, sendOpts))
-        .then(
-          () => undefined,
-          (err: unknown) => {
-            // 保持队首：失败的那条放回最前，给出原因（可见提示 + 重试）
-            const back = itemsRef.current.some((i) => i.id === next!.id);
-            if (!back) commit([next!, ...itemsRef.current], false);
-            setFailure({
-              id: next!.id,
-              text: sendText,
-              message: err instanceof Error ? err.message : String(err),
-            });
-            storeRef.current?.save(keyRef.current, itemsRef.current);
-            void persistNow('update');
-          },
-        )
-        .finally(() => {
-          inflight.current = false;
-          setTick((n) => n + 1);
-        });
-    }, 0);
-  }, [busy, items, tick, commit, persistNow, failure]);
+    const owner = queueGen.current;
+    queueMicrotask(() => {
+      if (queueGen.current !== owner) {
+        inflight.current = false;
+        return;
+      }
+      // 自动发出的：存下的那份去掉它，并记下「这一轮收到了」（见 pendingSendsStore.settle）；
+      // 发送失败时整条放回队首并给出可见原因（对齐 harnessPendingQueue 的保底）
+      commit(rest);
+      void persistNow('deliver');
+      const sendOpts: QueueOpts | undefined = next!.images?.length
+        ? { images: next!.images }
+        : next!.kb
+          ? { kb: true }
+          : undefined;
+      const sendText = resolvePendingDispatchText(next!.text, next!.images);
+      window.setTimeout(() => {
+        if (queueGen.current !== owner) {
+          return;
+        }
+        void Promise.resolve()
+          .then(() => sendRef.current(sendText, sendOpts))
+          .then(
+            () => undefined,
+            (err: unknown) => {
+              // 切会话后旧请求的失败回调不得污染新会话队列或落盘存储
+              if (queueGen.current !== owner) return;
+              // 保持队首：失败的那条放回最前，给出原因（可见提示 + 重试）
+              const nextItems = restoreFailedQueueHead(itemsRef.current, next!);
+              if (nextItems !== itemsRef.current) commit(nextItems, false);
+              setFailureState({
+                key: resetKey,
+                failure: {
+                  id: next!.id,
+                  text: sendText,
+                  message: err instanceof Error ? err.message : String(err),
+                },
+              });
+              storeRef.current?.save(keyRef.current, itemsRef.current);
+              void persistNow('update');
+            },
+          )
+          .finally(() => {
+            if (queueGen.current !== owner) return;
+            inflight.current = false;
+            setTick((n) => n + 1);
+          });
+      }, 0);
+    });
+  }, [busy, items, tick, commit, persistNow, failure, resetKey]);
 
   const enqueue = useCallback(
     (text: string, opts?: QueueOpts) => {
       const hasImages = !!opts?.images?.length;
       // 队列里已有待发项 / 自动发送失败还没处理：新消息不越队当插入（按先后排）
       const waiting = itemsRef.current.length > 0 || inflight.current;
-      const mode: PendingMode =
-        hasImages || opts?.mode === 'queue' || !steerRef.current || !canSteerRef.current || waiting
-          ? 'queue'
-          : 'steer';
+      const mode = resolveEnqueueMode({
+        hasImages,
+        requestedMode: opts?.mode,
+        canSteerNow: Boolean(steerRef.current && canSteerRef.current),
+        hasWaiting: waiting,
+      });
       const item: PendingSend = {
         id: newPendingId(),
         text,
@@ -303,7 +332,7 @@ export function useSendQueue(
   const remove = useCallback(
     (id: string) => {
       if (!itemsRef.current.some((i) => i.id === id)) return;
-      if (failure?.id === id) setFailure(undefined);
+      if (failure?.id === id) setFailureState({});
       commit(itemsRef.current.filter((i) => i.id !== id));
       void persistNow('update');
     },
@@ -336,14 +365,8 @@ export function useSendQueue(
   /** 重启后丢失图片的有文条目：用户确认「仅发文字」后清掉缺失标记，恢复队列自动发送 */
   const sendTextOnly = useCallback(
     (id: string) => {
-      const cur = itemsRef.current;
-      const target = cur.find((i) => i.id === id);
-      if (!target || !target.attachmentsMissing || target.imageOnly || !target.text.trim()) return;
-      const next = cur.map((i) => {
-        if (i.id !== id) return i;
-        const { attachmentsMissing: _m, images: _imgs, imageOnly: _io, ...clean } = i;
-        return clean;
-      });
+      const { next, changed } = unlockTextOnlyPendingItem(itemsRef.current, id);
+      if (!changed) return;
       commit(next);
       void persistNow('update');
       setTick((n) => n + 1);
@@ -352,19 +375,19 @@ export function useSendQueue(
   );
   /** 自动发送失败后「重试」：撤掉失败提示，让队列自动发送再看一次队首（不循环：再失败仍停在队首） */
   const retryFailed = useCallback(() => {
-    setFailure(undefined);
+    setFailureState({});
     setTick((n) => n + 1);
   }, []);
   /** PendingDock「停止并立即发送」：停止这一轮，整个列表合成并按图片上限分批，停下后马上发出 */
   const flush = useCallback(() => {
-    const all = itemsRef.current;
-    if (!all.length || all.some((i) => i.attachmentsMissing)) return false;
+    const batches = buildFlushPendingBatches(itemsRef.current, NOMI_FLUSH_MAX_IMAGES);
+    if (!batches) return false;
     if (steerTimer.current !== undefined) {
       clearTimeout(steerTimer.current);
       steerTimer.current = undefined;
     }
-    setFailure(undefined);
-    commit(mergePendingBatches(all, NOMI_FLUSH_MAX_IMAGES));
+    setFailureState({});
+    commit(batches);
     void persistNow('update');
     steerRef.current?.stop();
     return true;

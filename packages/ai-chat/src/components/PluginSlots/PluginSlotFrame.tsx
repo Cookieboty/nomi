@@ -132,7 +132,7 @@ const MountedFrame: React.FC<
       src={resolvedUrl}
       title={slotItem.title || slotItem.id}
       sandbox="allow-scripts"
-      loading="lazy"
+      loading={fill ? 'eager' : 'lazy'}
       referrerPolicy="no-referrer"
       onLoad={mountBridge}
       data-testid={`plugin-slot-frame-${slotItem.pluginId}-${slotItem.id}`}

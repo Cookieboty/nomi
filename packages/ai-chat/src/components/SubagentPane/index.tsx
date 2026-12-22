@@ -13,8 +13,11 @@ import {
   useHarnessDetached,
   useHarnessLive,
   useHarnessTabMessages,
+  useHarnessTabQueue,
+  useHarnessTabSendFailure,
   useHarnessTabs,
   useHarnessTabsCore,
+  useHarnessTabsSelector,
 } from '../../contexts/HarnessTabsContext';
 import { SubagentOutboxProvider, useSubagentOutbox } from '../../contexts/SubagentOutboxContext';
 import {
@@ -133,7 +136,9 @@ function panelButtons(a: SubagentPaneActions, withPlugins: boolean) {
 const usePaneEscape = (open: boolean, close: () => void) => {
   // close 随父组件渲染常换新函数；用 ref 避免反复拆装监听，否则 Esc 可能打在卸载与重绑之间的空窗。
   const closeRef = React.useRef(close);
-  closeRef.current = close;
+  React.useLayoutEffect(() => {
+    closeRef.current = close;
+  }, [close]);
   React.useLayoutEffect(() => {
     if (!open) return;
     const onKey = (e: KeyboardEvent) => {
@@ -237,7 +242,7 @@ const HarnessChat: React.FC<{ tab: HarnessTabMeta; onClose: () => void; slot: Pa
   slot,
 }) => {
   const locale = useLocale();
-  const harnessTabs = useHarnessTabs();
+  const peerTabs = useHarnessTabsSelector((s) => s?.tabs);
   const core = useHarnessTabsCore();
   const actions = usePaneActions();
   const raw = useHarnessTabMessages(tab.id);
@@ -252,9 +257,9 @@ const HarnessChat: React.FC<{ tab: HarnessTabMeta; onClose: () => void; slot: Pa
   const [draftStore] = useState(createComposerDraftStore);
   const [fill, setFill] = useState<ComposerFill | null>(null);
   const paneRef = useRef<HTMLElement>(null);
-  const pending = core.queues[tab.id] ?? [];
+  const pending = useHarnessTabQueue(tab.id);
   const hasMissing = pending.some((i) => i.attachmentsMissing);
-  const fail = core.sendFails[tab.id];
+  const fail = useHarnessTabSendFailure(tab.id);
   const slash = useSlashCommands({
     backend: tab.backend === 'nomi' ? 'claude' : tab.backend,
     cwd: tab.cwd,
@@ -290,7 +295,7 @@ const HarnessChat: React.FC<{ tab: HarnessTabMeta; onClose: () => void; slot: Pa
     },
   });
   const name = isNomiDelegated(tab)
-    ? delegateAlias(tab.id, { peers: harnessTabs.state?.tabs, locale })
+    ? delegateAlias(tab.id, { peers: peerTabs, locale })
     : t(ENDPOINT_NAME[tab.backend] ?? tab.backend);
   const paneState = waiting ? 'waiting' : running ? 'running' : 'idle';
   useReportMeta(slot.tabKey, name, paneState);
@@ -515,15 +520,16 @@ const NestedChat: React.FC<{
   const queued = outbox.items;
   // 经主代理转达、还在来源标签待发列表里的消息：信封 → 用户原话（列表里只显示原话）
   const [sentHere, setSentHere] = useState<Readonly<Record<string, string>>>({});
+  const parentQueue = useHarnessTabQueue(parentTabId);
   const relayed = useMemo(
     () =>
-      (parentTabId ? (core.queues[parentTabId] ?? []) : []).flatMap((item) => {
+      parentQueue.flatMap((item) => {
         const own = sentHere[item.text];
         return own === undefined ? [] : [{ ...item, text: own }];
       }),
-    [core.queues, parentTabId, sentHere],
+    [parentQueue, sentHere],
   );
-  const forkQueue = forkTab ? (core.queues[forkTab.id] ?? EMPTY_PENDING) : EMPTY_PENDING;
+  const forkQueue = useHarnessTabQueue(forkTab?.id);
   const pending = useMemo(
     () => [...queued, ...forkQueue, ...relayed],
     [queued, forkQueue, relayed],
@@ -705,8 +711,6 @@ const NestedChat: React.FC<{
     </section>
   );
 };
-
-const EMPTY_PENDING: PendingSend[] = [];
 
 const TASK_ACTIVE = new Set(['running', 'queued', 'waiting_user']);
 

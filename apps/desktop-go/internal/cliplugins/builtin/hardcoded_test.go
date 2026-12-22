@@ -23,7 +23,7 @@ var hardcodedAllow = map[string]map[string]string{
 	"internal/core/provider/usage/logparsers.go": {
 		"var LogSources": "能读用量日志的工具（含不是内置助手的），每个都有自己的解析",
 	},
-	"internal/core/chat/chatassets/chatassets.go": {
+	"internal/core/foundation/imgassets/imgassets.go": {
 		"var Sources": "对话素材的来源（含不是内置助手的）",
 	},
 	"internal/core/coding/cli/harness/orchestrator.go": {

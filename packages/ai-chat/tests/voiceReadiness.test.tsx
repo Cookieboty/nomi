@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 /** 语音按钮看识别是否配好：没配好不显示（「+」里有「设置语音输入…」） */
+import type * as VoiceModule from '@nomi-ai/voice';
 import { cleanup, fireEvent, render } from '@testing-library/react';
 import React from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -8,7 +9,7 @@ import { MessageInput } from '../src/components/MessageInput';
 
 const voice = vi.hoisted(() => ({ ready: false, mode: 'off' as string }));
 vi.mock('@nomi-ai/voice', async (orig) => {
-  const real = await orig<typeof import('@nomi-ai/voice')>();
+  const real = await orig<typeof VoiceModule>();
   return {
     ...real,
     VoiceSettingsPanel: () => null,

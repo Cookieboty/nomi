@@ -1,15 +1,10 @@
-import {
-  BUILTIN_CLI_ORDER,
-  BUILTIN_MANIFESTS,
-  cliName,
-  isBuiltinCliId,
-} from '@nomi-ai/cli-catalog';
+import { BUILTIN_CLI_ORDER, cliName, getCliManifest } from '@nomi-ai/cli-catalog';
 /**
  * CLI 标签的来源（docs/development/gateway.md）：Nomi 管理的官方账号 / 第三方（经网关）。
  * 有官方账号能力的 CLI 可沿用本机登录或使用 Nomi 管理的账号；dsh、Gemini 保持第三方来源。
  * 侧栏信息卡的「新标签默认」（CliDefaultSource）、模型按钮和斜杠命令 /model、/status 共用这里的数据与切换逻辑。
  */
-import { isNonChatModel, t, type SelectOption } from '@nomi-ai/ui';
+import { isNonChatModel, modelVendorOf, t, type SelectOption } from '@nomi-ai/ui';
 
 import { confirmDialog } from '../components/ConfirmDialog';
 import { hasOfficialAccount, localOnly, thirdPartyOnly } from '../utils/cliCaps';
@@ -596,33 +591,6 @@ function bareLower(raw: string): string {
   return bare.replace(/:[\w.-]+$/, '');
 }
 
-const VENDOR_MATCHERS: ReadonlyArray<{ vendor: string; match: (bare: string) => boolean }> = [
-  {
-    vendor: 'anthropic',
-    match: (b) =>
-      b.startsWith('claude') || b === 'opus' || b === 'sonnet' || b === 'haiku' || b === 'fable',
-  },
-  {
-    vendor: 'openai',
-    match: (b) =>
-      b.startsWith('gpt-') ||
-      b.startsWith('chatgpt-') ||
-      b.startsWith('o1') ||
-      b.startsWith('o3') ||
-      b.startsWith('o4') ||
-      (b.startsWith('codex') && !b.startsWith('codestral')),
-  },
-  { vendor: 'google', match: (b) => b.startsWith('gemini') },
-  { vendor: 'xai', match: (b) => b.startsWith('grok') },
-  {
-    vendor: 'deepseek',
-    match: (b) =>
-      b.startsWith('deepseek') || b.startsWith('ds-') || b.startsWith('ds4') || b.startsWith('ds3'),
-  },
-  { vendor: 'moonshot', match: (b) => b.startsWith('kimi') || b.startsWith('moonshot') },
-  { vendor: 'minimax', match: (b) => b.startsWith('minimax') || b.startsWith('abab') },
-];
-
 const VENDOR_TIER_SCORERS: Record<string, (bare: string) => number> = {
   anthropic: (b) => {
     if (b.includes('fable')) return 4;
@@ -705,7 +673,14 @@ const VENDOR_TIER_SCORERS: Record<string, (bare: string) => number> = {
 };
 
 function modelVendor(bare: string): string {
-  return VENDOR_MATCHERS.find((v) => v.match(bare))?.vendor ?? '';
+  // 保留 cliSource 既有规则中的极少数简称别名，其余统一委托 @nomi-ai/ui 的 modelVendorOf。
+  if (bare === 'opus' || bare === 'sonnet' || bare === 'haiku' || bare === 'fable') {
+    return 'anthropic';
+  }
+  if (bare.startsWith('ds-') || bare.startsWith('ds4') || bare.startsWith('ds3')) {
+    return 'deepseek';
+  }
+  return modelVendorOf(bare)?.id ?? '';
 }
 
 function modelVersionScore(bare: string): [number, number, number, number] {
@@ -746,7 +721,7 @@ export function preferredThirdPartyModelForCli(
   const main = s?.clients[kind]?.models.main;
   if (main && choices.some((c) => c.ref === main)) return main;
 
-  const targetVendor = isBuiltinCliId(kind) ? BUILTIN_MANIFESTS[kind].host?.vendor : undefined;
+  const targetVendor = getCliManifest(kind)?.host?.vendor;
   const scorer = targetVendor ? VENDOR_TIER_SCORERS[targetVendor] : undefined;
   if (targetVendor && scorer) {
     const vendorModels = choices

@@ -34,7 +34,6 @@ type collectOpts struct {
 	kind      string
 	env       *util.Obj
 	launch    *tabLaunch
-	asNode    bool
 	keepStdin bool
 	signal    *util.AbortSignal
 }
@@ -94,7 +93,7 @@ func (o *Orchestrator) runDsh(tab *util.Obj, prompt string, signal *util.AbortSi
 		return o.spawnCollect(tab, collectOpts{
 			cmd: cmd, argv: args, parseLine: dshp.NewParser(), kind: "dsh",
 			env:    cli.PermissionLaunchFor("dsh", str(tab, "permissionMode"), nil).Env,
-			launch: launch, asNode: useNode, signal: signal,
+			launch: launch, signal: signal,
 		}).Wait()
 	})
 }
@@ -161,7 +160,7 @@ func (o *Orchestrator) runGrok(tab *util.Obj, prompt string, signal *util.AbortS
 		if useNode {
 			cmd, args = nodeExecPath(), append([]string{bin}, args...)
 		}
-		return o.spawnCollect(tab, collectOpts{cmd: cmd, argv: args, parseLine: grokp.NewParser(), kind: "grok", launch: launch, asNode: useNode, signal: signal}).Wait()
+		return o.spawnCollect(tab, collectOpts{cmd: cmd, argv: args, parseLine: grokp.NewParser(), kind: "grok", launch: launch, signal: signal}).Wait()
 	})
 }
 
@@ -222,7 +221,7 @@ func (o *Orchestrator) spawnCollect(tab *util.Obj, opts collectOpts) *util.Futur
 		aborted := i18n.T("electron.common.aborted")
 		do := drivers.ExecDriverOptions{
 			Spawn: func(cmd string, argv []string, spawnCwd string) clisdk.ChildLike {
-				child := o.spawnCLI(tab, cmd, argv, spawnCwd, o.taskEnv(tab, o.childEnv(opts.asNode, launch, opts.env)))
+				child := o.spawnCLI(tab, cmd, argv, spawnCwd, o.taskEnv(tab, o.childEnv(launch, opts.env)))
 				o.watchTabRelease(tab, child)
 				childMu.Lock()
 				activeChild = child

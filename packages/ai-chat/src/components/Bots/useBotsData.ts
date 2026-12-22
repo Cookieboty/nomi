@@ -189,9 +189,7 @@ export function useBotsData(
   const pendingDomainsRef = useRef<Set<RefreshDomain>>(new Set());
   const batchTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const activeBotIdRef = useRef(activeBotId);
-  activeBotIdRef.current = activeBotId;
   const activeBoardIdRef = useRef(activeBoardId);
-  activeBoardIdRef.current = activeBoardId;
   const lastLoadedBotRef = useRef<string>('');
   const lastLoadedBoardRef = useRef<string>('');
 
@@ -210,9 +208,14 @@ export function useBotsData(
   }, [activeBoardId, boards]);
 
   const effectiveBotIdRef = useRef(effectiveBotId);
-  effectiveBotIdRef.current = effectiveBotId;
   const effectiveBoardIdRef = useRef(effectiveBoardId);
-  effectiveBoardIdRef.current = effectiveBoardId;
+
+  useEffect(() => {
+    activeBotIdRef.current = activeBotId;
+    activeBoardIdRef.current = activeBoardId;
+    effectiveBotIdRef.current = effectiveBotId;
+    effectiveBoardIdRef.current = effectiveBoardId;
+  }, [activeBotId, activeBoardId, effectiveBotId, effectiveBoardId]);
 
   const clearError = useCallback(() => setError(null), []);
   const clearLoopAlert = useCallback(() => setLoopAlert(null), []);
@@ -465,6 +468,7 @@ export function useBotsData(
 
   useEffect(() => {
     if (!enabled || !hasTransport()) return;
+    const pendingDomains = pendingDomainsRef.current;
     const timer = setTimeout(() => {
       void reloadAll();
     }, 0);
@@ -499,7 +503,7 @@ export function useBotsData(
         clearTimeout(batchTimerRef.current);
         batchTimerRef.current = null;
       }
-      pendingDomainsRef.current.clear();
+      pendingDomains.clear();
       for (const u of unsubs) u();
     };
   }, [enabled, reloadAll, scheduleRefresh]);

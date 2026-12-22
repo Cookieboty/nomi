@@ -207,7 +207,7 @@ func extraCliCandidates(kind, platform string, env *util.Obj) []string {
 }
 
 func probe(kind string, whichFn func(string) string) string {
-	if e := pickedBin(os.Getenv(envBin[kind])); e != "" && !isGrokAgentCollision(kind, e) {
+	if e := pickedBin(os.Getenv(envBinName(kind))); e != "" && !isGrokAgentCollision(kind, e) {
 		return e
 	}
 	if m := MockCliBin(kind); m != "" {
@@ -217,7 +217,7 @@ func probe(kind string, whichFn func(string) string) string {
 		return p
 	}
 	platform := usage.Platform()
-	for _, c := range candidates[kind] {
+	for _, c := range cliCandidates(kind) {
 		var p string
 		if whichFn != nil {
 			p = whichFn(c)

@@ -22,40 +22,49 @@ import (
 //go:embed locales
 var localesFS embed.FS
 
-// dicts：getDictionary(language)：Object.assign(null 原型, ...Object.values(DICTIONARIES[lang]))，只保留字符串值
-var dicts = sync.OnceValue(func() map[string]map[string]string {
-	out := map[string]map[string]string{}
-	for _, lang := range []string{"en", "zh"} {
-		files := []string{}
-		_ = fs.WalkDir(localesFS, "locales/"+lang, func(p string, d fs.DirEntry, err error) error {
-			if err == nil && !d.IsDir() && strings.HasSuffix(p, ".json") {
-				files = append(files, p)
-			}
-			return nil
-		})
-		sort.Strings(files) // catalog.ts 的顺序：ai-runtime/*, electron/*, ui/*（字母序）
-		m := map[string]string{}
-		for _, f := range files {
-			raw, _ := localesFS.ReadFile(f)
-			var o map[string]any
-			if err := json.Unmarshal(raw, &o); err != nil {
-				panic(f + ": " + err.Error())
-			}
-			for k, v := range o {
-				if s, ok := v.(string); ok {
-					m[k] = s
-				} else {
-					delete(m, k)
-				}
+func loadDict(lang string) map[string]string {
+	files := []string{}
+	_ = fs.WalkDir(localesFS, "locales/"+lang, func(p string, d fs.DirEntry, err error) error {
+		if err == nil && !d.IsDir() && strings.HasSuffix(p, ".json") {
+			files = append(files, p)
+		}
+		return nil
+	})
+	sort.Strings(files) // catalog.ts 的顺序：ai-runtime/*, electron/*, ui/*（字母序）
+	m := map[string]string{}
+	for _, f := range files {
+		raw, _ := localesFS.ReadFile(f)
+		var o map[string]any
+		if err := json.Unmarshal(raw, &o); err != nil {
+			panic(f + ": " + err.Error())
+		}
+		for k, v := range o {
+			if s, ok := v.(string); ok {
+				m[k] = s
+			} else {
+				delete(m, k)
 			}
 		}
-		out[lang] = m
 	}
-	return out
-})
+	return m
+}
 
-// Dictionary：getDictionary(language)
-func Dictionary(lang string) map[string]string { return dicts()[lang] }
+var (
+	enDict = sync.OnceValue(func() map[string]string { return loadDict("en") })
+	zhDict = sync.OnceValue(func() map[string]string { return loadDict("zh") })
+)
+
+// Dictionary：getDictionary(language)（按语言惰性加载，避免启动时解析未使用的语言包）
+func Dictionary(lang string) map[string]string {
+	switch lang {
+	case "en":
+		return enDict()
+	case "zh":
+		return zhDict()
+	default:
+		return nil
+	}
+}
 
 var current atomic.Pointer[func() string]
 
@@ -102,7 +111,7 @@ func lookup(d map[string]string, k string) string {
 
 // T 翻译 key 并按 {0} / {name} 替换参数；字符串参数也按 key 查一次
 func T(key string, args ...any) string {
-	d := dicts()[language()]
+	d := Dictionary(language())
 	out := lookup(d, key)
 	tr := make([]any, len(args))
 	for i, a := range args {

@@ -1,6 +1,7 @@
 package usage
 
 import (
+	"context"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -228,6 +229,14 @@ func ResolveCliLaunch(command string, args []string, env *util.Obj, platform str
 
 // RunLimited = runLimited。
 func RunLimited(command string, args []string, o RunOptions) (RunResult, error) {
+	return RunLimitedInput(context.Background(), command, args, o, "")
+}
+
+// RunLimitedInput keeps sensitive input off the command line and closes stdin after writing.
+func RunLimitedInput(ctx context.Context, command string, args []string, o RunOptions, input string) (RunResult, error) {
+	if err := ctx.Err(); err != nil {
+		return RunResult{}, err
+	}
 	platform := o.Platform
 	if platform == "" {
 		platform = Platform()
@@ -277,9 +286,9 @@ func RunLimited(command string, args []string, o RunOptions) (RunResult, error) 
 			ch <- resultMsg{res: RunResult{Stdout: stdout, Stderr: stderr, Code: code}}
 		}
 	}
-	nodeproc.Spawn(launch.File, launch.Args, nodeproc.Options{
+	proc := nodeproc.Spawn(launch.File, launch.Args, nodeproc.Options{
 		Cwd: o.Cwd, Env: EnvSlice(o.Env), Verbatim: launch.Via == ViaCmdShim,
-		IgnoreStdin: true, IgnoreStderr: !o.CaptureStderr, RawCallbacks: true,
+		IgnoreStdin: input == "", IgnoreStderr: !o.CaptureStderr, RawCallbacks: true,
 		Setup: func(c *nodeproc.Child) {
 			mu.Lock()
 			child = c
@@ -334,6 +343,15 @@ func RunLimited(command string, args []string, o RunOptions) (RunResult, error) 
 			}
 		},
 	})
-	res := <-ch
-	return res.res, res.err
+	if input != "" {
+		proc.Stdin.Write(input)
+		proc.Stdin.End()
+	}
+	select {
+	case res := <-ch:
+		return res.res, res.err
+	case <-ctx.Done():
+		finish(&ProcessFailure{"canceled"}, nil)
+		return RunResult{}, ctx.Err()
+	}
 }

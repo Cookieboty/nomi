@@ -158,12 +158,8 @@ func (h *Handlers) warn(msg string, data ...any) {
 	}
 }
 
-func chatStreamHandler[In any](h *Handlers, method string) func(context.Context, contract.Caller, In, func(json.RawMessage) error) (any, error) {
-	return func(ctx context.Context, _ contract.Caller, in In, emit func(json.RawMessage) error) (any, error) {
-		raw, err := json.Marshal(in)
-		if err != nil {
-			return nil, &contract.Error{Code: "BAD_INPUT", Message: err.Error()}
-		}
+func chatStreamHandler[In any](h *Handlers, method string) func(context.Context, contract.Caller, In, json.RawMessage, func(json.RawMessage) error) (any, error) {
+	return func(ctx context.Context, _ contract.Caller, _ In, raw json.RawMessage, emit func(json.RawMessage) error) (any, error) {
 		return nil, h.chatStream(ctx, method, raw, func(v any) error {
 			b, err := json.Marshal(v)
 			if err != nil {
@@ -183,9 +179,9 @@ func (h *Handlers) Register(r *contract.Router) {
 		}
 		return contract.Transcode[gen.AiChatSendMessageOutputT](v)
 	})
-	contract.StreamTyped(r, gen.ProcAiChatStream, chatStreamHandler[gen.AiChatStreamInputT](h, "stream"))
-	contract.StreamTyped(r, gen.ProcAiChatRegenerate, chatStreamHandler[gen.AiChatRegenerateInputT](h, "regenerate"))
-	contract.StreamTyped(r, gen.ProcAiChatAgentStream, chatStreamHandler[gen.AiChatAgentStreamInputT](h, "agentStream"))
+	contract.StreamTypedWithRaw(r, gen.ProcAiChatStream, chatStreamHandler[gen.AiChatStreamInputT](h, "stream"))
+	contract.StreamTypedWithRaw(r, gen.ProcAiChatRegenerate, chatStreamHandler[gen.AiChatRegenerateInputT](h, "regenerate"))
+	contract.StreamTypedWithRaw(r, gen.ProcAiChatAgentStream, chatStreamHandler[gen.AiChatAgentStreamInputT](h, "agentStream"))
 	contract.CallTyped(r, gen.ProcAiChatAbort, func(_ context.Context, _ contract.Caller, in gen.AiChatAbortInputT) (gen.AiChatAbortOutputT, error) {
 		h.Abort(in.ReqId)
 		return nil, nil

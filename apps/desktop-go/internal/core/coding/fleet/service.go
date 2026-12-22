@@ -8,7 +8,7 @@ import (
 	"time"
 
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/coding/agents"
-	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/intelligence/tasks"
+	tasks "github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/foundation/taskmodel"
 )
 
 // SampleTTL：进程表采样的缓存时间（视图每几秒拉一次；连着几次调用只读一次进程表）

@@ -113,10 +113,39 @@ func TestServePluginAssetCSPAndRange(t *testing.T) {
 		t.Fatalf("missing nosniff header")
 	}
 	csp := rec.Header().Get("Content-Security-Policy")
-	for _, directive := range []string{"connect-src 'none'", "form-action 'none'", "base-uri 'none'", "frame-src 'self'"} {
+	for _, directive := range []string{
+		"default-src 'self'",
+		"wails://wails.localhost/__scheme/plugin/pack.test/",
+		"http://wails.localhost/__scheme/plugin/pack.test/",
+		"connect-src 'none'",
+		"form-action 'none'",
+		"base-uri 'none'",
+		"frame-src 'self'",
+	} {
 		if !strings.Contains(csp, directive) {
 			t.Fatalf("missing directive %q in CSP header: %q", directive, csp)
 		}
+	}
+	for _, forbidden := range []string{"other.plugin", " http: ", " https: "} {
+		if strings.Contains(csp, forbidden) {
+			t.Fatalf("unexpected broad source %q in CSP header: %q", forbidden, csp)
+		}
+	}
+
+	// 合法回环 Host 应被放行到当前插件目录；恶意 Host 不能注入 CSP
+	hostReq := httptest.NewRequest("GET", "/__scheme/plugin/pack.test/ui/bg.html?rev=r3", nil)
+	hostReq.Host = "127.0.0.1:6128"
+	hostRec := httptest.NewRecorder()
+	mw.ServeHTTP(hostRec, hostReq)
+	if hostCSP := hostRec.Header().Get("Content-Security-Policy"); !strings.Contains(hostCSP, "http://127.0.0.1:6128/__scheme/plugin/pack.test/") {
+		t.Fatalf("expected request host plugin prefix in CSP: %q", hostCSP)
+	}
+	evilReq := httptest.NewRequest("GET", "/__scheme/plugin/pack.test/ui/bg.html?rev=r4", nil)
+	evilReq.Host = "evil.com; script-src *"
+	evilRec := httptest.NewRecorder()
+	mw.ServeHTTP(evilRec, evilReq)
+	if evilCSP := evilRec.Header().Get("Content-Security-Policy"); strings.Contains(evilCSP, "evil.com") || strings.Contains(evilCSP, "script-src") {
+		t.Fatalf("malicious host injected into CSP: %q", evilCSP)
 	}
 
 	req := httptest.NewRequest("GET", "/__scheme/workbench-asset/media/loop.mp4", nil)

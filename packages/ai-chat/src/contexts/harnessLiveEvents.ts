@@ -3,9 +3,9 @@
  * 折叠进各标签的 TabLive（纯函数在 utils/liveState）。标签的元数据 / 消息缓存订阅与队列状态机在
  * HarnessTabsContext / harnessPendingQueue 里。
  */
-import { createContext, useContext, useEffect, useSyncExternalStore } from 'react';
+import { createContext, useContext, useSyncExternalStore } from 'react';
 
-import { harnessClient, type HarnessLiveEvent } from '../services/harnessClient';
+import type { HarnessLiveEvent } from '../services/harnessClient';
 import { applyDetachedEvents, applyLiveEvents, type TabLive } from '../utils/liveState';
 
 import { createExternalStore, type ExternalStore } from './externalStore';

@@ -20,6 +20,12 @@ import (
 
 // GenerateWorkflow uses a fresh read-only CLI session, without a project, bridges or conversation history.
 func GenerateWorkflow(ctx context.Context, cliID string, pref mainchat.RuntimeConfig, deps Deps, prompt string) (string, error) {
+	return GenerateWorkflowStream(ctx, cliID, pref, deps, prompt, nil)
+}
+
+// GenerateWorkflowStream runs a fresh read-only CLI session without a project, bridges, or history,
+// optionally forwarding incremental output deltas to onDelta while keeping the final text contract unchanged.
+func GenerateWorkflowStream(ctx context.Context, cliID string, pref mainchat.RuntimeConfig, deps Deps, prompt string, onDelta func(string)) (string, error) {
 	if !builtin.IsBuiltinCliID(cliID) || builtin.InteractiveOnly(cliID) {
 		return "", errors.New("unsupported workflow CLI")
 	}
@@ -89,10 +95,14 @@ func GenerateWorkflow(ctx context.Context, cliID string, pref mainchat.RuntimeCo
 	if err != nil {
 		return "", err
 	}
-	return workflowText(ctx, target, id, prompt)
+	return workflowTextWithDelta(ctx, target, id, prompt, onDelta)
 }
 
 func workflowText(ctx context.Context, target cr.Target, id, prompt string) (string, error) {
+	return workflowTextWithDelta(ctx, target, id, prompt, nil)
+}
+
+func workflowTextWithDelta(ctx context.Context, target cr.Target, id, prompt string, onDelta func(string)) (string, error) {
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
 	token := cr.AttemptToken{ConversationID: id, AttemptID: uuid.NewString(), Generation: 1}
@@ -102,6 +112,7 @@ func workflowText(ctx context.Context, target cr.Target, id, prompt string) (str
 	}
 	var mu sync.Mutex
 	var text strings.Builder
+	var streamedLen int
 	type result struct {
 		text string
 		err  error
@@ -113,11 +124,20 @@ func workflowText(ctx context.Context, target cr.Target, id, prompt string) (str
 		defer mu.Unlock()
 		var r result
 		switch e.Kind {
+		case cr.EventStream:
+			if onDelta != nil && e.Text != "" {
+				streamedLen += len(e.Text)
+				onDelta(e.Text)
+			}
+			return nil
 		case cr.EventText:
 			if text.Len()+len(e.Text) > 1024*1024 {
 				r.err = errors.New("workflow response too large")
 			} else {
 				text.WriteString(e.Text)
+				if onDelta != nil && streamedLen == 0 && e.Text != "" {
+					onDelta(e.Text)
+				}
 				return nil
 			}
 		case cr.EventCompleted:

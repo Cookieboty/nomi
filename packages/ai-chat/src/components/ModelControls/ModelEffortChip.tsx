@@ -150,6 +150,18 @@ export interface ModelEffortSource {
   modelRowAria: string;
 }
 
+type ModelSlot = React.ReactNode | ((actions: { openModelPicker: () => void }) => React.ReactNode);
+
+function renderModelSlot(
+  slot: ModelSlot | undefined,
+  openModelPicker: () => void,
+): React.ReactNode {
+  if (typeof slot !== 'function') return slot;
+  // Render props are intentionally invoked while rendering their slot. The callback is not
+  // executed as a side effect and may itself contain a ref-backed event handler.
+  return slot({ openModelPicker });
+}
+
 export interface ModelEffortChipProps {
   /** testid 前缀：'model' → model-chip / model-menu / model-picker；'nomi-model' → nomi-model-* */
   prefix: string;
@@ -307,6 +319,12 @@ export const ModelEffortChip: React.FC<ModelEffortChipProps> = ({
   };
 
   const { effort, model, account, longContext, runtime } = source;
+  // These render-prop factories only create JSX and event callbacks. They do not execute
+  // the ref-backed callbacks while rendering the parent.
+  // eslint-disable-next-line react-hooks/refs
+  const topBarContent = renderModelSlot(source.topBar, openModelPicker);
+  // eslint-disable-next-line react-hooks/refs
+  const sourceBarContent = renderModelSlot(source.sourceBar, openModelPicker);
   const showModelRow = source.showModelRow !== false;
   const shown = preview ?? effort.value;
 
@@ -349,15 +367,12 @@ export const ModelEffortChip: React.FC<ModelEffortChipProps> = ({
           testId={`${prefix}-menu`}
           width={view === 'model' && model.wide ? 388 : view === 'runtime' ? 384 : 324}
         >
-          {typeof source.topBar === 'function' ? source.topBar({ openModelPicker }) : source.topBar}
+          {topBarContent}
           {view === 'effort' ? (
             <div className={styles.effortView} data-testid={`${effortPrefix}-view`}>
-              {typeof source.sourceBar === 'function'
-                ? source.sourceBar({ openModelPicker })
-                : source.sourceBar}
+              {sourceBarContent}
               {(effort.supported || effort.lockedAuto) && (
                 <div
-                  ref={effortBoxRim.ref}
                   className={styles.opticalBox}
                   onPointerMove={effortBoxRim.onPointerMove}
                   onPointerLeave={effortBoxRim.onPointerLeave}

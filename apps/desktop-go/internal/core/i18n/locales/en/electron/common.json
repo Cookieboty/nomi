@@ -632,5 +632,10 @@
   "electron.common.self-update-version-unchanged-fallback": "Self-update exited without changing version ({0}); trying the next update method...",
   "electron.common.update-version-unchanged": "Command finished, but the detected version is still {0} (latest {1})",
   "electron.common.cli-did-not-respond-for-seconds-so-the": "{0} did not respond for {1} seconds, so the request was cancelled. Please try again; if it keeps happening, check your network or restart the session.",
-  "electron.common.the-cli-session-ended-this-message-was-not": "The {0} session ended; this message was not sent"
+  "electron.common.the-cli-session-ended-this-message-was-not": "The {0} session ended; this message was not sent",
+  "electron.common.ext-agent-contributed-by": "External driver contributed by {0}",
+  "electron.common.ext-agent-attach-project": "Attach a project folder before chatting through this external agent",
+  "electron.common.ext-agent-missing-executable": "External agent executable not found on PATH",
+  "electron.common.ext-agent-missing-endpoint": "External HTTP agent endpoint is empty",
+  "electron.common.ext-agent-unsupported-protocol": "Unknown external agent protocol"
 }

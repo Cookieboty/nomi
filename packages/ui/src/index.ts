@@ -38,7 +38,13 @@ export {
 } from './ModelBrowse';
 export type { ModelProviderTab, ModelVendorChip } from './ModelBrowse';
 export { isImageModel, isNonChatModel } from './modelKind';
-export { modelBrandIsNative, modelBrandOf } from './modelVendor';
+export {
+  modelBrandIsNative,
+  modelBrandOf,
+  modelVendorOf,
+  modelVendorRank,
+  type ModelVendor,
+} from './modelVendor';
 export type { FloatingTipProps, TooltipProps } from './Tooltip';
 export { Toast, ToastProvider, useToast } from './Toast';
 export type { ToastTone, ToastOptions } from './Toast';

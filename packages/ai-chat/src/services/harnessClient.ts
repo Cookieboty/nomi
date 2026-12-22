@@ -1,4 +1,8 @@
-import type { BuiltinCliId } from '@nomi-ai/cli-catalog';
+import {
+  registerDynamicCliManifests,
+  type BuiltinCliId,
+  type CliManifest,
+} from '@nomi-ai/cli-catalog';
 import type { ReasoningEffort } from '@nomi-ai/types';
 import { t } from '@nomi-ai/ui';
 
@@ -449,8 +453,49 @@ async function call<T>(run: () => Promise<unknown>): Promise<T> {
 }
 
 /** 订阅主进程推送；没有契约传输时不订阅 */
+/** 同步动态 ACP CLI 插件清单到前端 cli-catalog 运行时注册表 */
+export function syncDynamicCliRegistrySnapshot(snap: unknown): void {
+  const plugins = (snap as { plugins?: unknown[] } | null)?.plugins;
+  if (!Array.isArray(plugins)) return;
+  const manifests: CliManifest[] = [];
+  for (const item of plugins) {
+    const p = item as { builtin?: boolean; manifest?: unknown } | null;
+    if (!p || p.builtin || !p.manifest || typeof p.manifest !== 'object') continue;
+    manifests.push(p.manifest as CliManifest);
+  }
+  registerDynamicCliManifests(manifests);
+}
+
+let dynamicRegistrySynced = false;
+let dynamicRegistryInflight = false;
+let dynamicRegistrySubscribed = false;
+function ensureDynamicCliRegistrySync(): void {
+  if (typeof hasTransport !== 'function' || !hasTransport()) return;
+  if (!dynamicRegistrySubscribed && typeof api?.on === 'function') {
+    dynamicRegistrySubscribed = true;
+    api.on('cli.registryChanged', syncDynamicCliRegistrySnapshot);
+  }
+  if (dynamicRegistrySynced || dynamicRegistryInflight) return;
+  const regFn = (api as { cli?: { registry?: () => Promise<unknown> } } | undefined)?.cli?.registry;
+  if (typeof regFn !== 'function') return;
+  dynamicRegistryInflight = true;
+  void regFn()
+    .then(
+      (snap) => {
+        dynamicRegistrySynced = true;
+        syncDynamicCliRegistrySnapshot(snap);
+      },
+      () => undefined,
+    )
+    .finally(() => {
+      dynamicRegistryInflight = false;
+    });
+}
+
 function on(subscribe: () => () => void): () => void {
-  return hasTransport() ? subscribe() : () => undefined;
+  if (typeof hasTransport !== 'function' || !hasTransport()) return () => undefined;
+  ensureDynamicCliRegistrySync();
+  return subscribe();
 }
 
 const MODEL_CATALOG_CACHE_KEY = '__nomiHarnessModelCatalogCache';
@@ -785,11 +830,6 @@ export const harnessClient = {
     } | null>(() => api.harness.tabContext({ id: tabId })),
   onChanged: (fn: (s: HarnessState) => void) =>
     on(() => api.on('harness.changed', (p) => fn(p as unknown as HarnessState))),
-  /** 逐条实时事件：主进程只发按帧合批的 onEvents，这里保留签名（不会触发） */
-  onEvent:
-    (_fn: (e: unknown) => void): (() => void) =>
-    () =>
-      undefined,
   /** 主进程按帧合批后的实时事件（相邻 text-delta 已拼接） */
   onEvents: (fn: (batch: unknown[]) => void) =>
     on(() =>

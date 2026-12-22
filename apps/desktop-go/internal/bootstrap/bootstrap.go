@@ -26,16 +26,23 @@ import (
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/contract"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/app/browserwindow"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/chat/chatassets"
+	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/chat/convstore"
+	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/coding/cli/accounts"
+	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/coding/cli/delegate"
+	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/coding/cli/harness"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/companion/character"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/companion/island"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/companion/persona"
+	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/intelligence/bots/botrt"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/knowledgehandlers"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/mascothandlers"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/mediahandlers"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/provider/gwstore"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/provider/providerlink"
+	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/provider/usage"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/services"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/shellhandlers"
+	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/workspace/computer"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/workspace/desktop"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/workspace/desktop/parse"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/workspace/resourcepreview"
@@ -103,6 +110,61 @@ type bootstrapApp struct {
 
 	handlersReady atomic.Bool
 	secretsReady  atomic.Bool
+
+	botRT        *botrt.Runtime
+	botRTMu      sync.Mutex
+	cliAvailable atomic.Pointer[func() bool]
+}
+
+func (a *bootstrapApp) ensureBotRT() *botrt.Runtime {
+	a.botRTMu.Lock()
+	defer a.botRTMu.Unlock()
+	var conv *convstore.Store
+	if a.bundle != nil {
+		conv = a.bundle.Conversations
+	}
+	opts := botrt.Options{
+		UserData:            a.userData,
+		ConvStore:           conv,
+		Router:              a.router,
+		ToolRegistry:        a.toolRegistry,
+		GatewaySvc:          a.gatewaySvc,
+		ProviderSvc:         a.providerSvc,
+		DesktopSvc:          a.desktopSvc,
+		DelegateSvc:         func() *delegate.Service { return delegateSvc.Load() },
+		HarnessOrch:         func() *harness.Orchestrator { return harnessOrch },
+		HarnessAccounts:     func() *accounts.AccountService { return harnessAccounts },
+		ComputerSvc:         func() *computer.Service { return computerSvc },
+		UsageSvc:            func() *usage.UsageService { return usageRef.Load() },
+		ExternalGitRepoBusy: externalGitRepoBusy,
+		AppendContext:       appendContextMcpTools,
+	}
+	if a.browsers != nil {
+		opts.Browsers = a.browsers
+	}
+	if a.b8 != nil {
+		opts.Bots, opts.BotConnectors, opts.Tasks, opts.Complete, opts.SetBotRunners = a.b8.Bots, a.b8.BotConnectors, a.b8.Tasks, a.b8.Complete, a.b8.SetBotRunners
+	}
+	if a.bundle != nil {
+		opts.CustomAgents, opts.Hooks = a.bundle.CustomAgents, a.bundle.Hooks
+	}
+	if a.botRT == nil {
+		a.botRT = botrt.New(opts)
+	} else if !a.handlersReady.Load() {
+		// During bootstrap late-bound services are installed in several domains.
+		// Once handlers are exposed, Runtime dependencies are immutable so request
+		// execution never races with another ensureBotRT call.
+		a.botRT.UpdateDeps(opts)
+	}
+	setComputerBotCanceller(a.botRT.CancelComputerBotRuns)
+	return a.botRT
+}
+
+func (a *bootstrapApp) hasCLI() bool {
+	if fn := a.cliAvailable.Load(); fn != nil && *fn != nil {
+		return (*fn)()
+	}
+	return true
 }
 
 const (
@@ -181,14 +243,21 @@ func (a *bootstrapApp) runCleanupsBounded(timeout time.Duration) {
 			var wg sync.WaitGroup
 			var activeMu sync.Mutex
 			active := make(map[string]time.Time, len(cleanups))
+			var deadline time.Time
+			if timeout > 0 {
+				deadline = time.Now().Add(timeout)
+			}
+			// 按注册逆序（LIFO）推进：前一项完成后再启动下一项；单项卡死时仅让出配额避免阻塞后续底层清理。
 			for i := len(cleanups) - 1; i >= 0; i-- {
 				item := cleanups[i]
+				itemDone := make(chan struct{})
 				activeMu.Lock()
 				active[item.name] = time.Now()
 				activeMu.Unlock()
 				wg.Add(1)
 				go func() {
 					defer wg.Done()
+					defer close(itemDone)
 					defer func() {
 						activeMu.Lock()
 						delete(active, item.name)
@@ -199,26 +268,55 @@ func (a *bootstrapApp) runCleanupsBounded(timeout time.Duration) {
 					}()
 					item.fn()
 				}()
+				if timeout <= 0 {
+					<-itemDone
+					continue
+				}
+				rem := time.Until(deadline)
+				if rem <= 0 {
+					continue
+				}
+				stepWait := rem / time.Duration(i+1)
+				if stepWait < 5*time.Millisecond {
+					stepWait = rem
+				}
+				t := time.NewTimer(stepWait)
+				select {
+				case <-itemDone:
+				case <-t.C:
+				}
+				t.Stop()
 			}
 			done := make(chan struct{})
 			go func() {
 				wg.Wait()
 				close(done)
 			}()
+			logPending := func() {
+				activeMu.Lock()
+				pending := make([]string, 0, len(active))
+				for name, started := range active {
+					pending = append(pending, name+"("+time.Since(started).Round(time.Millisecond).String()+")")
+				}
+				activeMu.Unlock()
+				log.Printf("[bootstrap] cleanup timed out after %v; pending=%v", timeout, pending)
+			}
 			if timeout <= 0 {
 				<-done
-			} else {
+			} else if rem := time.Until(deadline); rem <= 0 {
 				select {
 				case <-done:
-				case <-time.After(timeout):
-					activeMu.Lock()
-					pending := make([]string, 0, len(active))
-					for name, started := range active {
-						pending = append(pending, name+"("+time.Since(started).Round(time.Millisecond).String()+")")
-					}
-					activeMu.Unlock()
-					log.Printf("[bootstrap] cleanup timed out after %v; pending=%v", timeout, pending)
+				default:
+					logPending()
 				}
+			} else {
+				t := time.NewTimer(rem)
+				select {
+				case <-done:
+				case <-t.C:
+					logPending()
+				}
+				t.Stop()
 			}
 		}
 		if a.rootLog != nil {
@@ -278,6 +376,13 @@ func Run(opts Options) error {
 	}
 	// agent 拉起的蜂群共享消息板 MCP 桥接（--swarm-mcp）：只转发 stdio，不起界面
 	if runSwarmBridge() {
+		return nil
+	}
+	// 无头命令行操控 Bot（nomi bot <subcommand>）：连接运行中的桌面内核或回退到离线 bots.db
+	if handled, code := botrt.MaybeRunCLI(os.Args[1:], os.Stdin, os.Stdout, os.Stderr); handled {
+		if code != 0 {
+			os.Exit(code)
+		}
 		return nil
 	}
 	configureDesktopMemoryBudget()

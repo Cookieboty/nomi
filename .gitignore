@@ -24,6 +24,21 @@ build/
 .env.test.local
 .env.production.local
 
+# Developer ID signing identities and App Store Connect keys
+*.p12
+*.pfx
+*.p8
+*.key
+*.pem
+*.csr
+*.certSigningRequest
+*.cer
+*.keychain-db
+*.mobileprovision
+p12-password.txt
+NOMI_APPLE_API_*.txt
+Nomi-Signing-Backup-*/
+
 npm-debug.log*
 yarn-debug.log*
 yarn-error.log*
@@ -81,6 +96,8 @@ AppData/
 
 # pnpm dev:web -- --data .nomi-web：无界面宿主的数据目录，secrets 未加密（scripts/dev-web/start.mjs）
 .nomi-web/
+# 空间画板本地工作区数据（apps/desktop-go/internal/core/workspace/studio/store.go）
+.nomi/
 # pnpm screenshots:site 的输出（scripts/site-screenshots）
 .site-shots/
 
@@ -90,3 +107,6 @@ apps/desktop-go/rsrc_windows_*.syso
 
 # Rive rebuild intermediates (tools/rebuild/build.sh)
 rive/nomi-complete/rig/seg.npz
+
+# Generated review artifacts
+/output/

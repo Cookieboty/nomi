@@ -8,6 +8,7 @@ import (
 
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/coding/cli/harness"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/intelligence/tasks"
+	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/intelligence/tasks/taskshost"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/jsutil"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/repotest"
 )
@@ -43,7 +44,7 @@ func TestTaskCLIPlanLifecycle(t *testing.T) {
 			previous := harnessOrch
 			harnessOrch = o
 			defer func() { o.Dispose(); harnessOrch = previous }()
-			ex := tasks.NewCliExecutor(tasks.CliDeps{Harness: taskCliHarness{},
+			ex := tasks.NewCliExecutor(tasks.CliDeps{Harness: newTaskCliHarness(),
 				DirOk: func(string) bool { return true }, GitChanged: func(string) []string { return nil },
 				BuildPrompt: func(string, string, string, string) string { return "make a plan" },
 				ParseReport: func(string) *tasks.CliReport { return nil }})
@@ -126,8 +127,8 @@ func TestTaskCLIPlanLifecycle(t *testing.T) {
 				var input, output int64
 				for _, m := range messages {
 					if u, _ := m.Get("usage").(*util.Obj); u != nil {
-						input += num(u.Get("inputTokens"))
-						output += num(u.Get("outputTokens"))
+						input += taskshost.Num(u.Get("inputTokens"))
+						output += taskshost.Num(u.Get("outputTokens"))
 					}
 				}
 				usage := rt.Get(id).Attempts[0].Usage

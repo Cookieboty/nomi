@@ -9,15 +9,8 @@ import (
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/foundation/deps"
 )
 
-type fakeFacade struct {
-	facts     map[string]bool
-	summaries map[string]bool
-}
+type fakeFacade struct{}
 
-func (f *fakeFacade) PutFact(x map[string]any)           { f.facts[x["id"].(string)] = true }
-func (f *fakeFacade) DeleteFact(id string) bool          { delete(f.facts, id); return true }
-func (f *fakeFacade) PutSummary(x map[string]any)        { f.summaries[x["sessionId"].(string)] = true }
-func (f *fakeFacade) DeleteSummary(id string)            { delete(f.summaries, id) }
 func (f *fakeFacade) Profile() any                       { return nil }
 func (f *fakeFacade) ResetProfile(context.Context) error { return nil }
 
@@ -35,7 +28,7 @@ func turns(n int, text string) []TurnMsg {
 
 // 删一段情景摘要：提炼出的事实一起删；之后再提炼同一段对话找不回来，只看删除之后的新消息
 func TestRemoveEpisodeForgetsDerivedFacts(t *testing.T) {
-	fc := &fakeFacade{facts: map[string]bool{}, summaries: map[string]bool{}}
+	fc := &fakeFacade{}
 	var seen []string
 	n := 0
 	s := New(Deps{Root: t.TempDir(), Facade: func() Facade { return fc },
@@ -53,7 +46,7 @@ func TestRemoveEpisodeForgetsDerivedFacts(t *testing.T) {
 		t.Fatal(err)
 	}
 	l := s.List("")
-	if len(l.Episodes) != 1 || len(l.Facts) != 2 || !fc.summaries["c1"] {
+	if len(l.Episodes) != 1 || len(l.Facts) != 2 {
 		t.Fatalf("setup: %d episodes %d facts", len(l.Episodes), len(l.Facts))
 	}
 	if !s.Remove("episode", l.Episodes[0].ID) {
@@ -62,9 +55,6 @@ func TestRemoveEpisodeForgetsDerivedFacts(t *testing.T) {
 	l = s.List("")
 	if len(l.Episodes) != 0 || len(l.Facts) != 1 || l.Facts[0].Text != "用户住在杭州" {
 		t.Fatalf("derived facts kept: %+v", l.Facts)
-	}
-	if fc.summaries["c1"] || len(fc.facts) != 1 {
-		t.Fatalf("facade not cleaned: %v %v", fc.summaries, fc.facts)
 	}
 	// 同一段对话再提炼：旧消息不再交给模型；新消息不够就不提炼
 	seen = nil

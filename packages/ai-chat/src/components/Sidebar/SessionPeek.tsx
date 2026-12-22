@@ -49,12 +49,6 @@ export const sessionStatus = (
   return key ? t(key) : '';
 };
 
-const baseName = (p: string) =>
-  p
-    .replace(/[\\/]+$/, '')
-    .split(/[\\/]/)
-    .pop() || p;
-
 const HIDE_DELAY = 180;
 
 export interface SessionPeekPos {

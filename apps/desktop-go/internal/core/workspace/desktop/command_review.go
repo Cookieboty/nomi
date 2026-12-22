@@ -46,18 +46,26 @@ var ReviewedTools = map[string]bool{"workspace_run": true}
 var riskLevels = []string{"low", "medium", "high", "critical"}
 var userAuths = []string{"unknown", "low", "medium", "high"}
 
-// OutcomeFor：风险 × 是否读过外部内容 → 放行 / 交给人
-func OutcomeFor(risk RiskLevel, tainted bool) string {
+// OutcomeForAuth：风险 × 用户授权等级 × 是否读过外部内容 → 放行 / 交给人
+func OutcomeForAuth(risk RiskLevel, auth UserAuthorization, tainted bool) string {
 	switch risk {
 	case "low":
-		return "allow"
-	case "medium":
-		if tainted {
+		if tainted || auth == "low" {
 			return "ask"
 		}
 		return "allow"
+	case "medium":
+		if !tainted && (auth == "high" || auth == "medium") {
+			return "allow"
+		}
+		return "ask"
 	}
 	return "ask"
+}
+
+// OutcomeFor：风险 × 是否读过外部内容 → 放行 / 交给人（按 medium 授权等级计）
+func OutcomeFor(risk RiskLevel, tainted bool) string {
+	return OutcomeForAuth(risk, "medium", tainted)
 }
 
 // ReviewSystemPrompt：prompts/text/command-review.md
@@ -165,7 +173,7 @@ func ParseReview(text string, tainted bool) *CommandReview {
 		auth = "unknown"
 	}
 	why, _ := best["rationale"].(string)
-	return &CommandReview{Risk: risk, Authorization: auth, Outcome: OutcomeFor(risk, tainted),
+	return &CommandReview{Risk: risk, Authorization: auth, Outcome: OutcomeForAuth(risk, auth, tainted),
 		Rationale: clipRunes(strings.TrimSpace(why), 300)}
 }
 

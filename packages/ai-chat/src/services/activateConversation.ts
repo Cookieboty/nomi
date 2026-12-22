@@ -2,7 +2,7 @@ import type { IPCClient } from '../types/ipc';
 
 import type { ConversationMeta } from './conversationStore';
 import type { HarnessTabsState } from './harnessClient';
-import { MAIN_TAB_ID, harnessClient } from './harnessClient';
+import { MAIN_TAB_ID } from './harnessClient';
 
 /** Shared by the sidebar and preview chat: switching never owns or stops a running turn. */
 export async function activateConversation(

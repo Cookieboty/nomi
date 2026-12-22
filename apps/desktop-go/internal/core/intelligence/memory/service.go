@@ -20,10 +20,6 @@ import (
 // Facade：主进程 AIClient.memory（MemoryFacade）的切片。
 // main.go 注入 aifacade；nil 时跳过同步。
 type Facade interface {
-	PutFact(f map[string]any)
-	DeleteFact(id string) bool
-	PutSummary(s map[string]any)
-	DeleteSummary(sessionID string)
 	Profile() any
 	ResetProfile(ctx context.Context) error
 }
@@ -142,7 +138,6 @@ func New(d Deps) *Service {
 		}
 	}
 	s.bmSnap = nil
-	s.syncFacade()
 	return s
 }
 
@@ -203,20 +198,6 @@ func (s *Service) Flush() {
 	defer s.mu.Unlock()
 	if s.saveTimer != nil {
 		s.persistLocked(true)
-	}
-}
-
-func (s *Service) syncFacade() {
-	f := s.d.Facade()
-	if f == nil {
-		return
-	}
-	defer func() { _ = recover() }()
-	for _, x := range s.data.Facts {
-		f.PutFact(map[string]any{"id": x.ID, "kind": x.Kind, "text": x.Text, "source": x.Source, "at": x.UpdatedAt})
-	}
-	for _, e := range s.data.Episodes {
-		f.PutSummary(map[string]any{"sessionId": e.ConversationID, "summary": e.Summary, "updatedAt": e.UpdatedAt, "stepCount": e.MessageCount})
 	}
 }
 
@@ -440,7 +421,6 @@ func (s *Service) Ingest(ctx context.Context, conversationID string, msgs []Turn
 	s.persistLocked(false)
 	s.lastError = ""
 	s.mu.Unlock()
-	s.syncFacade()
 	ms := time.Since(t0).Milliseconds()
 	s.audit("memory_summarize", deps.O("conversation", conversationID, "facts", len(newFacts)), "ok", &ms)
 	deps.AvatarGesture(s.d.Events, "nod")
@@ -832,7 +812,6 @@ func (s *Service) UpdateEpisode(ctx context.Context, id string, patch any) (Epis
 	s.invalidateBMLocked()
 	s.persistLocked(false)
 	s.mu.Unlock()
-	s.syncFacade()
 	s.audit("memory_edit", deps.O("id", id), "ok", nil)
 	return viewEp(e), nil
 }
@@ -885,7 +864,6 @@ func (s *Service) UpsertFact(ctx context.Context, input any) (Fact, error) {
 	s.invalidateBMLocked()
 	s.persistLocked(false)
 	s.mu.Unlock()
-	s.syncFacade()
 	s.audit("memory_fact_save", deps.O("id", f.ID), "ok", nil)
 	return viewFact(f), nil
 }
@@ -893,28 +871,18 @@ func (s *Service) UpsertFact(ctx context.Context, input any) (Fact, error) {
 func (s *Service) Remove(kind, id string) bool {
 	s.mu.Lock()
 	before := len(s.data.Episodes) + len(s.data.Facts)
-	fc := s.d.Facade()
 	if kind == "episode" {
 		out := []Episode{}
-		var removedFacts []string
 		for _, e := range s.data.Episodes {
 			if e.ID != id {
 				out = append(out, e)
 				continue
 			}
 			// 从这段摘要提炼出的事实一起删、之后不再找回（forgotten.go）；这段对话在途的摘要作废
-			removedFacts = s.forgetEpisodeLocked(e)
+			s.forgetEpisodeLocked(e)
 			s.bumpConvLocked(e.ConversationID)
-			if fc != nil {
-				func() { defer func() { _ = recover() }(); fc.DeleteSummary(e.ConversationID) }()
-			}
 		}
 		s.data.Episodes = out
-		if fc != nil {
-			for _, fid := range removedFacts {
-				func() { defer func() { _ = recover() }(); fc.DeleteFact(fid) }()
-			}
-		}
 	} else {
 		out := []Fact{}
 		for _, f := range s.data.Facts {
@@ -925,9 +893,6 @@ func (s *Service) Remove(kind, id string) bool {
 			s.data.Forgotten.addFact(f.Text)
 		}
 		s.data.Facts = out
-		if fc != nil {
-			func() { defer func() { _ = recover() }(); fc.DeleteFact(id) }()
-		}
 	}
 	ok := len(s.data.Episodes)+len(s.data.Facts) < before
 	if ok {
@@ -943,17 +908,9 @@ func (s *Service) Remove(kind, id string) bool {
 
 func (s *Service) ClearAll() bool {
 	s.mu.Lock()
-	if fc := s.d.Facade(); fc != nil {
-		for _, f := range s.data.Facts {
-			func() { defer func() { _ = recover() }(); fc.DeleteFact(f.ID) }()
-		}
-	}
 	// 清空：已有的对话之后只从新消息提炼，删掉的事实不再找回
 	for _, e := range s.data.Episodes {
 		s.forgetEpisodeLocked(e)
-		if fc := s.d.Facade(); fc != nil {
-			func() { defer func() { _ = recover() }(); fc.DeleteSummary(e.ConversationID) }()
-		}
 	}
 	for _, f := range s.data.Facts {
 		s.data.Forgotten.addFact(f.Text)
@@ -1047,7 +1004,7 @@ type ExportResult struct {
 	Path string `json:"path,omitempty"`
 }
 
-func (s *Service) Start() { s.syncFacade() }
+func (s *Service) Start() {}
 
 // IngestFromView：只保留 user / assistant 的字符串消息，每条截到 6000 字
 func (s *Service) IngestFromView(ctx context.Context, conversationID string, history any, force bool) (IngestResult, error) {

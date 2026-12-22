@@ -302,7 +302,6 @@ function snapshotKernel(from: ReturnType<typeof createMemoryConversationKernel>)
 }
 
 const tick = () => act(async () => void (await new Promise((r) => setTimeout(r, 0))));
-const roles = (list: readonly ChatMessage[]) => list.map((m) => [m.role, m.content, !!m.steer]);
 
 describe('应用在回复中途重启：插入的那句留在对话里；正常结束不重复、不 replace', () => {
   beforeEach(() => localStorage.clear());

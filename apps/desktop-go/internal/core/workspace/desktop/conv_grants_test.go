@@ -361,3 +361,174 @@ func TestSessionCommand(t *testing.T) {
 		t.Fatal("external commands must not offer session allow")
 	}
 }
+
+func TestChatBrowserRepeatApprovalAndBoundaries(t *testing.T) {
+	b, ui, _ := reviewBroker(t, nil)
+	b.PermissionMode = func() PermMode { return "auto" }
+	force := &struct{ Dialog bool }{Dialog: true}
+	ask := func(ctx context.Context, tool string, args map[string]any) Decision {
+		return b.Authorize(AuthorizeInput{Tool: tool, Danger: ToolDanger[tool], Summary: tool, Args: args, Force: force, Signal: ctx})
+	}
+	c1 := convCtx(t, "chat-b1")
+	answerRemember(b, ui, 1, true, false)
+	if d := ask(c1, "browser_read", map[string]any{"site": "api.example.com"}); d != "allowed" {
+		t.Fatalf("first browser_read = %s, want allowed", d)
+	}
+	if d := ask(c1, "browser_read", map[string]any{"site": "API.EXAMPLE.COM"}); d != "auto" {
+		t.Fatalf("repeat browser_read same site = %s, want auto", d)
+	}
+	if d := ask(c1, "browser_read", map[string]any{"site": "api.example.com"}); d != "auto" || len(ui.seen) != 1 {
+		t.Fatalf("third browser_read = %s seen=%d", d, len(ui.seen))
+	}
+	// 不同站点仍需确认
+	answerRemember(b, ui, 2, true, false)
+	if d := ask(c1, "browser_read", map[string]any{"site": "other.example.com"}); d != "allowed" {
+		t.Fatalf("different site = %s, want allowed", d)
+	}
+	// browser_open / browser_click / browser_type 同站点只问一次
+	answerRemember(b, ui, 3, true, false)
+	if d := ask(c1, "browser_open", map[string]any{"site": "api.example.com"}); d != "allowed" {
+		t.Fatalf("first browser_open = %s", d)
+	}
+	if d := ask(c1, "browser_open", map[string]any{"site": "api.example.com"}); d != "auto" {
+		t.Fatalf("repeat browser_open = %s", d)
+	}
+	answerRemember(b, ui, 4, true, false)
+	if d := ask(c1, "browser_click", map[string]any{"site": "api.example.com", "ref": "@a-1"}); d != "allowed" {
+		t.Fatalf("first browser_click = %s", d)
+	}
+	if d := ask(c1, "browser_click", map[string]any{"site": "api.example.com", "ref": "@a-2"}); d != "auto" {
+		t.Fatalf("repeat browser_click = %s", d)
+	}
+	// 表单提交与跨站跳转绝不自动放行
+	answerRemember(b, ui, 5, true, false)
+	if d := ask(c1, "browser_click", map[string]any{"site": "api.example.com", "crossSite": true}); d != "allowed" {
+		t.Fatalf("crossSite click = %s", d)
+	}
+	answerRemember(b, ui, 6, true, false)
+	if d := ask(c1, "browser_type", map[string]any{"site": "api.example.com", "submit": true}); d != "allowed" {
+		t.Fatalf("submit type = %s", d)
+	}
+	// 撤销站点后重新确认；other.example.com 不受影响
+	b.RevokeConversationBrowserGrants("chat-b1", "api.example.com")
+	if d := ask(c1, "browser_read", map[string]any{"site": "other.example.com"}); d != "auto" {
+		t.Fatalf("unrelated site revoked: %s", d)
+	}
+	answerRemember(b, ui, 7, true, false)
+	if d := ask(c1, "browser_read", map[string]any{"site": "api.example.com"}); d != "allowed" {
+		t.Fatalf("revoked site should ask again: %s", d)
+	}
+	// 换对话、manual 模式、显式 SetPolicy("ask") 都重新确认
+	answerRemember(b, ui, 8, true, false)
+	if d := ask(convCtx(t, "chat-b2"), "browser_read", map[string]any{"site": "api.example.com"}); d != "allowed" {
+		t.Fatalf("other conversation = %s", d)
+	}
+	b.PermissionMode = func() PermMode { return "manual" }
+	answerRemember(b, ui, 9, true, false)
+	if d := ask(c1, "browser_read", map[string]any{"site": "api.example.com"}); d != "allowed" {
+		t.Fatalf("manual mode = %s", d)
+	}
+	b.PermissionMode = func() PermMode { return "auto" }
+	b.SetPolicy("browser_read", "read", "ask")
+	answerRemember(b, ui, 10, true, false)
+	if d := ask(c1, "browser_read", map[string]any{"site": "api.example.com"}); d != "allowed" {
+		t.Fatalf("explicit ask policy = %s", d)
+	}
+}
+
+func TestChatCommandRepeatApprovalAndBoundaries(t *testing.T) {
+	b, ui, _ := reviewBroker(t, nil)
+	force := &struct{ Dialog bool }{Dialog: true}
+	run := func(ctx context.Context, cmd, cwd string) Decision {
+		return b.Authorize(AuthorizeInput{Tool: "workspace_run", Danger: "destructive", Summary: "run",
+			Args: map[string]any{"command": cmd, "cwd": cwd}, Force: force, Signal: ctx})
+	}
+	c1 := convCtx(t, "chat-cmd1")
+	cwd := filepath.Join("work", "proj")
+	otherCwd := filepath.Join("work", "other")
+
+	// 命令规则家族：pnpm test --filter a -> pnpm test --filter b
+	answerRemember(b, ui, 1, true, false)
+	if d := run(c1, "pnpm test --filter a", cwd); d != "allowed" {
+		t.Fatalf("first pnpm test = %s", d)
+	}
+	if d := run(c1, "pnpm test --filter b", cwd); d != "auto" {
+		t.Fatalf("same rule family pnpm test = %s, want auto", d)
+	}
+	// 只读程序家族：rg foo -> rg bar
+	answerRemember(b, ui, 2, true, false)
+	if d := run(c1, "rg foo internal", cwd); d != "allowed" {
+		t.Fatalf("first rg = %s", d)
+	}
+	if d := run(c1, "rg bar packages", cwd); d != "auto" {
+		t.Fatalf("same ro family rg = %s, want auto", d)
+	}
+	// 复杂普通命令：相同命令不重复弹窗
+	answerRemember(b, ui, 3, true, false)
+	if d := run(c1, "node scripts/a.js | head -n 5", cwd); d != "allowed" {
+		t.Fatalf("first complex cmd = %s", d)
+	}
+	if d := run(c1, "node   scripts/a.js | head -n 5", cwd); d != "auto" {
+		t.Fatalf("same complex cmd = %s, want auto", d)
+	}
+	// 换目录、换对话、危险/对外命令都要重新确认
+	answerRemember(b, ui, 4, false, false)
+	if d := run(c1, "pnpm test --filter a", otherCwd); d != "denied" {
+		t.Fatalf("other cwd = %s, want denied", d)
+	}
+	answerRemember(b, ui, 5, false, false)
+	if d := run(convCtx(t, "chat-cmd2"), "pnpm test --filter a", cwd); d != "denied" {
+		t.Fatalf("other conv = %s, want denied", d)
+	}
+	answerRemember(b, ui, 6, false, false)
+	if d := run(c1, "git push", cwd); d != "denied" {
+		t.Fatalf("git push = %s, want denied", d)
+	}
+	answerRemember(b, ui, 7, false, false)
+	if d := run(c1, "cat ~/.netrc", cwd); d != "denied" {
+		t.Fatalf("credential cmd = %s, want denied", d)
+	}
+	// 污染后写文件会清掉 cmd: 缓存，需重新确认
+	b.MarkRead(c1)
+	answerRemember(b, ui, 8, true, false)
+	authorizeWrite(b, c1)
+	answerRemember(b, ui, 9, false, false)
+	if d := run(c1, "pnpm test --filter b", cwd); d != "denied" {
+		t.Fatalf("after tainted write cmd should ask again: %s", d)
+	}
+}
+
+func TestChatAutoModeTaintedNonDestructiveRepeatAndAuthorizeInManagedMode(t *testing.T) {
+	b, ui, _ := reviewBroker(t, nil)
+	b.PermissionMode = func() PermMode { return "auto" }
+	c1 := convCtx(t, "chat-auto1")
+	b.MarkRead(c1)
+
+	answerRemember(b, ui, 1, true, false)
+	if d := b.Authorize(AuthorizeInput{Tool: "fs_edit", Danger: "write", Summary: "edit", Signal: c1}); d != "allowed" {
+		t.Fatalf("first tainted fs_edit = %s", d)
+	}
+	if d := b.Authorize(AuthorizeInput{Tool: "fs_edit", Danger: "write", Summary: "edit2", Signal: c1}); d != "auto" {
+		t.Fatalf("repeat tainted fs_edit = %s, want auto", d)
+	}
+	// 破坏性操作不走去重，仍逐次确认
+	answerRemember(b, ui, 2, true, false)
+	if d := b.Authorize(AuthorizeInput{Tool: "fs_trash", Danger: "destructive", Summary: "trash1", Signal: c1}); d != "allowed" {
+		t.Fatalf("first trash = %s", d)
+	}
+	answerRemember(b, ui, 3, false, false)
+	if d := b.Authorize(AuthorizeInput{Tool: "fs_trash", Danger: "destructive", Summary: "trash2", Signal: c1}); d != "denied" {
+		t.Fatalf("second trash = %s, want denied", d)
+	}
+	// AuthorizeIn 遵循 WithManagedPermissionMode 覆盖
+	b.PermissionMode = func() PermMode { return "manual" }
+	managedAuto := WithManagedPermissionMode(context.Background(), "auto")
+	if d := b.AuthorizeIn(AuthorizeInput{Tool: "fs_edit", Danger: "write", Summary: "edit", Signal: managedAuto}); d != "auto" {
+		t.Fatalf("AuthorizeIn managed auto = %s, want auto", d)
+	}
+	b.PermissionMode = func() PermMode { return "auto" }
+	managedPlan := WithManagedPermissionMode(context.Background(), "plan")
+	if d := b.AuthorizeIn(AuthorizeInput{Tool: "fs_edit", Danger: "write", Summary: "edit", Signal: managedPlan}); d != "blocked" {
+		t.Fatalf("AuthorizeIn managed plan = %s, want blocked", d)
+	}
+}

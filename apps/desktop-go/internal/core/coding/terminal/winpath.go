@@ -1,6 +1,7 @@
 package terminal
 
 import (
+	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/procbox"
 	"context"
 	"encoding/base64"
 	"os"
@@ -72,7 +73,7 @@ func UpdateWindowsPath(directory string, add bool) bool {
 		flag = "1"
 	}
 	cmd.Env = append(os.Environ(), "NOMI_PATH_DIRECTORY="+directory, "NOMI_PATH_ADD="+flag)
-	hideWindow(cmd)
+	procbox.HideWindow(cmd)
 	out, err := cmd.Output()
 	if err != nil {
 		panic(err)

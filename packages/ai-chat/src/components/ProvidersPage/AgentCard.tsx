@@ -223,11 +223,8 @@ export const AgentCard: React.FC<AgentCardProps> = ({
   onQuickUpdate,
   onRefreshQuota,
 }) => {
-  const {
-    ref: rimRef,
-    onPointerMove: handleRimMove,
-    onPointerLeave: handleRimLeave,
-  } = usePrismRim<HTMLDivElement>();
+  const { onPointerMove: handleRimMove, onPointerLeave: handleRimLeave } =
+    usePrismRim<HTMLDivElement>();
   const name = t(ENDPOINT_NAME[kind]);
   const quotaNameKey = USAGE_SOURCE_LABEL[kind];
   const quotaDisplayName = quotaNameKey ? t(quotaNameKey) : name;
@@ -262,7 +259,6 @@ export const AgentCard: React.FC<AgentCardProps> = ({
 
   return (
     <div
-      ref={rimRef}
       className={cardStyles.card}
       data-tier={profile.tier}
       data-update={hasUpdate ? '1' : undefined}

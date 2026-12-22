@@ -11,7 +11,7 @@ import (
 
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/cliplugins/builtin"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/coding/cli/harness"
-	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/intelligence/tasks"
+	tasks "github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/foundation/taskmodel"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/workspace/desktop"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/jsutil"
 )
@@ -21,7 +21,8 @@ func (s *Service) delegate(in *util.Obj, c *execCtx, t0 float64, dispatchOv *dis
 	enabled := s.settings.Get("enabled") != false
 	settings := s.settings
 	s.mu.Unlock()
-	if !enabled {
+	_, isBotRoot := isBotManualRoot(c.sig)
+	if !enabled && !isBotRoot {
 		return nil, derr("delegate_disabled", "用户在设置里关闭了「允许 Nomi 委派 agent」")
 	}
 	b := s.d.Desktop
@@ -107,7 +108,7 @@ func (s *Service) delegate(in *util.Obj, c *execCtx, t0 float64, dispatchOv *dis
 			return nil, derr("cli_unavailable", "本轮指定的预设档位关联的 agent 不可用或未安装")
 		}
 		if pinned != "" {
-			return nil, derr("cli_unavailable", "用户指定的 "+cliName[pinned]+" 没有安装")
+			return nil, derr("cli_unavailable", "用户指定的 "+cliNameOf(pinned)+" 没有安装")
 		}
 		if reqPreset != "" {
 			return nil, derr("cli_unavailable", "指定的预设档位（"+reqPreset+"）不存在或对应 agent 未安装")
@@ -135,6 +136,9 @@ func (s *Service) delegate(in *util.Obj, c *execCtx, t0 float64, dispatchOv *dis
 		if dispatchOv.effort != "" {
 			runner.ReasoningEffort = dispatchOv.effort
 		}
+	}
+	if runner.Source == "official" && runner.AccountID == "" && !s.hasOfficialFor(runner.Cli) && s.hasLocalLoginFor(runner.Cli) {
+		runner.Source = "local"
 	}
 	cli := runner.Cli
 
@@ -234,7 +238,7 @@ func (s *Service) delegate(in *util.Obj, c *execCtx, t0 float64, dispatchOv *dis
 	}
 	decision := authorize(desktop.AuthorizeInput{
 		Tool: "delegate_to_cli", Danger: "write",
-		Summary:  "让 " + cliName[cli] + " 在 " + sourceCwd + " 里：" + slice(goal, 80),
+		Summary:  "让 " + cliNameOf(cli) + " 在 " + sourceCwd + " 里：" + slice(goal, 80),
 		Args:     util.NewObj("cli", cli, "cwd", sourceCwd, "goal", goal, "isolation", iso.Kind, "permissionMode", effMode),
 		Preview:  &preview,
 		Signal:   c.sig,
@@ -376,7 +380,7 @@ func (s *Service) delegate(in *util.Obj, c *execCtx, t0 float64, dispatchOv *dis
 			note = "（直接在工作目录里改；并行任务改到同一个文件时按优先级让路）"
 		}
 		return s.resultForModel(util.NewObj("taskId", tabID, "cli", cli, "status", "running",
-			"summary", cliName[cli]+" 已在后台开始："+slice(goal, 80)+"。可用 delegate_status 查询进度；完成后会在对话里通知。"+note,
+			"summary", cliNameOf(cli)+" 已在后台开始："+slice(goal, 80)+"。可用 delegate_status 查询进度；完成后会在对话里通知。"+note,
 			"filesVerified", false, "approvals", approvalsZero(),
 			"durationMs", s.d.Now()-t0, "isolationNote", publicIsolationNote(iso)), c), nil
 	}

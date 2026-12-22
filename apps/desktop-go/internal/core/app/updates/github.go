@@ -26,9 +26,9 @@ type manifestEntry struct {
 	URL    string `json:"url"`
 	Size   int64  `json:"size"`
 	Sha256 string `json:"sha256"`
-	// Update：应用内原地替换用的包（mac 的 -mac.zip，2.2.0 起）。File / URL 仍是给人下载的安装包（dmg），
-	// ≤ 2.1.2 的客户端只认它们，打开后让用户拖拽安装
-	Update *manifestEntry `json:"update,omitempty"`
+	// 切换 Developer ID 团队后，旧客户端必须走 DMG。它们只认 update，看到
+	// macUpdate 会忽略它。新版仍在替换前核对实际签名、Bundle ID 和 Team ID。
+	MacUpdate *manifestEntry `json:"macUpdate,omitempty"`
 }
 
 type manifest struct {
@@ -134,10 +134,10 @@ func (g *GitHubUpdater) CheckForUpdates() (*CheckResult, error) {
 		return nil, notFound(g.key() + " entry of latest-go.json")
 	}
 	swap := ""
-	if e.Update != nil && e.Update.URL != "" {
+	if e.MacUpdate != nil && e.MacUpdate.URL != "" {
 		if b, ok := g.swapTarget(); ok {
 			swap = b
-			e = *e.Update
+			e = *e.MacUpdate
 		}
 	}
 	info := UpdateInfo{Version: m.Version, ReleaseName: OptStr(m.Tag)}

@@ -7,20 +7,20 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/app/plugins"
+	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/foundation/pluginport"
 )
 
 // NewPluginConsumer returns a ContributionConsumer that reconciles enabled plugins'
 // lifecycle hook rules with manifest runtime/event locking and permission grants (A1).
-func (s *Service) NewPluginConsumer(pluginSvc *plugins.Service) plugins.ContributionConsumer {
-	return plugins.ContributionConsumerFunc{
+func (s *Service) NewPluginConsumer(pluginSvc pluginport.RegistryPort) pluginport.ContributionConsumer {
+	return pluginport.ContributionConsumerFunc{
 		KindName: "hooks",
-		Fn: func(_ context.Context, _ []plugins.InstalledPlugin, _ *plugins.PluginScope) error {
+		Fn: func(_ context.Context, _ []pluginport.InstalledPlugin, _ *pluginport.PluginScope) error {
 			if s == nil || pluginSvc == nil {
 				return nil
 			}
 			hookAssets := pluginSvc.ActiveHookAssets()
-			installedMap := plugins.BuildPluginMap(pluginSvc.List())
+			installedMap := pluginport.BuildPluginMap(pluginSvc.List())
 			hookList := make([]HookRule, 0, len(hookAssets))
 
 			for _, asset := range hookAssets {
@@ -28,7 +28,7 @@ func (s *Service) NewPluginConsumer(pluginSvc *plugins.Service) plugins.Contribu
 				if !ok || !p.Enabled || p.Error != "" {
 					continue
 				}
-				effectivePerms := plugins.EffectivePermissions(p)
+				effectivePerms := pluginport.EffectivePermissions(p)
 				source := "plugin:" + asset.PluginID
 
 				var raw HookRule
@@ -77,7 +77,7 @@ func (s *Service) NewPluginConsumer(pluginSvc *plugins.Service) plugins.Contribu
 					rule.Value = raw.Value
 					rule.Enabled = true
 				case RuntimeWasm:
-					if p.GrantedAt <= 0 || !plugins.HasGrantedPermission(p, "hooks:wasm") {
+					if p.GrantedAt <= 0 || !pluginport.HasGrantedPermission(p, "hooks:wasm") {
 						log.Printf("[plugin-sync] skip wasm hook %s without hooks:wasm grant", ruleID)
 						continue
 					}
@@ -92,7 +92,7 @@ func (s *Service) NewPluginConsumer(pluginSvc *plugins.Service) plugins.Contribu
 					rule.Headers = raw.Headers
 					rule.Enabled = true
 				case RuntimeProcess:
-					if p.Tier != plugins.TierNative || !plugins.HasGrantedPermission(p, "hooks:process") {
+					if p.Tier != pluginport.TierNative || !pluginport.HasGrantedPermission(p, "hooks:process") {
 						log.Printf("[plugin-sync] reject process hook %s without native hooks:process grant", ruleID)
 						continue
 					}

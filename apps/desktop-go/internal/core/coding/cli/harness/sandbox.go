@@ -71,16 +71,16 @@ type SandboxDeps struct {
 	Persist func(g SandboxGrant)
 }
 
-// CLI 自己的主目录变量：值是这个 CLI 要写的地方（官方账号目录等）
-var cliHomeEnvs = func() []string {
+// cliHomeEnvsDynamic collects CLI private home env vars dynamically so runtime plugins are allowed.
+func cliHomeEnvsDynamic() []string {
 	out := []string{}
-	for _, id := range builtin.Ordered {
+	for _, id := range builtin.AllOrdered() {
 		if e := builtin.HomeEnv(id); e != "" {
 			out = append(out, e)
 		}
 	}
 	return out
-}()
+}
 
 // maxSandboxPending：一个标签同时挂着的授权请求上限
 const maxSandboxPending = 5
@@ -238,7 +238,7 @@ func (o *Orchestrator) buildSandboxSpec(tab *util.Obj, cwd string, env *util.Obj
 	if b := str(tabSnap, "backend"); isBuiltin(b) {
 		spec.Writable = append(spec.Writable, cli.GatewayAgentDir(filepath.Join(spec.NomiData, "gateway"), b, id))
 	}
-	for _, k := range cliHomeEnvs {
+	for _, k := range cliHomeEnvsDynamic() {
 		if v, ok := env.Get(k).(string); ok && filepath.IsAbs(v) {
 			spec.Writable = append(spec.Writable, v)
 		}
@@ -287,7 +287,11 @@ func (o *Orchestrator) spawnCLI(tab *util.Obj, command string, args []string, cw
 		case "gemini":
 			env.Set("GEMINI_SANDBOX", "false")
 		case "dsh":
-			env.Set("DSH_PERMISSION_MODE", "danger-full-access")
+			if str(tab, "permissionMode") == "plan" {
+				env.Set("DSH_PERMISSION_MODE", "read-only")
+			} else {
+				env.Set("DSH_PERMISSION_MODE", "danger-full-access")
+			}
 		}
 		o.ensureSandboxMonitor()
 	}

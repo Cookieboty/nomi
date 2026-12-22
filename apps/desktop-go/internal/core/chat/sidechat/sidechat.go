@@ -10,7 +10,11 @@
 // 项目上下文（extra.projectId）保留：工作区提示照常加，文件工具在项目文件夹里只读。
 package sidechat
 
-import "strings"
+import (
+	"strings"
+
+	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/foundation/modelrole"
+)
 
 // ExtraKey：请求 extra 里标记侧边聊天的键
 const ExtraKey = "sideChat"
@@ -19,7 +23,7 @@ const ExtraKey = "sideChat"
 const ModelKey = "sideChatModel"
 
 // ModelRolePrefix：按指定的 Nomi 模型路由的角色前缀（"model:<供应商 id>/<模型 id>"）
-const ModelRolePrefix = "model:"
+const ModelRolePrefix = modelrole.ModelRolePrefix
 
 // ReadOnlyTools：侧边聊天能用的工具（与后台任务授权里的 read / web 两类一致，见 tasks.ToolClassTools）
 var ReadOnlyTools = []string{
@@ -40,26 +44,10 @@ const SystemNote = "This is a temporary side chat beside the user's main convers
 var strip = []string{"conversationId", "turnId", "tabId", "delegate", "cli", "backend"}
 
 // ModelRef：角色是不是 "model:<供应商/模型>"；是的话返回模型引用
-func ModelRef(role any) (string, bool) {
-	r, ok := role.(string)
-	if !ok || !strings.HasPrefix(r, ModelRolePrefix) {
-		return "", false
-	}
-	ref := r[len(ModelRolePrefix):]
-	if i := strings.Index(ref, "/"); i <= 0 || i == len(ref)-1 || len(ref) > 300 {
-		return "", false
-	}
-	return ref, true
-}
+func ModelRef(role any) (string, bool) { return modelrole.ModelRef(role) }
 
 // KnownRole：chat / agent-tools / summary，或 "model:<引用>"
-func KnownRole(role any) bool {
-	if r, ok := role.(string); ok && (r == "chat" || r == "agent-tools" || r == "summary") {
-		return true
-	}
-	_, ok := ModelRef(role)
-	return ok
-}
+func KnownRole(role any) bool { return modelrole.KnownRole(role) }
 
 // Is：这个请求是不是侧边聊天
 func Is(options map[string]any) bool {

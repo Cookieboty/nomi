@@ -3,11 +3,12 @@ import { act, cleanup, renderHook } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import type { HistoryBackend, HistorySession } from '../src/services/historyClient';
+import type * as HistoryClientModule from '../src/services/historyClient';
 
 const listMock = vi.hoisted(() => vi.fn());
 
 vi.mock('../src/services/historyClient', async (orig) => {
-  const real = await orig<typeof import('../src/services/historyClient')>();
+  const real = await orig<typeof HistoryClientModule>();
   return {
     ...real,
     historyClient: {

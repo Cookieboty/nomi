@@ -539,23 +539,34 @@ func (s *Service) balanceFetchFn() gwnet.UpstreamFetch {
 	if s.rt != nil && s.rt.d.BalanceFetch != nil {
 		return s.rt.d.BalanceFetch
 	}
-	return gwnet.CreateUpstreamFetch(gwnet.FetchOptions{
-		GetGuard: func() gwnet.GuardOpts {
-			var hosts []string
-			for _, h := range arr(s.Store.View().Snapshot().Get("allowedPrivateHosts")) {
-				if hs, ok := h.(string); ok && hs != "" {
-					hosts = append(hosts, hs)
-				}
+	getGuard := func() gwnet.GuardOpts {
+		var hosts []string
+		for _, h := range arr(s.Store.View().Snapshot().Get("allowedPrivateHosts")) {
+			if hs, ok := h.(string); ok && hs != "" {
+				hosts = append(hosts, hs)
 			}
-			selfPort := 0
-			if s.rt != nil && s.rt.proc != nil {
-				if st := s.rt.proc.GetStatus(); st.State == "running" {
-					selfPort = st.Port
-				}
+		}
+		selfPort := 0
+		if s.rt != nil && s.rt.proc != nil {
+			if st := s.rt.proc.GetStatus(); st.State == "running" {
+				selfPort = st.Port
 			}
-			return gwnet.GuardOpts{AllowedPrivateHosts: hosts, SelfPort: selfPort}
-		},
-	})
+		}
+		return gwnet.GuardOpts{AllowedPrivateHosts: hosts, SelfPort: selfPort}
+	}
+	if s.rt == nil {
+		fetch, closeIdle := gwnet.CreateUpstreamFetchWithClose(gwnet.FetchOptions{GetGuard: getGuard})
+		return func(req *http.Request) (*http.Response, error) {
+			defer closeIdle()
+			return fetch(req)
+		}
+	}
+	s.rt.balanceMu.Lock()
+	defer s.rt.balanceMu.Unlock()
+	if s.rt.balanceFetch == nil {
+		s.rt.balanceFetch, s.rt.balanceCloseIdle = gwnet.CreateUpstreamFetchWithClose(gwnet.FetchOptions{GetGuard: getGuard})
+	}
+	return s.rt.balanceFetch
 }
 
 func redactBalanceError(msg string, secrets []string) string {

@@ -15,7 +15,7 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/chat/sidechat"
+	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/foundation/modelrole"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/i18n"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/provider/usage"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/gateway/config"
@@ -72,9 +72,11 @@ type runtimeState struct {
 	legacyRevoke *u.Obj
 	mu           sync.Mutex // 存储写入串行
 	// 余额查询缓存（TTL 5 分钟）与 singleflight
-	balanceMu       sync.Mutex
-	balances        map[string]BalanceResult
-	balanceInflight map[string]*balanceFlight
+	balanceMu        sync.Mutex
+	balances         map[string]BalanceResult
+	balanceInflight  map[string]*balanceFlight
+	balanceFetch     gwnet.UpstreamFetch
+	balanceCloseIdle func()
 	// 外部配置文件扫描到的待导入服务商暂存（仅存内存，不落盘，不给视图返回明文 Key）
 	discoverMu sync.Mutex
 	discovered map[string]discoveredSecret
@@ -156,6 +158,14 @@ func (s *Service) EnsureStarted() { s.rt.proc.EnsureStarted() }
 func (s *Service) Dispose() {
 	if s.rt != nil {
 		s.rt.disposed.Store(true)
+		s.rt.balanceMu.Lock()
+		closeIdle := s.rt.balanceCloseIdle
+		s.rt.balanceCloseIdle = nil
+		s.rt.balanceFetch = nil
+		s.rt.balanceMu.Unlock()
+		if closeIdle != nil {
+			closeIdle()
+		}
 		s.rt.privacyLog.Flush()
 		s.rt.proc.Stop()
 	}
@@ -218,8 +228,15 @@ type readyTransport struct{ s *Service }
 
 func (t readyTransport) RoundTrip(r *http.Request) (*http.Response, error) {
 	p := t.s.rt.proc
-	if p.GetStatus().State != "running" && !p.WhenReady(0) {
-		return nil, errors.New(i18n.T("electron.common.ai-service-not-ready"))
+	st := p.GetStatus()
+	if st.State != "running" {
+		if !p.WhenReady(0) {
+			return nil, errors.New(i18n.T("electron.common.ai-service-not-ready"))
+		}
+		st = p.GetStatus()
+	}
+	if h := p.Handler(); h != nil && sameGatewayOrigin(r, st.URL) {
+		return roundTripInMemory(h, r)
 	}
 	return http.DefaultTransport.RoundTrip(r)
 }
@@ -460,7 +477,7 @@ func (s *Service) nomiPickWithReason(role string) (*nomiPicked, string) {
 		}
 	default:
 		// 侧边聊天换用的 Nomi 模型（"model:<供应商/模型>"，internal/core/sidechat）
-		ref, _ = sidechat.ModelRef(role)
+		ref, _ = modelrole.ModelRef(role)
 	}
 	if ref == "" {
 		ref = main

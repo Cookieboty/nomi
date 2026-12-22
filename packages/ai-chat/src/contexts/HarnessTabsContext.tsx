@@ -39,9 +39,11 @@ import { replyPermissionRequest } from '../services/permissionReply';
 import { enterCliModeFor, isStandaloneCliTab } from '../services/uiModeRouting';
 import { syncDelegateAliases } from '../utils/delegateAlias';
 import type { LiveStatus, TabLive } from '../utils/liveState';
+import type { PendingSend } from '../utils/pendingSends';
 import { findReusableTab, isEmptyTab } from '../utils/reusableTab';
 import { shareTabsState } from '../utils/shareTabsState';
 
+import { createExternalStore, type ExternalStore } from './externalStore';
 import {
   DetachedCtx,
   LiveCtx,
@@ -50,6 +52,7 @@ import {
   type LiveMap,
 } from './harnessLiveEvents';
 import { useHarnessPendingQueue, type HarnessPendingQueueApi } from './harnessPendingQueue';
+import type { PendingSendFailure } from './harnessTabsHelpers';
 import {
   EMPTY_CACHE_STORE,
   EMPTY_COMMANDS,
@@ -122,8 +125,27 @@ export interface HarnessTabsValue extends HarnessTabsCore {
   state: HarnessTabsState | null;
 }
 
+type TabsStateStore = ExternalStore<HarnessTabsState | null>;
+
+interface HarnessQueueSnapshot {
+  queues: Record<string, PendingSend[]>;
+  sendFails: Record<string, PendingSendFailure>;
+  inFlight: Record<string, string>;
+}
+
+const EMPTY_PENDING: readonly PendingSend[] = [];
+const EMPTY_QUEUE_SNAPSHOT: HarnessQueueSnapshot = {
+  queues: {},
+  sendFails: {},
+  inFlight: {},
+};
+const EMPTY_STATE_STORE = createExternalStore<HarnessTabsState | null>(null);
+const EMPTY_QUEUE_STORE = createExternalStore<HarnessQueueSnapshot>(EMPTY_QUEUE_SNAPSHOT);
+
 const Ctx = createContext<HarnessTabsValue | null>(null);
 const CoreCtx = createContext<HarnessTabsCore | null>(null);
+const StateStoreCtx = createContext<TabsStateStore>(EMPTY_STATE_STORE);
+const QueueStoreCtx = createContext<ExternalStore<HarnessQueueSnapshot>>(EMPTY_QUEUE_STORE);
 const CacheCtx = createContext<CacheStore>(EMPTY_CACHE_STORE);
 const CommandsCtx = createContext<CommandsStore>(EMPTY_COMMANDS_STORE);
 const PinCtx = createContext<TabCacheApi>(EMPTY_PIN);
@@ -143,11 +165,15 @@ async function confirmStopBackground(tab: HarnessTabMeta | undefined): Promise<b
 export function HarnessTabsProvider({ children }: { children: React.ReactNode }) {
   const available = harnessClient.available();
   const [state, setState] = useState<HarnessTabsState | null>(null);
+  const [stateStore] = useState<TabsStateStore>(() =>
+    createExternalStore<HarnessTabsState | null>(null),
+  );
   // 最新已提交的状态：给异步回调与队列状态机读（渲染闭包里的 activeId / status 可能已过期；layout effect 先于下面的订阅同步）
   const stateRef = useRef<HarnessTabsState | null>(null);
   useLayoutEffect(() => {
     stateRef.current = state;
-  });
+    stateStore.set(state);
+  }, [state, stateStore]);
 
   const activeId = state?.activeTabId ?? MAIN_TAB_ID;
   const activeTab = state?.tabs.find((tab) => tab.id === activeId) ?? null;
@@ -189,10 +215,21 @@ export function HarnessTabsProvider({ children }: { children: React.ReactNode })
     stateRef,
     state,
     activeId,
-    isCliTab: !!state?.activeTabId && state.activeTabId !== MAIN_TAB_ID,
+    isCliTab,
     liveStore,
     setLive,
   });
+  const [queueStore] = useState<ExternalStore<HarnessQueueSnapshot>>(() =>
+    createExternalStore<HarnessQueueSnapshot>(EMPTY_QUEUE_SNAPSHOT),
+  );
+  useLayoutEffect(() => {
+    queueStore.set({
+      queues: queue.queues,
+      sendFails: queue.sendFails,
+      inFlight: queue.inFlight,
+    });
+  }, [queueStore, queue.queues, queue.sendFails, queue.inFlight]);
+  const { deliverSteer, dropTab, hasQueued, sendToTab } = queue;
 
   useEffect(() => {
     if (!available) return;
@@ -201,7 +238,7 @@ export function HarnessTabsProvider({ children }: { children: React.ReactNode })
     const stream = createLiveEventStream({
       setLive,
       setDetached,
-      onToolStart: (tabId: string) => void queue.deliverSteer(tabId),
+      onToolStart: (tabId: string) => void deliverSteer(tabId),
     });
     void harnessClient
       .tabs()
@@ -266,18 +303,13 @@ export function HarnessTabsProvider({ children }: { children: React.ReactNode })
         stream.handle(item);
       }
     });
-    const off4 = harnessClient.onEvent((raw) => {
-      applyRawCommands(raw);
-      stream.handle(raw);
-    });
     return () => {
       off1();
       off2();
       off3();
-      off4();
       stream.dispose();
     };
-  }, [available, queue.deliverSteer, applyRawCommands, setCache]);
+  }, [available, deliverSteer, applyRawCommands, setCache]);
 
   const close = useCallback(
     async (id: string) => {
@@ -285,10 +317,10 @@ export function HarnessTabsProvider({ children }: { children: React.ReactNode })
       // 关闭会拆掉 CLI 进程：还在跑的后台子代理会一起停掉，先确认（docs/development/coding-agents.md）
       if (!(await confirmStopBackground(stateRef.current?.tabs.find((x) => x.id === id)))) return;
       await harnessClient.closeTab(id);
-      queue.dropTab(id);
+      dropTab(id);
       dropTabCache(id);
     },
-    [queue.dropTab, dropTabCache],
+    [dropTab, dropTabCache],
   );
   const rename = useCallback(async (id: string, title: string) => {
     await harnessClient.renameTab(id, title);
@@ -345,7 +377,7 @@ export function HarnessTabsProvider({ children }: { children: React.ReactNode })
         !prevActive.lastError &&
         !prevActive.subagentOf &&
         !(cacheStore.get()[prevActive.id]?.length ?? 0) &&
-        !queue.hasQueued(prevActive.id);
+        !hasQueued(prevActive.id);
       if (shouldClosePrevEmpty) {
         void harnessClient.closeTab(prevActive.id).catch(() => undefined);
       }
@@ -370,7 +402,7 @@ export function HarnessTabsProvider({ children }: { children: React.ReactNode })
       // 复用的是已经存在的空标签：它多半不是当前标签，切过去
       if (reusable) await activate(tab.id);
     },
-    [activate, cacheStore, queue.hasQueued, setCache],
+    [activate, cacheStore, hasQueued, setCache],
   );
   // 只在标签增删 / 重排时换引用：cycle / selectIndex 不随后台标签的状态广播变化
   const idsKey = state?.tabs.map((tab) => tab.id).join('\u0000') ?? '';
@@ -404,9 +436,9 @@ export function HarnessTabsProvider({ children }: { children: React.ReactNode })
       const images = target?.images?.length ? await restoreHarnessImages(target.images) : undefined;
       const kept = await harnessClient.rewindTab(tabId, messageId);
       setCache((cur) => ({ ...cur, [tabId]: kept }));
-      await queue.sendToTab(tabId, text, undefined, images);
+      await sendToTab(tabId, text, undefined, images);
     },
-    [cacheStore, queue.sendToTab, setCache],
+    [cacheStore, sendToTab, setCache],
   );
   const resendFrom = useCallback(
     async (messageId: string, text: string) => {
@@ -468,10 +500,19 @@ export function HarnessTabsProvider({ children }: { children: React.ReactNode })
 
   const messages = (isCliTab && cache[activeId]) || EMPTY_MESSAGES;
   const stateActiveTabId = state?.activeTabId;
-  // 队列那份摊进 core：每一项都是稳定的回调 / 状态，下面逐个列出，引用不变时 core 与 value 也不换（消费者不重渲染）
+  // 队列状态经 QueueStoreCtx 细粒度订阅，避免 queues/sendFails/inFlight 抖动牵连 useHarnessTabsCore 消费者；
+  // 同时通过 enumerable getter 保留命令式读取兼容性，并保留 value 的直接依赖以兼容 useHarnessTabs() 测试。
   const core = useMemo<HarnessTabsCore>(
     () => ({
-      queues: queue.queues,
+      get queues() {
+        return queueStore.get().queues;
+      },
+      get sendFails() {
+        return queueStore.get().sendFails;
+      },
+      get inFlight() {
+        return queueStore.get().inFlight;
+      },
       send: queue.send,
       sendToTab: queue.sendToTab,
       removePending: queue.removePending,
@@ -479,9 +520,7 @@ export function HarnessTabsProvider({ children }: { children: React.ReactNode })
       sendPendingTextOnly: queue.sendPendingTextOnly,
       flushPending: queue.flushPending,
       flushPendingFor: queue.flushPendingFor,
-      sendFails: queue.sendFails,
       retryFailedSend: queue.retryFailedSend,
-      inFlight: queue.inFlight,
       clearSendError: queue.clearSendError,
       restorePending: queue.restorePending,
       pendingRestored: queue.pendingRestored,
@@ -506,7 +545,7 @@ export function HarnessTabsProvider({ children }: { children: React.ReactNode })
       lastBackend,
     }),
     [
-      queue.queues,
+      queueStore,
       queue.send,
       queue.sendToTab,
       queue.removePending,
@@ -514,9 +553,7 @@ export function HarnessTabsProvider({ children }: { children: React.ReactNode })
       queue.sendPendingTextOnly,
       queue.flushPending,
       queue.flushPendingFor,
-      queue.sendFails,
       queue.retryFailedSend,
-      queue.inFlight,
       queue.clearSendError,
       queue.restorePending,
       queue.pendingRestored,
@@ -541,19 +578,32 @@ export function HarnessTabsProvider({ children }: { children: React.ReactNode })
       lastBackend,
     ],
   );
-  const value = useMemo<HarnessTabsValue>(() => ({ ...core, state }), [core, state]);
+  const value = useMemo<HarnessTabsValue>(
+    () => ({
+      ...core,
+      queues: queue.queues,
+      sendFails: queue.sendFails,
+      inFlight: queue.inFlight,
+      state,
+    }),
+    [core, queue.queues, queue.sendFails, queue.inFlight, state],
+  );
   return (
     <Ctx.Provider value={value}>
       <CoreCtx.Provider value={core}>
-        <LiveCtx.Provider value={liveStore}>
-          <DetachedCtx.Provider value={detachedStore}>
-            <CacheCtx.Provider value={cacheStore}>
-              <CommandsCtx.Provider value={commandsStore}>
-                <PinCtx.Provider value={tabCacheApi}>{children}</PinCtx.Provider>
-              </CommandsCtx.Provider>
-            </CacheCtx.Provider>
-          </DetachedCtx.Provider>
-        </LiveCtx.Provider>
+        <StateStoreCtx.Provider value={stateStore}>
+          <QueueStoreCtx.Provider value={queueStore}>
+            <LiveCtx.Provider value={liveStore}>
+              <DetachedCtx.Provider value={detachedStore}>
+                <CacheCtx.Provider value={cacheStore}>
+                  <CommandsCtx.Provider value={commandsStore}>
+                    <PinCtx.Provider value={tabCacheApi}>{children}</PinCtx.Provider>
+                  </CommandsCtx.Provider>
+                </CacheCtx.Provider>
+              </DetachedCtx.Provider>
+            </LiveCtx.Provider>
+          </QueueStoreCtx.Provider>
+        </StateStoreCtx.Provider>
       </CoreCtx.Provider>
     </Ctx.Provider>
   );
@@ -601,9 +651,49 @@ export function useHarnessTabs(): HarnessTabsValue {
   return useContext(Ctx) ?? EMPTY;
 }
 
-/** 不含标签列表：只在当前标签 / 队列 / 当前消息 / 操作变化时重渲染 */
+/** 不含标签列表与队列明细：只在当前标签 / 当前消息 / 操作变化时重渲染 */
 export function useHarnessTabsCore(): HarnessTabsCore {
   return useContext(CoreCtx) ?? EMPTY;
+}
+
+/** 精确订阅指定标签的待发队列（其余标签队列变化零重渲染） */
+export function useHarnessTabQueue(tabId: string | null | undefined): readonly PendingSend[] {
+  const store = useContext(QueueStoreCtx);
+  const get = () => (tabId ? store.get().queues[tabId] : undefined) ?? EMPTY_PENDING;
+  return useSyncExternalStore(store.subscribe, get, get);
+}
+
+/** 精确订阅指定标签的待发失败提示（其余标签失败变化零重渲染） */
+export function useHarnessTabSendFailure(
+  tabId: string | null | undefined,
+): PendingSendFailure | undefined {
+  const store = useContext(QueueStoreCtx);
+  const get = () => (tabId ? store.get().sendFails[tabId] : undefined);
+  return useSyncExternalStore(store.subscribe, get, get);
+}
+
+/** 精确订阅指定标签当前正在派发的队首 id */
+export function useHarnessTabInFlight(tabId: string | null | undefined): string | undefined {
+  const store = useContext(QueueStoreCtx);
+  const get = () => (tabId ? store.get().inFlight[tabId] : undefined);
+  return useSyncExternalStore(store.subscribe, get, get);
+}
+
+/**
+ * 细粒度订阅完整标签状态：只有 selector 返回值变化时才触发当前组件重渲染，
+ * 避免后台标签流式或状态变更牵连 DelegateCard / EndpointControls / TitleBar。
+ */
+export function useHarnessTabsSelector<T>(selector: (state: HarnessTabsState | null) => T): T {
+  const store = useContext(StateStoreCtx);
+  const get = () => selector(store.get());
+  return useSyncExternalStore(store.subscribe, get, get);
+}
+
+/** 按标签 ID 精确订阅单个标签元数据（其余标签变更零重渲染） */
+export function useHarnessTabById(tabId: string | null | undefined): HarnessTabMeta | null {
+  return useHarnessTabsSelector((s) =>
+    tabId && s ? (s.tabs.find((x) => x.id === tabId) ?? null) : null,
+  );
 }
 
 /**

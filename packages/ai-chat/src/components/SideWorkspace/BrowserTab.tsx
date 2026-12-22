@@ -123,8 +123,10 @@ export const BrowserTab: React.FC<{
     setFailed(null);
     setLoading(Boolean(url) && hostAvailable);
   }
-  liveUrl.current = url;
-  liveHidden.current = Boolean(hidden);
+  useEffect(() => {
+    liveUrl.current = url;
+    liveHidden.current = Boolean(hidden);
+  }, [url, hidden]);
 
   const measure = useCallback((): BrowserRegion => {
     const el = surface.current;
@@ -146,7 +148,9 @@ export const BrowserTab: React.FC<{
       return;
     }
     let alive = true;
-    setLoading(true);
+    queueMicrotask(() => {
+      if (alive) setLoading(true);
+    });
     void browserWindowHost.show(id, url, measure()).then((res) => {
       if (!alive) return;
       if (res.ok) return;

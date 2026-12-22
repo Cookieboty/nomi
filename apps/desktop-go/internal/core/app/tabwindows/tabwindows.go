@@ -42,6 +42,7 @@ const (
 	// 交接快照（侧边聊天这类只在界面内存里的标签）：单份上限与总份数上限（超过时丢最早放进来的）
 	maxHandoff      = 8 << 20
 	maxHandoffCount = 24
+	handoffTTL      = 2 * time.Minute
 )
 
 // Opener 是外壳提供的原生窗口操作（wailsshell 实现；测试里用假的）
@@ -64,6 +65,7 @@ type handoffEntry struct {
 	transferID     string
 	targetCallerID int
 	keepUntilAck   bool
+	createdAt      time.Time
 }
 
 type dockWait struct {
@@ -441,6 +443,22 @@ func (m *Manager) Put(id, data string) error {
 	return m.PutWithOptions(contract.Caller{}, HandoffPutInput{ID: id, Data: data})
 }
 
+func (m *Manager) pruneExpiredHandoffsLocked(now time.Time) {
+	kept := m.order[:0]
+	for _, k := range m.order {
+		e, ok := m.handoff[k]
+		if !ok {
+			continue
+		}
+		if !e.createdAt.IsZero() && now.Sub(e.createdAt) >= handoffTTL {
+			delete(m.handoff, k)
+			continue
+		}
+		kept = append(kept, k)
+	}
+	m.order = kept
+}
+
 // PutWithOptions 放一份按方向隔离的交接快照（dock 方向自动绑定当前 hostCallerID）。
 func (m *Manager) PutWithOptions(_ contract.Caller, in HandoffPutInput) error {
 	if in.ID == "" || len(in.ID) > maxID {
@@ -468,11 +486,14 @@ func (m *Manager) PutWithOptions(_ contract.Caller, in HandoffPutInput) error {
 	if _, ok := m.handoff[key]; ok {
 		m.dropOrder(key)
 	}
+	now := time.Now()
+	m.pruneExpiredHandoffsLocked(now)
 	m.handoff[key] = handoffEntry{
 		data:           in.Data,
 		transferID:     in.TransferID,
 		targetCallerID: targetCallerID,
 		keepUntilAck:   in.KeepUntilAck,
+		createdAt:      now,
 	}
 	m.order = append(m.order, key)
 	for len(m.order) > maxHandoffCount {
@@ -525,6 +546,7 @@ func (m *Manager) TakeWithOptions(caller contract.Caller, in HandoffTakeInput) (
 	}
 	m.mu.Lock()
 	defer m.mu.Unlock()
+	m.pruneExpiredHandoffsLocked(time.Now())
 	key, entry, ok := m.lookupHandoffLocked(in.ID, in.Direction)
 	if !ok {
 		return "", false

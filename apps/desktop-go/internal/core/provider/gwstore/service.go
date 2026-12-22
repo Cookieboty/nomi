@@ -47,15 +47,11 @@ func (s *Service) sources() LegacySources {
 	return LegacySources{NomiFile: s.legacy.NomiFile, CliRoot: s.legacy.CliRoot, NomiCipher: s.Store.cipher, CliDecrypt: s.legacy.CliDecrypt}
 }
 
-// InitAfterMigration：2.0.4 密钥迁移（后台）完成后调用 —— 持写锁重新读盘再 Init，
-// 避免启动早期读到的旧密文被 EnsurePrivacyKey 当成坏 key 重新生成（数据丢失）。
-func (s *Service) InitAfterMigration(reload bool) error {
+// InitLocked 在后台初始化网关存储（持运行态写锁）。
+func (s *Service) InitLocked() error {
 	if s.rt != nil {
 		s.lock()
 		defer s.unlock()
-	}
-	if reload {
-		s.Store.Reload()
 	}
 	return s.Init()
 }

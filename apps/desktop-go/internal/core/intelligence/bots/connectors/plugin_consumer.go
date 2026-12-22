@@ -7,15 +7,15 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/app/plugins"
+	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/foundation/pluginport"
 )
 
 // NewPluginConsumer returns a ContributionConsumer that registers plugin connector
 // presets with secrets scrubbed and Enabled locked to false (A1).
-func (m *Manager) NewPluginConsumer(pluginSvc *plugins.Service) plugins.ContributionConsumer {
-	return plugins.ContributionConsumerFunc{
+func (m *Manager) NewPluginConsumer(pluginSvc pluginport.RegistryPort) pluginport.ContributionConsumer {
+	return pluginport.ContributionConsumerFunc{
 		KindName: "connectors",
-		Fn: func(_ context.Context, _ []plugins.InstalledPlugin, _ *plugins.PluginScope) error {
+		Fn: func(_ context.Context, _ []pluginport.InstalledPlugin, _ *pluginport.PluginScope) error {
 			if m == nil || pluginSvc == nil {
 				return nil
 			}

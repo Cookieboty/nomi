@@ -13,48 +13,27 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+
+	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/foundation/extjournal"
 )
 
-// CapabilitySpec：effect = none | local | external；Level 最低授权等级；Provider = github | mcp
-type CapabilitySpec struct {
-	Effect   string
-	Level    int
-	Provider string
-}
+type CapabilitySpec = extjournal.CapabilitySpec
 
-var Capabilities = map[string]CapabilitySpec{
-	"github.read":      {Effect: "none", Level: 1, Provider: "github"},
-	"github.comment":   {Effect: "external", Level: 4, Provider: "github"},
-	"github.pr.create": {Effect: "external", Level: 4, Provider: "github"},
-	"mcp.read":         {Effect: "none", Level: 1, Provider: "mcp"},
-	"mcp.call":         {Effect: "external", Level: 4, Provider: "mcp"},
-}
+var Capabilities = extjournal.Capabilities
 
-// NeverCapabilities：永不授予（每次都由人决定）
-var NeverCapabilities = []string{"github.merge", "github.release", "github.delete"}
+var NeverCapabilities = extjournal.NeverCapabilities
 
-const McpConnectionPrefix = "mcp:"
+const McpConnectionPrefix = extjournal.McpConnectionPrefix
 
-func McpConnectionID(serverID string) string { return McpConnectionPrefix + serverID }
+func McpConnectionID(serverID string) string { return extjournal.McpConnectionID(serverID) }
 
-// McpServerOf：`mcp:<服务器>` → 服务器 id；不是 MCP 连接返回 ""
-func McpServerOf(connectionID string) string {
-	if s, ok := strings.CutPrefix(connectionID, McpConnectionPrefix); ok {
-		return s
-	}
-	return ""
-}
+func McpServerOf(connectionID string) string { return extjournal.McpServerOf(connectionID) }
 
-// SplitMcpTool：注册表里的 MCP 工具名 `<服务器 id>__<工具名>`；不是时 ok=false
 func SplitMcpTool(name string) (serverID, tool string, ok bool) {
-	i := strings.Index(name, "__")
-	if i <= 0 || i+2 >= len(name) {
-		return "", "", false
-	}
-	return name[:i], name[i+2:], true
+	return extjournal.SplitMcpTool(name)
 }
 
-func IsExternalCapability(c string) bool { return Capabilities[c].Effect == "external" }
+func IsExternalCapability(c string) bool { return extjournal.IsExternalCapability(c) }
 
 var (
 	catalogToolRE = regexp.MustCompile(`^[A-Za-z0-9_.:-]{1,128}$`)
@@ -128,25 +107,6 @@ func ValidateConnectionGrants(grants []Grant, level int, mcpTool McpToolLookup) 
 	return ""
 }
 
-// McpGranted：后台任务能不能调这个 MCP 工具：授权里有这个服务器、这个工具，以及对应的能力。
-// 返回 read | call | ""（不能调）
 func McpGranted(grants []Grant, serverID, tool string, readOnly bool) string {
-	var g *Grant
-	for i := range grants {
-		if grants[i].ConnectionID == McpConnectionID(serverID) {
-			g = &grants[i]
-			break
-		}
-	}
-	if g == nil || !slices.Contains(g.Resources, tool) {
-		return ""
-	}
-	// 只读工具不论给的是哪项都按只读跑（不写 intent）；其它工具必须给 mcp.call
-	if readOnly && (slices.Contains(g.Capabilities, "mcp.read") || slices.Contains(g.Capabilities, "mcp.call")) {
-		return "read"
-	}
-	if slices.Contains(g.Capabilities, "mcp.call") {
-		return "call"
-	}
-	return ""
+	return extjournal.McpGranted(grants, serverID, tool, readOnly)
 }

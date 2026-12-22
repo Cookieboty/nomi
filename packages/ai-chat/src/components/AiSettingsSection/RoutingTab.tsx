@@ -33,6 +33,7 @@ import {
 } from '@tabler/icons-react';
 import React, { useEffect, useMemo, useState } from 'react';
 
+import { supportsReasoningEffort } from '../../services/agentModelSelector';
 import { useAccountLabels } from '../../services/cliAccountClient';
 import {
   codingModelChoices,
@@ -112,8 +113,6 @@ function taskKindIcon(kind: RoutableTaskKind) {
   return TASK_KIND_ICONS[kind];
 }
 
-const NO_REASONING_BACKENDS = new Set(['gemini', 'dsh']);
-
 function presetEffortText(p: RunnerPreset, gateway: GatewayState | null): string | null {
   if (p.source === 'thirdParty') {
     if (!gateway) {
@@ -129,7 +128,7 @@ function presetEffortText(p: RunnerPreset, gateway: GatewayState | null): string
       ? t('ui.providers-schedule.default')
       : `${t('ui.providers-schedule.default')} (${thinkingLevelLabel(prof.default)})`;
   }
-  if (NO_REASONING_BACKENDS.has(p.cli)) return null;
+  if (!supportsReasoningEffort(p.cli)) return null;
   return p.reasoningEffort
     ? thinkingLevelLabel(p.reasoningEffort)
     : t('ui.providers-schedule.default');

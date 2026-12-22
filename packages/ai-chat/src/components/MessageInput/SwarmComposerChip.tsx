@@ -6,7 +6,7 @@ import {
   IconHierarchy2 as OrchestraIcon,
   IconPencil as PencilIcon,
 } from '@tabler/icons-react';
-import React, { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 
 import { usePrismRim } from '../../hooks/usePrismRim';
@@ -46,6 +46,11 @@ export const SwarmComposerChip: React.FC<SwarmComposerChipProps> = ({
   const tipId = useId();
   const wrapRef = useRef<HTMLDivElement>(null);
   const btnRef = useRef<HTMLButtonElement>(null);
+  const [buttonElement, setButtonElement] = useState<HTMLButtonElement | null>(null);
+  const setButtonRef = useCallback((node: HTMLButtonElement | null) => {
+    btnRef.current = node;
+    setButtonElement(node);
+  }, []);
   const menuRef = useRef<HTMLDivElement>(null);
   const timerRef = useRef<number | null>(null);
   const [tipOpen, setTipOpen] = useState(false);
@@ -149,7 +154,7 @@ export const SwarmComposerChip: React.FC<SwarmComposerChipProps> = ({
   return (
     <div className={styles.wrap} ref={wrapRef}>
       <button
-        ref={btnRef}
+        ref={setButtonRef}
         type="button"
         className={`${styles.chip} ${active ? styles.swarmActive : ''} ${muted ? styles.muted : ''}`}
         onClick={() => {
@@ -183,7 +188,7 @@ export const SwarmComposerChip: React.FC<SwarmComposerChipProps> = ({
         <Icon icon={ChevronDown} size={12} className={styles.chevron} />
       </button>
       <FloatingTip
-        anchor={!open && tipOpen ? btnRef.current : null}
+        anchor={!open && tipOpen ? buttonElement : null}
         placement="bottom"
         id={tipId}
         className={styles.tip}

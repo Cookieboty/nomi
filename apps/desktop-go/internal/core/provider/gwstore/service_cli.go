@@ -9,7 +9,7 @@ import (
 	"time"
 
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/cliplugins/builtin"
-	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/coding/cli"
+	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/foundation/utils"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/provider/gwstore/agents"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/gateway/config"
 	u "github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/jsutil"
@@ -101,7 +101,7 @@ func objList(v any) []*u.Obj {
 
 // AgentDir = agentDir(kind, tabId)（路径规则在 cli.GatewayAgentDir，沙箱也按它放行）
 func (s *Service) AgentDir(kind, tabID string) string {
-	return cli.GatewayAgentDir(filepath.Dir(s.Store.file), kind, tabID)
+	return utils.GatewayAgentDir(filepath.Dir(s.Store.file), kind, tabID)
 }
 
 // placeholderModelOf

@@ -93,7 +93,7 @@ func TestGitHubUpdater(t *testing.T) {
 	}
 }
 
-// mac：清单带 update（-mac.zip）且应用可原地替换时下载 zip、安装走替换；不能替换时仍下 dmg、交给系统打开
+// mac：清单带 macUpdate（-mac.zip）且应用可原地替换时下载 zip、安装走替换；不能替换时仍下 dmg、交给系统打开
 func TestGitHubUpdaterInPlaceSwap(t *testing.T) {
 	dmg, zip := []byte("dmg-bytes"), []byte("zip-bytes")
 	sum := func(b []byte) string { s := sha256.Sum256(b); return hex.EncodeToString(s[:]) }
@@ -101,7 +101,7 @@ func TestGitHubUpdaterInPlaceSwap(t *testing.T) {
 	srv = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case "/latest-go.json":
-			fmt.Fprintf(w, `{"schemaVersion":1,"version":"2.2.0","tag":"v2.2.0","platforms":{"darwin-arm64":{"file":"Nomi-2.2.0-arm64.dmg","url":"%[1]s/dmg","size":%[2]d,"sha256":"%[3]s","update":{"file":"Nomi-2.2.0-arm64-mac.zip","url":"%[1]s/zip","size":%[4]d,"sha256":"%[5]s"}}}}`,
+			fmt.Fprintf(w, `{"schemaVersion":1,"version":"2.2.0","tag":"v2.2.0","platforms":{"darwin-arm64":{"file":"Nomi-2.2.0-arm64.dmg","url":"%[1]s/dmg","size":%[2]d,"sha256":"%[3]s","macUpdate":{"file":"Nomi-2.2.0-arm64-mac.zip","url":"%[1]s/zip","size":%[4]d,"sha256":"%[5]s"}}}}`,
 				srv.URL, len(dmg), sum(dmg), len(zip), sum(zip))
 		case "/dmg":
 			w.Write(dmg)

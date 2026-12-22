@@ -12,8 +12,7 @@ import (
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/clisdk"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/clisdk/drivers"
 	cr "github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/chat/conversationruntime"
-	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/coding/cli"
-	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/provider/usage"
+	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/coding/clisession"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/jsutil"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/nodeproc"
 	"github.com/google/uuid"
@@ -33,6 +32,7 @@ type worker struct {
 	closeOnce                     sync.Once
 	active                        *turn
 	confirmed, completed, stopped bool
+	completedAt                   time.Time
 }
 
 func (r *Runtime) spawn(sid string, resume bool) *worker {
@@ -80,13 +80,7 @@ func (r *Runtime) spawn(sid string, resume bool) *worker {
 		}
 	}
 	args = append(args, "--disallowedTools", disallowedNativeTools(len(mcpList) > 0))
-	stripped := map[string]bool{}
-	for _, k := range cfg.StripEnv {
-		stripped[k] = true
-	}
-	for k := range cfg.ExtraEnv {
-		stripped[k] = true
-	}
+	var launchStrip []string
 	var launchEnv *util.Obj
 	if cfg.Source == "thirdParty" {
 		args = append(args, "--permission-mode", nativeMode)
@@ -105,36 +99,20 @@ func (r *Runtime) spawn(sid string, resume bool) *worker {
 		}
 		args = append(args, launch.Args...)
 		args = append(args, cfg.ExtraArgs...)
-		for _, k := range launch.Strip {
-			stripped[k] = true
-		}
-		if launch.Env != nil {
-			for _, k := range launch.Env.Keys() {
-				stripped[k] = true
-			}
-			launchEnv = launch.Env
-		}
+		launchStrip = launch.Strip
+		launchEnv = launch.Env
 	}
 	if resume {
 		args = append(args, "--resume", sid)
 	} else {
 		args = append(args, "--session-id", sid)
 	}
-	base := cli.WithCliPath(usage.ProcessEnv())
-	for k := range stripped {
-		base.Delete(k)
-	}
-	env := usage.EnvSlice(base)
-	if launchEnv != nil {
-		for _, k := range launchEnv.Keys() {
-			if _, over := cfg.ExtraEnv[k]; !over {
-				env = append(env, k+"="+util.Str(launchEnv.Get(k)))
-			}
-		}
-	}
-	for k, v := range cfg.ExtraEnv {
-		env = append(env, k+"="+v)
-	}
+	env := clisession.BuildChildEnv(clisession.ChildEnvOptions{
+		StripKeys:   cfg.StripEnv,
+		LaunchStrip: launchStrip,
+		LaunchEnv:   launchEnv,
+		ExtraEnv:    cfg.ExtraEnv,
+	})
 	w := &worker{sid: sid, permissionMode: permMode, expectedNativeMode: nativeMode, closed: make(chan struct{}), onTitle: r.emitTitle}
 	parse := claude.NewParser()
 	nodeproc.Spawn(cfg.Executable, args, nodeproc.Options{
@@ -147,7 +125,7 @@ func (r *Runtime) spawn(sid string, resume bool) *worker {
 			w.mu.Unlock()
 			c.OnStderr(func(chunk string) {
 				w.mu.Lock()
-				w.stderr = appendCappedStderr(w.stderr, chunk, 8192)
+				w.stderr = clisession.AppendCappedStderr(w.stderr, chunk, 8192)
 				w.mu.Unlock()
 			})
 			c.OnClose(func(*int, string) {
@@ -238,28 +216,6 @@ func (w *worker) ackLocked() string {
 	e.Delivery = cr.Delivery{PlanID: t.request.Plan.ID, NativeSessionID: w.sid, Kind: cr.DeliveredFull}
 	return w.queueLocked(e)
 }
-func appendCappedStderr(cur, chunk string, limit int) string {
-	const prefix = "[truncated]\n"
-	if limit <= 0 {
-		return ""
-	}
-	if len(cur)+len(chunk) <= limit {
-		return cur + chunk
-	}
-	combined := cur + chunk
-	if strings.HasPrefix(combined, prefix) {
-		combined = combined[len(prefix):]
-	}
-	if len(combined) <= limit {
-		return combined
-	}
-	start := len(combined) - limit
-	for start < len(combined) && !utf8.RuneStart(combined[start]) {
-		start++
-	}
-	return prefix + combined[start:]
-}
-
 func hasNonNullJSON(raw json.RawMessage) bool {
 	trimmed := strings.TrimSpace(string(raw))
 	return trimmed != "" && trimmed != "null" && trimmed != "false" && trimmed != "[]" && trimmed != "{}"

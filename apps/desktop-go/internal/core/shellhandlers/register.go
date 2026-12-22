@@ -137,7 +137,6 @@ func Install(d Deps) *Bundle {
 	})
 	b.Onboarding.SetMascotPorts(onboarding.MascotPorts{Publish: r.Emit, LiveWindows: d.LiveWindows})
 
-	InstallMigration(r, d.UserData)
 	b.Conversations = convstore.New(d.UserData)
 	if err := b.Conversations.Heal(); err != nil {
 		log.Printf("[conversations] index heal pending: %v", err)

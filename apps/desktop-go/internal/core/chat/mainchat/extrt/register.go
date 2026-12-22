@@ -13,6 +13,7 @@ import (
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/chat/mainchat"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/chat/mainchat/acprt"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/coding/extagents"
+	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/i18n"
 )
 
 var errExtNoProject = errors.New("external agent requires an existing selected project; no implicit home-directory access")
@@ -174,10 +175,7 @@ func (reg *Registrar) registerACP(backend string, d extagents.ExternalAgentDrive
 		if err := os.MkdirAll(cfgDir, 0o700); err != nil {
 			return acprt.Config{}, err
 		}
-		env := map[string]string{}
-		for k, v := range d.Env {
-			env[k] = v
-		}
+		env := extagents.ScrubEnvMap(d.Env)
 		return acprt.Config{
 			BackendID:      backend,
 			Executable:     exe,
@@ -203,7 +201,7 @@ func Choice(d extagents.ExternalAgentDriver, hasProject bool) mainchat.RuntimeCh
 		Login:           "not-applicable",
 		PermissionModes: []string{"ask"},
 		Detail:          strings.TrimSpace(d.Description),
-		Degraded:        []string{"External driver contributed by " + d.Source},
+		Degraded:        []string{i18n.T("electron.common.ext-agent-contributed-by", d.Source)},
 	}
 	if c.Detail == "" {
 		c.Detail = d.Name
@@ -211,11 +209,11 @@ func Choice(d extagents.ExternalAgentDriver, hasProject bool) mainchat.RuntimeCh
 	switch d.Protocol {
 	case extagents.ProtocolACP, extagents.ProtocolExec, extagents.ProtocolStreamJSON:
 		if !hasProject {
-			c.Status, c.Detail = "no-project", "Attach a project folder before chatting through this external agent"
+			c.Status, c.Detail = "no-project", i18n.T("electron.common.ext-agent-attach-project")
 			return c
 		}
 		if AbsExecutable(d.Command) == "" {
-			c.Status, c.Detail = "missing-executable", "External agent executable not found on PATH"
+			c.Status, c.Detail = "missing-executable", i18n.T("electron.common.ext-agent-missing-executable")
 			c.Available = false
 			return c
 		}
@@ -223,7 +221,7 @@ func Choice(d extagents.ExternalAgentDriver, hasProject bool) mainchat.RuntimeCh
 		return c
 	case extagents.ProtocolHTTPOpenAI, extagents.ProtocolHTTPSSE:
 		if strings.TrimSpace(d.Endpoint) == "" {
-			c.Status, c.Detail = "missing-endpoint", "External HTTP agent endpoint is empty"
+			c.Status, c.Detail = "missing-endpoint", i18n.T("electron.common.ext-agent-missing-endpoint")
 			c.Available = false
 			return c
 		}
@@ -231,7 +229,7 @@ func Choice(d extagents.ExternalAgentDriver, hasProject bool) mainchat.RuntimeCh
 		c.RequiresProject = false
 		return c
 	default:
-		c.Status, c.Detail = "unsupported-protocol", "Unknown external agent protocol"
+		c.Status, c.Detail = "unsupported-protocol", i18n.T("electron.common.ext-agent-unsupported-protocol")
 		c.Available = false
 		return c
 	}

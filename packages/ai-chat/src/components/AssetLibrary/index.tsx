@@ -10,7 +10,7 @@ import { t } from '@nomi-ai/ui';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 import { selectFirstMessageId, useAiChatSelector } from '../../contexts/aiChatStore';
-import { useHarnessTabs } from '../../contexts/HarnessTabsContext';
+import { useHarnessTabsCore } from '../../contexts/HarnessTabsContext';
 import { hasTransport } from '../../services/api';
 import { useStudioSummary, type StudioDocIndexEntry } from '../../services/studio';
 import { lazyComponent } from '../lazyPanels';
@@ -71,7 +71,7 @@ export function useAssetLibraryHost(
   const navActive = control?.navActive ?? open;
   const effectiveMounted = mounted || open;
   useEffect(() => {
-    if (open) setMounted(true);
+    if (open) queueMicrotask(() => setMounted(true));
   }, [open]);
   // 入口上的数量：常驻订阅（生成 / 删除后跟着变）
   const { items } = useAssets(enabled && hasTransport());
@@ -109,7 +109,7 @@ export function useAssetLibraryHost(
   );
   // 在侧栏点了别的会话 / 切了标签 → 回到对话（受控模式下由 useMainPages 统一收口）
   const first = useAiChatSelector(selectFirstMessageId);
-  const tabId = useHarnessTabs().state?.activeTabId;
+  const tabId = useHarnessTabsCore().activeTabId;
   const last = useRef({ first, tabId });
   useEffect(() => {
     if (!control && (last.current.first !== first || last.current.tabId !== tabId)) {

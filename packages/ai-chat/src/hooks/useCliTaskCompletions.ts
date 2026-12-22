@@ -1,3 +1,4 @@
+import { useLocale } from '@nomi-ai/ui';
 import { useMemo } from 'react';
 
 import { useTasks } from '../components/Tasks';
@@ -16,16 +17,18 @@ export function useCliTaskCompletions(opts: {
 }): readonly CliTaskSuggestion[] {
   const { enabled, mode, conversationId, cwd, roots, messages } = opts;
   const { data } = useTasks(enabled);
+  const locale = useLocale();
 
   return useMemo(() => {
     if (!enabled) return EMPTY;
     return buildCliTaskSuggestions({
       tasks: data?.tasks ?? [],
+      locale,
       messages,
       cwd,
       roots,
       mode,
       conversationId,
     });
-  }, [enabled, data?.tasks, messages, cwd, roots, mode, conversationId]);
+  }, [enabled, data?.tasks, locale, messages, cwd, roots, mode, conversationId]);
 }

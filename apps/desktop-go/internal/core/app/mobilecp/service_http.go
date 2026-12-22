@@ -15,6 +15,8 @@ import (
 //
 // 明文 HTTP 到不了这里：监听上就是 TLS（见 bind）。
 func (s *Service) serve(w http.ResponseWriter, r *http.Request) {
+	s.httpWG.Add(1)
+	defer s.httpWG.Done()
 	if !isUpgrade(r) {
 		h := w.Header()
 		h.Set("X-Content-Type-Options", "nosniff")

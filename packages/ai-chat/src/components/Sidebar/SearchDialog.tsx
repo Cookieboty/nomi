@@ -209,11 +209,7 @@ export const SearchDialog: React.FC<{
     else library?.openMarket();
   };
   const cap = <T,>(list: T[]) => (tab === 'all' ? list.slice(0, 5) : list.slice(0, 50));
-  const {
-    ref: rimRef,
-    onPointerMove: onRimMove,
-    onPointerLeave: onRimLeave,
-  } = usePrismRim<HTMLDivElement>();
+  const { onPointerMove: onRimMove, onPointerLeave: onRimLeave } = usePrismRim<HTMLDivElement>();
   const [activeIdx, setActiveIdx] = useState(0);
   const showRecent = showChats && !q;
   const showChatResults = showChats && searching;
@@ -290,7 +286,6 @@ export const SearchDialog: React.FC<{
       }}
     >
       <div
-        ref={rimRef}
         onPointerMove={onRimMove}
         onPointerLeave={onRimLeave}
         className={styles.dialog}

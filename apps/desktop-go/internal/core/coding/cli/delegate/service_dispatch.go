@@ -7,7 +7,7 @@ import (
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/ai/bundleigbase/tools"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/cliplugins/builtin"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/clisdk"
-	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/intelligence/tasks"
+	tasks "github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/foundation/taskmodel"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/workspace/desktop"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/jsutil"
 )
@@ -136,7 +136,7 @@ func (s *Service) Dispatch(sig context.Context, in DispatchInput) (*util.Obj, er
 		cli = util.Str(p.Get("cli"))
 		if !contains(installed, cli) {
 			name := cli
-			if n := cliName[cli]; n != "" {
+			if n := cliNameOf(cli); n != "" {
 				name = n
 			}
 			return nil, derr("cli_unavailable", name+" 没有安装")
@@ -151,7 +151,7 @@ func (s *Service) Dispatch(sig context.Context, in DispatchInput) (*util.Obj, er
 		}
 		if !contains(installed, cli) {
 			name := requested
-			if n := cliName[cli]; n != "" {
+			if n := cliNameOf(cli); n != "" {
 				name = n
 			}
 			return nil, derr("cli_unavailable", name+" 没有安装")
@@ -679,7 +679,7 @@ func (s *Service) delegateAsTask(in *util.Obj, c *execCtx, t0 float64, runner *R
 	}
 	decision := authorize(desktop.AuthorizeInput{
 		Tool: "delegate_to_cli", Danger: "write",
-		Summary:  "让 " + cliName[cli] + " 在 " + sourceCwd + " 里：" + slice(goal, 80),
+		Summary:  "让 " + cliNameOf(cli) + " 在 " + sourceCwd + " 里：" + slice(goal, 80),
 		Args:     util.NewObj("cli", cli, "cwd", sourceCwd, "goal", goal, "isolation", isoKindFor(sourceCwd, optStr(in, "base_branch")), "background", true, "permissionMode", effMode),
 		Preview:  &preview,
 		Signal:   c.sig,

@@ -319,17 +319,18 @@ func mergeDriverEnv(base []string, extra map[string]string) []string {
 	return out
 }
 
-// Unused buildScrubbedEnv alias preserved for compatibility.
-func buildScrubbedEnv(base []string, extra map[string]string) []string {
-	filtered := make([]string, 0, len(base))
-	for _, entry := range base {
-		k, _, ok := strings.Cut(entry, "=")
-		if !ok || isSecretEnvKey(k) {
+// ScrubEnvMap returns a copy of extra with blank keys, invalid keys containing '=',
+// and secret-like keys removed, matching BuildLaunchSpec's environment policy.
+func ScrubEnvMap(extra map[string]string) map[string]string {
+	out := make(map[string]string, len(extra))
+	for k, v := range extra {
+		trimmed := strings.TrimSpace(k)
+		if trimmed == "" || strings.Contains(trimmed, "=") || isSecretEnvKey(trimmed) {
 			continue
 		}
-		filtered = append(filtered, entry)
+		out[trimmed] = v
 	}
-	return mergeDriverEnv(filtered, extra)
+	return out
 }
 
 func isSecretEnvKey(key string) bool {

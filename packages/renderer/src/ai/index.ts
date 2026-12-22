@@ -1,5 +1,4 @@
 export { default as CompanionAIRoot } from './CompanionAIRoot';
-export { default as CompanionLipSyncBridge } from './CompanionLipSyncBridge';
 export { default as CompanionAgentBubbleBridge } from './CompanionAgentBubbleBridge';
 export { lipSyncStore } from './lipSyncStore';
 export type { LipSyncListener } from './lipSyncStore';

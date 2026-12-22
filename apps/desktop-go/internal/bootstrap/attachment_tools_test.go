@@ -139,6 +139,116 @@ func TestConversationFilesUseExistingFilesystemTools(t *testing.T) {
 		}
 	}
 }
+
+func TestBotAttachmentOwnerIDVectors(t *testing.T) {
+	cases := []struct {
+		in   string
+		want string
+	}{
+		{"", "bot_manual_unknown"},
+		{"bot-1", "bot_manual_bot-1"},
+		{"bot:a", "bot_manual_u_626f743a61"},
+		{"bot/a", "bot_manual_u_626f742f61"},
+		{"bot-🚀", "bot_manual_u_626f742df09f9a80"},
+		{"unknown", "bot_manual_u_756e6b6e6f776e"},
+		{"u_1", "bot_manual_u_755f31"},
+		{strings.Repeat("a", 220), "bot_manual_h_a5888b68988c4bfa9406d3cb30338d824bc7319b4f91a8d2008cc631a3c7929f"},
+	}
+	for _, tc := range cases {
+		got := botAttachmentOwnerID(tc.in)
+		if got != tc.want || len(got) > 200 {
+			t.Fatalf("botAttachmentOwnerID(%q) = %q (len=%d), want %q", tc.in, got, len(got), tc.want)
+		}
+	}
+}
+
+func TestBotConversationFilesUseBotOwnerNamespace(t *testing.T) {
+	e := newFileToolEnv(t)
+	owner := botAttachmentOwnerID("bot-1")
+	a, err := e.store.Assets().Import(owner, "draft", "report.csv", "upload", []byte("name,value\nalpha,42\n"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	ref := "attachment:" + a.ID
+	botConversation := "bot:manual:bot-1"
+
+	out, err := e.defs["fs_list"].Execute(context.Background(), u.NewObj("path", "attachment:"), tools.ExecContext{ConversationID: botConversation})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if out.(*u.Obj).Get("ok") != true || !strings.Contains(u.Stringify(out), ref) {
+		t.Fatal(u.Stringify(out))
+	}
+
+	out, err = e.defs["fs_read_text"].Execute(context.Background(), u.NewObj("path", ref), tools.ExecContext{ConversationID: botConversation})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if out.(*u.Obj).Get("ok") != true || !strings.Contains(u.Stringify(out), "alpha,42") {
+		t.Fatal(u.Stringify(out))
+	}
+
+	other, err := e.defs["fs_read_text"].Execute(context.Background(), u.NewObj("path", ref), tools.ExecContext{ConversationID: "bot:manual:bot-2"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if other.(*u.Obj).Get("ok") == true {
+		t.Fatal("attachment leaked between Bot owners")
+	}
+}
+
+func TestBotImageAttachmentsResolveViaBotManualConversationID(t *testing.T) {
+	e := newFileToolEnv(t)
+	owner := convassets.BotAttachmentOwnerID("bot-img")
+	// Minimal 1x1 PNG.
+	pngBytes := []byte{
+		0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a,
+		0x00, 0x00, 0x00, 0x0d, 0x49, 0x48, 0x44, 0x52,
+		0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x01,
+		0x08, 0x02, 0x00, 0x00, 0x00, 0x90, 0x77, 0x53,
+		0xde, 0x00, 0x00, 0x00, 0x0c, 0x49, 0x44, 0x41,
+		0x54, 0x08, 0xd7, 0x63, 0xf8, 0xcf, 0xc0, 0x00,
+		0x00, 0x03, 0x01, 0x01, 0x00, 0x18, 0xdd, 0x8d,
+		0xb0, 0x00, 0x00, 0x00, 0x00, 0x49, 0x45, 0x4e,
+		0x44, 0xae, 0x42, 0x60, 0x82,
+	}
+	a, err := e.store.Assets().Import(owner, "draft", "shot.png", "upload", pngBytes)
+	if err != nil {
+		t.Fatal(err)
+	}
+	botConv := "bot:manual:bot-img"
+	mime, got, err := e.store.Assets().ResolveImage(context.Background(), botConv, a.ID)
+	if err != nil || mime != "image/png" || len(got) != len(pngBytes) {
+		t.Fatalf("ResolveImage(%q) = mime=%q len=%d err=%v", botConv, mime, len(got), err)
+	}
+	if _, _, err := e.store.Assets().ResolveImage(context.Background(), "bot:manual:other", a.ID); err == nil {
+		t.Fatal("expected image attachment isolated between Bot owners")
+	}
+	var viewDef tools.Definition
+	for _, d := range e.store.Assets().Definitions() {
+		if d.Name == "view_image" {
+			viewDef = d
+			break
+		}
+	}
+	res, err := viewDef.Execute(context.Background(), u.NewObj("attachment_id", a.ID), tools.ExecContext{ConversationID: botConv})
+	if err != nil {
+		t.Fatalf("view_image failed: %v", err)
+	}
+	if img, ok := res.(tools.ImageResult); !ok || img.AttachmentID != a.ID {
+		t.Fatalf("unexpected view_image result: %#v", res)
+	}
+	turn := tools.Turn{ConversationID: botConv, ConvoText: "帮我分析有没有调整的地方"}
+	resolvedOwner, _ := convassets.ResolveOwner(turn.ConversationID)
+	refs, err := e.store.Assets().List(resolvedOwner)
+	if err != nil || len(refs) != 1 {
+		t.Fatalf("expected attachment list visible for resolved owner %q, refs=%d err=%v", resolvedOwner, len(refs), err)
+	}
+	fsRead := igtools.WithGate(tools.Definition{Name: "fs_read_text"})
+	if !tools.IsRelevant(fsRead, tools.Turn{ConversationID: botConv, ConvoText: `<attached-file name="report.bin" path="attachment:` + a.ID + `" />`}) {
+		t.Fatal("expected gateFiles to match attachment references regardless of file extension")
+	}
+}
 func TestFilesystemReaderRechecksDeletionAndDeliveryIntegrity(t *testing.T) {
 	for _, deletion := range []bool{false, true} {
 		t.Run(map[bool]string{false: "tamper", true: "delete"}[deletion], func(t *testing.T) {

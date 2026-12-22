@@ -6,12 +6,11 @@
  * 侧边聊天的内容只在界面内存里：打开时从宿主取走主窗口交过来的快照，之后每次变化都交回一份
  * （放回 / 关窗口后主窗口取走，见 services/sideChat 的 exportSideChat / importSideChat）。
  */
-import type { ClientAIClient } from '@nomi-ai/ai-sdk-client';
-import * as AISdkReact from '@nomi-ai/ai-sdk-client/react';
 import { Button, Icon, t } from '@nomi-ai/ui';
 import { IconArrowBackUp as Undo2 } from '@tabler/icons-react';
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
+import { useOptionalAIClient } from '../app/useOptionalAIClient';
 import { ChatBackgroundLayer } from '../components/ChatBackground/ChatBackgroundLayer';
 import { ErrorBoundary } from '../components/ErrorBoundary';
 import type { ComposerDraftLock } from '../components/MessageInput/types';
@@ -159,20 +158,20 @@ const AgentWindow: React.FC<{ spec: Extract<DetachSpec, { kind: 'agent' }> }> = 
   const [dockLock, setDockLock] = useState<ComposerDraftLock | null>(null);
   /** 给交接 / 定时同步的两个钩子用（它们在 effect 里读，不能依赖每次渲染都变的 state） */
   const lockRef = useRef<ComposerDraftLock | null>(null);
-  const setLock = (next: ComposerDraftLock | null) => {
+  const setLock = useCallback((next: ComposerDraftLock | null) => {
     lockRef.current = next;
     setDockLock(next);
-  };
+  }, []);
   /**
    * 解锁：锁里那份（等确认期间打的字）先写回草稿桶，再释放。输入栏按最新的桶重新读，之后的改动直接写桶。
    */
-  const unlock = () => {
+  const unlock = useCallback(() => {
     const lock = lockRef.current;
     if (!lock) return;
     if (sideChatId) sideChatDrafts.write(sideChatDraftKey(sideChatId), lock.read());
     lock.release();
     setLock(null);
-  };
+  }, [setLock, sideChatId]);
   const sideReady = useSideChatHandoff(spec, readyRef, dockRef, lockRef);
   useDockDraftSync(
     sideChatId,
@@ -182,13 +181,13 @@ const AgentWindow: React.FC<{ spec: Extract<DetachSpec, { kind: 'agent' }> }> = 
     dockState === 'docking',
   );
   // 主窗口又把这个侧边聊天打开了（放回实际没有成功 / 这边迟到）：解锁，草稿换成最新的
-  const backendDock = () => {
+  const backendDock = useCallback(() => {
     if (!dockRef.current) return;
     dockRef.current = null;
     unlock();
     setDockRound((n) => n + 1);
     setDockState('idle');
-  };
+  }, [unlock, setDockRound, setDockState]);
   useEffect(() => {
     const target = spec.target;
     if (target.kind === 'harness') openSubagent?.(target.tabId);
@@ -199,7 +198,15 @@ const AgentWindow: React.FC<{ spec: Extract<DetachSpec, { kind: 'agent' }> }> = 
         backendDock();
       }
     } else openNomiTask?.(target.taskId);
-  }, [spec.target, openSubagent, openNested, openNomiTask, openSideChatTab, sideReady]);
+  }, [
+    spec.target,
+    openSubagent,
+    openNested,
+    openNomiTask,
+    openSideChatTab,
+    sideReady,
+    backendDock,
+  ]);
   const name = pane?.meta[key]?.name || spec.title;
   useWindowTitle(name);
   const harnessLoaded = !!useHarnessTabs().state;
@@ -351,16 +358,6 @@ const FileWindow: React.FC<{ spec: Extract<DetachSpec, { kind: 'file' }> }> = ({
     </ResourceScopeProvider>
   );
 };
-
-function useOptionalAIClient(): ClientAIClient | undefined {
-  const hook = (AISdkReact as { useAIClient?: () => ClientAIClient }).useAIClient;
-  if (!hook) return undefined;
-  try {
-    return hook();
-  } catch {
-    return undefined;
-  }
-}
 
 export function DetachedApp({ spec }: { spec: DetachSpec }) {
   const client = useOptionalAIClient();

@@ -106,6 +106,33 @@ func TestPutAppendAndReopen(t *testing.T) {
 	}
 }
 
+func TestPutWriteFailureDoesNotLeakIntoNextOperation(t *testing.T) {
+	ud := t.TempDir()
+	s := New(ud)
+	mustPut(t, s, `{"id":"a","name":"old"}`, nil)
+	saved := s.writeFile
+	s.writeFile = func(string, []byte) error { return errors.New("disk full") }
+	if _, err := s.Put(raw(`{"id":"a","name":"failed"}`), nil, nil); err == nil {
+		t.Fatal("expected index write failure")
+	}
+	s.writeFile = saved
+	meta, _, err := New(ud).ConversationMeta("a")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(meta) != `{"id":"a","name":"old"}` {
+		t.Fatalf("failed mutation reached disk: %s", meta)
+	}
+	mustPut(t, s, `{"id":"b","name":"unrelated"}`, nil)
+	meta, _, err = New(ud).ConversationMeta("a")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(meta) != `{"id":"a","name":"old"}` {
+		t.Fatalf("failed mutation leaked through later write: %s", meta)
+	}
+}
+
 func TestAppendUnknownAndBadInput(t *testing.T) {
 	s := New(t.TempDir())
 	if err := s.Append(AppendInput{ID: "nope", Messages: msgs(`{"id":"m"}`)}); !errors.Is(err, ErrNotFound) {

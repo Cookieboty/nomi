@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	cr "github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/chat/conversationruntime"
+	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/coding/clisession"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/jsutil"
 )
 
@@ -92,7 +93,7 @@ func TestFormatFailureDetailStripsANSI(t *testing.T) {
 func TestAppendCappedStderrRetainsTailUTF8(t *testing.T) {
 	first := strings.Repeat("a", 80)
 	second := "中" + strings.Repeat("b", 40)
-	got := appendCappedStderr(first, second, 64)
+	got := clisession.AppendCappedStderr(first, second, 64)
 	if !strings.HasPrefix(got, "[truncated]\n") {
 		t.Fatalf("expected [truncated] prefix, got %q", got)
 	}

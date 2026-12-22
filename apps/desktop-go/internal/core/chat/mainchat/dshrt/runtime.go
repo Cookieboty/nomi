@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"math"
 	"os"
+	"runtime"
 	"strings"
 	"sync"
 	"time"
@@ -214,9 +215,23 @@ func execEnv(cfg Config) []string {
 	return env
 }
 
+const maxWindowsDshArgvRunes = 24000
+
+func clampDshPayload(p string) string {
+	if runtime.GOOS != "windows" {
+		return p
+	}
+	r := []rune(p)
+	if len(r) <= maxWindowsDshArgvRunes {
+		return p
+	}
+	// Preserve the most recent context/request tail within Windows CreateProcess argv budget.
+	return string(r[len(r)-maxWindowsDshArgvRunes:])
+}
+
 func (r *Runtime) Start(ctx context.Context, q cr.RuntimeRequest, accept func(cr.Event) error) cr.SubmitResult {
 	cfg := r.config
-	args := append(append([]string{"--profile", "headless"}, cfg.ExtraArgs...), "--json", leadSpace(q.Payload()))
+	args := append(append([]string{"--profile", "headless"}, cfg.ExtraArgs...), "--json", leadSpace(clampDshPayload(q.Payload())))
 	env := execEnv(cfg)
 	var w *worker
 	events := make(chan cr.Event, 512)

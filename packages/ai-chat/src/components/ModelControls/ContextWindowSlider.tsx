@@ -189,7 +189,6 @@ export const ContextWindowSlider: React.FC<ContextWindowSliderProps> = (props) =
 
   return (
     <div
-      ref={boxRim.ref}
       className={`${styles.longContextRow} ${styles.opticalBox}`}
       data-testid={`${prefix}-group`}
       data-over-standard={overStandard || undefined}

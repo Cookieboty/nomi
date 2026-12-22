@@ -3,6 +3,7 @@ package agents
 // processes.go：跨平台列出本机 agent 进程（只读）。
 
 import (
+	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/procbox"
 	"context"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/cliplugins/builtin"
 	"os"
@@ -114,7 +115,7 @@ var genericRules = func() []struct {
 		kind AgentKind
 		test func(n, c string) bool
 	}{}
-	for _, id := range builtin.Ordered {
+	for _, id := range builtin.AllOrdered() {
 		if known[AgentKind(id)] {
 			continue
 		}
@@ -272,7 +273,7 @@ func runCmd(timeout time.Duration, cmd string, args ...string) (string, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), timeout)
 	defer cancel()
 	c := exec.CommandContext(ctx, cmd, args...)
-	hideWindow(c)
+	procbox.HideWindow(c)
 	b, err := c.Output()
 	if err == nil && len(b) > 16*1024*1024 {
 		return "", os.ErrInvalid

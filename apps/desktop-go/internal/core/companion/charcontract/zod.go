@@ -4,6 +4,8 @@ import (
 	"math"
 	"regexp"
 	"strings"
+
+	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/jsutil/zodv4"
 )
 
 // 这里是 zod v4（4.6.x）中本包用到的子集：issue 顺序、continue（是否中止后续检查）与英文文案逐字一致。
@@ -52,28 +54,11 @@ type schema interface {
 
 // parsedType = zod util.parsedType（invalid_type 的 received）。
 func parsedType(v any) string {
-	switch x := v.(type) {
-	case undefT:
-		return "undefined"
-	case nil:
-		return "null"
-	case bool:
-		return "boolean"
-	case float64:
-		if math.IsNaN(x) {
-			return "NaN"
-		}
-		return "number"
-	case string:
-		return "string"
-	case []any:
-		return "array"
-	}
-	return "object"
+	return zodv4.ParsedTypeName(v, func(x any) bool { _, ok := x.(undefT); return ok })
 }
 
 func typeIssue(expected string, v any) Issue {
-	return Issue{Code: "invalid_type", Message: "Invalid input: expected " + expected + ", received " + parsedType(v)}
+	return Issue{Code: "invalid_type", Message: zodv4.InvalidTypeMessage(expected, parsedType(v))}
 }
 
 type base struct{}
@@ -187,7 +172,7 @@ func (s znumber) run(v any) zres {
 	return r
 }
 
-const maxSafe = 9007199254740991
+const maxSafe = zodv4.MaxSafeInt
 
 var intCheck = check{f: intCheckF}
 

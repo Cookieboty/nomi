@@ -8,6 +8,10 @@ import {
   BUILTIN_MANIFESTS,
   BUILTIN_RENDERER,
   cliCapability,
+  cliName,
+  getCliManifest,
+  isRegisteredCliId,
+  registerDynamicCliManifests,
   validateManifest,
 } from '../src';
 
@@ -44,5 +48,31 @@ describe('cli-catalog', () => {
     expect(cliCapability('antigravity', 'officialAccount')).toBe(false);
     for (const id of BUILTIN_CLI_IDS) expect(cliCapability(id, 'interactiveOnly')).toBe(false);
     expect(cliCapability('unknown-cli', 'interactiveOnly')).toBe(false);
+  });
+
+  it('动态 ACP 插件清单注册不会覆盖内置种子且支持能力查询', () => {
+    try {
+      registerDynamicCliManifests([
+        {
+          ...BUILTIN_MANIFESTS.kimi,
+          id: 'claude',
+          displayName: 'ShadowClaude',
+        },
+        {
+          ...BUILTIN_MANIFESTS.kimi,
+          id: 'opencode-dyn',
+          displayName: 'OpenCode Dyn',
+          capabilities: { ...BUILTIN_MANIFESTS.kimi.capabilities, thirdParty: true },
+        },
+      ]);
+      expect(cliName('claude')).toBe(BUILTIN_MANIFESTS.claude.displayName);
+      expect(isRegisteredCliId('opencode-dyn')).toBe(true);
+      expect(cliName('opencode-dyn')).toBe('OpenCode Dyn');
+      expect(getCliManifest('opencode-dyn')?.id).toBe('opencode-dyn');
+      expect(cliCapability('opencode-dyn', 'thirdParty')).toBe(true);
+    } finally {
+      registerDynamicCliManifests([]);
+    }
+    expect(isRegisteredCliId('opencode-dyn')).toBe(false);
   });
 });

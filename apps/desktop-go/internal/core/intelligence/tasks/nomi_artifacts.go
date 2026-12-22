@@ -6,6 +6,8 @@ package tasks
 import (
 	"encoding/json"
 	"regexp"
+
+	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/foundation/taskmodel"
 )
 
 // 生图工具结果里素材库的地址（与视图 toolTrace 的 GENERATED_IMAGE_URL 一致）
@@ -19,10 +21,10 @@ var nomiWriteTools = map[string]string{
 	"fs_move":       "to",
 }
 
-// ArtifactImage：生成的图片（Ref 是 chat-asset:// 地址）；ArtifactFile：改动的文件（Ref 是路径）
+// ArtifactImage：生成的图片；ArtifactFile：改动的文件
 const (
-	ArtifactImage = "image"
-	ArtifactFile  = "file"
+	ArtifactImage = taskmodel.ArtifactImage
+	ArtifactFile  = taskmodel.ArtifactFile
 )
 
 // nomiArtifacts：一次成功的工具调用产出的东西

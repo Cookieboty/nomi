@@ -104,7 +104,6 @@ export const RuntimeKeycapPicker: React.FC<RuntimeKeycapPickerProps> = ({
       {typeof source.header === 'function' ? source.header({ toEffort: onBack }) : source.header}
 
       <div
-        ref={wellRim.ref}
         className={gridStyles.well}
         role="listbox"
         aria-label={source.title}

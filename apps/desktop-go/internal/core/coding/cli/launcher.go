@@ -101,7 +101,7 @@ func LauncherViewFor(kind string) LauncherView {
 
 func Launchers() map[string]LauncherSettings {
 	out := map[string]LauncherSettings{}
-	for _, kind := range builtin.IDs {
+	for _, kind := range builtin.AllIDs() {
 		if builtin.WithAccounts(kind) {
 			out[kind] = LauncherFor(kind)
 		}
@@ -111,7 +111,7 @@ func Launchers() map[string]LauncherSettings {
 
 func LaunchersView() map[string]LauncherView {
 	out := map[string]LauncherView{}
-	for _, kind := range builtin.IDs {
+	for _, kind := range builtin.AllIDs() {
 		if builtin.WithAccounts(kind) || builtin.LocalOnly(kind) {
 			out[kind] = LauncherViewFor(kind)
 		}

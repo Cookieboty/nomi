@@ -17,23 +17,11 @@ import (
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/nodeproc"
 )
 
-// envBin：指定可执行文件路径的环境变量（NOMI_<ID>_BIN）；全部从内置清单派生
-var envBin = func() map[string]string {
-	m := map[string]string{}
-	for _, id := range builtin.Ordered {
-		m[id] = builtin.BinEnv(id)
-	}
-	return m
-}()
+// envBinName returns the dynamic NOMI_<ID>_BIN environment variable name for kind.
+func envBinName(kind string) string { return builtin.BinEnv(kind) }
 
-// candidates：可执行文件名（内置 CLI 取清单 binary.names）
-var candidates = func() map[string][]string {
-	m := map[string][]string{}
-	for _, id := range builtin.Ordered {
-		m[id] = builtin.Binaries(id)
-	}
-	return m
-}()
+// cliCandidates returns the dynamic executable names for kind from builtin/dynamic manifests.
+func cliCandidates(kind string) []string { return builtin.Binaries(kind) }
 
 // MockCliRoots：开发态 mock CLI 目录。pnpm dev 的工作目录是 apps/desktop-go，
 // 仓库里的假 CLI 在仓库根 scripts/mock-cli，所以从 cwd 一路向上找。
@@ -635,7 +623,7 @@ func cacheBinIfGen(kind, bin string, gen uint64) string {
 
 // PeekCliBin = peekCliBin：(bin, true) 命中（bin "" = 缓存的 null）；ok=false = undefined。
 func PeekCliBin(kind string) (string, bool) {
-	if e := pickedBin(os.Getenv(envBin[kind])); e != "" {
+	if e := pickedBin(os.Getenv(envBinName(kind))); e != "" {
 		return e, true
 	}
 	if m := MockCliBin(kind); m != "" {
@@ -731,11 +719,12 @@ func pickedBin(raw string) string {
 }
 
 func fallbackNames(kind string) []string {
+	cands := cliCandidates(kind)
 	if usage.Platform() != "win32" {
-		return candidates[kind]
+		return cands
 	}
 	out := []string{}
-	for _, c := range candidates[kind] {
+	for _, c := range cands {
 		out = append(out, c+".cmd", c+".exe", c)
 	}
 	return out
@@ -863,23 +852,9 @@ func (run probeRunner) fetchNpmLatest(pkg string, timeoutMs int) string {
 	return ""
 }
 
-// NpmPkg = NPM_PKG。
-var NpmPkg = func() map[string]string {
-	m := map[string]string{}
-	for _, id := range builtin.Ordered {
-		m[id] = builtin.NpmPackage(id)
-	}
-	return m
-}()
+func npmPkgFor(kind string) string { return builtin.NpmPackage(kind) }
 
-// CliMinNodeMajor = CLI_MIN_NODE_MAJOR。
-var CliMinNodeMajor = func() map[string]int {
-	m := map[string]int{}
-	for _, id := range builtin.Ordered {
-		m[id] = builtin.MinNode(id)
-	}
-	return m
-}()
+func cliMinNodeMajorFor(kind string) int { return builtin.MinNode(kind) }
 
 const DshMinNodeMajor = 24
 

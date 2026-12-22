@@ -1079,6 +1079,7 @@ export const knowledgeEvents = {
     botId: z.string(),
     nodeId: z.string().optional(),
     seq: z.number().int().optional(),
+    offset: z.number().int().nonnegative().optional(),
     kind: z.enum(['reset', 'delta', 'thinking', 'trace']),
     text: z.string().optional(),
     active: z.boolean().optional(),

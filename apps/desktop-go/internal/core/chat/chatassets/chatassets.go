@@ -14,24 +14,19 @@ import (
 	"math/rand/v2"
 	"os"
 	"path/filepath"
-	"regexp"
-	"slices"
 	"sort"
 	"strconv"
 	"strings"
 	"sync"
 	"time"
 
+	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/foundation/imgassets"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/foundation/utils"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/i18n"
 )
 
-var assetFile = regexp.MustCompile(`(?i)^([a-z][a-z0-9]*)-[A-Za-z0-9._-]+\.(png|jpe?g|webp|gif)$`)
-
-var legacySource = map[string]string{"gen": "nomi"}
-
 // Sources：认得的文件前缀（= ASSET_SOURCES）；user 也在里面，只是不进素材库列表
-var Sources = []string{"nomi", "grok", "codex", "claude", "gemini", "dsh", "qwen", "kimi", "opencode", "copilot", "user"}
+var Sources = imgassets.Sources
 
 // userSource：用户在对话里发送的原图（ImportImage 按这个前缀存）。素材库只收生成的图片，List 不列它，
 // 但文件照旧留在 images 目录：对话气泡要能看原图、下载、「以此修改 / 作为参考」。
@@ -106,20 +101,7 @@ type Library struct {
 func New(d Deps) *Library { return &Library{d: d} }
 
 // SourceOf = assetSourceOf：不是生成的图片返回 ""
-func SourceOf(file string) string {
-	m := assetFile.FindStringSubmatch(file)
-	if m == nil {
-		return ""
-	}
-	p := strings.ToLower(m[1])
-	if s, ok := legacySource[p]; ok {
-		p = s
-	}
-	if slices.Contains(Sources, p) {
-		return p
-	}
-	return ""
-}
+func SourceOf(file string) string { return imgassets.SourceOf(file) }
 
 func (l *Library) imagesDir() string { return filepath.Join(l.d.ChatRoot, "images") }
 func (l *Library) metaFile() string  { return filepath.Join(l.d.ChatRoot, "assets.json") }
@@ -313,7 +295,7 @@ func (l *Library) Regenerate(file string) (Item, error) {
 }
 
 // ImportMaxBytes = ASSET_IMPORT_MAX_BYTES：用户发送的原图上限（解码后）
-const ImportMaxBytes = 20 * 1024 * 1024
+const ImportMaxBytes = imgassets.ImportMaxBytes
 
 var importExt = map[string]string{"image/png": "png", "image/jpeg": "jpg", "image/webp": "webp", "image/gif": "gif"}
 
@@ -440,7 +422,7 @@ func (l *Library) PruneMissing() error {
 	all := l.readMeta()
 	changed := false
 	for file := range all {
-		if !assetFile.MatchString(file) {
+		if imgassets.SourceOf(file) == "" {
 			continue
 		}
 		_, err := os.Lstat(filepath.Join(l.imagesDir(), file))

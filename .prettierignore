@@ -33,3 +33,5 @@ scripts/go-contract/gen.mjs
 apps/desktop-go/internal/core/intelligence/extensions/plugins/seed_catalog.json
 # Flutter / Dart 本地构建缓存产物
 **/.dart_tool/**
+# 空间画板本地工作区数据（不入库）
+.nomi/**

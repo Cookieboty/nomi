@@ -11,8 +11,8 @@ import (
 	"strings"
 
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/ai/bundleigbase/tools"
+	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/foundation/extjournal"
 	tr "github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/i18n"
-	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/intelligence/connections"
 )
 
 // BackgroundRun：一次后台任务执行；Ask 让任务停到「等你批准」并阻塞到用户回答
@@ -31,7 +31,7 @@ type BackgroundRun struct {
 	// Autonomous：已授权的 Bot 自主运行：干净上下文中在授权目录与能力范围内自动放行普通命令、文件操作、委派与非敏感桌面操作。
 	Autonomous bool
 	// External：对外动作的副作用日志（docs/features/scheduling-calendar.md）：对外工具执行前写 intent、成功后写 done；可为 nil
-	External connections.ExternalJournal
+	External extjournal.ExternalJournal
 	// Trusted：高级权限（派给 Nomi 的后台执行，docs/features/scheduling-calendar.md）：读过外部内容后的写入仍按写入策略放行、
 	// 授权里的 MCP 对外工具直接跑；破坏性动作、凭据 / 永不放行的命令、审核不放行的命令照旧问人
 	Trusted bool
@@ -227,18 +227,18 @@ func BackgroundFrom(ctx context.Context) *BackgroundRun {
 }
 
 // BackgroundExternal：后台执行的副作用日志；前台对话返回 nil
-func BackgroundExternal(ctx context.Context) connections.ExternalJournal {
+func BackgroundExternal(ctx context.Context) extjournal.ExternalJournal {
 	if run := BackgroundFrom(ctx); run != nil {
 		return run.External
 	}
 	return nil
 }
 
-func (r *BackgroundRun) grants() []connections.Grant {
+func (r *BackgroundRun) grants() []extjournal.Grant {
 	cs := r.conns()
-	out := make([]connections.Grant, 0, len(cs))
+	out := make([]extjournal.Grant, 0, len(cs))
 	for _, g := range cs {
-		out = append(out, connections.Grant{ConnectionID: g.ConnectionID, Capabilities: g.Capabilities, Resources: g.Resources})
+		out = append(out, extjournal.Grant{ConnectionID: g.ConnectionID, Capabilities: g.Capabilities, Resources: g.Resources})
 	}
 	return out
 }
@@ -247,7 +247,7 @@ func (r *BackgroundRun) grants() []connections.Grant {
 func (r *BackgroundRun) hasGithubExternal() bool {
 	for _, g := range r.conns() {
 		for _, c := range g.Capabilities {
-			if strings.HasPrefix(c, "github.") && connections.IsExternalCapability(c) {
+			if strings.HasPrefix(c, "github.") && extjournal.IsExternalCapability(c) {
 				return true
 			}
 		}
@@ -270,8 +270,8 @@ func (b *PermissionBroker) authorizeBackground(run *BackgroundRun, i AuthorizeIn
 	tainted := run.effectiveTainted(b, i.Signal)
 	// MCP 工具（<服务器>__<工具>）：不继承服务器的前台信任级别，只认任务授权里逐个给出的工具
 	// （docs/features/scheduling-calendar.md）；只读工具给了就跑，对外工具还要 L4，读过外部内容时问人
-	if server, tool, ok := connections.SplitMcpTool(i.Tool); ok {
-		granted := connections.McpGranted(run.grants(), server, tool, i.McpReadOnly)
+	if server, tool, ok := extjournal.SplitMcpTool(i.Tool); ok {
+		granted := extjournal.McpGranted(run.grants(), server, tool, i.McpReadOnly)
 		if granted == "" {
 			return "denied"
 		}
@@ -302,7 +302,7 @@ func (b *PermissionBroker) authorizeBackground(run *BackgroundRun, i AuthorizeIn
 			return "denied"
 		}
 		// 等批准期间授权可能被收窄：按当前授权再核一次（#232）
-		if run.level() < externalLevel || connections.McpGranted(run.grants(), server, tool, i.McpReadOnly) != granted {
+		if run.level() < externalLevel || extjournal.McpGranted(run.grants(), server, tool, i.McpReadOnly) != granted {
 			return "denied"
 		}
 		return "allowed"
@@ -366,7 +366,7 @@ func (b *PermissionBroker) authorizeBackground(run *BackgroundRun, i AuthorizeIn
 			if review != nil {
 				reviewedSafe = review.Risk == "low" || review.Risk == "medium"
 				// 任务关掉自动判断时，全局审核只能补充风险说明，不能替用户批准。
-				if reviewedSafe && (review.Outcome == "allow" || run.Autonomous) && (run.autoJudge() || run.autoAll()) && !tainted && !manual && !asksAlways {
+				if reviewedSafe && review.Outcome == "allow" && (run.autoJudge() || run.autoAll()) && !tainted && !manual && !asksAlways {
 					return "auto"
 				}
 				d := string(review.Risk)
@@ -375,10 +375,6 @@ func (b *PermissionBroker) authorizeBackground(run *BackgroundRun, i AuthorizeIn
 				}
 				detail = d + "\n" + detail
 			}
-		}
-		// 自主 Bot 运行在未配置辅助审核模型或审核超时（review == nil，即未被判为 high/critical）时，直接放行非危险命令
-		if review == nil && run.Autonomous && run.autoJudge() && !tainted && !manual && !asksAlways {
-			return "auto"
 		}
 	} else if !command && sandboxCode && !tainted && !manual && !asksAlways && (run.Trusted || run.Autonomous || run.autoAll() || run.autoJudge()) {
 		// 受沙箱隔离的 code_run（JS / 带 OS 沙箱的 Python）：在已授权的后台执行中免重复弹窗

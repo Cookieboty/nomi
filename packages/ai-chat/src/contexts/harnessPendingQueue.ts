@@ -7,7 +7,6 @@
  *   Esc 合成发送会清掉旧提示、解开挂起；
  * - 挂回：应用在这一轮中途重启后把存下的列表挂回（带图但图没落盘的标「附件缺失」，不自动发出）。
  */
-import { t as tr } from '@nomi-ai/ui';
 import { useCallback, useEffect, useRef, useState } from 'react';
 
 import { ensureHarnessImages } from '../services/chatImages';
@@ -18,6 +17,14 @@ import {
   type HarnessTabMeta,
   type HarnessTabsState,
 } from '../services/harnessClient';
+import {
+  buildFlushPendingBatches,
+  canAutoDispatchHead,
+  resolveEnqueueMode,
+  resolvePendingDispatchText,
+  safePersistPending,
+  unlockTextOnlyPendingItem,
+} from '../services/pendingQueueEngine';
 import {
   matchesTabIdentity,
   mergeRestoredPending,
@@ -32,7 +39,6 @@ import { canSteer } from '../utils/cliCaps';
 import {
   hasRunningTool,
   mergePending,
-  mergePendingBatches,
   newPendingId,
   requeue,
   takeSteer,
@@ -154,10 +160,7 @@ export function useHarnessPendingQueue(options: Options): UseHarnessPendingQueue
   }, []);
   const persistTabQueue = useCallback(
     (tabId: string, list: readonly PendingSend[], why: PersistWhy = 'update') => {
-      const store = pendingStores.current.get(tabId);
-      if (!store) return;
-      store.save(pendingKey('tab', tabId), list);
-      void store.persist(why, list).catch(() => undefined);
+      safePersistPending(pendingStores.current.get(tabId), pendingKey('tab', tabId), list, why);
     },
     [],
   );
@@ -230,6 +233,15 @@ export function useHarnessPendingQueue(options: Options): UseHarnessPendingQueue
   const [sendFails, setSendFails] = useState<Record<string, PendingSendFailure>>({});
   /** 队首那一条正在派发（还没被内核收下）：待发列表照常显示，不触发下一次自动发送 */
   const [inFlight, setInFlight] = useState<Record<string, string>>({});
+  /** 与 failRef 同理：同步持有最新的 inFlight，保证 sendToTab 回调引用恒定且不读陈旧闭包 */
+  const inFlightRef = useRef(inFlight);
+  const updateInFlight = useCallback(
+    (fn: (cur: Record<string, string>) => Record<string, string>) => {
+      inFlightRef.current = fn(inFlightRef.current);
+      setInFlight(inFlightRef.current);
+    },
+    [setInFlight],
+  );
   /**
    * 各标签派发成功（内核收下这次请求）的那条：值为「标签开始跑 / 跑过某次请求」期间累计的轮次。
    * 标签从空闲进入运行态、轮次变了，才说明收到的是「这次派发」——别的消息先让标签跑起来（轮次没变）时，
@@ -254,30 +266,35 @@ export function useHarnessPendingQueue(options: Options): UseHarnessPendingQueue
       failRef.current = fn(failRef.current);
       setSendFails(failRef.current);
     },
-    [],
+    // React state setters are stable. The dependency is kept for the compiler's
+    // manual-memoization analysis and does not change the callback identity.
+    [setSendFails],
   );
 
   /** 让指定标签（或指定待发项）当前在途派发失效，防止删掉/撤回后晚到的失败回调复活它 */
-  const invalidateDispatch = useCallback((tabId: string, onlyItemId?: string) => {
-    const act = activeDispatch.current.get(tabId);
-    if (act && (!onlyItemId || act.itemId === onlyItemId)) {
-      activeDispatch.current.delete(tabId);
-    }
-    if (!onlyItemId || act?.itemId === onlyItemId) {
-      dispatching.current.delete(tabId);
-      setInFlight((cur) => {
-        if (!(tabId in cur)) return cur;
-        if (onlyItemId && cur[tabId] !== onlyItemId) return cur;
-        const copy = { ...cur };
-        delete copy[tabId];
-        return copy;
-      });
-    }
-    const ack = ackedSends.current.get(tabId);
-    if (ack && (!onlyItemId || ack.id === onlyItemId)) {
-      ackedSends.current.delete(tabId);
-    }
-  }, []);
+  const invalidateDispatch = useCallback(
+    (tabId: string, onlyItemId?: string) => {
+      const act = activeDispatch.current.get(tabId);
+      if (act && (!onlyItemId || act.itemId === onlyItemId)) {
+        activeDispatch.current.delete(tabId);
+      }
+      if (!onlyItemId || act?.itemId === onlyItemId) {
+        dispatching.current.delete(tabId);
+        updateInFlight((cur) => {
+          if (!(tabId in cur)) return cur;
+          if (onlyItemId && cur[tabId] !== onlyItemId) return cur;
+          const copy = { ...cur };
+          delete copy[tabId];
+          return copy;
+        });
+      }
+      const ack = ackedSends.current.get(tabId);
+      if (ack && (!onlyItemId || ack.id === onlyItemId)) {
+        ackedSends.current.delete(tabId);
+      }
+    },
+    [updateInFlight],
+  );
 
   /** 标签的自动发送失败提示（可见失败：正文还没发出去，排在待发列表最前面） */
   const clearSendError = useCallback(
@@ -299,7 +316,7 @@ export function useHarnessPendingQueue(options: Options): UseHarnessPendingQueue
     [setFails],
   );
   /** 叫醒队列自动发送（状态 / 列表 / 失败提示都没变时 effect 不会自己重跑） */
-  const resumeQueues = useCallback(() => setTick((n) => n + 1), []);
+  const resumeQueues = useCallback(() => setTick((n) => n + 1), [setTick]);
 
   /**
    * 标签不见了（关了 / 重启后主进程没恢复它）或同一标签id 对应的会话身份变了（换后端/目录/新建或重置CLI会话）：
@@ -361,10 +378,7 @@ export function useHarnessPendingQueue(options: Options): UseHarnessPendingQueue
       setLive((cur) => ({ ...cur, [tabId]: { text: '', startedAt: Date.now() } }));
       try {
         const harnessImages = images?.length ? await ensureHarnessImages(images) : undefined;
-        const actualText =
-          !text.trim() && images?.length
-            ? tr('ui.knowledge-local.please-take-a-look-at-this-image')
-            : text;
+        const actualText = resolvePendingDispatchText(text, images);
         // 结果经 tab-message 事件进入缓存；发送前预检等错误在此捕获并立刻清理占位 live 状态
         await harnessClient.sendTab(tabId, actualText, harnessImages);
         return null;
@@ -436,16 +450,30 @@ export function useHarnessPendingQueue(options: Options): UseHarnessPendingQueue
       if (!tab) return false;
       if (expect?.backend !== undefined && tab.backend !== expect.backend) return false;
       if (expect?.cwd !== undefined && tab.cwd !== expect.cwd) return false;
-      if (tab.status === 'running' || tab.status === 'queued' || dispatching.current.has(tabId)) {
+      const curQueue = queuesRef.current[tabId] ?? [];
+      const queueDraining =
+        curQueue.length > 0 && !failRef.current[tabId] && !curQueue[0]?.attachmentsMissing;
+      if (
+        tab.status === 'running' ||
+        tab.status === 'queued' ||
+        dispatching.current.has(tabId) ||
+        Boolean(inFlightRef.current[tabId]) ||
+        parkedTabs.current.has(tabId) ||
+        queueDraining
+      ) {
         ensureTabStore(tab);
         const hasImages = !!images?.length;
         // 队首有自动发送失败的条目 / 正在自动发送时，新消息不能插入这一轮：按原顺序排到队尾，
         // 否则会被自动发送先于失败的队首发出（乱序）
         const waiting =
-          !!sendFails[tabId] || !!inFlight[tabId] || (queuesRef.current[tabId]?.length ?? 0) > 0;
+          !!failRef.current[tabId] || !!inFlightRef.current[tabId] || curQueue.length > 0;
         // 后端不能中途插入（Gemini / dsh）或带有图片附件（避免纯文本 steer 丢图）：一律排队
-        const m: PendingMode =
-          !hasImages && mode === 'steer' && !waiting && canSteer(tab.backend) ? 'steer' : 'queue';
+        const m = resolveEnqueueMode({
+          hasImages,
+          requestedMode: mode,
+          canSteerNow: canSteer(tab.backend),
+          hasWaiting: waiting,
+        });
         const item: PendingSend = {
           id: newPendingId(),
           text,
@@ -456,13 +484,18 @@ export function useHarnessPendingQueue(options: Options): UseHarnessPendingQueue
         };
         updateQueues((cur) => ({ ...cur, [tabId]: [...(cur[tabId] ?? []), item] }));
         // 正好有工具在跑：现在交出去，这个工具的结果回给模型时一起带上
-        if (m === 'steer' && hasRunningTool(liveStore.get()[tabId]?.trace))
+        if (
+          m === 'steer' &&
+          (tab.status === 'running' || tab.status === 'queued') &&
+          hasRunningTool(liveStore.get()[tabId]?.trace)
+        )
           void deliverSteer(tabId);
+        if (tab.status === 'idle') resumeQueues();
         return true;
       }
       // 发的是上次失败的那条（正文与附图都一样）且还排在队列里：这次派发即替代它。
       // 替代要等派发成功确认之后才做（见下）：这次再失败时原条目仍留在队首、失败提示照旧可见，不能先删。
-      const failed = sendFails[tabId]?.item;
+      const failed = failRef.current[tabId]?.item;
       // 同一条：正文（去首尾空白）与附图都要一样、还排在队列里。只比正文会把附件不同的消息当成它
       const entry =
         failed && sameFailedSend(failed, text, images)
@@ -521,17 +554,17 @@ export function useHarnessPendingQueue(options: Options): UseHarnessPendingQueue
       updateQueues,
       deliverSteer,
       liveStore,
-      sendFails,
       clearSendError,
       failQueuedSend,
       parkQueues,
-      inFlight,
+      resumeQueues,
+      setTick,
     ],
   );
   /** 明确重试自动发送失败的那条（用户点「重试」）：按原顺序重新走一次 dispatching */
   const retryFailedSend = useCallback(
     (tabId: string) => {
-      const failed = sendFails[tabId];
+      const failed = failRef.current[tabId];
       if (!failed) return;
       const head = (queuesRef.current[tabId] ?? []).find((i) => i.id === failed.item.id);
       if (!head || head.attachmentsMissing) {
@@ -548,7 +581,7 @@ export function useHarnessPendingQueue(options: Options): UseHarnessPendingQueue
         manualRetry.current.add(tabId);
       setTick((n) => n + 1);
     },
-    [sendFails, clearSendError, stateRef],
+    [clearSendError, stateRef, setTick],
   );
   const send = useCallback(
     async (
@@ -581,22 +614,10 @@ export function useHarnessPendingQueue(options: Options): UseHarnessPendingQueue
   );
   const sendPendingTextOnly = useCallback(
     (tabId: string, id: string) => {
-      const q = queuesRef.current[tabId];
-      const target = q?.find((i) => i.id === id);
-      if (!target || !target.attachmentsMissing || target.imageOnly || !target.text.trim()) return;
+      const { next, changed } = unlockTextOnlyPendingItem(queuesRef.current[tabId] ?? [], id);
+      if (!changed) return;
       if (failRef.current[tabId]?.item.id === id) clearSendError(tabId);
-      updateQueues((cur) => {
-        const list = cur[tabId];
-        if (!list) return cur;
-        return {
-          ...cur,
-          [tabId]: list.map((i) => {
-            if (i.id !== id) return i;
-            const { attachmentsMissing: _m, images: _imgs, imageOnly: _io, ...clean } = i;
-            return clean;
-          }),
-        };
-      });
+      updateQueues((cur) => ({ ...cur, [tabId]: next }));
       resumeQueues();
     },
     [clearSendError, updateQueues, resumeQueues],
@@ -662,9 +683,9 @@ export function useHarnessPendingQueue(options: Options): UseHarnessPendingQueue
   const flushPendingFor = useCallback(
     async (tabId: string) => {
       const all = queuesRef.current[tabId] ?? [];
-      if (tabId === MAIN_TAB_ID || !all.length) return false;
-      if (all.some((i) => i.attachmentsMissing)) return false;
-      if (!stateRef.current?.tabs.some((t) => t.id === tabId)) return false;
+      const batches =
+        tabId === MAIN_TAB_ID ? null : buildFlushPendingBatches(all, FLUSH_MAX_IMAGES);
+      if (!batches || !stateRef.current?.tabs.some((t) => t.id === tabId)) return false;
       // 合成按后端图片上限分批排在最前：停下来后队列自动发送马上发出。
       // 用户明确「停止并马上发送」：原来队首的失败提示与在途派发不再算数，先失效再合并。
       invalidateDispatch(tabId);
@@ -672,7 +693,7 @@ export function useHarnessPendingQueue(options: Options): UseHarnessPendingQueue
       parkedTabs.current.delete(tabId);
       updateQueues((cur) => ({
         ...cur,
-        [tabId]: mergePendingBatches(all, FLUSH_MAX_IMAGES),
+        [tabId]: batches,
       }));
       await harnessClient.cancelTab(tabId);
       return true;
@@ -713,7 +734,7 @@ export function useHarnessPendingQueue(options: Options): UseHarnessPendingQueue
       if (tab.status === 'running' || tab.status === 'queued') continue;
       dispatching.current.delete(tab.id);
     }
-  }, [state, sendFails, queues, tick]);
+  }, [state, sendFails, queues, tick, stateRef]);
   /** 队列自动发送一条（标签空闲）：成功才从列表移除；失败留在队首并给出可见原因（不自动重试） */
   const autoSend = useCallback(
     (tabId: string, next: PendingSend) => {
@@ -722,7 +743,7 @@ export function useHarnessPendingQueue(options: Options): UseHarnessPendingQueue
       const token = ++dispatchSeq.current;
       activeDispatch.current.set(tabId, { token, itemId: next.id });
       dispatching.current.set(tabId, token);
-      setInFlight((cur) => ({ ...cur, [tabId]: next.id }));
+      updateInFlight((cur) => ({ ...cur, [tabId]: next.id }));
       const done = () => {
         if (activeDispatch.current.get(tabId)?.token === token) {
           activeDispatch.current.delete(tabId);
@@ -730,7 +751,7 @@ export function useHarnessPendingQueue(options: Options): UseHarnessPendingQueue
         if (dispatching.current.get(tabId) === token) {
           dispatching.current.delete(tabId);
         }
-        setInFlight((cur) => {
+        updateInFlight((cur) => {
           if (cur[tabId] !== next.id) return cur;
           const act = activeDispatch.current.get(tabId);
           if (act && act.token !== token) return cur;
@@ -765,7 +786,7 @@ export function useHarnessPendingQueue(options: Options): UseHarnessPendingQueue
         })
         .finally(done);
     },
-    [dispatchSend, updateQueues, persistTabQueue, resumeQueues, ackDispatch],
+    [dispatchSend, updateQueues, persistTabQueue, resumeQueues, ackDispatch, updateInFlight],
   );
   // 队列自动发送：标签空闲且队列非空时发出队首；已派发的标签要等它进入运行态后再继续。
   // 队首发出后先留在列表里（标成「正在发送」），内核收下（标签进入运行态）才算交付——以前先删再派发，
@@ -792,17 +813,20 @@ export function useHarnessPendingQueue(options: Options): UseHarnessPendingQueue
       // 回到空闲：下一轮在这个标签上发的消息再跑起来，要重新认是不是队列派发的那条
       runningAcked.current.delete(tab.id);
       const q = queues[tab.id];
-      // 派发还在途中（等到回执或失败 / 手动重发失败队首）就不动队首：期间标签先回到空闲也不能重发同一条
-      if (!q?.length || dispatching.current.has(tab.id) || inFlight[tab.id]) continue;
-      // 重启后图片附件丢失的队首：整条队列暂停自动发送，等待用户重新附图 / 仅发文字 / 删除
-      if (q[0]?.attachmentsMissing) continue;
-      // 挂起的：等它开始跑这次请求（上面的运行态分支收下后才清掉标记接着发）
-      if (parkedTabs.current.has(tab.id)) continue;
-      if (delivering.current.has(tab.id)) continue;
-      // 自动发送失败：留在队首等用户处理（重试 / 删除 / 手动发送），不自动再发。
-      // 读 ref：重试刚清掉提示、渲染还没跟上时，这次开了新一轮就要派发（提示还在 register 里没提交的话会卡住）
-      if (failRef.current[tab.id]) continue;
-      void autoSend(tab.id, q[0]!);
+      if (
+        !canAutoDispatchHead({
+          queue: q,
+          blocked:
+            dispatching.current.has(tab.id) ||
+            Boolean(inFlight[tab.id]) ||
+            parkedTabs.current.has(tab.id) ||
+            delivering.current.has(tab.id),
+          hasFailure: Boolean(failRef.current[tab.id]),
+        })
+      ) {
+        continue;
+      }
+      void autoSend(tab.id, q![0]!);
     }
   }, [state, queues, inFlight, sendFails, tick, autoSend, enterRunning]);
   const dropTab = useCallback(

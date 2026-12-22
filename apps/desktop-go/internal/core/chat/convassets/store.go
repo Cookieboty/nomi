@@ -48,9 +48,12 @@ type index struct {
 	Deleted    map[string]bool         `json:"deleted"`
 }
 type Store struct {
-	mu    sync.Mutex
-	root  string
-	state index
+	mu      sync.Mutex
+	root    string
+	state   index
+	idxMtim int64
+	idxSize int64
+	idxOK   bool
 }
 
 func New(userData string) *Store {
@@ -109,7 +112,19 @@ func (s *Store) save() error {
 	if e != nil {
 		return e
 	}
-	return atomicWrite(filepath.Join(s.root, "index.json"), b)
+	p := filepath.Join(s.root, "index.json")
+	if e = atomicWrite(p, b); e != nil {
+		s.idxOK = false
+		return e
+	}
+	if st, err := os.Stat(p); err == nil {
+		s.idxMtim = st.ModTime().UnixNano()
+		s.idxSize = st.Size()
+		s.idxOK = true
+	} else {
+		s.idxOK = false
+	}
+	return nil
 }
 func cleanName(name string) string {
 	name = filepath.Base(strings.ReplaceAll(name, "\\", "/"))
@@ -228,6 +243,7 @@ func (s *Store) List(conversation string) ([]Attachment, error) {
 	}
 	return append([]Attachment{}, s.state.References[conversation]...), nil
 }
+
 func (s *Store) Read(conversation, id string) (Attachment, []byte, error) {
 	unlock, e := s.lock()
 	if e != nil {
@@ -361,6 +377,16 @@ func (s *Store) Share(from, to string) error {
 			ids[a.ID] = true
 		}
 	}
+	prev := s.state.References[to]
+	hadPrev := prev != nil
 	s.state.References[to] = refs
-	return s.save()
+	if err := s.save(); err != nil {
+		if hadPrev {
+			s.state.References[to] = prev
+		} else {
+			delete(s.state.References, to)
+		}
+		return err
+	}
+	return nil
 }

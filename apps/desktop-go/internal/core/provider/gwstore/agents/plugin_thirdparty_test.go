@@ -52,7 +52,14 @@ func TestPluginThirdPartyLaunch(t *testing.T) {
 				t.Fatalf("%s = %v", c.keyEnv, l.Env.Get(c.keyEnv))
 			}
 			for _, n := range c.linked {
-				if fi, err := os.Lstat(filepath.Join(dir, n)); err != nil || !isLink(fi) {
+				fi, err := os.Lstat(filepath.Join(dir, n))
+				linked := err == nil && isLink(fi)
+				if err == nil && !linked {
+					if srcFi, serr := os.Stat(filepath.Join(user, n)); serr == nil && os.SameFile(fi, srcFi) {
+						linked = true
+					}
+				}
+				if !linked {
 					t.Errorf("%s should be linked back to the user dir (%v)", n, err)
 				}
 			}

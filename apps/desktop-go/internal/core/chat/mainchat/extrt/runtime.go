@@ -237,10 +237,12 @@ func (r *runtime) Start(ctx context.Context, req cr.RuntimeRequest, accept func(
 			delivered = true
 			return true
 		}
+		var fullText strings.Builder
 		emitText := func(chunk string) {
 			if chunk == "" || !ack() {
 				return
 			}
+			fullText.WriteString(chunk)
 			se := event(cr.EventStream)
 			se.Text = chunk
 			_ = accept(se)
@@ -264,6 +266,11 @@ func (r *runtime) Start(ctx context.Context, req cr.RuntimeRequest, accept func(
 			return
 		}
 		_ = ack()
+		if text := fullText.String(); text != "" {
+			te := event(cr.EventText)
+			te.Text = text
+			_ = accept(te)
+		}
 		_ = accept(event(cr.EventCompleted))
 	}()
 	return cr.SubmitResult{Kind: cr.SubmitAccepted}

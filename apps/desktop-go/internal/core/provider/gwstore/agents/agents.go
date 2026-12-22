@@ -12,7 +12,7 @@ import (
 	"strings"
 
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/clisdk/launch"
-	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/coding/cli/accounts"
+	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/foundation/clihome"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/provider/usage"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/gateway/models"
 	u "github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/jsutil"
@@ -160,8 +160,8 @@ func envTrim(k string) string {
 }
 
 func prepareClaudeHome(c *LaunchContext) error {
-	userDir := accounts.UserCliHome("claude", nil, homeOr(c.Home))
-	if _, err := accounts.EnsureAccountHome("claude", c.Dir, userDir, c.platform()); err != nil {
+	userDir := clihome.UserCliHome("claude", nil, homeOr(c.Home))
+	if _, err := clihome.EnsureAccountHome("claude", c.Dir, userDir, c.platform()); err != nil {
 		return err
 	}
 	_ = os.Remove(filepath.Join(c.Dir, "settings.local.json"))
@@ -730,7 +730,7 @@ func pluginThirdParty(kind string, f func(clisdk.ThirdPartyLaunchContext) clisdk
 	if ph := l.PrivateHome; ph != nil {
 		shared := ph.Shared
 		if shared == "" {
-			shared = accounts.UserCliHome(kind, nil, homeOr(c.Home))
+			shared = clihome.UserCliHome(kind, nil, homeOr(c.Home))
 		}
 		if err := os.MkdirAll(shared, 0o700); err != nil {
 			return nil, err
@@ -745,16 +745,44 @@ func pluginThirdParty(kind string, f func(clisdk.ThirdPartyLaunchContext) clisdk
 		env.Set(ph.EnvVar, c.Dir)
 	}
 	for _, file := range l.Files {
-		p := file.Path
-		if !filepath.IsAbs(p) {
-			p = filepath.Join(c.Dir, p)
+		rawPath := strings.TrimSpace(file.Path)
+		if rawPath == "" || strings.ContainsRune(rawPath, '\x00') || filepath.IsAbs(rawPath) || strings.HasPrefix(rawPath, "/") || strings.HasPrefix(rawPath, `\`) {
+			return nil, fmt.Errorf("invalid agent config file path: %q", file.Path)
+		}
+		p := filepath.Clean(filepath.Join(c.Dir, filepath.FromSlash(strings.ReplaceAll(rawPath, `\`, "/"))))
+		rel, rerr := filepath.Rel(filepath.Clean(c.Dir), p)
+		if rerr != nil || rel == "." || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) || filepath.IsAbs(rel) {
+			return nil, fmt.Errorf("agent config file path escapes private dir: %q", file.Path)
 		}
 		mode := os.FileMode(0o600)
 		if file.Mode != nil {
 			mode = os.FileMode(*file.Mode)
 		}
-		if err := os.WriteFile(p, []byte(file.Content), mode); err != nil {
+		if err := os.MkdirAll(filepath.Dir(p), 0o700); err != nil {
 			return nil, err
+		}
+		// Remove existing symlink/file first so atomic write never writes through a symlink.
+		if st, lerr := os.Lstat(p); lerr == nil && st.Mode()&os.ModeSymlink != 0 {
+			_ = os.Remove(p)
+		}
+		tmp, err := os.CreateTemp(filepath.Dir(p), ".nomi-cfg-*")
+		if err != nil {
+			return nil, err
+		}
+		tmpName := tmp.Name()
+		if _, werr := tmp.Write([]byte(file.Content)); werr != nil {
+			_ = tmp.Close()
+			_ = os.Remove(tmpName)
+			return nil, werr
+		}
+		_ = tmp.Chmod(mode)
+		if cerr := tmp.Close(); cerr != nil {
+			_ = os.Remove(tmpName)
+			return nil, cerr
+		}
+		if rerr := os.Rename(tmpName, p); rerr != nil {
+			_ = os.Remove(tmpName)
+			return nil, rerr
 		}
 	}
 	return &AgentLaunch{Env: env, Args: append([]string{}, l.Args...), Strip: append([]string{}, l.Strip...),

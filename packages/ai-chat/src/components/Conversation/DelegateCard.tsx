@@ -18,7 +18,7 @@ import {
 } from '@tabler/icons-react';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 
-import { useHarnessLive, useHarnessTabs } from '../../contexts/HarnessTabsContext';
+import { useHarnessLive, useHarnessTabsSelector } from '../../contexts/HarnessTabsContext';
 import {
   ResourceContext,
   useResourceContext,
@@ -26,7 +26,7 @@ import {
 } from '../../contexts/ResourceContext';
 import { useSubagentPane } from '../../contexts/SubagentPaneContext';
 import { api } from '../../services/api';
-import { delegateClient, type DelegateResult } from '../../services/delegateClient';
+import type { DelegateResult } from '../../services/delegateClient';
 import {
   harnessClient,
   MAIN_TAB_ID,
@@ -642,12 +642,11 @@ const DelegateDrawer: React.FC<{
 
 const DelegateCardImpl: React.FC<{ call: ToolCall }> = ({ call }) => {
   const locale = useLocale();
-  const tabs = useHarnessTabs();
   const resource = useResourceContext();
-  const tabMeta = delegateTab(call, tabs.state?.tabs);
+  const parsed = parseOutput(call.output);
+  const tabMeta = useHarnessTabsSelector((s) => delegateTab(call, s?.tabs));
   // 只订阅自己这个标签的实时进度（别的标签每帧的输出不让这张卡片重渲染）
   const tl = useHarnessLive((l) => (tabMeta ? l[tabMeta.id] : undefined));
-  const parsed = parseOutput(call.output);
   const taskId = parsed.result?.taskId ?? tabMeta?.delegation?.taskId ?? tabMeta?.id;
   const needStatusQuery = Boolean(
     taskId &&
@@ -656,11 +655,10 @@ const DelegateCardImpl: React.FC<{ call: ToolCall }> = ({ call }) => {
       parsed.result?.status === 'error' ||
       parsed.error),
   );
-  const taskIds = useMemo(() => (taskId ? [taskId] : []), [taskId]);
-  const queryIds = useMemo(
-    () => (needStatusQuery && taskId ? [taskId] : []),
-    [needStatusQuery, taskId],
-  );
+  const taskKey = taskId ?? '';
+  const taskIds = taskKey ? [taskKey] : [];
+  const queryKey = needStatusQuery ? taskKey : '';
+  const queryIds = queryKey ? [queryKey] : [];
   const { results, followUps } = useDelegateResults(taskIds, queryIds);
   const liveResult = taskId ? results[taskId] : undefined;
   const followUpResult = taskId ? followUps[taskId] : undefined;
@@ -674,11 +672,11 @@ const DelegateCardImpl: React.FC<{ call: ToolCall }> = ({ call }) => {
   // 有可用子任务面板宿主就在对话旁打开、可以接着对话；宿主被挂起或没有时退回抽屉
   const subagentPane = useSubagentPane();
   const canOpenInPane = Boolean(subagentPane?.hasHost);
-  const [stopping, setStopping] = useState(false);
   const running = v.phase === 'running' || v.phase === 'waiting';
-  useEffect(() => {
-    if (!running) setStopping(false);
-  }, [running]);
+  const [stoppingState, setStoppingState] = useState<{ taskId: string; value: boolean } | null>(
+    null,
+  );
+  const stopping = running && stoppingState?.taskId === taskKey && stoppingState.value;
   const followUpDone =
     !running && followUpResult && followUpResult.status !== 'running' ? followUpResult : undefined;
   const elapsedSince = v.isFollowUpRunning
@@ -701,8 +699,10 @@ const DelegateCardImpl: React.FC<{ call: ToolCall }> = ({ call }) => {
   const step = running ? currentStep(v.live) : null;
   const tab = v.tab;
   // 标签被后来的同类委派接着用了：仍能从这张卡片打开它接着说（同一个会话）
-  const openTab =
-    tab ?? delegateOpenTab(callForView, tabs.state?.tabs, liveResult ?? followUpResult);
+  const fallbackOpenTab = useHarnessTabsSelector((s) =>
+    tab ? null : delegateOpenTab(callForView, s?.tabs, liveResult ?? followUpResult),
+  );
+  const openTab = tab ?? fallbackOpenTab;
   const aliasId =
     openTab?.id ??
     liveResult?.tabId ??
@@ -710,9 +710,12 @@ const DelegateCardImpl: React.FC<{ call: ToolCall }> = ({ call }) => {
     parsed.result?.tabId ??
     taskId ??
     call.id;
+  const peerName = useHarnessTabsSelector((s) =>
+    v.backend && v.backend !== 'nomi' ? delegateAlias(aliasId, { peers: s?.tabs, locale }) : '',
+  );
   const name =
     v.backend && v.backend !== 'nomi'
-      ? delegateAlias(aliasId, { peers: tabs.state?.tabs, locale })
+      ? peerName
       : v.backend
         ? t(ENDPOINT_NAME[v.backend])
         : t('ui.providers-schedule.coding-agents');
@@ -720,10 +723,7 @@ const DelegateCardImpl: React.FC<{ call: ToolCall }> = ({ call }) => {
   const tabTaskId = tab?.delegation?.taskId;
   // 结束后：从子任务对话里补齐改过的文件；读文件时按目录依次找
   // （子任务标签目录，可能是 worktree → 主标签目录，跟着当前对话的工作区走）
-  const mainCwd = tabs.state?.tabs.find((x) => x.id === MAIN_TAB_ID)?.cwd;
-  // 不手写 useMemo：交给 React Compiler（卡片里的 v / tab 每次渲染新建，手写依赖保不住）
-  // A vanished child tab provides no proven cwd: never reinterpret historical
-  // relative files in whichever main workspace happens to be active now.
+  const mainCwd = useHarnessTabsSelector((s) => s?.tabs.find((x) => x.id === MAIN_TAB_ID)?.cwd);
   const fileCwd = tab?.cwd ?? openTab?.cwd;
   const roots = fileCwd ? [...new Set([fileCwd, mainCwd].filter((x): x is string => !!x))] : [];
   const childMessages = useTabMessages(
@@ -739,24 +739,30 @@ const DelegateCardImpl: React.FC<{ call: ToolCall }> = ({ call }) => {
       ? v.result.report.changedFiles
       : v.result?.changedFiles) ?? [];
   const files = delegateFiles(reported, childConv, roots);
+  const openInChildScope = useCallback<ResourceContextValue['open']>(
+    (href, scope, image) => {
+      if (!resource) return;
+      const target = resourceTarget(href);
+      // Absolute identity also lets the existing preview safely relocate a
+      // known worktree file after cleanup. Preserve URL encoding and #L….
+      const resolved =
+        scope.cwd && target?.path && !target.web ? resolveDocumentHref(scope.cwd, href) : href;
+      resource.open(resolved, scope, image);
+    },
+    [resource],
+  );
+  const childScopeId = openTab ? `cli:${openTab.id}` : `delegate:${taskId ?? call.id}`;
   // Report Markdown, the fallback drawer and explicit file buttons share the
   // child's identity. Only reuse the controller, not parent document metadata.
   const childResource: ResourceContextValue | null = resource
     ? {
         scope: {
-          id: openTab ? `cli:${openTab.id}` : `delegate:${taskId ?? call.id}`,
+          id: childScopeId,
           cwd: fileCwd ?? null,
           source: backend,
           ...(roots.length > 1 ? { fallbackCwds: roots.slice(1) } : {}),
         },
-        open: (href, scope, image) => {
-          const target = resourceTarget(href);
-          // Absolute identity also lets the existing preview safely relocate a
-          // known worktree file after cleanup. Preserve URL encoding and #L….
-          const resolved =
-            scope.cwd && target?.path && !target.web ? resolveDocumentHref(scope.cwd, href) : href;
-          resource.open(resolved, scope, image);
-        },
+        open: openInChildScope,
       }
     : null;
   const openFile = (key: string) => {
@@ -771,12 +777,12 @@ const DelegateCardImpl: React.FC<{ call: ToolCall }> = ({ call }) => {
   };
   const stop = () => {
     if (!tab) return;
-    setStopping(true);
+    setStoppingState({ taskId: taskKey, value: true });
     const done =
       tabTaskId && !v.isFollowUpRunning
         ? api.tasks.cancel({ id: tabTaskId })
         : harnessClient.cancelTab(tab.id);
-    void Promise.resolve(done).catch(() => setStopping(false));
+    void Promise.resolve(done).catch(() => setStoppingState({ taskId: taskKey, value: false }));
   };
   /**
    * 审批：任务标签先经任务回应（内核的任务收件箱要对上请求），失败退回直接回标签；
@@ -950,8 +956,8 @@ const WAITING_LIVE = { permissions: [{}] } as unknown as TabLive;
 
 /** 同一轮派出多个子任务：组头汇总状态，「全部停止」 */
 const DelegateGroupImpl: React.FC<{ calls: ToolCall[] }> = ({ calls }) => {
-  const tabs = useHarnessTabs();
-  const groupTabs = calls.map((c) => delegateTab(c, tabs.state?.tabs));
+  const tabList = useHarnessTabsSelector((s) => s?.tabs);
+  const groupTabs = calls.map((c) => delegateTab(c, tabList));
   const groupCallTaskIds = calls.map((c, i) => {
     const parsed = parseOutput(c.output);
     const tab = groupTabs[i] ?? null;

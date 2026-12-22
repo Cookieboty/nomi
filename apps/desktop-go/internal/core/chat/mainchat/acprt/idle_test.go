@@ -3,13 +3,19 @@ package acprt
 import (
 	"os"
 	"testing"
+	"time"
 )
 
 func TestACPKeepWarmUntilColdResumeSupported(t *testing.T) {
-	r := &Runtime{worker: &worker{completed: true}}
+	r := &Runtime{worker: &worker{completed: true, completedAt: time.Now()}}
 	if !r.RequiresWarmProcess() {
 		t.Fatal("unconfirmed load/resume must keep the process")
 	}
+	r.worker.completedAt = time.Now().Add(-(maxWarmIdleTTL + time.Minute))
+	if r.RequiresWarmProcess() {
+		t.Fatal("expired idle process must be reclaimable")
+	}
+	r.worker.completedAt = time.Now()
 	r.coldResume = true
 	if r.RequiresWarmProcess() {
 		t.Fatal("resumable process pinned")

@@ -199,8 +199,11 @@ func TestOfficialArgsAndEnv(t *testing.T) {
 		"-c", "analytics.enabled=false",
 		"-c", `cli_auth_credentials_store="file"`,
 		"-c", `sandbox_mode="read-only"`,
-		"app-server",
 	}
+	if runtime.GOOS == "windows" {
+		want = append(want, "-c", `windows.sandbox_private_desktop=false`, "-c", `features.unified_exec=false`)
+	}
+	want = append(want, "app-server")
 	if strings.Join(args, "\x00") != strings.Join(want, "\x00") {
 		t.Fatalf("deny official argv changed: %q", args)
 	}
@@ -239,8 +242,11 @@ func TestOfficialArgsAndEnv(t *testing.T) {
 		"-c", "sandbox_workspace_write.network_access=true",
 		"-c", `approval_policy="on-request"`,
 		"-c", `approvals_reviewer="auto_review"`,
-		"app-server",
 	}
+	if runtime.GOOS == "windows" {
+		wantAuto = append(wantAuto, "-c", `windows.sandbox_private_desktop=false`, "-c", `features.unified_exec=false`)
+	}
+	wantAuto = append(wantAuto, "app-server")
 	if strings.Join(autoArgs, "\x00") != strings.Join(wantAuto, "\x00") {
 		t.Fatalf("default auto official argv = %q, want %q", autoArgs, wantAuto)
 	}

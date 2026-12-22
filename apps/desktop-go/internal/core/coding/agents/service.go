@@ -42,7 +42,7 @@ func epLabel(b string) string {
 	if l := builtin.DisplayName(b); l != "" {
 		return l
 	}
-	return "undefined"
+	return ""
 }
 
 func isUsageKind(k string) bool { return builtin.IsBuiltinCliID(k) }

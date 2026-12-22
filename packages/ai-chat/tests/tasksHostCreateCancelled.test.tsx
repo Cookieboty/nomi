@@ -15,6 +15,7 @@ vi.mock('../src/contexts/aiChatStore', () => ({
 }));
 vi.mock('../src/contexts/HarnessTabsContext', () => ({
   useHarnessTabs: () => ({ state: { activeTabId: null } }),
+  useHarnessTabsCore: () => ({ activeTabId: null }),
 }));
 
 // 保留真实懒加载器与任务页，只延迟模块返回，模拟首次命令到达时 chunk 尚未下载完成。

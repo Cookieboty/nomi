@@ -4,6 +4,7 @@
  * 只有一个文件夹时就是整个「改动」视图，没有段头。
  * 不是 git 仓库 / 读不到时不画，只把状态报给右栏（全都不是 git 仓库时右栏退回本会话变更树）。
  */
+/* eslint-disable react-hooks/refs -- Git row callbacks execute after a user action */
 import { Select, t } from '@nomi-ai/ui';
 import {
   IconRobot as Bot,
@@ -329,7 +330,7 @@ export const RepoGitSection: React.FC<{
 
   // 收起后段里的 Diff 标签不再更新（预览区里仍是最后一次的画面）
   // 换目录：立即刷新。助手又改了文件、一轮跑完、窗口重新拿到焦点：常在同一刻接连发生，合并成一次 git diff
-  useEffect(() => setGit(null), [gitCwd]);
+  useEffect(() => queueMicrotask(() => setGit(null)), [gitCwd]);
   useEffect(() => {
     if (firstPending) return;
     void refreshGit();

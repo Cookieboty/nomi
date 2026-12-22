@@ -231,19 +231,15 @@ export const NomiModelSwitch: React.FC<{ binding?: NomiModelBinding }> = ({ bind
     ? (provider?.models.find((m) => m.id === parts.model)?.label ?? parts.model)
     : '';
   const apiModelLabel = parts ? modelName : (legacyModel ?? '');
-  const runtimeSource = useMemo(
-    () =>
-      managed
-        ? buildRuntimePageSource({
-            managed,
-            hasApiProviders: providers.length > 0,
-            projectId: activeProjectId,
-            gateway: state,
-            apiModelLabel,
-          })
-        : null,
-    [managed, providers.length, activeProjectId, state, apiModelLabel],
-  );
+  const runtimeSource = managed
+    ? buildRuntimePageSource({
+        managed,
+        hasApiProviders: providers.length > 0,
+        projectId: activeProjectId,
+        gateway: state,
+        apiModelLabel,
+      })
+    : null;
   const cliSource = useCliManagedSource({
     managed,
     runtime: runtimeSource,

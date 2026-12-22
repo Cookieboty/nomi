@@ -181,6 +181,19 @@ export const ManagedRuntimeProvider: React.FC<{
     }
     syncConvSig(conversationId);
     void refresh();
+    let pendingRuntimeRaf = 0;
+    let pendingRuntimeState: Parameters<typeof applyRuntimeState>[1] | null = null;
+    const flushPendingRuntime = () => {
+      pendingRuntimeRaf = 0;
+      const next = pendingRuntimeState;
+      pendingRuntimeState = null;
+      if (!next || activeConvIdRef.current !== conversationId) return;
+      if (viewRef.current) {
+        setView((prev) => applyRuntimeState(prev, next, conversationId));
+        return;
+      }
+      void refresh();
+    };
     const offRuntime =
       typeof api.on === 'function'
         ? api.on('conversations.runtimeChanged', (state) => {
@@ -191,11 +204,25 @@ export const ManagedRuntimeProvider: React.FC<{
             ) {
               return;
             }
-            if (viewRef.current) {
-              setView((prev) => applyRuntimeState(prev, state, conversationId));
+            const phase = state.phase;
+            const immediate = phase !== 'running' && phase !== 'preparing';
+            if (immediate || typeof requestAnimationFrame !== 'function') {
+              if (pendingRuntimeRaf) {
+                cancelAnimationFrame(pendingRuntimeRaf);
+                pendingRuntimeRaf = 0;
+              }
+              pendingRuntimeState = null;
+              if (viewRef.current) {
+                setView((prev) => applyRuntimeState(prev, state, conversationId));
+                return;
+              }
+              void refresh();
               return;
             }
-            void refresh();
+            pendingRuntimeState = state;
+            if (!pendingRuntimeRaf) {
+              pendingRuntimeRaf = requestAnimationFrame(flushPendingRuntime);
+            }
           })
         : () => undefined;
     const offLauncher =
@@ -230,6 +257,11 @@ export const ManagedRuntimeProvider: React.FC<{
     };
     window.addEventListener(CONVERSATIONS_CHANGED_EVENT, onConvChanged);
     return () => {
+      if (pendingRuntimeRaf) {
+        cancelAnimationFrame(pendingRuntimeRaf);
+        pendingRuntimeRaf = 0;
+      }
+      pendingRuntimeState = null;
       offRuntime();
       offLauncher();
       window.removeEventListener(CONVERSATIONS_CHANGED_EVENT, onConvChanged);

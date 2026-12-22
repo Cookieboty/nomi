@@ -5,7 +5,9 @@ import (
 	"fmt"
 	"io/fs"
 	"os"
+	"path/filepath"
 	"strconv"
+	"strings"
 	"time"
 )
 
@@ -53,6 +55,31 @@ func nodeFSErr(err error, syscall, p string) *Error {
 	return &Error{code, fmt.Sprintf("%s: %s, %s '%s'", code, desc, syscall, p)}
 }
 
+var inlineTextExts = map[string]bool{
+	".txt": true, ".md": true, ".markdown": true, ".mdx": true,
+	".json": true, ".jsonl": true, ".yaml": true, ".yml": true, ".toml": true,
+	".csv": true, ".tsv": true, ".log": true, ".xml": true,
+	".html": true, ".htm": true, ".css": true, ".scss": true,
+	".js": true, ".jsx": true, ".ts": true, ".tsx": true, ".mjs": true, ".cjs": true,
+	".go": true, ".py": true, ".rs": true, ".java": true, ".kt": true,
+	".c": true, ".h": true, ".cpp": true, ".hpp": true, ".cs": true,
+	".rb": true, ".php": true, ".sh": true, ".bash": true, ".zsh": true, ".ps1": true,
+	".sql": true, ".ini": true, ".cfg": true, ".conf": true, ".env": true,
+}
+
+const maxInlineTextBytes = 8 << 20
+
+func needsIsolatedWorker(filePath string, size int64, opts ParseOptions) bool {
+	if size > maxInlineTextBytes {
+		return true
+	}
+	if opts.MemoryMb > 0 && size > int64(opts.MemoryMb)<<20 {
+		return true
+	}
+	ext := strings.ToLower(filepath.Ext(filePath))
+	return !inlineTextExts[ext]
+}
+
 // ParseFile：解析文件（worker 语义：先校验是文件、大小，再超时内解析）
 func ParseFile(filePath string, opts ParseOptions) ParseResult {
 	timeout := opts.TimeoutMs
@@ -63,7 +90,18 @@ func ParseFile(filePath string, opts ParseOptions) ParseResult {
 	if maxBytes == 0 {
 		maxBytes = 50 * 1024 * 1024
 	}
-	if WorkerAvailable() {
+	st, statErr := os.Stat(filePath)
+	if statErr != nil {
+		e := nodeFSErr(statErr, "stat", filePath)
+		return ParseResult{Code: e.Code, Message: e.Message}
+	}
+	if !st.Mode().IsRegular() {
+		return ParseResult{Code: "not_file", Message: "不是文件"}
+	}
+	if st.Size() > maxBytes {
+		return ParseResult{Code: "too_large", Message: "文件过大（" + strconv.FormatInt(st.Size(), 10) + " 字节）"}
+	}
+	if WorkerAvailable() && needsIsolatedWorker(filePath, st.Size(), opts) {
 		mem := opts.MemoryMb
 		if mem == 0 {
 			mem = 256

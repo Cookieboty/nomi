@@ -17,12 +17,18 @@ import (
 
 // Attachment paths use the same live project/granted-directory policy as fs_read_text.
 // Never derive filesystem authority from message text, exports or a model's cwd.
-func attachmentToolOptions(userData string, d *desktop.Service) convassets.ToolOptions {
+func attachmentToolOptions(userData string, d *desktop.Service, sharedConv ...*convstore.Store) convassets.ToolOptions {
+	conv := func() *convstore.Store {
+		if len(sharedConv) > 0 && sharedConv[0] != nil {
+			return sharedConv[0]
+		}
+		return convstore.New(userData)
+	}
 	return convassets.ToolOptions{ReadPath: func(ctx context.Context, ec tools.ExecContext, path string) (string, []byte, error) {
 		if d == nil || d.Broker == nil {
 			return "", nil, errors.New("permission_denied")
 		}
-		meta, ok, err := convstore.New(userData).ConversationMeta(ec.ConversationID)
+		meta, ok, err := conv().ConversationMeta(ec.ConversationID)
 		if err != nil || !ok {
 			return "", nil, convassets.ErrNotFound
 		}
@@ -67,22 +73,39 @@ func attachmentToolOptions(userData string, d *desktop.Service) convassets.ToolO
 	}}
 }
 
+func botAttachmentOwnerID(botID string) string {
+	return convassets.BotAttachmentOwnerID(botID)
+}
+
+func conversationAttachmentOwner(conversationID string) (string, bool) {
+	return convassets.ResolveOwner(conversationID)
+}
+
 // Adapt storage ownership to the existing filesystem tools. No parser, paging
 // format or new model-facing read tool is introduced here.
-func conversationFiles(userData string, store *convassets.Store) *igtools.ConversationFiles {
+func conversationFiles(userData string, store *convassets.Store, sharedConv ...*convstore.Store) *igtools.ConversationFiles {
+	conv := func() *convstore.Store {
+		if len(sharedConv) > 0 && sharedConv[0] != nil {
+			return sharedConv[0]
+		}
+		return convstore.New(userData)
+	}
 	return &igtools.ConversationFiles{
 		List: func(ctx context.Context, ec tools.ExecContext) ([]igtools.ConversationFile, error) {
 			if err := ctx.Err(); err != nil {
 				return nil, err
 			}
-			rows, err := convstore.New(userData).Messages(ec.ConversationID, 0)
-			if err != nil {
-				return nil, err
+			owner, botOwned := conversationAttachmentOwner(ec.ConversationID)
+			if !botOwned {
+				rows, err := conv().Messages(ec.ConversationID, 0)
+				if err != nil {
+					return nil, err
+				}
+				if err = store.AssociateMessages(ec.ConversationID, rows); err != nil {
+					return nil, err
+				}
 			}
-			if err = store.AssociateMessages(ec.ConversationID, rows); err != nil {
-				return nil, err
-			}
-			refs, err := store.List(ec.ConversationID)
+			refs, err := store.List(owner)
 			if err != nil {
 				return nil, err
 			}
@@ -93,7 +116,8 @@ func conversationFiles(userData string, store *convassets.Store) *igtools.Conver
 			return files, ctx.Err()
 		},
 		Resolve: func(ctx context.Context, ec tools.ExecContext, ref string) (igtools.ReadFile, bool, error) {
-			a, path, handled, err := store.FilePath(ec.ConversationID, ref)
+			owner, _ := conversationAttachmentOwner(ec.ConversationID)
+			a, path, handled, err := store.FilePath(owner, ref)
 			if !handled || err != nil {
 				return igtools.ReadFile{}, handled, err
 			}
@@ -101,7 +125,7 @@ func conversationFiles(userData string, store *convassets.Store) *igtools.Conver
 				if err := ctx.Err(); err != nil {
 					return err
 				}
-				return store.VerifyFile(ec.ConversationID, a.ID, path)
+				return store.VerifyFile(owner, a.ID, path)
 			}}, true, nil
 		},
 	}

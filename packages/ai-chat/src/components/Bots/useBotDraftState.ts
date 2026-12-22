@@ -28,11 +28,11 @@ export function useBotDraftState(
 
   const valTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const valSeqRef = useRef(0);
-  const activeBotRef = useRef(activeBot);
-  activeBotRef.current = activeBot;
 
   useEffect(() => {
     valSeqRef.current += 1;
+    // Validation belongs to the selected bot. Clear it immediately when the selection changes.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     setIssues([]);
     if (valTimerRef.current) {
       clearTimeout(valTimerRef.current);
@@ -51,6 +51,9 @@ export function useBotDraftState(
     if (!activeBot?.id) return;
     const botId = activeBot.id;
     const remoteSig = editableBotSignature(activeBot);
+    // Remote updates must be visible in the same commit so the conflict banner and draft
+    // controls stay in sync with the bot list.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     setDraftByBot((prev) => {
       const entry = prev[botId];
       if (!entry) return prev;
@@ -83,7 +86,7 @@ export function useBotDraftState(
       if (!effectiveBotId) return;
       setDraftByBot((prev) => {
         const existing = prev[effectiveBotId];
-        const base = activeBotRef.current;
+        const base = activeBot;
         const cur = existing?.draft ?? base;
         if (!cur) return prev;
         return {
@@ -98,7 +101,7 @@ export function useBotDraftState(
         };
       });
     },
-    [effectiveBotId],
+    [activeBot, effectiveBotId],
   );
 
   const clearDraftForBot = useCallback((botId: string) => {
@@ -110,26 +113,29 @@ export function useBotDraftState(
     });
   }, []);
 
-  const keepLocalDraftOverRemote = useCallback((botId: string) => {
-    const base = activeBotRef.current;
-    setDraftByBot((prev) => {
-      const cur = prev[botId];
-      if (!cur) return prev;
-      return {
-        ...prev,
-        [botId]: {
-          ...cur,
-          baseUpdatedAt: base?.updatedAt,
-          baseSignature: base ? editableBotSignature(base) : cur.baseSignature,
-          hasRemoteConflict: false,
-        },
-      };
-    });
-  }, []);
+  const keepLocalDraftOverRemote = useCallback(
+    (botId: string) => {
+      const base = activeBot;
+      setDraftByBot((prev) => {
+        const cur = prev[botId];
+        if (!cur) return prev;
+        return {
+          ...prev,
+          [botId]: {
+            ...cur,
+            baseUpdatedAt: base?.updatedAt,
+            baseSignature: base ? editableBotSignature(base) : cur.baseSignature,
+            hasRemoteConflict: false,
+          },
+        };
+      });
+    },
+    [activeBot],
+  );
 
   const handleToggleEnabled = useCallback(
     (enabledVal: boolean) => {
-      const targetBotId = activeBotRef.current?.id;
+      const targetBotId = activeBot?.id;
       if (!targetBotId) return;
       setPendingEnabledByBot((prev) => ({ ...prev, [targetBotId]: enabledVal }));
       void data
@@ -152,7 +158,7 @@ export function useBotDraftState(
           onError(err instanceof Error ? err.message : String(err));
         });
     },
-    [data, onError],
+    [activeBot, data, onError],
   );
 
   const scheduleValidate = useCallback(

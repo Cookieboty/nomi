@@ -1,4 +1,4 @@
-// Package security：密钥存储（secretStorage）、出站守卫与旧版 Electron safeStorage 的解密。
+// Package security：密钥存储（secretStorage）与出站守卫。
 // 字节级机密走 go-keyring（OS 钥匙串）；磁盘上的 `enc:` 前缀、失败关闭、旧明文兼容。
 package security
 
@@ -47,7 +47,7 @@ const (
 	cipherTag        = "g10"
 )
 
-// NewSecretBox：account 只用于识别调用方（gateway / voice / extensions / migrate …），
+// NewSecretBox：account 只用于识别调用方（gateway / voice / extensions …），
 // 所有 box 共用同一把主密钥（全进程共用一个 safeStorage）。
 func NewSecretBox(account string) SecretBox {
 	return &keyringBox{service: keyringService, account: account}

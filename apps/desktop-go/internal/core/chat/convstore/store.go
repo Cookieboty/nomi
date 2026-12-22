@@ -133,8 +133,9 @@ type Store struct {
 	stateFlightMu sync.Mutex
 	stateFlight   *stateCall
 
-	mu                 sync.Mutex
-	loaded             bool
+	mu         sync.Mutex
+	loaded     bool
+	lastDiskFP string
 	// locked：本次 load 是否在写锁里（只有写锁里才允许顺手修索引、落盘）
 	locked             bool
 	doc                indexDoc
@@ -235,6 +236,7 @@ func (s *Store) load() error {
 	}
 	s.doc.Conversations = kept
 	s.loaded = true
+	s.lastDiskFP = s.diskFingerprint()
 	// 有写锁就以围栏为准修一遍索引（见 healLocked），修了才落盘。
 	// 读接口也走同一把锁，所以启动后第一次 state 就会把索引校正过来。
 	if s.locked && s.healLocked() {
@@ -470,17 +472,54 @@ func encodeLines(msgs []json.RawMessage) ([]byte, error) {
 func (s *Store) writeIndex() error {
 	b, err := json.Marshal(s.doc)
 	if err != nil {
+		s.invalidateLoadedState()
 		return err
 	}
-	return s.writeFile(filepath.Join(s.dir, indexFile), b)
+	if err := s.writeFile(filepath.Join(s.dir, indexFile), b); err != nil {
+		s.invalidateLoadedState()
+		return err
+	}
+	s.lastDiskFP = s.diskFingerprint()
+	return nil
 }
 
 func (s *Store) writePreviews() error {
 	b, err := json.Marshal(s.previews)
 	if err != nil {
+		s.invalidateLoadedState()
 		return err
 	}
-	return utils.WritePrivateFileAtomic(filepath.Join(s.dir, previewsFile), b)
+	if err := utils.WritePrivateFileAtomic(filepath.Join(s.dir, previewsFile), b); err != nil {
+		s.invalidateLoadedState()
+		return err
+	}
+	s.lastDiskFP = s.diskFingerprint()
+	return nil
+}
+
+// invalidateLoadedState drops the in-memory view after a failed persistence
+// operation. The caller still holds the store lock, so the next operation will
+// reload the last durable index and previews before applying another mutation.
+func (s *Store) invalidateLoadedState() {
+	s.loaded = false
+	s.lastDiskFP = ""
+}
+
+func (s *Store) diskFingerprint() string {
+	var b strings.Builder
+	for _, name := range []string{indexFile, previewsFile, deletedDir} {
+		p := filepath.Join(s.dir, name)
+		st, err := os.Stat(p)
+		if err != nil {
+			b.WriteString(name)
+			b.WriteString(":missing;")
+			continue
+		}
+		b.WriteString(name)
+		b.WriteByte(':')
+		b.WriteString(fmt.Sprintf("%d:%d;", st.ModTime().UnixNano(), st.Size()))
+	}
+	return b.String()
 }
 
 func (s *Store) writeMigratedMark() error {
@@ -704,10 +743,7 @@ func (s *Store) MessagesWindow(id string, beforeSeq int, beforeID string, limit 
 		if d.Deleted {
 			return nil, 0, false, 0, ErrNotFound
 		}
-		all, err = projectManaged(d, 0)
-		if err != nil {
-			return nil, 0, false, 0, err
-		}
+		return projectManagedWindow(d, beforeSeq, beforeID, limit)
 	} else if !os.IsNotExist(rerr) {
 		return nil, 0, false, 0, rerr
 	} else {

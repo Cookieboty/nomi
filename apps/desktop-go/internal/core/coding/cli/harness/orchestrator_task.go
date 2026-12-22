@@ -11,6 +11,7 @@ import (
 // All fields are accessed under Orchestrator.mu.
 type taskSend struct {
 	stopped bool
+	stopCh  chan struct{}
 	planID  string
 	plan    *util.Future[bool]
 }
@@ -32,7 +33,7 @@ func (o *Orchestrator) sendTaskTab(id, prompt string, send func(string) *util.Fu
 		o.mu.Unlock()
 		return util.RejectedFuture[*util.Obj](fmt.Errorf("task turn already active: %s", id))
 	}
-	run := &taskSend{}
+	run := &taskSend{stopCh: make(chan struct{})}
 	o.taskSends[id] = run
 	o.mu.Unlock()
 
@@ -55,7 +56,15 @@ func (o *Orchestrator) sendTaskTab(id, prompt string, send func(string) *util.Fu
 			if stopped {
 				return nil, &StoppedError{Msg: "task stopped"}
 			}
-			result, err := send(prompt).Wait()
+			sf := send(prompt)
+			var result *util.Obj
+			var err error
+			select {
+			case <-sf.Done():
+				result, err = sf.Wait()
+			case <-run.stopCh:
+				return nil, &StoppedError{Msg: "task stopped"}
+			}
 			if err != nil {
 				return nil, err
 			}
@@ -129,7 +138,12 @@ func (o *Orchestrator) stopTaskSendLocked(id string) (bool, *taskStopEffect) {
 	if run == nil {
 		return false, nil
 	}
-	run.stopped = true
+	if !run.stopped {
+		run.stopped = true
+		if run.stopCh != nil {
+			close(run.stopCh)
+		}
+	}
 	if run.plan != nil && !isSettled(run.plan) {
 		eff := &taskStopEffect{tabID: id, planID: run.planID, plan: run.plan}
 		o.clearOnePermissionTimeoutLocked(id, run.planID)

@@ -448,7 +448,7 @@ describe('手动发送失败队首的替代', () => {
 
 describe('#395 / #396 / #406 队列持久化、晚到回调与会话隔离回归', () => {
   it('#395：CLI 带图消息在重启前未发生过失败，重启恢复后暂停自动发送，仅发文字后恢复顺序发出', async () => {
-    const ipc1 = mockIpc(stateOf([tab({ id: 'a', status: 'running' })], 'a'));
+    mockIpc(stateOf([tab({ id: 'a', status: 'running' })], 'a'));
     const ref1 = mount();
     await waitFor(() => expect(ref1.current!.state?.tabs).toHaveLength(2));
     await act(async () => {

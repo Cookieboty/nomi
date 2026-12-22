@@ -1,5 +1,5 @@
 import { Icon } from '@nomi-ai/ui';
-import React from 'react';
+import React, { useCallback, useState } from 'react';
 
 import { useNewChatMenuPrefs } from '../../hooks/useNewChatMenuPrefs';
 import { useDelegatePresets, type RunnerPreset } from '../../services/delegateClient';
@@ -45,13 +45,21 @@ export const NewChatButton: React.FC<NewChatButtonProps> = ({
   onPickPreset,
   onImportArchive,
 }) => {
+  const [buttonElement, setButtonElement] = useState<HTMLButtonElement | null>(null);
+  const setButtonRef = useCallback(
+    (node: HTMLButtonElement | null) => {
+      newBtnRef.current = node;
+      setButtonElement(node);
+    },
+    [newBtnRef],
+  );
   const presets = useDelegatePresets(!!menuP.value);
   const gateway = useGatewayState();
   const menuPrefs = useNewChatMenuPrefs();
   return (
     <span className={styles.newWrap} ref={menuRef}>
       <button
-        ref={newBtnRef}
+        ref={setButtonRef}
         type="button"
         className={styles.headBtn}
         onClick={onClick}
@@ -63,7 +71,7 @@ export const NewChatButton: React.FC<NewChatButtonProps> = ({
         <Icon icon={SIDEBAR_ICONS.newChat} size={16} />
       </button>
       {menuP.value && (
-        <AnchoredPopover anchor={newBtnRef.current} popRef={newPopRef}>
+        <AnchoredPopover anchor={buttonElement} popRef={newPopRef}>
           <NewChatMenu
             closing={menuP.closing}
             className={styles.newMenu}

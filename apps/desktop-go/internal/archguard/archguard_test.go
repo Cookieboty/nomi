@@ -385,7 +385,6 @@ var legacyGoFileSizeLimits = map[string]int{
 	"internal/core/coding/cli/session_history_service.go":     1368,
 	"internal/core/coding/cli/harness/orchestrator_claude.go": 1321,
 	"internal/core/coding/cli/harness/orchestrator_acp.go":    1312,
-	"internal/core/workspace/desktop/permission_broker.go":    1281,
 	"internal/core/workspace/desktop/parse/pdfjs_text.go":     1270,
 	"internal/core/workspace/desktop/parse/pdfjs_font.go":     1253,
 	"internal/core/coding/cli/delegate/core.go":               1220,
@@ -441,6 +440,110 @@ func TestGoFileSizeLimits(t *testing.T) {
 		if !seen[relFile] {
 			t.Errorf("legacyGoFileSizeLimits 包含不存在的文件 %s，请清理过时条目", relFile)
 		}
+	}
+}
+
+const maxBootstrapLines = 7800
+
+// TestBootstrapBudget 守住组合根 internal/bootstrap 的总规模上限（只减不增）：
+// 业务运行时、适配器与后台服务须归入 internal/core/* 限界上下文，禁止继续往 bootstrap 堆代码。
+func TestBootstrapBudget(t *testing.T) {
+	modRoot := modRoot(t)
+	total := 0
+	walkNonTestGo(t, filepath.Join(modRoot, "internal", "bootstrap"), func(path, _ string) {
+		b, err := os.ReadFile(path)
+		if err != nil {
+			t.Fatalf("read %s: %v", path, err)
+		}
+		total += countGoFileLines(b)
+	})
+	if total > maxBootstrapLines {
+		t.Errorf("internal/bootstrap 非测试 Go 源码共 %d 行，超过上限 %d 行：请将业务代码下沉到 internal/core/* 子包", total, maxBootstrapLines)
+	}
+}
+
+// TestDomainNeverImportsHandlers 守住：9 个领域限界上下文严禁反向依赖 *handlers 传输层包。
+func TestDomainNeverImportsHandlers(t *testing.T) {
+	modRoot := modRoot(t)
+	modulePath := readModulePath(t, filepath.Join(modRoot, "go.mod"))
+	corePrefix := modulePath + "/internal/core/"
+	domains := map[string]bool{
+		"foundation": true, "coding": true, "chat": true, "companion": true,
+		"provider": true, "workspace": true, "intelligence": true, "media": true, "app": true,
+	}
+	scanned := 0
+	walkNonTestGo(t, filepath.Join(modRoot, "internal", "core"), func(path, relDir string) {
+		top := strings.SplitN(filepath.ToSlash(relDir), "/", 2)[0]
+		if !domains[top] {
+			return
+		}
+		scanned++
+		fset := token.NewFileSet()
+		file, err := parser.ParseFile(fset, path, nil, parser.ImportsOnly)
+		if err != nil {
+			t.Fatalf("parse %s: %v", path, err)
+		}
+		for _, spec := range file.Imports {
+			imp := strings.Trim(spec.Path.Value, `"`)
+			target, ok := strings.CutPrefix(imp, corePrefix)
+			if !ok {
+				continue
+			}
+			targetTop := strings.SplitN(target, "/", 2)[0]
+			if strings.HasSuffix(targetTop, "handlers") {
+				t.Errorf("%s/%s 不得反向依赖传输层 %s：请下沉共享领域类型/服务或通过接口注入", relDir, filepath.Base(path), targetTop)
+			}
+		}
+	})
+	if scanned == 0 {
+		t.Fatal("internal/core domain scan matched no Go files")
+	}
+}
+
+const maxCoreBidirectionalPairs = 0
+
+// TestCoreBoundedContextCycleRatchet 守住 internal/core 顶层分组间双向依赖对数量（已从 14 彻底清零至 0）。
+func TestCoreBoundedContextCycleRatchet(t *testing.T) {
+	modRoot := modRoot(t)
+	modulePath := readModulePath(t, filepath.Join(modRoot, "go.mod"))
+	corePrefix := modulePath + "/internal/core/"
+	edges := map[[2]string]bool{}
+	scanned := 0
+	walkNonTestGo(t, filepath.Join(modRoot, "internal", "core"), func(path, relDir string) {
+		srcTop := strings.SplitN(filepath.ToSlash(relDir), "/", 2)[0]
+		scanned++
+		fset := token.NewFileSet()
+		file, err := parser.ParseFile(fset, path, nil, parser.ImportsOnly)
+		if err != nil {
+			t.Fatalf("parse %s: %v", path, err)
+		}
+		for _, spec := range file.Imports {
+			imp := strings.Trim(spec.Path.Value, `"`)
+			target, ok := strings.CutPrefix(imp, corePrefix)
+			if !ok {
+				continue
+			}
+			dstTop := strings.SplitN(target, "/", 2)[0]
+			if srcTop != dstTop {
+				edges[[2]string{srcTop, dstTop}] = true
+			}
+		}
+	})
+	if scanned == 0 {
+		t.Fatal("internal/core dependency scan matched no Go files")
+	}
+	seen := map[[2]string]bool{}
+	var pairs []string
+	for e := range edges {
+		rev := [2]string{e[1], e[0]}
+		if !edges[rev] || seen[rev] || seen[e] {
+			continue
+		}
+		seen[e] = true
+		pairs = append(pairs, e[0]+"<->"+e[1])
+	}
+	if len(pairs) > maxCoreBidirectionalPairs {
+		t.Errorf("internal/core 双向依赖对从 %d 增长到 %d：%v", maxCoreBidirectionalPairs, len(pairs), pairs)
 	}
 }
 

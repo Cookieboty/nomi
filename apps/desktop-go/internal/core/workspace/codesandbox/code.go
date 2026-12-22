@@ -71,11 +71,9 @@ type RunOpts struct {
 	Stdin     string
 }
 
-// Options 是构造参数。NodeBin 为空时取 PATH 上的 node（Go 宿主不内嵌 Node）；
-// RunAsNode 为 nil 视为 true（注入 ELECTRON_RUN_AS_NODE=1）。
+// Options 是构造参数。NodeBin 为空时取 PATH 上的 node（Go 宿主不内嵌 Node）。
 type Options struct {
-	NodeBin   string
-	RunAsNode *bool
+	NodeBin string
 }
 
 // CodeSandbox 是 CodeSandbox。
@@ -97,7 +95,7 @@ func (s *CodeSandbox) python() string {
 		for _, c := range cands {
 			ctx, cancel := context.WithTimeout(context.Background(), 4*time.Second)
 			cmd := exec.CommandContext(ctx, c, "-c", "import sys;print(sys.version_info[0])")
-			hideWindow(cmd)
+			procbox.HideWindow(cmd)
 			out, err := cmd.Output()
 			cancel()
 			if err == nil && strings.TrimSpace(string(out)) == "3" {
@@ -202,11 +200,7 @@ func (s *CodeSandbox) Run(ctx context.Context, lang, code string, opts RunOpts) 
 		}
 		args = []string{"--permission", "--allow-fs-read=" + tmp, "--allow-fs-write=" + tmp,
 			"--disallow-code-generation-from-strings", "--max-old-space-size=256", file}
-		var extra []EnvVar
-		if s.opts.RunAsNode == nil || *s.opts.RunAsNode {
-			extra = []EnvVar{{"ELECTRON_RUN_AS_NODE", "1"}}
-		}
-		env = MinimalEnv(tmp, extra)
+		env = MinimalEnv(tmp, nil)
 		sandbox = "node-permission"
 	} else {
 		py := s.python()

@@ -6,14 +6,16 @@ import (
 	"path"
 	"regexp"
 	"strings"
+
+	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/foundation/pluginport"
 )
 
 const CurrentSchemaVersion = 1
 
 const (
-	TierSafe      = "safe"
-	TierSandboxed = "sandboxed"
-	TierNative    = "native"
+	TierSafe      = pluginport.TierSafe
+	TierSandboxed = pluginport.TierSandboxed
+	TierNative    = pluginport.TierNative
 )
 
 var (
@@ -27,70 +29,13 @@ var (
 	permissionRe = regexp.MustCompile(`^[a-z0-9][a-z0-9:*._-]{1,95}$`)
 )
 
-type AgentContrib struct {
-	Type  string `json:"type"`
-	Entry string `json:"entry"`
-}
-
-type HookContrib struct {
-	Event   string `json:"event"`
-	Runtime string `json:"runtime"`
-	Entry   string `json:"entry"`
-}
-
-type UISlotContrib struct {
-	Slot  string `json:"slot"`
-	ID    string `json:"id"`
-	Title string `json:"title"`
-	Entry string `json:"entry"`
-}
-
-type StudioContrib struct {
-	StudioType     string            `json:"studioType"`
-	ID             string            `json:"id"`
-	Title          map[string]string `json:"title"`
-	Icon           string            `json:"icon,omitempty"`
-	Entry          string            `json:"entry"`
-	FileExtensions []string          `json:"fileExtensions,omitempty"`
-	Capabilities   []string          `json:"capabilities,omitempty"`
-}
-
-type CommandContrib struct {
-	ID       string            `json:"id"`
-	Title    map[string]string `json:"title"`
-	Category string            `json:"category,omitempty"`
-}
-
-type Contributes struct {
-	Themes      []string         `json:"themes,omitempty"`
-	Styles      []string         `json:"styles,omitempty"`
-	Backgrounds []string         `json:"backgrounds,omitempty"`
-	Layouts     []string         `json:"layouts,omitempty"`
-	Characters  []string         `json:"characters,omitempty"`
-	Agents      []AgentContrib   `json:"agents,omitempty"`
-	Skills      []string         `json:"skills,omitempty"`
-	McpServers  []string         `json:"mcpServers,omitempty"`
-	Hooks       []HookContrib    `json:"hooks,omitempty"`
-	UISlots     []UISlotContrib  `json:"uiSlots,omitempty"`
-	Bots        []string         `json:"bots,omitempty"`
-	Connectors  []string         `json:"connectors,omitempty"`
-	Studios     []StudioContrib  `json:"studios,omitempty"`
-	Commands    []CommandContrib `json:"commands,omitempty"`
-}
-
-type Manifest struct {
-	SchemaVersion    int               `json:"schemaVersion"`
-	ID               string            `json:"id"`
-	Version          string            `json:"version"`
-	BridgeAPIVersion string            `json:"bridgeApiVersion,omitempty"`
-	Name             map[string]string `json:"name"`
-	Description      map[string]string `json:"description,omitempty"`
-	Author           string            `json:"author,omitempty"`
-	MinNomiVersion   string            `json:"minNomiVersion,omitempty"`
-	Permissions      []string          `json:"permissions,omitempty"`
-	SettingsSchema   map[string]any    `json:"settingsSchema,omitempty"`
-	Contributes      Contributes       `json:"contributes,omitempty"`
-}
+type AgentContrib = pluginport.AgentContrib
+type HookContrib = pluginport.HookContrib
+type UISlotContrib = pluginport.UISlotContrib
+type StudioContrib = pluginport.StudioContrib
+type CommandContrib = pluginport.CommandContrib
+type Contributes = pluginport.Contributes
+type Manifest = pluginport.Manifest
 
 func invalidf(format string, args ...any) error {
 	return fmt.Errorf("%w: %s", ErrInvalid, fmt.Sprintf(format, args...))
@@ -182,7 +127,7 @@ func ValidateManifest(m *Manifest) error {
 	}
 	for _, a := range m.Contributes.Agents {
 		switch a.Type {
-		case "custom", "acp", "http":
+		case "custom", "acp", "acp-cli", "http":
 		default:
 			return invalidf("unsupported agent contribution type %q", a.Type)
 		}
@@ -275,7 +220,7 @@ func ComputeTrustTier(m Manifest) string {
 		}
 	}
 	for _, a := range m.Contributes.Agents {
-		if a.Type == "acp" {
+		if a.Type == "acp" || a.Type == "acp-cli" {
 			return TierNative
 		}
 	}

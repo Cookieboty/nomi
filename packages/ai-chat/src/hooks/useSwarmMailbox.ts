@@ -1,5 +1,5 @@
 import { t } from '@nomi-ai/ui';
-import { useCallback, useEffect, useRef } from 'react';
+import { useCallback, useEffect, useMemo, useRef } from 'react';
 
 import { useAiChatActions, useAiChatStore } from '../contexts/aiChatStore';
 import { swarmClient, type SwarmNotification } from '../services/swarmClient';
@@ -75,13 +75,14 @@ function buildWakePrompt(batch: readonly SwarmNotification[]): string {
  * 订阅全部未读跨主 Nomi `autoWake` 通知；目标空闲时自动注入续接轮次，目标正忙时先排队，变空闲后自动合批唤醒。
  */
 export function useSwarmMailbox(): void {
-  const ownerRef = useRef<symbol>(Symbol('swarm-mailbox'));
+  const owner = useMemo(() => Symbol('swarm-mailbox'), []);
   const store = useAiChatStore();
   const { actions } = useAiChatActions();
 
   const sendHandoffRef = useRef<
     ((targetConvoId: string, content: string) => Promise<void>) | undefined
   >(actions.sendSwarmHandoffMessage);
+  const drainTargetRef = useRef<(targetId: string) => Promise<void>>(async () => undefined);
   useEffect(() => {
     sendHandoffRef.current = actions.sendSwarmHandoffMessage;
   }, [actions.sendSwarmHandoffMessage]);
@@ -101,7 +102,7 @@ export function useSwarmMailbox(): void {
 
   const drainTarget = useCallback(
     async (targetId: string): Promise<void> => {
-      if (activeOwner !== ownerRef.current) return;
+      if (activeOwner !== owner) return;
       const sendHandoff = sendHandoffRef.current;
       if (!sendHandoff || isTargetBusy(targetId)) return;
       const batch = queues.get(targetId);
@@ -123,11 +124,11 @@ export function useSwarmMailbox(): void {
       } finally {
         inFlight.delete(targetId);
         if (queues.has(targetId) && !isTargetBusy(targetId)) {
-          void drainTarget(targetId);
+          void drainTargetRef.current(targetId);
         }
       }
     },
-    [isTargetBusy],
+    [isTargetBusy, owner],
   );
 
   const drainAll = useCallback(() => {
@@ -137,11 +138,15 @@ export function useSwarmMailbox(): void {
   }, [drainTarget]);
 
   useEffect(() => {
+    drainTargetRef.current = drainTarget;
+  }, [drainTarget]);
+
+  useEffect(() => {
     if (!swarmClient.available()) return;
     if (activeOwner === null) {
-      activeOwner = ownerRef.current;
+      activeOwner = owner;
     }
-    if (activeOwner !== ownerRef.current) return;
+    if (activeOwner !== owner) return;
 
     let alive = true;
     void swarmClient
@@ -170,7 +175,7 @@ export function useSwarmMailbox(): void {
     });
 
     const offStore = store.subscribe(() => {
-      if (activeOwner === ownerRef.current && queues.size > 0) {
+      if (activeOwner === owner && queues.size > 0) {
         drainAll();
       }
     });
@@ -179,9 +184,9 @@ export function useSwarmMailbox(): void {
       alive = false;
       off();
       offStore();
-      if (activeOwner === ownerRef.current) {
+      if (activeOwner === owner) {
         activeOwner = null;
       }
     };
-  }, [store, drainAll, drainTarget]);
+  }, [store, drainAll, drainTarget, owner]);
 }

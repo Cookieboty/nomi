@@ -51,7 +51,7 @@ func TestStoreAndServiceActiveLifecycle(t *testing.T) {
 	st := NewStore(StoreOptions{
 		OnCall: func(e any) { called = e },
 	})
-	if st.Encryption() != "none" || len(st.Providers()) != 0 || len(st.List()) != 0 {
+	if st.Encryption() != "none" {
 		t.Fatalf("unexpected initial store state")
 	}
 

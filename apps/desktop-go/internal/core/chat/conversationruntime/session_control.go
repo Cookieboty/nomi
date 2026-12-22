@@ -42,13 +42,13 @@ func (c *Session) cancelTurnWithHandoff(ctx context.Context, turn string, before
 		return CancelResult{Kind: CancelUnknown}, err
 	}
 	if before != nil {
-		if c.generation == *before && c.idleLocked(false) {
+		if c.idleLocked(false) && (c.generation == *before || (c.generation > *before && c.active == nil && !c.hasTurnEntryLocked(turn))) {
 			c.generation++
 			err := c.persistLocked()
 			c.mu.Unlock()
 			return CancelResult{Kind: CancelStopped, Work: Activity{Known: true}}, err
 		}
-		if c.active == nil || c.active.request.TurnID != turn || c.active.token.Generation != *before+1 {
+		if c.active == nil || c.active.request.TurnID != turn || c.active.token.Generation <= *before {
 			c.mu.Unlock()
 			return CancelResult{Kind: CancelUnknown}, ErrStaleEvent
 		}
@@ -116,6 +116,18 @@ func (c *Session) cancelTurnWithHandoff(ctx context.Context, turn string, before
 	}
 	return result, nil
 }
+func (c *Session) hasTurnEntryLocked(turn string) bool {
+	if turn == "" {
+		return false
+	}
+	for _, e := range c.ledger.Snapshot() {
+		if e.TurnID == turn {
+			return true
+		}
+	}
+	return false
+}
+
 func (c *Session) persistCanceledPartialLocked(a *activeAttempt) error {
 	if a == nil || a.replyID == "" {
 		return nil

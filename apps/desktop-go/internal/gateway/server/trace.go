@@ -4,6 +4,7 @@ import (
 	"crypto/rand"
 	"encoding/hex"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -201,12 +202,39 @@ func RedactJSON(v any, secrets []string) any {
 	return redactJSONCompiled(v, compileSecrets(secrets), 0)
 }
 
+func isBase64DataURI(s string) bool {
+	if len(s) <= 4096 || !strings.HasPrefix(s, "data:") {
+		return false
+	}
+	head := s
+	if len(head) > 256 {
+		head = head[:256]
+	}
+	return strings.Contains(head, ";base64,")
+}
+
+func isMediaObj(o *u.Obj) bool {
+	if o == nil {
+		return false
+	}
+	if o.Has("media_type") || o.Has("mime_type") || o.Has("mimeType") {
+		return true
+	}
+	if t, ok := o.Get("type").(string); ok {
+		return t == "base64" || t == "image"
+	}
+	return false
+}
+
 func redactJSONCompiled(v any, secrets []compiledSecret, depth int) any {
 	if depth > 64 {
 		return "[…]"
 	}
 	switch x := v.(type) {
 	case string:
+		if isBase64DataURI(x) {
+			return fmt.Sprintf("[data-uri omitted, %d bytes]", len(x))
+		}
 		return redactTextCompiled(x, secrets)
 	case []any:
 		out := make([]any, len(x))
@@ -218,12 +246,21 @@ func redactJSONCompiled(v any, secrets []compiledSecret, depth int) any {
 		if x == nil {
 			return nil
 		}
+		mediaObj := isMediaObj(x)
 		out := u.NewObj()
 		for _, k := range x.Keys() {
 			e := x.Get(k)
 			var y any
-			switch e.(type) {
-			case string, float64, int:
+			switch ev := e.(type) {
+			case string:
+				if IsSecretField(k) {
+					y = redacted
+				} else if k == "data" && mediaObj && len(ev) > 4096 {
+					y = fmt.Sprintf("[base64 media omitted, %d bytes]", len(ev))
+				} else {
+					y = redactJSONCompiled(e, secrets, depth+1)
+				}
+			case float64, int:
 				if IsSecretField(k) {
 					y = redacted
 				} else {

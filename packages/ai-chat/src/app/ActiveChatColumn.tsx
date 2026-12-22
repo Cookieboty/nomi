@@ -25,7 +25,12 @@ import { SwarmOverviewBar } from '../components/Swarm/SwarmOverviewBar';
 import { SwarmProposalDock } from '../components/Swarm/SwarmProposalDock';
 import { SessionTitle } from '../components/TitleBar/SessionTitle';
 import { UserQuestionDock } from '../components/UserQuestionCard/dock';
-import { selectIpcClient, useAiChatActions, useAiChatSelector } from '../contexts/aiChatStore';
+import {
+  selectBusyHere,
+  selectIpcClient,
+  useAiChatActions,
+  useAiChatSelector,
+} from '../contexts/aiChatStore';
 import type { HarnessTabsCore } from '../contexts/HarnessTabsContext';
 import { ManagedRuntimeProvider } from '../contexts/ManagedRuntimeContext';
 import type { useCliTabReadiness } from '../hooks/useCliTabReadiness';
@@ -146,8 +151,10 @@ export const ActiveChatColumn: React.FC<ActiveChatColumnProps> = ({
   useSwarmMailbox();
   const joinables = useSwarmJoinables();
   const projects = useProjects();
+  const nomiBusy = useAiChatSelector(selectBusyHere);
+  const activeBusy = tabs.isCliTab ? Boolean(inputModeProps.busyOverride) : nomiBusy;
   const sessionTaskCompletions = useCliTaskCompletions({
-    enabled: !hidden && (tabs.isCliTab ? Boolean(activeCliTab) : true),
+    enabled: !hidden && !activeBusy && (tabs.isCliTab ? Boolean(activeCliTab) : true),
     mode: tabs.isCliTab ? 'cli' : 'nomi',
     conversationId: tabs.isCliTab ? undefined : nomiSessionId,
     cwd: rail.cwd,
@@ -160,13 +167,15 @@ export const ActiveChatColumn: React.FC<ActiveChatColumnProps> = ({
   useEffect(() => {
     const store = ipc?.conversationStore?.();
     if (!store) {
-      setPeerMetas([]);
+      queueMicrotask(() => setPeerMetas([]));
       return;
     }
     const load = () => {
       const list = (store as { list?: () => ConversationMeta[] }).list?.() ?? [];
-      setPeerMetas(
-        list.filter((c) => c.backend === 'nomi' && !c.archivedAt && c.id !== nomiSessionId),
+      queueMicrotask(() =>
+        setPeerMetas(
+          list.filter((c) => c.backend === 'nomi' && !c.archivedAt && c.id !== nomiSessionId),
+        ),
       );
     };
     load();
@@ -336,6 +345,9 @@ export const ActiveChatColumn: React.FC<ActiveChatColumnProps> = ({
             cwd={rail.cwd ?? undefined}
             roots={rail.roots}
             taskCompletions={sessionTaskCompletions}
+            suggestionTab={
+              hidden || mainHidden ? undefined : tabs.isCliTab ? (activeCliTab ?? undefined) : null
+            }
             endpointTab={splitPanes ? activeCliTab : undefined}
             delegate={slashBackend === 'nomi'}
             contextMessages={tabs.isCliTab ? cliContextMessages : nomiMessages}

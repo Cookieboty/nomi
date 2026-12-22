@@ -37,7 +37,6 @@ export const ChatColumn: React.FC<ChatColumnProps> = ({
   empty,
   withSidePane,
   minWidth,
-  covered,
   minimized,
   expanded,
   children,

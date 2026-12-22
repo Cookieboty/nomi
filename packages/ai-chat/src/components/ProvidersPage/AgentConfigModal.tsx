@@ -121,11 +121,8 @@ const AgentConfigContent: React.FC<{
   const [launcherOpen, setLauncherOpen] = useState(false);
   const [moreMenuOpen, setMoreMenuOpen] = useState(false);
   const [copiedPath, setCopiedPath] = useState(false);
-  const {
-    ref: wellRef,
-    onPointerMove: handleWellMove,
-    onPointerLeave: handleWellLeave,
-  } = usePrismRim<HTMLDivElement>();
+  const { onPointerMove: handleWellMove, onPointerLeave: handleWellLeave } =
+    usePrismRim<HTMLDivElement>();
   const moreWrapRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
@@ -586,7 +583,6 @@ const AgentConfigContent: React.FC<{
             <span className={modalStyles.sourceLabel}>{t('ui.models.new-sessions-use')}</span>
           </div>
           <div
-            ref={wellRef}
             className={modalStyles.modeWell}
             onPointerMove={handleWellMove}
             onPointerLeave={handleWellLeave}

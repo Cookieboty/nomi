@@ -103,7 +103,7 @@ export const BotsPage: React.FC<{
   }, [effectiveBotId, onActiveBotChange, pageMode]);
 
   useEffect(() => {
-    setRunDetail(null);
+    queueMicrotask(() => setRunDetail(null));
   }, [effectiveBotId]);
 
   const {

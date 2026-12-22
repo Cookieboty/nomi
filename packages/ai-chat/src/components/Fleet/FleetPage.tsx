@@ -369,7 +369,7 @@ export const FleetPage: React.FC<
   const [backend, setBackend] = useState('all');
 
   useEffect(() => {
-    setView(initialView);
+    queueMicrotask(() => setView(initialView));
   }, [initialView, active]);
 
   useEffect(() => {

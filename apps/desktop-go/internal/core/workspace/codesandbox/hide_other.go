@@ -8,8 +8,6 @@ import (
 	"time"
 )
 
-func hideWindow(*exec.Cmd) {}
-
 func configureChildProcess(c *exec.Cmd) {
 	if c.SysProcAttr == nil {
 		c.SysProcAttr = &syscall.SysProcAttr{}

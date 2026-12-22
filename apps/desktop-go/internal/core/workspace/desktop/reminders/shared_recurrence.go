@@ -4,24 +4,24 @@ import (
 	"encoding/json"
 	"time"
 
-	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/intelligence/schedule"
+	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/foundation/recurrence"
 )
 
-// Repeat：与 SchedulerService 共用 schedule 的重复规则
-type Repeat = schedule.Repeat
+// Repeat：与 SchedulerService 共用 recurrence 的重复规则
+type Repeat = recurrence.Repeat
 
-// SanitizeRepeat：原始 JSON → schedule.SanitizeRepeat
+// SanitizeRepeat：原始 JSON → recurrence.SanitizeRepeat
 func SanitizeRepeat(raw json.RawMessage) *Repeat {
 	var v any
 	if len(raw) == 0 || json.Unmarshal(raw, &v) != nil {
 		return nil
 	}
-	return schedule.SanitizeRepeat(v)
+	return recurrence.SanitizeRepeat(v)
 }
 
 // NextOccurrence：提醒的时间戳是 JSON number（float64）
 func NextOccurrence(r Repeat, anchor, after float64) float64 {
-	return float64(schedule.NextOccurrence(r, int64(anchor), int64(after)))
+	return float64(recurrence.NextOccurrence(r, int64(anchor), int64(after)))
 }
 
 func local(ms float64) time.Time { return time.UnixMilli(int64(ms)).In(time.Local) }

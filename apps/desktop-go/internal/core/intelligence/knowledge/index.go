@@ -1,7 +1,6 @@
 package knowledge
 
 import (
-	"container/heap"
 	"database/sql"
 	"encoding/binary"
 	"encoding/json"
@@ -11,7 +10,6 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
-	"sort"
 	"strconv"
 	"strings"
 	"sync"
@@ -66,12 +64,36 @@ type IndexStats struct {
 	Errors  int `json:"errors"`
 }
 
+type cachedVecEntry struct {
+	id         string
+	docID      string
+	sourceID   string
+	embedModel string
+	vec        []float32
+	norm       float64
+}
+
 // KnowledgeIndex：文档 → 分块 → SQLite (WAL + FTS5) + 向量混合索引
 type KnowledgeIndex struct {
-	mu     sync.RWMutex
-	file   string
-	db     *sql.DB
-	closed bool
+	mu             sync.RWMutex
+	file           string
+	db             *sql.DB
+	closed         bool
+	vecMu          sync.Mutex
+	vecValid       bool
+	vecCache       []cachedVecEntry
+	vecTimer       *time.Timer
+	vecTouchGen    uint64
+	vecBudgetKnown bool
+	vecOverBudget  bool
+}
+
+func (x *KnowledgeIndex) invalidateVecCache() {
+	x.vecMu.Lock()
+	x.vecBudgetKnown = false
+	x.vecOverBudget = false
+	resetVecCacheLocked(x)
+	x.vecMu.Unlock()
 }
 
 var memIndexSeq atomic.Uint64
@@ -261,6 +283,7 @@ func (x *KnowledgeIndex) Close() error {
 		return nil
 	}
 	x.closed = true
+	x.invalidateVecCache()
 	if x.db == nil {
 		return nil
 	}
@@ -380,7 +403,7 @@ func putTx(tx *sql.Tx, d *DocRec) error {
 	if _, err := tx.Exec(`DELETE FROM chunks_fts WHERE rowid IN (SELECT rowid FROM chunks WHERE doc_id = ?)`, d.ID); err != nil {
 		return err
 	}
-	if _, err := tx.Exec(`DELETE FROM docs WHERE id = ?`, d.ID); err != nil {
+	if _, err := tx.Exec(`DELETE FROM chunks WHERE doc_id = ?`, d.ID); err != nil {
 		return err
 	}
 	chunks := d.Chunks
@@ -393,7 +416,20 @@ func putTx(tx *sql.Tx, d *DocRec) error {
 	}
 	if _, err := tx.Exec(
 		`INSERT INTO docs(id, source_id, path, title, ext, mtime, size, indexed_at, status, error, ocr, embed_model, chunk_count)
-		 VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+			VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+			ON CONFLICT(id) DO UPDATE SET
+				source_id = excluded.source_id,
+				path = excluded.path,
+				title = excluded.title,
+				ext = excluded.ext,
+				mtime = excluded.mtime,
+				size = excluded.size,
+				indexed_at = excluded.indexed_at,
+				status = excluded.status,
+				error = excluded.error,
+				ocr = excluded.ocr,
+				embed_model = excluded.embed_model,
+				chunk_count = excluded.chunk_count`,
 		d.ID, d.SourceID, d.Path, d.Title, d.Ext, d.Mtime, d.Size, d.IndexedAt, d.Status, d.Error, ocrInt, d.EmbedModel, len(chunks),
 	); err != nil {
 		return err
@@ -561,7 +597,10 @@ func (x *KnowledgeIndex) Put(d *DocRec) {
 		_ = tx.Rollback()
 		return
 	}
-	_ = tx.Commit()
+	if err := tx.Commit(); err != nil {
+		return
+	}
+	x.syncVecDocPut(d)
 }
 
 func (x *KnowledgeIndex) Remove(id string) {
@@ -582,7 +621,10 @@ func (x *KnowledgeIndex) Remove(id string) {
 		_ = tx.Rollback()
 		return
 	}
-	_ = tx.Commit()
+	if err := tx.Commit(); err != nil {
+		return
+	}
+	x.syncVecDocRemove(id)
 }
 
 func (x *KnowledgeIndex) RemoveSource(sourceID string) int {
@@ -607,6 +649,7 @@ func (x *KnowledgeIndex) RemoveSource(sourceID string) int {
 	if err := tx.Commit(); err != nil {
 		return 0
 	}
+	x.invalidateVecCache()
 	n, _ := res.RowsAffected()
 	return int(n)
 }
@@ -629,7 +672,10 @@ func (x *KnowledgeIndex) Clear() {
 		_ = tx.Rollback()
 		return
 	}
-	_ = tx.Commit()
+	if err := tx.Commit(); err != nil {
+		return
+	}
+	x.invalidateVecCache()
 }
 
 func (x *KnowledgeIndex) Stats() IndexStats {
@@ -707,106 +753,6 @@ func (x *KnowledgeIndex) searchBM25Locked(query string, sourceIDs []string) []Sc
 		if err := rows.Scan(&s.ID, &s.Score); err == nil {
 			out = append(out, s)
 		}
-	}
-	return out
-}
-
-func cosineVecBlob(a []float32, blob []byte) float64 {
-	n := min(len(a), len(blob)/4)
-	if n == 0 {
-		return 0
-	}
-	var dot, na, nb float64
-	for i := 0; i < n; i++ {
-		x := float64(a[i])
-		y := float64(math.Float32frombits(binary.LittleEndian.Uint32(blob[4*i:])))
-		dot += x * y
-		na += x * x
-		nb += y * y
-	}
-	if na != 0 && nb != 0 {
-		return dot / math.Sqrt(na*nb)
-	}
-	return 0
-}
-
-type vecCand struct {
-	id    string
-	score float64
-	ord   int
-}
-
-type vecCandHeap []vecCand
-
-func (h vecCandHeap) Len() int { return len(h) }
-func (h vecCandHeap) Less(i, j int) bool {
-	if h[i].score != h[j].score {
-		return h[i].score < h[j].score
-	}
-	return h[i].ord > h[j].ord
-}
-func (h vecCandHeap) Swap(i, j int) { h[i], h[j] = h[j], h[i] }
-func (h *vecCandHeap) Push(x any)   { *h = append(*h, x.(vecCand)) }
-func (h *vecCandHeap) Pop() any {
-	old := *h
-	n := len(old)
-	x := old[n-1]
-	*h = old[:n-1]
-	return x
-}
-
-func (x *KnowledgeIndex) searchVecLocked(qv []float32, embedModel string, sourceIDs []string) []Scored {
-	var where strings.Builder
-	where.WriteString("c.vec IS NOT NULL")
-	var args []any
-	if len(sourceIDs) > 0 {
-		clause, sArgs := sourceClause("d", sourceIDs)
-		where.WriteString(clause)
-		args = append(args, sArgs...)
-	}
-	if embedModel != "" {
-		where.WriteString(" AND d.embed_model = ?")
-		args = append(args, embedModel)
-	}
-	rows, err := x.db.Query(
-		`SELECT c.id, c.vec
-		 FROM chunks c
-		 JOIN docs d ON d.id = c.doc_id
-		 WHERE `+where.String()+`
-		 ORDER BY d.seq ASC, c.ord ASC`,
-		args...,
-	)
-	if err != nil {
-		return []Scored{}
-	}
-	defer rows.Close()
-
-	var top vecCandHeap
-	ord := 0
-	for rows.Next() {
-		var id string
-		var blob []byte
-		if err := rows.Scan(&id, &blob); err == nil && len(blob) >= 4 {
-			if sc := cosineVecBlob(qv, blob); sc > 0.2 {
-				if len(top) < 60 {
-					heap.Push(&top, vecCand{id: id, score: sc, ord: ord})
-				} else if sc > top[0].score {
-					top[0] = vecCand{id: id, score: sc, ord: ord}
-					heap.Fix(&top, 0)
-				}
-			}
-			ord++
-		}
-	}
-	sort.Slice(top, func(i, j int) bool {
-		if top[i].score != top[j].score {
-			return top[i].score > top[j].score
-		}
-		return top[i].ord < top[j].ord
-	})
-	out := make([]Scored, len(top))
-	for i, c := range top {
-		out[i] = Scored{ID: c.id, Score: c.score}
 	}
 	return out
 }

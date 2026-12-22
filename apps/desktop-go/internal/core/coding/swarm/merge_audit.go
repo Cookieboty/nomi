@@ -1,6 +1,7 @@
 package swarm
 
 import (
+	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/procbox"
 	"context"
 	"fmt"
 	"os"
@@ -28,7 +29,7 @@ func runGitReadOnly(ctx context.Context, dir string, args ...string) (string, er
 	rctx, cancel := context.WithTimeout(ctx, 3*time.Second)
 	defer cancel()
 	cmd := exec.CommandContext(rctx, "git", append([]string{"-C", dir}, args...)...)
-	hideWindow(cmd)
+	procbox.HideWindow(cmd)
 	out, err := cmd.Output()
 	if err != nil {
 		return "", err

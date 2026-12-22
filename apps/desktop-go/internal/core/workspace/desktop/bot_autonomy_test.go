@@ -110,22 +110,34 @@ func TestAutonomousCleanBotIgnoresLocalReadTaintAndAutoApprovesAuthorizedWork(t 
 		t.Fatal("expected git status command rule to remain active")
 	}
 
-	// Medium-risk review should also auto-allow for clean autonomous Bot.
+	// Medium-risk review with Outcome=allow auto-allows for clean autonomous Bot.
 	b.Reviewer = func(context.Context, CommandReviewInput) *CommandReview {
-		return &CommandReview{Risk: "medium", Outcome: "ask", Rationale: "runs build script"}
+		return &CommandReview{Risk: "medium", Authorization: "high", Outcome: "allow", Rationale: "runs build script"}
 	}
 	if d := b.Authorize(AuthorizeInput{Tool: "workspace_run", Danger: "write", Summary: "build", Args: json.RawMessage(`{"cwd":"/repo","command":"pnpm build"}`), Signal: ctx}); d != "auto" {
-		t.Fatalf("expected medium-risk command auto-allowed for autonomous clean Bot, got %s", d)
-	}
-
-	// Unconfigured reviewer (nil review, not high/critical) should also auto-allow non-hard commands.
-	b.Reviewer = nil
-	if d := b.Authorize(AuthorizeInput{Tool: "workspace_run", Danger: "write", Summary: "test", Args: json.RawMessage(`{"cwd":"/repo","command":"pnpm test"}`), Signal: ctx}); d != "auto" {
-		t.Fatalf("expected unreviewed non-hard command auto-allowed for autonomous clean Bot, got %s", d)
+		t.Fatalf("expected authorized medium-risk command auto-allowed for autonomous clean Bot, got %s", d)
 	}
 
 	if ui.count() != 0 {
-		t.Fatalf("expected 0 UI prompts for clean autonomous Bot work, got %d: %+v", ui.count(), ui.seen)
+		t.Fatalf("expected 0 UI prompts for authorized clean autonomous Bot work, got %d: %+v", ui.count(), ui.seen)
+	}
+
+	// Medium-risk with Outcome=ask must fail closed and prompt even for autonomous Bot.
+	b.Reviewer = func(context.Context, CommandReviewInput) *CommandReview {
+		return &CommandReview{Risk: "medium", Authorization: "unknown", Outcome: "ask", Rationale: "runs build script"}
+	}
+	if d := b.Authorize(AuthorizeInput{Tool: "workspace_run", Danger: "write", Summary: "build-ask", Args: json.RawMessage(`{"cwd":"/repo","command":"pnpm build"}`), Signal: ctx}); d != "allowed" {
+		t.Fatalf("expected medium-risk Outcome=ask command to prompt UI, got %s", d)
+	}
+
+	// Unconfigured reviewer (nil review) must fail closed and prompt, never fail open.
+	b.Reviewer = nil
+	if d := b.Authorize(AuthorizeInput{Tool: "workspace_run", Danger: "write", Summary: "test", Args: json.RawMessage(`{"cwd":"/repo","command":"pnpm test"}`), Signal: ctx}); d != "allowed" {
+		t.Fatalf("expected unreviewed command to fail closed and prompt UI, got %s", d)
+	}
+
+	if ui.count() != 2 {
+		t.Fatalf("expected 2 UI prompts for unreviewed / ask commands, got %d: %+v", ui.count(), ui.seen)
 	}
 }
 

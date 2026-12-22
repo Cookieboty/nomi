@@ -33,7 +33,7 @@ func scanSrcs(t *testing.T, p *pkgData, srcs ...string) map[string]bool {
 func TestMatrixScannerRegistrationContexts(t *testing.T) {
 	// 用契约里真实存在的过程名做探针，确保 mark 不会被非注册语境骗过。
 	p := &pkgData{
-		mapKeys:   map[string][]string{"procs": {"ai.sessions.list"}},
+		mapKeys:   map[string][]string{"procs": {"ai.tools.list"}},
 		sliceVals: map[string][]string{},
 		retKeys: map[string][]string{
 			// Handlers() 直接 return 一个 map 字面量（对齐 knowledgehandlers）。
@@ -94,7 +94,7 @@ func k(r *Router) {
 	wantImpl := []string{
 		"agents.scan", "voice.streamStart",
 		"desktop.state", "mascot.report",
-		"ai.sessions.list", "kb.search",
+		"ai.tools.list", "kb.search",
 		"ai.chat.stream", "project.list",
 	}
 	for _, name := range wantImpl {

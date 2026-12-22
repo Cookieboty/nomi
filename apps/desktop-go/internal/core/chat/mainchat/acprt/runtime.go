@@ -297,6 +297,8 @@ func (r *Runtime) NativeSessionMeta() (sessionID, configDir string) {
 	return sessionID, configDir
 }
 
+const maxWarmIdleTTL = 15 * time.Minute
+
 func (r *Runtime) RequiresWarmProcess() bool {
 	r.mu.Lock()
 	w := r.worker
@@ -307,7 +309,10 @@ func (r *Runtime) RequiresWarmProcess() bool {
 	}
 	w.mu.Lock()
 	defer w.mu.Unlock()
-	return w.completed && w.failure == "" && !w.stopped
+	if !w.completed || w.failure != "" || w.stopped {
+		return false
+	}
+	return w.completedAt.IsZero() || time.Since(w.completedAt) < maxWarmIdleTTL
 }
 
 func (r *Runtime) Capabilities() cr.Capabilities {
@@ -477,11 +482,28 @@ func (r *Runtime) Recover(ctx context.Context, q cr.RecoveryRequest) cr.Recovery
 
 	sid, err := r.startNewSession(ctx, w)
 	if err != nil || sid == "" {
+		var failure, stderr string
+		if w != nil {
+			w.mu.Lock()
+			failure, stderr = w.failure, w.stderr
+			w.mu.Unlock()
+		}
 		if ctx.Err() == nil && err != nil && explicitRefusal(err) && w != nil && stop(context.Background(), w) {
-			return cr.RecoveryResult{Kind: cr.RecoveryError, Detail: "official ACP session/new explicitly refused before user input"}
+			detail := "official ACP session/new explicitly refused before user input"
+			if extra := formatFailureDetail(failure, err, stderr, ""); extra != "" {
+				detail += ": " + extra
+			}
+			return cr.RecoveryResult{Kind: cr.RecoveryError, Detail: detail}
+		}
+		if ctx.Err() == nil && (w == nil || stop(ctx, w)) {
+			detail := "official ACP session/new failed before user input"
+			if extra := formatFailureDetail(failure, err, stderr, ""); extra != "" {
+				detail += ": " + extra
+			}
+			return cr.RecoveryResult{Kind: cr.RecoveryError, Detail: detail}
 		}
 		if w != nil && stop(ctx, w) {
-			return cr.RecoveryResult{Kind: cr.RecoveryUnknown, Detail: "official ACP session/new failed before user input"}
+			return cr.RecoveryResult{Kind: cr.RecoveryUnknown, Detail: "official ACP session/new interrupted before user input"}
 		}
 		return cr.RecoveryResult{Kind: cr.RecoveryUnknown, Detail: "ACP startup termination unconfirmed"}
 	}
@@ -700,6 +722,7 @@ func (r *Runtime) Start(ctx context.Context, q cr.RuntimeRequest, accept func(cr
 						lateStderr = w.stderr
 					} else {
 						w.completed = true
+						w.completedAt = time.Now()
 						w.active = nil
 					}
 					w.mu.Unlock()

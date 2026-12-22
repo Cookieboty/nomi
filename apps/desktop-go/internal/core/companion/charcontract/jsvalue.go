@@ -7,7 +7,8 @@ import (
 	"sort"
 	"strconv"
 	"strings"
-	"unicode/utf16"
+
+	util "github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/jsutil"
 )
 
 // undefT 表示 JS 的 undefined（对象里没有这个键）。
@@ -152,41 +153,14 @@ func jsGet(v any, k string) any {
 	return Undef
 }
 
-// isJsWhite：String.prototype.trim 去掉的字符（WhiteSpace + LineTerminator）。
-func isJsWhite(r rune) bool {
-	switch r {
-	case '\t', '\n', '\v', '\f', '\r', ' ', 0xa0, 0x1680, 0x2028, 0x2029, 0x202f, 0x205f, 0x3000, 0xfeff:
-		return true
-	}
-	return r >= 0x2000 && r <= 0x200a
-}
-
-// jsTrim = String.prototype.trim。
-func jsTrim(s string) string { return strings.TrimFunc(s, isJsWhite) }
+// jsTrim = String.prototype.trim.
+func jsTrim(s string) string { return util.JSTrim(s) }
 
 // utf16Len = JS 字符串长度。
-func utf16Len(s string) int {
-	n := 0
-	for _, r := range s {
-		if r >= 0x10000 {
-			n += 2
-		} else {
-			n++
-		}
-	}
-	return n
-}
+func utf16Len(s string) int { return util.UTF16Len(s) }
 
 // lessUTF16 = JS 默认 sort 的比较（UTF-16 码元序）。
-func lessUTF16(a, b string) bool {
-	ua, ub := utf16.Encode([]rune(a)), utf16.Encode([]rune(b))
-	for i := 0; i < len(ua) && i < len(ub); i++ {
-		if ua[i] != ub[i] {
-			return ua[i] < ub[i]
-		}
-	}
-	return len(ua) < len(ub)
-}
+func lessUTF16(a, b string) bool { return util.LessUTF16(a, b) }
 
 // JSNumber = Number.prototype.toString()。
 func JSNumber(f float64) string {
@@ -200,15 +174,7 @@ func JSNumber(f float64) string {
 	case f == 0:
 		return "0"
 	}
-	a := math.Abs(f)
-	if a >= 1e-6 && a < 1e21 { // ECMAScript Number::toString：小于 1e-6 用指数形式
-		return strconv.FormatFloat(f, 'f', -1, 64)
-	}
-	s := strconv.FormatFloat(f, 'e', -1, 64) // 1.5e+21 / 1e-07
-	mant, exp, _ := strings.Cut(s, "e")
-	sign := exp[0]
-	exp = strings.TrimLeft(exp[1:], "0")
-	return mant + "e" + string(sign) + exp
+	return util.FormatNumber(f)
 }
 
 // jsToString = String(v)（模板字符串插值）。

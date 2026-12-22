@@ -14,7 +14,7 @@ import React, {
 } from 'react';
 
 import { selectFirstMessageId, useAiChatSelector } from '../../contexts/aiChatStore';
-import { useHarnessTabs } from '../../contexts/HarnessTabsContext';
+import { useHarnessTabsCore } from '../../contexts/HarnessTabsContext';
 import {
   getInstalledPlugins,
   getPluginSlots,
@@ -55,7 +55,7 @@ export function usePluginPagesHost(collapsed: boolean, control?: PluginPagesHost
 
   useEffect(() => {
     if (!openKey) return;
-    setMounted((m) => (m[openKey] ? m : { ...m, [openKey]: true }));
+    queueMicrotask(() => setMounted((m) => (m[openKey] ? m : { ...m, [openKey]: true })));
   }, [openKey]);
 
   const onOpenKeyCtrl = control?.onOpenKey;
@@ -74,7 +74,7 @@ export function usePluginPagesHost(collapsed: boolean, control?: PluginPagesHost
   }, [onCloseCtrl]);
 
   const first = useAiChatSelector(selectFirstMessageId);
-  const tabId = useHarnessTabs().state?.activeTabId;
+  const tabId = useHarnessTabsCore().activeTabId;
   const last = useRef({ first, tabId });
   useEffect(() => {
     if (!control && (last.current.first !== first || last.current.tabId !== tabId)) {
@@ -86,22 +86,24 @@ export function usePluginPagesHost(collapsed: boolean, control?: PluginPagesHost
   // Drop open/mounted keys when the contribution disappears or Safe Mode turns on.
   useEffect(() => {
     if (wb.safeMode) {
-      if (openKey !== null) close();
+      if (openKey !== null) queueMicrotask(close);
       return;
     }
     const alive = new Set(items.map(slotKey));
     if (openKey && !alive.has(openKey)) {
-      close();
+      queueMicrotask(close);
     }
-    setMounted((m) => {
-      let changed = false;
-      const next: Record<string, true> = {};
-      for (const k of Object.keys(m)) {
-        if (alive.has(k)) next[k] = true;
-        else changed = true;
-      }
-      return changed ? next : m;
-    });
+    queueMicrotask(() =>
+      setMounted((m) => {
+        let changed = false;
+        const next: Record<string, true> = {};
+        for (const k of Object.keys(m)) {
+          if (alive.has(k)) next[k] = true;
+          else changed = true;
+        }
+        return changed ? next : m;
+      }),
+    );
   }, [items, wb.safeMode, openKey, close]);
 
   const available = !wb.safeMode && items.length > 0;

@@ -8,6 +8,7 @@ package gwstore
 import (
 	"fmt"
 	"math"
+	"net/http"
 	"sync"
 	"time"
 
@@ -105,6 +106,17 @@ func (g *GatewayProcess) GetStatus() GatewayStatus {
 	g.mu.Lock()
 	defer g.mu.Unlock()
 	return g.status
+}
+
+// Handler returns the in-process GatewayServer http.Handler when available, or nil for out-of-process children.
+func (g *GatewayProcess) Handler() http.Handler {
+	g.mu.Lock()
+	c := g.child
+	g.mu.Unlock()
+	if hp, ok := c.(interface{ Handler() http.Handler }); ok {
+		return hp.Handler()
+	}
+	return nil
 }
 
 func (g *GatewayProcess) now() float64 {
@@ -459,15 +471,29 @@ func (g *GatewayProcess) Stop() {
 /* ------------------------------ 本进程内的网关「子进程」 ------------------------------ */
 
 type inProcChild struct {
-	mu     sync.Mutex
-	in     func(m server.WorkerInbound)
-	out    func(m server.WorkerOutbound)
-	exit   func(code int)
-	done   chan struct{}
-	exited chan struct{} // 网关循环结束（Stop + 落盘完成）
-	exOnce sync.Once
-	killed bool
-	queue  []server.WorkerOutbound
+	mu      sync.Mutex
+	in      func(m server.WorkerInbound)
+	out     func(m server.WorkerOutbound)
+	exit    func(code int)
+	handler http.Handler
+	done    chan struct{}
+	exited  chan struct{} // 网关循环结束（Stop + 落盘完成）
+	exOnce  sync.Once
+	killed  bool
+	queue   []server.WorkerOutbound
+}
+
+func (c *inProcChild) SetHandler(h http.Handler) {
+	c.mu.Lock()
+	c.handler = h
+	c.mu.Unlock()
+}
+
+func (c *inProcChild) Handler() http.Handler {
+	c.mu.Lock()
+	h := c.handler
+	c.mu.Unlock()
+	return h
 }
 
 func (c *inProcChild) OnMessage(fn func(m server.WorkerInbound)) { c.in = fn } // WorkerPort（网关一侧）
@@ -517,6 +543,8 @@ func (p parentSide) WaitExit(timeout time.Duration) bool {
 		return false
 	}
 }
+
+func (p parentSide) Handler() http.Handler { return p.c.Handler() }
 
 func (p parentSide) OnExit(fn func(code int)) { p.c.exit = fn }
 func (p parentSide) Kill() bool {

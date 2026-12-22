@@ -50,14 +50,16 @@ export function useManagedSteerSupport(
   const [fetched, setFetched] = useState<{ id: string; canSteer: boolean } | null>(null);
 
   useEffect(() => {
-    setFetched((prev) => (prev === null ? prev : null));
+    queueMicrotask(() => setFetched((prev) => (prev === null ? prev : null)));
     if (!conversationId || mountedHere) return;
     if (store?.isManaged?.(conversationId) !== true) return;
     let alive = true;
     const cached = getManagedViewCache()?.get(conversationId);
     if (cached) {
       const next = cached.capabilities?.steer === true;
-      setFetched((prev) => updateFetchedIfChanged(prev, conversationId, next));
+      queueMicrotask(() =>
+        setFetched((prev) => updateFetchedIfChanged(prev, conversationId, next)),
+      );
       return;
     }
     const state = api.conversations?.runtimeState;

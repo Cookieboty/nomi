@@ -35,6 +35,48 @@ function uniq(n) {
   return x;
 }
 
+const emittedStructs = new Map();
+const emitHelpers = `
+func unmarshalLooseJSON[T any](data []byte, dst *T, extra *map[string]json.RawMessage, known ...string) error {
+\tif bytes.Equal(bytes.TrimSpace(data), []byte("null")) {
+\t\treturn nil
+\t}
+\tif err := json.Unmarshal(data, dst); err != nil {
+\t\treturn err
+\t}
+\tvar raw map[string]json.RawMessage
+\tif err := json.Unmarshal(data, &raw); err == nil {
+\t\tfor _, k := range known {
+\t\t\tdelete(raw, k)
+\t\t}
+\t\tif len(raw) > 0 {
+\t\t\t*extra = raw
+\t\t}
+\t}
+\treturn nil
+}
+
+func marshalLooseJSON[T any](plainVal T, extra map[string]json.RawMessage) ([]byte, error) {
+\tb, err := json.Marshal(plainVal)
+\tif err != nil || len(extra) == 0 {
+\t\treturn b, err
+\t}
+\tvar m map[string]json.RawMessage
+\tif err := json.Unmarshal(b, &m); err != nil {
+\t\treturn nil, err
+\t}
+\tif m == nil {
+\t\tm = make(map[string]json.RawMessage, len(extra))
+\t}
+\tfor k, v := range extra {
+\t\tif _, exists := m[k]; !exists {
+\t\t\tm[k] = v
+\t\t}
+\t}
+\treturn json.Marshal(m)
+}
+`;
+
 /** 把一个 JSON Schema 节点转成 Go 类型表达式；需要命名的类型（对象 / 枚举）追加到 decls */
 function goType(s, name, defs) {
   if (!s || s === true || Object.keys(s).length === 0) return 'any';
@@ -122,54 +164,25 @@ function goType(s, name, defs) {
       if (isLoose) {
         fields.push(`\t${extraField} map[string]json.RawMessage \`json:"-"\``);
       }
+      const sig = `${isLoose}|${extraField}|${keys.join(',')}|${fields.join('\n')}`;
+      const canon = emittedStructs.get(sig);
+      if (canon) {
+        decls.push(`type ${n} = ${canon}\n`);
+        return n;
+      }
+      emittedStructs.set(sig, n);
       let decl = `type ${n} struct {\n${fields.join('\n')}\n}\n`;
       if (isLoose) {
-        const keyCases = keys.map((k) => JSON.stringify(k)).join(', ');
+        const keyArgs = keys.map((k) => JSON.stringify(k)).join(', ');
         decl += `
 func (x *${n}) UnmarshalJSON(data []byte) error {
-\tif bytes.Equal(bytes.TrimSpace(data), []byte("null")) {
-\t\treturn nil
-\t}
 \ttype plain ${n}
-\tvar p plain
-\tif err := json.Unmarshal(data, &p); err != nil {
-\t\treturn err
-\t}
-\tvar raw map[string]json.RawMessage
-\tif err := json.Unmarshal(data, &raw); err == nil {
-\t\tfor k := range raw {
-\t\t\tswitch k {
-\t\t\tcase ${keyCases}:
-\t\t\t\tdelete(raw, k)
-\t\t\t}
-\t\t}
-\t\tif len(raw) > 0 {
-\t\t\tp.${extraField} = raw
-\t\t}
-\t}
-\t*x = ${n}(p)
-\treturn nil
+\treturn unmarshalLooseJSON(data, (*plain)(x), &x.${extraField}${keyArgs ? ', ' + keyArgs : ''})
 }
 
 func (x ${n}) MarshalJSON() ([]byte, error) {
 \ttype plain ${n}
-\tb, err := json.Marshal(plain(x))
-\tif err != nil || len(x.${extraField}) == 0 {
-\t\treturn b, err
-\t}
-\tvar m map[string]json.RawMessage
-\tif err := json.Unmarshal(b, &m); err != nil {
-\t\treturn nil, err
-\t}
-\tif m == nil {
-\t\tm = make(map[string]json.RawMessage, len(x.${extraField}))
-\t}
-\tfor k, v := range x.${extraField} {
-\t\tif _, exists := m[k]; !exists {
-\t\t\tm[k] = v
-\t\t}
-\t}
-\treturn json.Marshal(m)
+\treturn marshalLooseJSON(plain(x), x.${extraField})
 }
 `;
       }
@@ -248,6 +261,7 @@ var (
 \t_ json.RawMessage
 )
 
+${emitHelpers}
 ${decls.join('\n')}\n${aliases.join('\n')}\n`;
 const kinds = names.reduce((a, n) => ((a[procs[n].kind] = (a[procs[n].kind] ?? 0) + 1), a), {});
 const procsGo = `${header}package gen
@@ -291,7 +305,6 @@ ${specNames.join('\n')}
 const files = {
   'types_gen.go': typesGo,
   'procedures_gen.go': procsGo,
-  'contract.schema.json': JSON.stringify(schemaOut, null, 1) + '\n',
 };
 mkdirSync(outDir, { recursive: true });
 let drift = false;

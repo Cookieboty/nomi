@@ -11,6 +11,7 @@ import (
 
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/cliplugins/builtin"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/contract"
+	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/chat/convassets"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/chat/convstore"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/coding/agents"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/coding/cli"
@@ -76,7 +77,7 @@ var harnessAccounts *accounts.AccountService
 // gateway = harnessGateway(gateway)（harness_gateway.go）。
 // cwdCheck / envAllow：agent 的工作目录策略与放行的环境变量（desktop.PermissionBroker）
 func wireHarness(router *contract.Router, userData, home string, hp hostPorts, gw *gwstore.Service, q *quality.Service,
-	cwdCheck func(dir string) string, envAllow func() []string, sbx *harness.SandboxDeps, projs *projects.Store) (*cli.CliPluginHost, func()) {
+	cwdCheck func(dir string) string, envAllow func() []string, sbx *harness.SandboxDeps, projs *projects.Store, sharedConv ...*convstore.Store) (*cli.CliPluginHost, func()) {
 	docs := hostports.Documents()
 	var o *harness.Orchestrator
 	// agent 插件宿主（CliPluginHost）
@@ -180,7 +181,12 @@ func wireHarness(router *contract.Router, userData, home string, hp hostPorts, g
 			return login
 		},
 	})
-	journal := convstore.New(userData)
+	var journal *convstore.Store
+	if len(sharedConv) > 0 && sharedConv[0] != nil {
+		journal = sharedConv[0]
+	} else {
+		journal = convstore.New(userData)
+	}
 	o = harness.New(harness.Deps{
 		BeginConversationJournal: func(tabID string, messages []*util.Obj, complete bool) error {
 			rows := make([]json.RawMessage, 0, len(messages))
@@ -196,12 +202,17 @@ func wireHarness(router *contract.Router, userData, home string, hp hostPorts, g
 			if !strings.Contains(text, `path="attachment:`) {
 				return text, nil
 			}
-			store := convstore.New(userData)
-			id, err := store.ConversationForTab(tabID)
+			id, err := journal.ConversationForTab(tabID)
+			if err != nil && o != nil {
+				if parent := o.DelegatedConversation(tabID); parent != "" {
+					id, err = parent, nil
+				}
+			}
 			if err != nil {
 				return "", err
 			}
-			return store.Assets().DeliveryPayload(id, text)
+			owner, _ := convassets.ResolveOwner(id)
+			return journal.Assets().DeliveryPayload(owner, text)
 		},
 		ImageStore: &cli.MessageImageStore{ChatRoot: filepath.Join(userData, "chat"), DirOK: cliImageDirectoryAllowed},
 		Accounts:   accPort,
@@ -218,7 +229,7 @@ func wireHarness(router *contract.Router, userData, home string, hp hostPorts, g
 		Root: filepath.Join(userData, "harness"), Logger: stdLogger{}, Home: home,
 		DefaultCwd: filepath.Join(docs, "nomi"), LegacyDefaultCwd: docs,
 		Ports:          harnessPorts{hp},
-		PrewarmClaude:  os.Getenv("NOMI_HARNESS_PREWARM") != "0",
+		PrewarmClaude:  os.Getenv("NOMI_HARNESS_PREWARM") == "1",
 		GrokAcp:        os.Getenv("NOMI_GROK_ACP") != "0",
 		DshAcp:         os.Getenv("NOMI_DSH_ACP") != "0",
 		CodexAppServer: os.Getenv("NOMI_CODEX_APP_SERVER") != "0",

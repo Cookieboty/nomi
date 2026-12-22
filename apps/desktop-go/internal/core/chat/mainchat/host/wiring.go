@@ -161,6 +161,11 @@ func applyManagedSource(cliID, convID, defaultDir string, pref mainchat.RuntimeC
 		!cli.DetectLocalLogin(cliID, "") && deps.Accounts != nil && deps.Accounts.HasSignedInAccount(cliID) {
 		source = "official"
 		res.Source = "official"
+	} else if source == "official" && (pref.AccountID == "" || pref.AccountID == "default") &&
+		builtin.WithAccounts(cliID) && (deps.Accounts == nil || !deps.Accounts.HasSignedInAccount(cliID)) &&
+		cli.DetectLocalLogin(cliID, "") {
+		source = "local"
+		res.Source = "local"
 	}
 	switch source {
 	case "local":
@@ -345,27 +350,70 @@ func WireManagedCLIs(r *mainchat.Registry, s *convstore.Store, p *projects.Store
 	cache := newManagedLaunchCache(deps.Gateway)
 	var regMu sync.Mutex
 	registered := map[string]bool{}
+	registeredManifests := map[string]string{}
+	manifestFingerprint := func(cliID string) string {
+		if builtin.IsBuiltinSeedID(cliID) {
+			return ""
+		}
+		return util.Stringify(builtin.Manifest(cliID)) + "\x00" + builtin.SpecFingerprint(cliID)
+	}
 	ensureBuiltinCLI := func(cliID string) bool {
-		if !builtin.IsBuiltinCliID(cliID) {
+		if !builtin.IsRegisteredCliID(cliID) {
 			return false
 		}
+		currentManifest := manifestFingerprint(cliID)
+		replaced := false
 		regMu.Lock()
 		if registered[cliID] {
-			regMu.Unlock()
-			return false
+			unchanged := builtin.IsBuiltinSeedID(cliID) || registeredManifests[cliID] == currentManifest
+			if unchanged {
+				regMu.Unlock()
+				return false
+			}
+			delete(registered, cliID)
+			delete(registeredManifests, cliID)
+			replaced = true
 		}
 		regMu.Unlock()
-		return registerBuiltinCLIOnce(cliID, r, s, p, deps, cache, &regMu, registered)
+		if replaced {
+			r.Unregister(cliID)
+		}
+		changed := registerBuiltinCLIOnce(cliID, r, s, p, deps, cache, &regMu, registered)
+		if changed && currentManifest != "" {
+			regMu.Lock()
+			registeredManifests[cliID] = currentManifest
+			regMu.Unlock()
+		}
+		return changed
+	}
+	syncManagedCLIRegistry := func() {
+		active := make(map[string]bool)
+		for _, cliID := range builtin.AllOrdered() {
+			active[cliID] = true
+			ensureBuiltinCLI(cliID)
+		}
+		regMu.Lock()
+		var stale []string
+		for cliID := range registeredManifests {
+			if !active[cliID] {
+				stale = append(stale, cliID)
+				delete(registered, cliID)
+				delete(registeredManifests, cliID)
+			}
+		}
+		regMu.Unlock()
+		for _, cliID := range stale {
+			r.Unregister(cliID)
+		}
 	}
 	r.SetProbe(func(id string) []mainchat.RuntimeChoice {
 		return managedChoicesWithEnsurer(s, p, r, id, deps, ensureBuiltinCLI)
 	})
 	r.SetFactoryEnsurer(func(name string) { ensureBuiltinCLI(name) })
-	for _, cliID := range builtin.Ordered {
-		ensureBuiltinCLI(cliID)
-	}
+	syncManagedCLIRegistry()
 	return func(cliID string) {
-		ensureBuiltinCLI(cliID)
+		_ = cliID
+		syncManagedCLIRegistry()
 	}
 }
 
@@ -522,11 +570,20 @@ func contextMcpFor(deps Deps, convID, backend, effPerm string) *McpServerSpec {
 }
 
 func claudeConfigFor(s *convstore.Store, p *projects.Store, base claudert.Config, pref mainchat.RuntimeConfig, id string, deps Deps, cache *managedLaunchCache) (claudert.Config, error) {
-	cwd, err := projectCwd(s, p, id)
+	roots, err := projectRoots(s, p, id)
 	if err != nil {
 		return claudert.Config{}, err
 	}
-	return claudeConfigAt(cwd, base, pref, id, deps, cache)
+	cfg, err := claudeConfigAt(roots.Primary, base, pref, id, deps, cache)
+	if err != nil {
+		return claudert.Config{}, err
+	}
+	for _, extra := range roots.Extra {
+		if d := strings.TrimSpace(extra); d != "" {
+			cfg.ExtraArgs = append(cfg.ExtraArgs, "--add-dir", d)
+		}
+	}
+	return cfg, nil
 }
 
 func claudeConfigAt(cwd string, base claudert.Config, pref mainchat.RuntimeConfig, id string, deps Deps, cache *managedLaunchCache) (claudert.Config, error) {

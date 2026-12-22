@@ -19,7 +19,6 @@ import {
 import type { ConversationMessageCache } from './messageCache';
 import {
   approxChars,
-  approxJsonLength,
   DISPLAY_MAX_BYTES,
   DISPLAY_PAGE_LIMIT,
   notifyConversationsChanged,

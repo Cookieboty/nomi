@@ -8,7 +8,6 @@ import (
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/intelligence/memory"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/mediahandlers"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/workspace/desktop"
-	u "github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/jsutil"
 )
 
 // 知识库的云端供应商：listProviders / credentials（走网关）与 chatProvider（desktop.providerFor('chat')）
@@ -56,29 +55,6 @@ func aiMemory(f **aifacade.Facade) func() memory.Facade {
 }
 
 type memoryFacade struct{ f *aifacade.Facade }
-
-// ordered：按给定键序建对象（写进门面的事实 / 摘要键序固定）
-func ordered(m map[string]any, keys ...string) *u.Obj {
-	o := u.NewObj()
-	for _, k := range keys {
-		if v, ok := m[k]; ok {
-			o.Set(k, v)
-		}
-	}
-	return o
-}
-
-func (m memoryFacade) PutFact(x map[string]any) {
-	m.f.PutFact(ordered(x, "id", "kind", "text", "source", "at"))
-}
-
-func (m memoryFacade) DeleteFact(id string) bool { return m.f.DeleteFact(id) }
-
-func (m memoryFacade) PutSummary(x map[string]any) {
-	m.f.PutSummary(ordered(x, "sessionId", "summary", "updatedAt", "stepCount"))
-}
-
-func (m memoryFacade) DeleteSummary(sessionID string) { m.f.DeleteSummary(sessionID) }
 
 func (m memoryFacade) Profile() any { return m.f.Profile().Get() }
 

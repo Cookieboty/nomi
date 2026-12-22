@@ -1,5 +1,7 @@
 package tasks
 
+import "github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/foundation/taskmodel"
+
 // 任务错误码。只有瞬时错误可重试。
 var errorRetryable = map[string]bool{
 	"upstream_transient":  true,
@@ -30,8 +32,7 @@ const DefaultMaxRetries = 5
 // DelegatedMaxRetries：委派任务出错时的自动重试次数（至少尝试 5 次重试）
 const DelegatedMaxRetries = 5
 
-// AutoPauseAfterFailures：重复任务连续失败多少次自动暂停
-const AutoPauseAfterFailures = 3
+const AutoPauseAfterFailures = taskmodel.AutoPauseAfterFailures
 
 // RetryBackoffMs：2 秒起翻倍，封顶 60 秒；attempt 从 1 开始
 func RetryBackoffMs(attempt int) int64 {

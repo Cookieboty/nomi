@@ -32,6 +32,8 @@ export function useAtPeerOptions(
 
   useEffect(() => {
     if (!active) {
+      // The menu must close synchronously when the @ candidate disappears.
+      // eslint-disable-next-line react-hooks/set-state-in-effect
       setPeers([]);
       return;
     }

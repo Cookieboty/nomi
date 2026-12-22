@@ -339,7 +339,7 @@ func (s *UsageService) now() float64 {
 
 func (s *UsageService) scanMs() float64 {
 	if s.d.ScanMs == nil {
-		return 60_000
+		return 300_000
 	}
 	return *s.d.ScanMs
 }

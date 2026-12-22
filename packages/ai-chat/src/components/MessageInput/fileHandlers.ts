@@ -58,16 +58,28 @@ export function addImagesToList(
   return next.slice(0, MAX_ATTACHMENTS);
 }
 
+export function mergeFilesList(
+  current: FileAttachment[],
+  incoming: FileAttachment[],
+): { files: FileAttachment[]; error: string } {
+  const next = [...current, ...incoming];
+  if (next.length > MAX_FILE_ATTACHMENTS) {
+    return {
+      files: next.slice(0, MAX_FILE_ATTACHMENTS),
+      error: tr('ui.knowledge-local.up-to-files', MAX_FILE_ATTACHMENTS),
+    };
+  }
+  return { files: next, error: '' };
+}
+
 export function addFilesToList(
   current: FileAttachment[],
   incoming: FileAttachment[],
   onError: (msg: string) => void,
 ): FileAttachment[] {
-  const next = [...current, ...incoming];
-  if (next.length > MAX_FILE_ATTACHMENTS) {
-    onError(tr('ui.knowledge-local.up-to-files', MAX_FILE_ATTACHMENTS));
-  }
-  return next.slice(0, MAX_FILE_ATTACHMENTS);
+  const { files, error } = mergeFilesList(current, incoming);
+  if (error) onError(error);
+  return files;
 }
 
 export async function processHostDroppedFiles(

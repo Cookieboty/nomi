@@ -28,6 +28,7 @@ vi.mock('../src/services/api', async () => (await import('./helpers/fakeApi')).f
 
 vi.mock('../src/contexts/HarnessTabsContext', () => ({
   useHarnessTabs: () => ({ state: { activeTabId: null } }),
+  useHarnessTabsCore: () => ({ activeTabId: null }),
 }));
 vi.mock('../src/contexts/aiChatStore', () => ({
   selectFirstMessageId: (s: { firstMessageId?: string }) => s.firstMessageId ?? null,
@@ -484,6 +485,8 @@ describe('Plugin bottom chrome & workbench.page main views', () => {
     const frame = (await screen.findByTestId(
       'plugin-slot-frame-acme.bridge-w1',
     )) as HTMLIFrameElement;
+    expect(frame.getAttribute('sandbox')).toBe('allow-scripts');
+    expect(frame.getAttribute('loading')).toBe('lazy');
 
     const posted: Array<{ data: unknown; transfer?: Transferable[] }> = [];
     Object.defineProperty(frame, 'contentWindow', {
@@ -599,9 +602,12 @@ describe('Plugin bottom chrome & workbench.page main views', () => {
           entry: 'slots/w1.html',
           url: 'plugin://acme.nav/slots/w1.html',
         }}
+        fill
       />,
     );
     const frame = (await screen.findByTestId('plugin-slot-frame-acme.nav-w1')) as HTMLIFrameElement;
+    expect(frame.getAttribute('sandbox')).toBe('allow-scripts');
+    expect(frame.getAttribute('loading')).toBe('eager');
     const posted: Array<{ data: unknown; transfer?: Transferable[] }> = [];
     Object.defineProperty(frame, 'contentWindow', {
       configurable: true,

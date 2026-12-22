@@ -3,9 +3,17 @@ import type { ReasoningEffort } from '@nomi-ai/types';
 import { t } from '@nomi-ai/ui';
 
 import type { RunnerSource } from '../../services/delegateClient';
+import { splitFileAttachments } from '../../services/fileAttachments';
 
 import type { BotRuntimeModelValue } from './BotRuntimeModelPicker';
-import type { BotRun, BotRunDetail, BotSpec, PlaybookDAG, TriggerSpec } from './DagEditor/types';
+import type {
+  BotRun,
+  BotRunDetail,
+  BotRuntimeSpec,
+  BotSpec,
+  PlaybookDAG,
+  TriggerSpec,
+} from './DagEditor/types';
 
 export const EXTERNAL_TRIGGER_KINDS = new Set(['webhook', 'github', 'email']);
 
@@ -99,6 +107,128 @@ export function extractRoleSummary(roleText?: string): string | undefined {
   return firstLine.length > 120 ? `${firstLine.slice(0, 120)}...` : firstLine;
 }
 
+export function hasExecutableSteps(dag?: PlaybookDAG | null): boolean {
+  const nodes = dag?.nodes ?? [];
+  if (!nodes.length) return false;
+  const nodeMap = new Map(nodes.filter((n) => n.id).map((n) => [n.id, n]));
+  const queue: string[] = [];
+  const seen = new Set<string>();
+  for (const n of nodeMap.values()) {
+    if (n.type === 'trigger') {
+      queue.push(n.id);
+      seen.add(n.id);
+    }
+  }
+  if (!queue.length) return false;
+  const adj = new Map<string, string[]>();
+  for (const e of dag?.edges ?? []) {
+    if (e.source === e.target || !nodeMap.has(e.source) || !nodeMap.has(e.target)) continue;
+    const list = adj.get(e.source);
+    if (list) list.push(e.target);
+    else adj.set(e.source, [e.target]);
+  }
+  while (queue.length > 0) {
+    const cur = queue.shift()!;
+    for (const nxt of adj.get(cur) ?? []) {
+      if (seen.has(nxt)) continue;
+      if (nodeMap.get(nxt)?.type !== 'trigger') return true;
+      seen.add(nxt);
+      queue.push(nxt);
+    }
+  }
+  return false;
+}
+
+export function ensurePlaybookExecutable(
+  dag: PlaybookDAG,
+  opts?: {
+    triggerKind?: string;
+    roleText?: string;
+    model?: string;
+    runtime?: BotRuntimeModelValue;
+  },
+): PlaybookDAG {
+  if (hasExecutableSteps(dag)) return dag;
+  const starter = createStarterDag(opts);
+  const triggerNode = dag.nodes.find((n) => n.type === 'trigger');
+  if (!triggerNode) return starter;
+  const starterReply = starter.nodes.find((n) => n.type !== 'trigger');
+  if (!starterReply) return starter;
+  const usedNodeIds = new Set(dag.nodes.map((n) => n.id));
+  let replyId = starterReply.id || 'n_reply';
+  let nIdx = 2;
+  while (usedNodeIds.has(replyId)) {
+    replyId = `n_reply_${nIdx++}`;
+  }
+  const usedEdgeIds = new Set(dag.edges.map((e) => e.id));
+  let edgeId = 'e_starter_1';
+  let eIdx = 2;
+  while (usedEdgeIds.has(edgeId)) {
+    edgeId = `e_starter_${eIdx++}`;
+  }
+  const replyNode = {
+    ...starterReply,
+    id: replyId,
+    position: {
+      x: (triggerNode.position?.x ?? 80) + 300,
+      y: triggerNode.position?.y ?? 140,
+    },
+  };
+  return {
+    ...dag,
+    schemaVersion: dag.schemaVersion || 1,
+    nodes: [...dag.nodes, replyNode],
+    edges: [...dag.edges, { id: edgeId, source: triggerNode.id, target: replyNode.id }],
+  };
+}
+
+export function ensureBotExecutablePlaybook(bot: BotSpec, workflowId?: string): BotSpec {
+  const runtime = readBotRuntime(bot);
+  const withCliCaps = (caps: BotSpec['capabilities']): BotSpec['capabilities'] => {
+    if (runtime.kind !== 'cli') return caps;
+    const prevAllowed = caps.allowedCustomAgents ?? [];
+    const customOnly = prevAllowed.filter((id) => !isBuiltinCliId(id));
+    return {
+      ...caps,
+      allowedCustomAgents: Array.from(new Set([...customOnly, runtime.cli])),
+      ...(caps.projectOps === false ? { projectOps: true } : {}),
+      ...(caps.delegation === false ? { delegation: true } : {}),
+    };
+  };
+  if (workflowId && workflowId !== 'primary') {
+    const target = bot.workflows?.find((w) => w.id === workflowId);
+    if (!target || hasExecutableSteps(target.playbook)) return bot;
+    const nextPlaybook = ensurePlaybookExecutable(target.playbook, {
+      triggerKind: target.triggers?.[0]?.kind || bot.triggers[0]?.kind || 'manual',
+      roleText: target.description || bot.description,
+      runtime,
+    });
+    return {
+      ...bot,
+      workflows: bot.workflows?.map((w) =>
+        w.id === workflowId
+          ? {
+              ...w,
+              playbook: nextPlaybook,
+              capabilities: withCliCaps(w.capabilities),
+            }
+          : w,
+      ),
+    };
+  }
+  if (hasExecutableSteps(bot.playbook)) return bot;
+  const nextPlaybook = ensurePlaybookExecutable(bot.playbook, {
+    triggerKind: bot.triggers[0]?.kind || 'manual',
+    roleText: bot.description,
+    runtime,
+  });
+  return {
+    ...bot,
+    playbook: nextPlaybook,
+    capabilities: withCliCaps(bot.capabilities),
+  };
+}
+
 export function createStarterDag(opts?: {
   triggerKind?: string;
   roleText?: string;
@@ -171,6 +301,23 @@ export function createStarterDag(opts?: {
   };
 }
 
+export function toBotRuntimeSpec(rt: BotRuntimeModelValue): BotRuntimeSpec {
+  if (rt.kind === 'cli') {
+    return {
+      kind: 'cli',
+      cli: rt.cli,
+      source: rt.source,
+      ...(rt.accountId ? { accountId: rt.accountId } : {}),
+      ...(rt.model ? { model: rt.model } : {}),
+      ...(rt.reasoningEffort ? { reasoningEffort: rt.reasoningEffort } : {}),
+    };
+  }
+  return {
+    kind: 'nomi',
+    ...(rt.modelRef ? { modelRef: rt.modelRef } : { modelRef: null }),
+  };
+}
+
 export function buildNewBotSpec(opts: NewBotDraftOptions): BotSpec {
   const triggerKind = opts.triggerKind || 'manual';
   const roleText = opts.roleText?.trim() ?? '';
@@ -200,6 +347,7 @@ export function buildNewBotSpec(opts: NewBotDraftOptions): BotSpec {
     ...(description ? { description } : {}),
     ...(opts.icon ? { icon: opts.icon } : {}),
     enabled: triggerKind === 'manual',
+    ...(opts.runtime ? { runtime: toBotRuntimeSpec(opts.runtime) } : {}),
     triggers: [{ id: 'tr1', kind: triggerKind, enabled: true, ...(config ? { config } : {}) }],
     schedulePolicy: { mode: 'serial', maxConcurrency: 1 },
     playbook: createStarterDag({
@@ -262,7 +410,7 @@ function looksLikeRawJson(text: string): boolean {
   return /^\{\s*"[a-zA-Z0-9_]+"/.test(trimmed);
 }
 
-function isRawTriggerOutput(value: unknown): boolean {
+export function isRawTriggerOutput(value: unknown): boolean {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return false;
   const rec = value as Record<string, unknown>;
   return (
@@ -342,8 +490,18 @@ export function extractRunReplyText(run: BotRun, detail?: BotRunDetail | null): 
 export function extractRunPreviewText(run: BotRun, detail?: BotRunDetail | null): string {
   const reply = extractRunReplyText(run, detail).replace(/\s+/g, ' ').trim();
   if (reply && !looksLikeRawJson(reply)) return reply;
-  const prompt = extractTriggerMessage(run.triggerPayload).replace(/\s+/g, ' ').trim();
-  if (prompt && !looksLikeRawJson(prompt)) return prompt;
+  const rawPrompt = extractTriggerMessage(run.triggerPayload);
+  if (rawPrompt) {
+    const parsed = splitFileAttachments(rawPrompt);
+    const cleanText = parsed.text.replace(/\s+/g, ' ').trim();
+    if (cleanText && !looksLikeRawJson(cleanText)) return cleanText;
+    if (parsed.files.length > 0) {
+      return parsed.files
+        .map((f) => f.name)
+        .filter(Boolean)
+        .join(', ');
+    }
+  }
   return '';
 }
 
@@ -431,6 +589,29 @@ function stripTriggerInputFromBrief(brief: string): string {
 }
 
 export function readBotRuntime(bot: BotSpec): BotRuntimeModelValue {
+  if (bot.runtime?.kind === 'cli' && bot.runtime.cli && isBuiltinCliId(bot.runtime.cli)) {
+    const rawSource = asTrimmed(bot.runtime.source);
+    const source: RunnerSource = VALID_RUNNER_SOURCES.has(rawSource)
+      ? (rawSource as RunnerSource)
+      : 'official';
+    const accountId = asTrimmed(bot.runtime.accountId);
+    const model = asTrimmed(bot.runtime.model);
+    const rawEffort = asTrimmed(bot.runtime.reasoningEffort);
+    return {
+      kind: 'cli',
+      cli: bot.runtime.cli,
+      source,
+      ...(accountId ? { accountId } : {}),
+      ...(model ? { model } : {}),
+      ...(VALID_EFFORTS.has(rawEffort) ? { reasoningEffort: rawEffort as ReasoningEffort } : {}),
+    };
+  }
+  if (bot.runtime?.kind === 'nomi') {
+    return {
+      kind: 'nomi',
+      modelRef: asTrimmed(bot.runtime.modelRef) || null,
+    };
+  }
   const idx = findPrimaryRuntimeNodeIndex(bot);
   const node = idx >= 0 ? bot.playbook.nodes[idx] : undefined;
   const cfg = (node?.config ?? {}) as Record<string, unknown>;
@@ -464,12 +645,21 @@ export function applyBotRuntime(bot: BotSpec, next: BotRuntimeModelValue): BotSp
   const triggerKind = bot.triggers[0]?.kind || 'manual';
   const inputExpr =
     triggerKind === 'manual' ? '{{ trigger.payload.message }}' : '{{ trigger.payload }}';
-  const targetIdx = findPrimaryRuntimeNodeIndex(bot);
+  let basePlaybook = bot.playbook;
+  let targetIdx = findPrimaryRuntimeNodeIndex(bot);
+  if (targetIdx < 0 && !hasExecutableSteps(basePlaybook)) {
+    basePlaybook = ensurePlaybookExecutable(basePlaybook, {
+      triggerKind,
+      roleText: bot.description,
+      runtime: next,
+    });
+    targetIdx = findPrimaryRuntimeNodeIndex({ ...bot, playbook: basePlaybook });
+  }
 
   if (next.kind === 'cli') {
     const nextNodes =
       targetIdx >= 0
-        ? bot.playbook.nodes.map((node, i) => {
+        ? basePlaybook.nodes.map((node, i) => {
             if (i !== targetIdx) return node;
             const prevCfg = (node.config ?? {}) as Record<string, unknown>;
             let brief: string;
@@ -500,13 +690,14 @@ export function applyBotRuntime(bot: BotSpec, next: BotRuntimeModelValue): BotSp
               config: nextCfg,
             };
           })
-        : bot.playbook.nodes;
+        : basePlaybook.nodes;
     const prevAllowed = bot.capabilities.allowedCustomAgents ?? [];
     const customOnly = prevAllowed.filter((id) => !isBuiltinCliId(id));
     const allowedCustomAgents = Array.from(new Set([...customOnly, next.cli]));
     return {
       ...bot,
-      playbook: { ...bot.playbook, nodes: nextNodes },
+      runtime: toBotRuntimeSpec(next),
+      playbook: { ...basePlaybook, nodes: nextNodes },
       capabilities: {
         ...bot.capabilities,
         allowedCustomAgents,
@@ -516,7 +707,7 @@ export function applyBotRuntime(bot: BotSpec, next: BotRuntimeModelValue): BotSp
     };
   }
 
-  const nextNodes = bot.playbook.nodes.map((node, i) => {
+  const nextNodes = basePlaybook.nodes.map((node, i) => {
     const prevCfg = (node.config ?? {}) as Record<string, unknown>;
     if (i === targetIdx && node.type === 'agent' && isCliAgentNodeConfig(prevCfg)) {
       const recoveredSystem = stripTriggerInputFromBrief(asTrimmed(prevCfg.brief));
@@ -555,7 +746,8 @@ export function applyBotRuntime(bot: BotSpec, next: BotRuntimeModelValue): BotSp
 
   return {
     ...bot,
-    playbook: { ...bot.playbook, nodes: nextNodes },
+    runtime: toBotRuntimeSpec(next),
+    playbook: { ...basePlaybook, nodes: nextNodes },
     capabilities: nextCaps,
   };
 }

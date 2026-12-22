@@ -8,49 +8,16 @@ import (
 	"path/filepath"
 	"sort"
 	"strings"
+
+	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/foundation/pluginport"
 )
 
 const maxContribAssetBytes = 512 << 10
 
-// PluginUISlotAsset represents an enabled UI slot resolved to a sandboxed plugin:// URL.
-type PluginUISlotAsset struct {
-	Slot  string `json:"slot"`
-	ID    string `json:"id"`
-	Title string `json:"title"`
-	Entry string `json:"entry"`
-	URL   string `json:"url"`
-}
-
-// PluginStudioAsset represents a Studio workspace surface resolved to a sandboxed plugin:// URL.
-type PluginStudioAsset struct {
-	PluginID       string            `json:"pluginId,omitempty"`
-	StudioType     string            `json:"studioType"`
-	ID             string            `json:"id"`
-	Title          map[string]string `json:"title"`
-	IconURL        string            `json:"iconUrl,omitempty"`
-	Entry          string            `json:"entry"`
-	URL            string            `json:"url"`
-	FileExtensions []string          `json:"fileExtensions,omitempty"`
-	Capabilities   []string          `json:"capabilities,omitempty"`
-}
-
-// PluginAgentAsset carries raw JSON/metadata of an enabled plugin's contributed agent definition.
-type PluginAgentAsset struct {
-	PluginID string `json:"pluginId"`
-	Type     string `json:"type"` // custom | acp | http
-	Entry    string `json:"entry"`
-	RawJSON  string `json:"rawJson"`
-}
-
-// PluginHookAsset carries raw JSON/path metadata of an enabled plugin's contributed hook rule.
-type PluginHookAsset struct {
-	PluginID string `json:"pluginId"`
-	Event    string `json:"event"`
-	Runtime  string `json:"runtime"` // declarative | wasm | process | http
-	Entry    string `json:"entry"`
-	AbsPath  string `json:"absPath,omitempty"`
-	RawJSON  string `json:"rawJson,omitempty"`
-}
+type PluginUISlotAsset = pluginport.PluginUISlotAsset
+type PluginStudioAsset = pluginport.PluginStudioAsset
+type PluginAgentAsset = pluginport.PluginAgentAsset
+type PluginHookAsset = pluginport.PluginHookAsset
 
 func resolveSafeAssetFile(dir, rel string) (string, []byte, bool) {
 	if ValidateRelPath(rel) != nil {
@@ -295,66 +262,14 @@ func (s *Service) ActiveHookAssets() []PluginHookAsset {
 	return out
 }
 
-// PluginThemeAsset is a theme JSON contributed by an enabled plugin.
-type PluginThemeAsset struct {
-	PluginID string `json:"pluginId"`
-	Entry    string `json:"entry"`
-	RawJSON  string `json:"rawJson"`
-}
-
-// PluginBackgroundAsset is a workbench background definition contributed by an enabled plugin.
-// Media src values that point inside the plugin are rewritten to plugin:// URLs.
-type PluginBackgroundAsset struct {
-	PluginID string `json:"pluginId"`
-	Entry    string `json:"entry"`
-	RawJSON  string `json:"rawJson"`
-}
-
-// PluginLayoutAsset is a workbench layout preset contributed by an enabled plugin.
-type PluginLayoutAsset struct {
-	PluginID string `json:"pluginId"`
-	Entry    string `json:"entry"`
-	RawJSON  string `json:"rawJson"`
-}
-
-// PluginSkillAsset points at a skill directory (containing SKILL.md) inside an enabled plugin.
-type PluginSkillAsset struct {
-	PluginID        string `json:"pluginId"`
-	Entry           string `json:"entry"`
-	AbsPath         string `json:"absPath"`
-	Name            string `json:"name"`
-	RuntimeRevision string `json:"runtimeRevision,omitempty"`
-}
-
-// PluginMcpAsset is an MCP server JSON contributed by an enabled plugin.
-type PluginMcpAsset struct {
-	PluginID string `json:"pluginId"`
-	Entry    string `json:"entry"`
-	RawJSON  string `json:"rawJson"`
-	// Dir is the directory containing the MCP JSON file, for relative commands.
-	Dir string `json:"dir,omitempty"`
-}
-
-// PluginCharacterAsset points at a character-pack directory contributed by an enabled plugin.
-type PluginCharacterAsset struct {
-	PluginID string `json:"pluginId"`
-	Entry    string `json:"entry"`
-	AbsPath  string `json:"absPath"`
-}
-
-// PluginBotAsset is a declarative Bot blueprint JSON/YAML contributed by an enabled plugin.
-type PluginBotAsset struct {
-	PluginID string `json:"pluginId"`
-	Entry    string `json:"entry"`
-	RawData  string `json:"rawData"`
-}
-
-// PluginConnectorAsset is a declarative Connector preset JSON contributed by an enabled plugin.
-type PluginConnectorAsset struct {
-	PluginID string `json:"pluginId"`
-	Entry    string `json:"entry"`
-	RawJSON  string `json:"rawJson"`
-}
+type PluginThemeAsset = pluginport.PluginThemeAsset
+type PluginBackgroundAsset = pluginport.PluginBackgroundAsset
+type PluginLayoutAsset = pluginport.PluginLayoutAsset
+type PluginSkillAsset = pluginport.PluginSkillAsset
+type PluginMcpAsset = pluginport.PluginMcpAsset
+type PluginCharacterAsset = pluginport.PluginCharacterAsset
+type PluginBotAsset = pluginport.PluginBotAsset
+type PluginConnectorAsset = pluginport.PluginConnectorAsset
 
 func rewriteBackgroundPluginMedia(pluginID string, raw []byte) string {
 	var bg map[string]any

@@ -566,3 +566,30 @@ export function subscribeNewChatMenuPrefs(fn: Listener): () => void {
   newChatMenuSubs.add(fn);
   return () => void newChatMenuSubs.delete(fn);
 }
+
+// 默认开启 AI 续聊提示，用户可在隐私设置中单独关闭。
+const AI_SUGGESTIONS_KEY = 'ai-chat:aiSuggestions';
+const suggestionSubs = new Set<Listener>();
+export function getAiSuggestions(): boolean {
+  return read(AI_SUGGESTIONS_KEY, ['on', 'off'] as const, 'on') === 'on';
+}
+export function setAiSuggestions(on: boolean): void {
+  write(AI_SUGGESTIONS_KEY, on ? 'on' : 'off');
+  suggestionSubs.forEach((fn) => fn());
+}
+export function subscribeAiSuggestions(fn: Listener): () => void {
+  suggestionSubs.add(fn);
+  if (typeof window === 'undefined') {
+    return () => {
+      suggestionSubs.delete(fn);
+    };
+  }
+  const onStorage = (event: StorageEvent) => {
+    if (event.key === AI_SUGGESTIONS_KEY || event.key === null) fn();
+  };
+  window.addEventListener('storage', onStorage);
+  return () => {
+    suggestionSubs.delete(fn);
+    window.removeEventListener('storage', onStorage);
+  };
+}

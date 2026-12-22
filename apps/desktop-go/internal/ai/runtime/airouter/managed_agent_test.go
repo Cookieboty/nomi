@@ -1159,3 +1159,165 @@ func TestManagedAgentFallbackUsesCleanMessagesAndSkipsWhenCanceled(t *testing.T)
 		t.Fatalf("expected canceled request not to run or fallback, got models=%v", cancelModels)
 	}
 }
+
+func TestManagedAgentApprovalOptionsAndRepeatDedupe(t *testing.T) {
+	broker := desktop.NewPermissionBroker(filepath.Join(t.TempDir(), "perm.json"), desktop.GuardEnv{}, desktop.BrokerOpts{})
+	broker.PermissionMode = func() desktop.PermMode { return "auto" }
+	toolReg := tools.NewInMemory()
+	toolReg.Register(tools.Definition{Name: "workspace_run"})
+	toolReg.Register(tools.Definition{Name: "browser_read"})
+
+	// 1) workspace_run 审批选项齐全：选 allow_session 不写持久化 CommandRules，选 allow_always 写 CommandRules
+	for _, tc := range []struct {
+		name     string
+		optionID string
+		wantRule bool
+	}{
+		{"session", "allow_session", false},
+		{"always", "allow_always", true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			b := desktop.NewPermissionBroker(filepath.Join(t.TempDir(), "perm.json"), desktop.GuardEnv{}, desktop.BrokerOpts{})
+			prov := &agentStubProvider{
+				onRun: func(ctx context.Context, _ *blm.ChatRequest, emit func(blm.ChatChunk)) error {
+					dec := b.Authorize(desktop.AuthorizeInput{
+						Tool:    "workspace_run",
+						Danger:  "destructive",
+						Summary: "run tests",
+						Args:    map[string]any{"command": "pnpm test --filter a", "cwd": "/repo"},
+						Force:   &struct{ Dialog bool }{Dialog: true},
+						Signal:  ctx,
+					})
+					emit(blm.ChatChunk{Type: "delta", Content: dec})
+					return nil
+				},
+			}
+			h := New(Options{
+				Chat: facade.NewChat(facade.Deps{
+					LLM:   func() facade.Registry { return stubLLMRegistry{prov} },
+					Tools: func() tools.Registry { return toolReg },
+				}),
+				ManagedConfig: func(string) ManagedAPIConfig { return ManagedAPIConfig{PermissionMode: "auto"} },
+			})
+			target, err := h.ManagedAgentTarget("c-" + tc.name)
+			if err != nil {
+				t.Fatal(err)
+			}
+			rt := target.Runtime.(*managedAgent)
+			appCh := make(chan *cr.ApprovalInfo, 2)
+			done := make(chan struct{})
+			req := cr.RuntimeRequest{
+				Token:           cr.AttemptToken{ConversationID: "c-" + tc.name, AttemptID: "att-" + tc.name, Generation: 1},
+				NativeSessionID: "api-" + tc.name,
+				Plan:            cr.Plan{ID: "p", Payload: "test"},
+			}
+			rt.Start(context.Background(), req, func(e cr.Event) error {
+				switch e.Kind {
+				case cr.EventApproval:
+					appCh <- e.ApprovalInfo
+				case cr.EventCompleted, cr.EventFailed:
+					close(done)
+				}
+				return nil
+			})
+			var info *cr.ApprovalInfo
+			select {
+			case info = <-appCh:
+			case <-time.After(2 * time.Second):
+				t.Fatal("timed out waiting for approval")
+			}
+			var ids []string
+			for _, o := range info.Options {
+				ids = append(ids, o.ID)
+			}
+			gotIDs := strings.Join(ids, ",")
+			if gotIDs != "allow_once,allow_session,allow_always,reject_once" {
+				t.Fatalf("unexpected approval options: %v", info.Options)
+			}
+			if err := rt.Approve(context.Background(), cr.ApprovalDecision{
+				Token: req.Token, ApprovalID: info.ID, Allow: true, OptionID: tc.optionID,
+			}); err != nil {
+				t.Fatalf("approve error: %v", err)
+			}
+			select {
+			case <-done:
+			case <-time.After(2 * time.Second):
+				t.Fatal("timed out waiting for completion")
+			}
+			hasRule := len(b.CommandRules()) > 0
+			if hasRule != tc.wantRule {
+				t.Fatalf("CommandRules=%v wantRule=%v", b.CommandRules(), tc.wantRule)
+			}
+		})
+	}
+
+	// 2) browser_read 在 auto 模式下第 1 次允许后第 2 次不再发 EventApproval，且 ArgsPreview 为紧凑单行 JSON
+	var decisions []string
+	prov := &agentStubProvider{
+		onRun: func(ctx context.Context, _ *blm.ChatRequest, emit func(blm.ChatChunk)) error {
+			for i := 0; i < 2; i++ {
+				dec := broker.Authorize(desktop.AuthorizeInput{
+					Tool:    "browser_read",
+					Danger:  "read",
+					Summary: "read page",
+					Args:    map[string]any{"site": "api.xytoken.xyb2b.com"},
+					Force:   &struct{ Dialog bool }{Dialog: true},
+					Signal:  ctx,
+				})
+				decisions = append(decisions, dec)
+			}
+			emit(blm.ChatChunk{Type: "delta", Content: "done"})
+			return nil
+		},
+	}
+	h := New(Options{
+		Chat: facade.NewChat(facade.Deps{
+			LLM:   func() facade.Registry { return stubLLMRegistry{prov} },
+			Tools: func() tools.Registry { return toolReg },
+		}),
+		ManagedConfig: func(string) ManagedAPIConfig { return ManagedAPIConfig{PermissionMode: "auto"} },
+	})
+	target, err := h.ManagedAgentTarget("c-browser")
+	if err != nil {
+		t.Fatal(err)
+	}
+	rt := target.Runtime.(*managedAgent)
+	appCh := make(chan *cr.ApprovalInfo, 4)
+	done := make(chan struct{})
+	req := cr.RuntimeRequest{
+		Token:           cr.AttemptToken{ConversationID: "c-browser", AttemptID: "att-browser", Generation: 1},
+		NativeSessionID: "api-browser",
+		Plan:            cr.Plan{ID: "pb", Payload: "read"},
+	}
+	rt.Start(context.Background(), req, func(e cr.Event) error {
+		switch e.Kind {
+		case cr.EventApproval:
+			appCh <- e.ApprovalInfo
+		case cr.EventCompleted, cr.EventFailed:
+			close(done)
+		}
+		return nil
+	})
+	var info *cr.ApprovalInfo
+	select {
+	case info = <-appCh:
+	case <-time.After(2 * time.Second):
+		t.Fatal("timed out waiting for browser approval")
+	}
+	if strings.Contains(info.ArgsPreview, "\n") || !strings.Contains(info.ArgsPreview, `"site":"api.xytoken.xyb2b.com"`) {
+		t.Fatalf("expected compact single-line ArgsPreview, got %q", info.ArgsPreview)
+	}
+	if err := rt.Approve(context.Background(), cr.ApprovalDecision{
+		Token: req.Token, ApprovalID: info.ID, Allow: true,
+	}); err != nil {
+		t.Fatalf("approve browser_read: %v", err)
+	}
+	select {
+	case <-done:
+	case <-time.After(2 * time.Second):
+		t.Fatal("timed out waiting for browser completion")
+	}
+	if len(appCh) != 0 || strings.Join(decisions, ",") != "allowed,auto" {
+		t.Fatalf("expected 1 approval and [allowed,auto], extraApprovals=%d decisions=%v", len(appCh), decisions)
+	}
+}

@@ -112,7 +112,7 @@ export const SessionChangesPanel: React.FC<{
   const [diskTrees, setDiskTrees] = useState<Record<string, WorkspaceTreeNode[]>>({});
   const [diskBusy, setDiskBusy] = useState(false);
   const [diskErr, setDiskErr] = useState<string | null>(null);
-  const [openDiskPaths, setOpenDiskPaths] = useState<string[]>([]);
+  const [openDiskPaths] = useState<string[]>([]);
   /** 标题栏「刷新」：各仓库段据此重读 git 与分支 */
   const [nonce, setNonce] = useState(0);
   /** 各仓库段报上来的状态 */
@@ -149,7 +149,9 @@ export const SessionChangesPanel: React.FC<{
     [],
   );
   const prevNested = useRef<Record<string, string[]>>({});
-  if (prevNested.current !== nested) prevNested.current = nested;
+  useEffect(() => {
+    prevNested.current = nested;
+  }, [nested]);
   // 一个目录里放了多个项目：问内核这些文件夹的直接子目录里各自是 git 仓库的有哪些（重启后、刷新时重扫）
   const projectRef = useRef<string | null>(null);
   useEffect(() => {
@@ -328,7 +330,6 @@ export const SessionChangesPanel: React.FC<{
     // eslint-disable-next-line react-hooks/exhaustive-deps -- wrapRoots 只读 roots
     [diskTrees, changes, cwd, lockedView, multi, changesByRoot, primary, rootsKey],
   );
-  const project = projectNameFromCwd(cwd);
 
   const refreshDisk = useCallback(async () => {
     if (!roots.length) {
@@ -371,7 +372,7 @@ export const SessionChangesPanel: React.FC<{
   }, [rootsKey, multi]); // eslint-disable-line react-hooks/exhaustive-deps -- roots 由 rootsKey 决定
 
   useEffect(() => {
-    if (view === 'workspace') void refreshDisk();
+    if (view === 'workspace') queueMicrotask(() => void refreshDisk());
   }, [refreshDisk, view]);
 
   useEffect(() => {
@@ -491,17 +492,19 @@ export const SessionChangesPanel: React.FC<{
   /** 摘要卡「查看变更」→ 预览区打开那个文件的 Diff 标签 + 右栏高亮文件 */
   useEffect(() => {
     if (!workbench) return;
-    setView('changes');
-    setFilter('');
-    const file = workbench.file ?? workbench.entries?.[0]?.file ?? changes[0]?.file ?? null;
-    if (file) {
-      setSelectedFile(file);
-      setPreviewKey(`c:${file}`);
-      const entry = workbench.entries?.find((e) => e.file === file) ?? changeByFile.get(file);
-      // 已在预览区开了 Diff 标签：不再在对话旁另开一栏
-      if (openChangeDiff(file, entry)) closeWorkbench();
-    }
-    panelRef.current?.focus({ preventScroll: true });
+    queueMicrotask(() => {
+      setView('changes');
+      setFilter('');
+      const file = workbench.file ?? workbench.entries?.[0]?.file ?? changes[0]?.file ?? null;
+      if (file) {
+        setSelectedFile(file);
+        setPreviewKey(`c:${file}`);
+        const entry = workbench.entries?.find((e) => e.file === file) ?? changeByFile.get(file);
+        // 已在预览区开了 Diff 标签：不再在对话旁另开一栏
+        if (openChangeDiff(file, entry)) closeWorkbench();
+      }
+      panelRef.current?.focus({ preventScroll: true });
+    });
   }, [workbench]); // eslint-disable-line react-hooks/exhaustive-deps -- focus on open only
 
   useEffect(() => {

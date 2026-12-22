@@ -595,7 +595,18 @@ func (w *Wails) create(k shell.WindowKind, at *shell.Rect) *application.WebviewW
 	if w.cfg.OnFilesDropped != nil {
 		win.OnWindowEvent(events.Common.WindowFilesDropped, func(e *application.WindowEvent) {
 			if files := e.Context().DroppedFiles(); len(files) > 0 {
-				w.cfg.OnFilesDropped(k, files)
+				var target *shell.FileDropTarget
+				if details := e.Context().DropTargetDetails(); details != nil {
+					attrs := make(map[string]string, len(details.Attributes))
+					for name, value := range details.Attributes {
+						attrs[name] = value
+					}
+					target = &shell.FileDropTarget{
+						ElementID:  details.ElementID,
+						Attributes: attrs,
+					}
+				}
+				w.cfg.OnFilesDropped(k, files, target)
 			}
 		})
 	}

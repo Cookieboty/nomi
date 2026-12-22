@@ -62,7 +62,6 @@ apps\desktop-go\run-dev.cmd   # Windows（不加 -H windowsgui，保留控制台
 | `internal/core`                                                             | 业务模块（不依赖 Wails）；契约处理函数在 `<域>handlers`                                          |
 | `internal/ai`、`internal/gateway`、`internal/clisdk`、`internal/cliplugins` | AI 运行时、统一网关、agent 驱动与插件                                                            |
 | `internal/shell`                                                            | 外壳接口；`wailsshell/` 是唯一依赖 Wails 的包；`viewpage/`、`devviews/` 是视图页面改写与开发代理 |
-| `internal/migrate`                                                          | 首次启动从旧的 Electron 版迁移用户数据（文件、聊天记录、密钥）                                   |
 | `frontend/`                                                                 | 视图构建脚本与嵌入目录（`dist/` 不入库）                                                         |
 | `packaging/`                                                                | 三平台打包（`package.sh`、NSIS 安装器、AppImage / deb、更新清单）                                |
 | `assets/`、`character-pack-resources/`                                      | 只读资源：应用 / 托盘图标、背景等（打包进 resources）                                            |
@@ -91,7 +90,8 @@ apps/desktop-go/packaging/package.sh mac-arm64   # mac-x64 | windows | linux
 
 只在对应平台上跑（mac x64 由 arm64 交叉编译）。产物在 `apps/desktop-go/dist-pkg/`，文件名沿用 2.0.4 的 electron-builder 命名
 （`Nomi-<版本>-arm64.dmg`、`Nomi-Setup-<版本>.exe`、`Nomi-<版本>.AppImage`、`nomi_<版本>_amd64.deb` 等）。
-版本号默认读仓库根目录 `package.json`（`NOMI_VERSION` 覆盖）；`MAC_SIGN_IDENTITY` 非空时用 Developer ID 签名（不公证）。
+版本号默认读仓库根目录 `package.json`（`NOMI_VERSION` 覆盖）。本地 macOS 构建默认使用临时签名，仅供测试。
+正式分发需要同时设置 `MAC_SIGN_IDENTITY` 和 `MAC_NOTARY_PROFILE`，详见[签名与公证](../../docs/RELEASE.md#macos-签名与公证)。
 
 自动更新：读 Release 里的 `latest-go.json`（`packaging/update-manifest.py` 生成），下载并校验 SHA-256；用户点「重启更新」后
 mac 原地替换 Nomi.app 并重新打开（`-mac.zip`，校验签名与 Team ID），Windows 静默运行安装器，Linux 替换 AppImage。

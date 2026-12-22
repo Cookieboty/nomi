@@ -6,6 +6,20 @@ import { it } from 'vitest';
 import { connectContract } from '../lib/contract';
 import { E2E } from '../lib/ui';
 
+async function openNomiChat(page: E2E['page'], e: E2E): Promise<void> {
+  const newChat = page.getByTestId('new-chat').first();
+  await expect(newChat).toBeVisible();
+  const menu = await newChat.getAttribute('aria-haspopup');
+  await newChat.click();
+  if (menu === 'menu') {
+    await page.getByTestId('new-chat-nomi').click();
+  } else {
+    const nomiItem = page.getByTestId('new-chat-nomi');
+    if (await nomiItem.isVisible().catch(() => false)) await nomiItem.click();
+  }
+  await expect(e.input()).toBeVisible();
+}
+
 it('saves from the marketplace, references a pinned version, then edits the same document', async () => {
   const requests: string[] = [];
   let write: 'revise-weekend' | 'deliver-summary' | undefined;
@@ -72,6 +86,7 @@ it('saves from the marketplace, references a pinned version, then edits the same
     connection = connectContract(e.app.chatPageUrl);
     const c = connection.client;
     await expect(page.getByTestId('sidebar-artifact-library')).toHaveCount(0);
+    await openNomiChat(page, e);
     await e.send('draft-weekend');
     await expect(page.getByText('Budget 5000').first()).toBeVisible({ timeout: 15000 });
     await e.waitIdle();
@@ -84,10 +99,7 @@ it('saves from the marketplace, references a pinned version, then edits the same
     expect(docs).toHaveLength(1);
     const original = docs[0]!;
     expect(original.contentVersion).toBe(1);
-    const newChat = page.getByTestId('new-chat').first();
-    const menu = await newChat.getAttribute('aria-haspopup');
-    await newChat.click();
-    if (menu === 'menu') await page.getByTestId('new-chat-nomi').click();
+    await openNomiChat(page, e);
     await expect(page.getByTestId('document-delivery')).toHaveCount(0);
     await page.getByTestId('composer-more').first().click();
     await page.getByTestId('composer-artifacts').click();
@@ -125,8 +137,7 @@ it('saves from the marketplace, references a pinned version, then edits the same
     await expect(preview.getByText('继续修改')).toHaveCount(0);
     await c.plugins.setEnabled({ id: 'nomi.artifact-library', enabled: true });
     await expect(page.getByTestId('sidebar-artifact-library')).toBeVisible();
-    await newChat.click();
-    if (menu === 'menu') await page.getByTestId('new-chat-nomi').click();
+    await openNomiChat(page, e);
     await expect(page.getByTestId('document-delivery')).toHaveCount(0);
     write = 'deliver-summary';
     await e.send('deliver-summary');

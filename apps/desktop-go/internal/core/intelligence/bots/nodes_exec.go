@@ -23,6 +23,7 @@ type LLMRequest struct {
 	Attempt               int                   `json:"-"`
 	PriorTrace            []map[string]any      `json:"-"`
 	TriggerKind           string                `json:"triggerKind,omitempty"`
+	Runtime               *BotRuntimeSpec       `json:"runtime,omitempty"`
 	Prompt                string                `json:"prompt"`
 	System                string                `json:"system,omitempty"`
 	Model                 string                `json:"model,omitempty"`
@@ -38,6 +39,7 @@ type LLMRequest struct {
 	EnableDelegationTools bool                  `json:"enableDelegationTools,omitempty"`
 	Computer              *ComputerPolicy       `json:"computer,omitempty"`
 	Tainted               bool                  `json:"tainted"`
+	HasAttachments        bool                  `json:"-"`
 }
 
 type LLMResponse struct {
@@ -54,6 +56,7 @@ type AgentRequest struct {
 	Attempt               int                   `json:"-"`
 	PriorTrace            []map[string]any      `json:"-"`
 	TriggerKind           string                `json:"triggerKind,omitempty"`
+	Runtime               *BotRuntimeSpec       `json:"runtime,omitempty"`
 	AgentID               string                `json:"agentId,omitempty"`
 	Source                string                `json:"source,omitempty"`
 	AccountID             string                `json:"accountId,omitempty"`
@@ -74,6 +77,7 @@ type AgentRequest struct {
 	EnableDelegationTools bool                  `json:"enableDelegationTools,omitempty"`
 	Computer              *ComputerPolicy       `json:"computer,omitempty"`
 	Tainted               bool                  `json:"tainted"`
+	HasAttachments        bool                  `json:"-"`
 }
 
 type AgentResponse struct {
@@ -311,6 +315,7 @@ func execRouter(ctx context.Context, d NodeExecutorDeps, nctx NodeExecContext) (
 			BotID:   nctx.Bot.ID,
 			RunID:   nctx.Run.ID,
 			NodeID:  nctx.Node.ID,
+			Runtime: nctx.Bot.EffectiveRuntime(),
 			Prompt:  sb.String(),
 			Tainted: nctx.Run.TaintedFromExternal,
 		})
@@ -359,6 +364,7 @@ func execLLM(ctx context.Context, d NodeExecutorDeps, nctx NodeExecContext, cfg 
 		NodeID:     nctx.Node.ID,
 		Attempt:    nctx.Attempt,
 		PriorTrace: nctx.PriorTrace,
+		Runtime:    nctx.Bot.EffectiveRuntime(),
 		Prompt:     renderedPrompt,
 		System:     renderedSystem,
 		Model:      model,
@@ -367,7 +373,9 @@ func execLLM(ctx context.Context, d NodeExecutorDeps, nctx NodeExecContext, cfg 
 	}
 	if nctx.Run != nil {
 		req.TriggerKind = nctx.Run.TriggerKind
+		req.HasAttachments = HasAttachmentReference(extractTriggerUserText(nctx.Run.TriggerPayload))
 	}
+	req.HasAttachments = req.HasAttachments || HasAttachmentReference(renderedPrompt)
 
 	isoReady := d.ComputerIsolationReady != nil && d.ComputerIsolationReady()
 	isManualClean := nctx.Run != nil && nctx.Run.TriggerKind == "manual" && !nctx.Run.TaintedFromExternal
@@ -529,7 +537,7 @@ func execLedgerOp(store *Store, nctx NodeExecContext) (NodeExecResult, error) {
 		if err != nil {
 			return NodeExecResult{}, err
 		}
-		return NodeExecResult{Output: rec}, nil
+		return NodeExecResult{Output: rec, Tainted: rec.Tainted}, nil
 	case "query":
 		statusTpl, _ := configString(cfg, "status")
 		tagTpl, _ := configString(cfg, "tag")
@@ -538,7 +546,14 @@ func execLedgerOp(store *Store, nctx NodeExecContext) (NodeExecResult, error) {
 		if err != nil {
 			return NodeExecResult{}, err
 		}
-		return NodeExecResult{Output: map[string]any{"records": recs, "count": len(recs)}}, nil
+		anyTainted := false
+		for _, r := range recs {
+			if r.Tainted {
+				anyTainted = true
+				break
+			}
+		}
+		return NodeExecResult{Output: map[string]any{"records": recs, "count": len(recs)}, Tainted: anyTainted}, nil
 	case "upsert":
 		if strings.TrimSpace(entityKey) == "" {
 			return NodeExecResult{}, fmt.Errorf("ledger_op upsert requires non-empty entityKey")
@@ -563,6 +578,7 @@ func execLedgerOp(store *Store, nctx NodeExecContext) (NodeExecResult, error) {
 			Data:      data,
 			Tags:      tags,
 			LastRunID: nctx.Run.ID,
+			Tainted:   nctx.Run != nil && nctx.Run.TaintedFromExternal,
 		})
 		if err != nil {
 			return NodeExecResult{}, err

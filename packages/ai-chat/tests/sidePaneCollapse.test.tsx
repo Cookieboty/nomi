@@ -4,7 +4,7 @@
  * 与文件列表向右拖隐、文档目录收起同一套手感——拖动中跟着指针收窄，松手才真正隐藏。
  */
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
-import React from 'react';
+import React, { useEffect } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { useSplitWidths } from '../src/app/useSplitWidths';
@@ -141,9 +141,11 @@ describe('旁栏向右拖拽收起', () => {
   it('拖宽旁栏后关闭再重开，restore() 保持新比例而不回退旧值', async () => {
     const onCollapse = vi.fn();
     let restoreRef: (() => void) | undefined;
-    function Probe3() {
+    function Probe3({ onRestore }: { onRestore: (restore: () => void) => void }) {
       const split = useSplitWidths({ onSideMaximize: () => {} });
-      restoreRef = split.chatColumn.restore;
+      useEffect(() => {
+        onRestore(split.chatColumn.restore);
+      }, [onRestore, split.chatColumn.restore]);
       return (
         <div data-testid="host" data-ratio={split.chatColumn.ratio}>
           <div
@@ -154,7 +156,13 @@ describe('旁栏向右拖拽收起', () => {
         </div>
       );
     }
-    render(<Probe3 />);
+    render(
+      <Probe3
+        onRestore={(restore) => {
+          restoreRef = restore;
+        }}
+      />,
+    );
     fireEvent.pointerDown(screen.getByTestId('chat-splitter-3'), {
       button: 0,
       pointerId: 3,

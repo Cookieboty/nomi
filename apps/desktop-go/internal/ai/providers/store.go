@@ -98,27 +98,12 @@ func (s *Store) OnChange(l func()) func() {
 	}
 }
 
-// Has：has(id)
-func (s *Store) Has(string) bool { return false }
-
-// Providers：providers()（纯内存空存储，始终为空）
-func (s *Store) Providers() []*u.Obj { return []*u.Obj{} }
-
 // ActiveProviderID：activeProviderId()（undefined → u.Undefined）
 func (s *Store) ActiveProviderID() any {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	return s.activeProviderID
 }
-
-// Routes：{ ...data.routes }
-func (s *Store) Routes() *u.Obj { return u.NewObj() }
-
-// List：list()
-func (s *Store) List() []any { return []any{} }
-
-// Usage：usage 对象副本
-func (s *Store) Usage() any { return u.NewObj() }
 
 // SetActive：setActive(id | undefined, model?)；id 为 u.Undefined 表示回到环境变量默认
 func (s *Store) SetActive(id any, _ any) error {

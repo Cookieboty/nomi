@@ -15,6 +15,14 @@ type PromptCompleteFunc func(ctx context.Context, system, user string) (string, 
 
 var nlGithubWordRE = regexp.MustCompile(`\b(pr|prs|pull request|pull requests|github|issue|issues)\b`)
 
+func defaultBotCapabilities() CapabilityGrant {
+	f := false
+	return CapabilityGrant{
+		Delegation: &f,
+		ProjectOps: &f,
+	}
+}
+
 // CompilePromptToDAG compiles a natural-language Bot description into a validated PlaybookDAG BotSpec.
 // If complete is nil or returns non-JSON/invalid DAG, it falls back deterministically and records a warning.
 func CompilePromptToDAG(ctx context.Context, prompt string, complete PromptCompleteFunc) (BotSpec, ValidationResult, error) {
@@ -50,7 +58,7 @@ Required node configs:
 			spec.Enabled = false
 			spec.Source = "user"
 			// Never trust LLM-generated capabilities (paths, tools, custom agents, or connections).
-			spec.Capabilities = CapabilityGrant{}
+			spec.Capabilities = defaultBotCapabilities()
 			spec.Workflows = nil
 			cron := dailyClock(prompt)
 			if cron != "" && len(spec.Triggers) == 1 && spec.Triggers[0].Kind == "schedule" {
@@ -60,6 +68,8 @@ Required node configs:
 			val := ValidateDAG(spec.Playbook, spec.Budget, spec.Capabilities)
 			if cron != "" && (len(spec.Triggers) != 1 || spec.Triggers[0].Kind != "schedule" || !spec.Triggers[0].Enabled) {
 				fallbackReason = "model missed the requested schedule"
+			} else if val.Valid && !DAGHasExecutableSteps(spec.Playbook) {
+				fallbackReason = "generated workflow has no executable steps after trigger"
 			} else if val.Valid {
 				return spec, val, nil
 			} else if len(val.Issues) > 0 {
@@ -82,6 +92,40 @@ Required node configs:
 		Message:  "Used heuristic DAG template: " + fallbackReason,
 	})
 	return spec, val, nil
+}
+
+// PreviewCompiledSpec parses and validates a raw LLM/CLI BotSpec JSON response without falling back,
+// returning a human-readable reason if it fails JSON decoding, schedule checks, or DAG validation.
+func PreviewCompiledSpec(prompt, raw string) (ValidationResult, string, bool) {
+	spec, ok := parseCompiledSpec(raw)
+	if !ok {
+		return ValidationResult{}, "invalid JSON BotSpec", false
+	}
+	spec.ID = "bot-preview"
+	spec.Enabled = false
+	spec.Source = "user"
+	spec.Capabilities = defaultBotCapabilities()
+	spec.Workflows = nil
+	cron := dailyClock(prompt)
+	if cron != "" && len(spec.Triggers) == 1 && spec.Triggers[0].Kind == "schedule" {
+		spec.Triggers[0].Config = map[string]any{"cron": cron}
+	}
+	spec.NormalizeDefaults()
+	val := ValidateDAG(spec.Playbook, spec.Budget, spec.Capabilities)
+	if cron != "" && (len(spec.Triggers) != 1 || spec.Triggers[0].Kind != "schedule" || !spec.Triggers[0].Enabled) {
+		return val, "model missed the requested schedule", false
+	}
+	if !val.Valid {
+		reason := "DAG validation failed"
+		if len(val.Issues) > 0 {
+			reason = val.Issues[0].Message
+		}
+		return val, reason, false
+	}
+	if !DAGHasExecutableSteps(spec.Playbook) {
+		return val, "generated workflow has no executable steps after trigger", false
+	}
+	return val, "", true
 }
 
 func parseCompiledSpec(raw string) (BotSpec, bool) {
@@ -253,6 +297,7 @@ func heuristicBotFromPrompt(prompt string) BotSpec {
 		Source:         "user",
 		Triggers:       []TriggerSpec{{ID: "tr1", Kind: triggerKind, Enabled: true, Config: config}},
 		SchedulePolicy: SchedulePolicy{Mode: schedMode, MaxConcurrency: 3},
+		Capabilities:   defaultBotCapabilities(),
 		Playbook: PlaybookDAG{
 			SchemaVersion: 1,
 			Nodes:         nodes,

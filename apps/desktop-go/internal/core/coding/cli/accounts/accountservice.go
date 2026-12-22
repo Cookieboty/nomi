@@ -1,6 +1,7 @@
 package accounts
 
 import (
+	"context"
 	"os"
 	"path/filepath"
 	"strings"
@@ -68,8 +69,8 @@ type ServiceDeps struct {
 	Procs func() []ProcRow
 	// KillPid：删除时用户选择「结束这些进程」才用（nodeproc.KillPid）
 	KillPid func(pid int, signal string) error
-	// Sleep：等被结束的进程退出（测试注入；nil = time.Sleep，锁外睡）
-	Sleep func(ms int)
+	Sleep           func(ms int)
+	CompleteGateway func(ctx context.Context, provider, model *string, system, userJSON string) (string, error)
 }
 
 // RemoveOpts：Force = 读不到是否有进程在用时也删除；StopExternal = 先结束 Nomi 之外还在用这个账号的 CLI 进程再删除，
@@ -122,6 +123,7 @@ type AccountService struct {
 	data       *storeT
 	sessions   *sessionMapT
 	initNotify bool
+	suggestSem chan struct{}
 }
 
 // NewAccountService = new AccountService(d)（mkdirSync root）。
@@ -129,7 +131,7 @@ func NewAccountService(d ServiceDeps) (*AccountService, error) {
 	if err := os.MkdirAll(d.Root, 0o777); err != nil {
 		return nil, jsThrow("Error", nodefs.Message(err, "mkdir", d.Root))
 	}
-	return &AccountService{d: d}, nil
+	return &AccountService{d: d, suggestSem: make(chan struct{}, 1)}, nil
 }
 
 func (s *AccountService) now() float64 {
@@ -138,16 +140,13 @@ func (s *AccountService) now() float64 {
 	}
 	return float64(time.Now().UnixMilli())
 }
-
 func (s *AccountService) env() *util.Obj {
 	if s.d.Env != nil {
 		return s.d.Env
 	}
 	return usage.ProcessEnv()
 }
-
 func (s *AccountService) file() string { return filepath.Join(s.d.Root, storeFile) }
-
 func (s *AccountService) platform() string {
 	if s.d.Platform != "" {
 		return s.d.Platform

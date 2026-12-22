@@ -109,7 +109,6 @@ export const RiveCanvas: React.FC<RiveCanvasProps> = ({
       if (settled) return;
       settled = true;
       clearTimeout(loadTimer);
-      console.error('[rive] unavailable, falling back to the layered 2D renderer:', reason);
       setError(reason);
       onFailureRef.current?.(reason);
     };
@@ -133,10 +132,30 @@ export const RiveCanvas: React.FC<RiveCanvasProps> = ({
       // Windows may dispatch resize while a transparent window is only moving.
       // Rebuilding Rive's surface for an unchanged viewport is expensive and
       // accumulates enough work to delay animation and voice playback.
-      if (rive && (forceSurface || changed)) rive.resizeDrawingSurfaceToCanvas();
+      if (rive && (forceSurface || changed)) {
+        const dpr = Math.min(window.devicePixelRatio || 1, 2);
+        rive.resizeDrawingSurfaceToCanvas(dpr);
+      }
       geomCacheRef.current.dirty = true;
     };
     place();
+    let idleTimer: ReturnType<typeof setTimeout> | undefined;
+    let paused = false;
+    const IDLE_PAUSE_MS = 15_000;
+    const pauseRive = () => {
+      if (!rive || paused) return;
+      paused = true;
+      rive.pause();
+    };
+    const wakeRive = () => {
+      if (!rive || document.hidden) return;
+      clearTimeout(idleTimer);
+      if (paused) {
+        paused = false;
+        rive.play();
+      }
+      idleTimer = setTimeout(pauseRive, IDLE_PAUSE_MS);
+    };
     try {
       rive = new Rive({
         src: resolvedSrc,
@@ -153,7 +172,7 @@ export const RiveCanvas: React.FC<RiveCanvasProps> = ({
           // The first load must initialize the drawing surface even though the
           // CSS viewport was measured before Rive existed.
           place(true);
-          const backend = createRiveBackend(() => rive?.viewModelInstance);
+          const backend = createRiveBackend(() => rive?.viewModelInstance, { onWake: wakeRive });
           detach = runtime.registry.attach(backend);
           if (debugHandles) {
             (globalThis as { __nomiMascot?: unknown }).__nomiMascot = backend;
@@ -177,17 +196,38 @@ export const RiveCanvas: React.FC<RiveCanvasProps> = ({
     } catch (e) {
       fail(`Rive init failed: ${e instanceof Error ? e.message : String(e)}`);
     }
-    const onWindowResize = () => place();
+    const onVisibilityChange = () => {
+      if (document.hidden) {
+        clearTimeout(idleTimer);
+        pauseRive();
+      } else {
+        wakeRive();
+      }
+    };
+    const onWindowResize = () => {
+      place();
+      wakeRive();
+    };
     const onObservedResize = () => place();
     const ro = new ResizeObserver(onObservedResize);
     ro.observe(wrap);
     // window resize events fire before the next frame's rAF callbacks (ResizeObserver runs after
     // them), so the canvas is already placed when the interaction loop reads the geometry
     window.addEventListener('resize', onWindowResize);
+    window.addEventListener('pointermove', wakeRive, { passive: true });
+    window.addEventListener('pointerdown', wakeRive, { passive: true });
+    window.addEventListener('wheel', wakeRive, { passive: true });
+    document.addEventListener('visibilitychange', onVisibilityChange);
+    idleTimer = setTimeout(pauseRive, IDLE_PAUSE_MS);
     return () => {
       settled = true;
       clearTimeout(loadTimer);
+      clearTimeout(idleTimer);
       window.removeEventListener('resize', onWindowResize);
+      window.removeEventListener('pointermove', wakeRive);
+      window.removeEventListener('pointerdown', wakeRive);
+      window.removeEventListener('wheel', wakeRive);
+      document.removeEventListener('visibilitychange', onVisibilityChange);
       ro.disconnect();
       detach?.();
       rive?.cleanup();

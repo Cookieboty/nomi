@@ -99,17 +99,19 @@ export const FileContextMenu: React.FC<{
   // 贴着鼠标放，超出视口就往回收（不产生滚动条）
   useLayoutEffect(() => {
     if (!state) {
-      setPos(null);
+      queueMicrotask(() => setPos(null));
       return;
     }
     const el = ref.current;
     const w = el?.offsetWidth ?? 210;
     const h = el?.offsetHeight ?? 160;
     const margin = 8;
-    setPos({
-      left: Math.max(margin, Math.min(state.x, window.innerWidth - w - margin)),
-      top: Math.max(margin, Math.min(state.y, window.innerHeight - h - margin)),
-    });
+    queueMicrotask(() =>
+      setPos({
+        left: Math.max(margin, Math.min(state.x, window.innerWidth - w - margin)),
+        top: Math.max(margin, Math.min(state.y, window.innerHeight - h - margin)),
+      }),
+    );
   }, [state]);
 
   useEffect(() => {

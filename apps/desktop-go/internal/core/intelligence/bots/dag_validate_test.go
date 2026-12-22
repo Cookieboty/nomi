@@ -150,3 +150,47 @@ func TestValidateDAGRejectsNegativeComputerActionBudget(t *testing.T) {
 		t.Fatalf("expected invalid_computer_policy, got %+v", res)
 	}
 }
+
+func TestValidateDAGWarnsNoExecutableStepsAndChecksReachability(t *testing.T) {
+	budget := BudgetPolicy{MaxStepsPerRun: 20, MaxHops: 5}
+
+	triggerOnly := PlaybookDAG{
+		Nodes: []DAGNode{{ID: "t", Type: NodeTrigger}},
+	}
+	res := ValidateDAG(triggerOnly, budget, CapabilityGrant{})
+	if !res.Valid || !hasIssueCode(res, "no_executable_steps") {
+		t.Fatalf("expected valid DAG with no_executable_steps warning for trigger-only DAG, got %+v", res)
+	}
+	if DAGHasExecutableSteps(triggerOnly) {
+		t.Fatal("expected DAGHasExecutableSteps=false for trigger-only DAG")
+	}
+
+	disconnected := PlaybookDAG{
+		Nodes: []DAGNode{
+			{ID: "t", Type: NodeTrigger},
+			{ID: "l", Type: NodeLLM, Config: map[string]any{"prompt": "hi"}},
+		},
+	}
+	res = ValidateDAG(disconnected, budget, CapabilityGrant{})
+	if !res.Valid || !hasIssueCode(res, "no_executable_steps") || !hasIssueCode(res, "unreachable_node") {
+		t.Fatalf("expected no_executable_steps and unreachable_node warnings for disconnected DAG, got %+v", res)
+	}
+	if DAGHasExecutableSteps(disconnected) {
+		t.Fatal("expected DAGHasExecutableSteps=false for disconnected DAG")
+	}
+
+	connected := PlaybookDAG{
+		Nodes: []DAGNode{
+			{ID: "t", Type: NodeTrigger},
+			{ID: "l", Type: NodeLLM, Config: map[string]any{"prompt": "hi"}},
+		},
+		Edges: []DAGEdge{{ID: "e1", Source: "t", Target: "l"}},
+	}
+	res = ValidateDAG(connected, budget, CapabilityGrant{})
+	if !res.Valid || hasIssueCode(res, "no_executable_steps") {
+		t.Fatalf("expected no no_executable_steps warning for connected DAG, got %+v", res)
+	}
+	if !DAGHasExecutableSteps(connected) {
+		t.Fatal("expected DAGHasExecutableSteps=true for connected DAG")
+	}
+}

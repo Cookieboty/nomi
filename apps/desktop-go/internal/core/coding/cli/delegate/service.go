@@ -25,19 +25,18 @@ import (
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/coding/cli/sandbox"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/foundation/deps"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/foundation/utils"
-	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/intelligence/tasks"
+	tasks "github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/foundation/taskmodel"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/workspace/desktop"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/jsutil"
 )
 
-// cliName：委派结果里的执行者名：agents，或派给 Nomi 的后台 Nomi
-var cliName = func() map[string]string {
-	m := map[string]string{"nomi": "后台的 Nomi"}
-	for _, id := range builtin.Ordered {
-		m[id] = builtin.DisplayName(id)
+// cliNameOf resolves executor display names dynamically so declarative ACP plugins work.
+func cliNameOf(id string) string {
+	if id == "nomi" {
+		return "后台的 Nomi"
 	}
-	return m
-}()
+	return builtin.DisplayName(id)
+}
 
 // PinTTL：/agent 钉住的有效期
 const PinTTL = 10 * 60_000

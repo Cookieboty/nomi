@@ -8,7 +8,7 @@ import (
 	"time"
 
 	tr "github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/i18n"
-	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/intelligence/tasks"
+	tasks "github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/foundation/taskmodel"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/jsutil"
 )
 
@@ -138,11 +138,11 @@ func (s *Service) resultFromTask(rec *tasks.Record) *util.Obj {
 		}
 		summary = Untrusted(sum)
 	case task.Status == tasks.StatusQueued:
-		summary = cliName[cli] + " 的任务在排队（同时运行的任务已满），轮到后自动开始：" + slice(task.Goal, 80)
+		summary = cliNameOf(cli) + " 的任务在排队（同时运行的任务已满），轮到后自动开始：" + slice(task.Goal, 80)
 	case hasWaiting:
-		summary = cliName[cli] + " 停下来等用户处理（在任务页）：" + waiting
+		summary = cliNameOf(cli) + " 停下来等用户处理（在任务页）：" + waiting
 	default:
-		summary = cliName[cli] + " 仍在后台执行：" + slice(task.Goal, 80)
+		summary = cliNameOf(cli) + " 仍在后台执行：" + slice(task.Goal, 80)
 	}
 	res := util.NewObj("taskId", task.ID, "cli", cli, "status", status, "background", true)
 	if status == "cancelled" {

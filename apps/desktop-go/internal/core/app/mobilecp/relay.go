@@ -107,6 +107,8 @@ func setRelayBackoff(min, max, stable time.Duration) {
 // relayScheduler：正在连的 worker（设备 id → 叫停它的通道）
 type relayScheduler struct {
 	mu      sync.Mutex
+	wg      sync.WaitGroup
+	closed  bool
 	workers map[string]chan struct{}
 	// status：每个 worker 最近一次的连接结果（设备 id → 状态），给设置页看；worker 叫停时一起删
 	status map[string]relayWorkerStatus
@@ -189,14 +191,43 @@ func (s *Service) refreshRelay() {
 			delete(sch.status, id)
 		}
 	}
+	// Stop may have changed the desired state while the device and pairing
+	// records were being read. Recheck at the same scheduler boundary that
+	// protects WaitGroup.Add so no worker can be registered after shutdown.
+	s.mu.Lock()
+	stillDesired := s.enabled && !s.stopped && s.relay.Enabled && s.relay.URL != ""
+	s.mu.Unlock()
+	if !stillDesired || sch.closed {
+		want = nil
+	}
 	for id, target := range want {
 		if _, ok := sch.workers[id]; ok {
 			continue // 已经在连了（设置里的地址会由它自己的下一次重连跟上）
 		}
 		stop := make(chan struct{})
 		sch.workers[id] = stop
-		go s.runRelayWorker(target, stop)
+		sch.wg.Add(1)
+		go func(t relayTarget, ch chan struct{}) {
+			defer sch.wg.Done()
+			s.runRelayWorker(t, ch)
+		}(target, stop)
 	}
+}
+
+func (s *Service) waitRelayBounded(timeout time.Duration) {
+	s.mu.Lock()
+	sch := s.relaySched
+	s.mu.Unlock()
+	if sch == nil {
+		return
+	}
+	// Mark closed under sch.mu so refreshRelay cannot call wg.Add after we
+	// start waiting, then wait outside the lock so exiting workers calling
+	// setRelayStatus are never stalled until timeout.
+	sch.mu.Lock()
+	sch.closed = true
+	sch.mu.Unlock()
+	waitWGBounded(&sch.wg, timeout)
 }
 
 // relays：调度表

@@ -17,8 +17,8 @@ import (
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/coding/cli/delegate"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/coding/cli/harness"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/coding/cli/sandbox"
-	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/coding/codingcli"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/codinghandlers"
+	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/intelligence/bots/botrt"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/intelligence/tasks"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/provider/gwstore"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/shellhandlers"
@@ -167,7 +167,7 @@ var _ delegate.Harness = delegateHarness{}
 // 账号（AccountService）提供 history 的 accountLabel / sessionAccount；网关提供 delegate 的 harnessGateway（defaults / models）
 // 与 history 的 gatewaySession = gateway.servedSession（gw 为 nil 时依赖为空，可选）；
 // history.delete permanently removes validated native session files after process exit.
-func wireCoding(router *contract.Router, userData string, plugins *cli.CliPluginHost, d *desktop.Service, gw *gwstore.Service, reg tools.Registry, taskSvc *tasks.Service, onCliUpdated ...func(string)) func() {
+func wireCoding(router *contract.Router, userData string, conv *convstore.Store, plugins *cli.CliPluginHost, d *desktop.Service, gw *gwstore.Service, reg tools.Registry, taskSvc *tasks.Service, setCliAvail func(func() bool), onCliUpdated ...func(string)) func() {
 	o, acc := harnessOrch, harnessAccounts
 	var updates *cli.CliUpdateService
 	var err error
@@ -242,7 +242,16 @@ func wireCoding(router *contract.Router, userData string, plugins *cli.CliPlugin
 		},
 		// 内存守护正扣着新的 agent 时：同步委派等缓解（后台 Nomi 里）或改成后台委派（前台对话里）
 		MemoryCritical:           fleetHolding,
-		ConvBridge:               newBotConvBridge(userData, router),
+		ConvBridge:               botrt.NewConvBridge(userData, conv, router, func(convID string) bool {
+			if mc := worktreeMainchatRef.Load(); mc != nil {
+				for _, c := range mc.ActiveWritingConversations() {
+					if c.ConversationID == convID {
+						return true
+					}
+				}
+			}
+			return false
+		}),
 		HasOfficialAccount:       hasOfficialAcc,
 		DefaultOfficialAccountID: defaultOfficialAcc,
 		HasLocalLogin:            func(k string) bool { return cli.DetectLocalLogin(k, "") },
@@ -310,7 +319,9 @@ func wireCoding(router *contract.Router, userData string, plugins *cli.CliPlugin
 		})
 	}
 	// 提示词与工具门控按「现在有没有能委派的 agent」走（没有时 Nomi 自己写代码、跑命令）
-	codingcli.Set(dlg.CliAvailable)
+	if setCliAvail != nil {
+		setCliAvail(dlg.CliAvailable)
+	}
 	// DesktopToolsPlugin：delegate.tools() 覆盖 registerIgTools 的占位（保持插入位置），dangerous 未声明
 	if reg != nil {
 		for _, def := range igtools.WithDangerousUnset(dlg.Tools()) {
@@ -319,7 +330,11 @@ func wireCoding(router *contract.Router, userData string, plugins *cli.CliPlugin
 	}
 	history := cli.NewSessionHistoryService(cli.SessionHistoryDeps{
 		OnPermanentDelete: func(backend, session, tabID string) error {
-			return convstore.New(userData).DeleteNativeAttachments(backend, session, tabID, shellhandlers.OnConversationResourcesDeleted)
+			store := conv
+			if store == nil {
+				store = convstore.New(userData)
+			}
+			return store.DeleteNativeAttachments(backend, session, tabID, shellhandlers.OnConversationResourcesDeleted)
 		},
 		ImageStore:     &cli.MessageImageStore{ChatRoot: filepath.Join(userData, "chat"), DirOK: cliImageDirectoryAllowed},
 		Logger:         historyLog{},

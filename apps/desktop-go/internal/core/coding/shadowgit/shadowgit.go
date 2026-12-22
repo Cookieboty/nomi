@@ -1,6 +1,7 @@
 package shadowgit
 
 import (
+	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/procbox"
 	"bytes"
 	"context"
 	"crypto/sha256"
@@ -150,7 +151,7 @@ func runGit(ctx context.Context, env []string, workTree string, stdin []byte, ar
 		ctx = context.Background()
 	}
 	cmd := exec.CommandContext(ctx, "git", args...)
-	hideWindow(cmd)
+	procbox.HideWindow(cmd)
 	cmd.Dir = workTree
 	cmd.Env = env
 	if stdin != nil {

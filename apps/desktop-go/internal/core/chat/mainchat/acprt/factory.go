@@ -7,15 +7,14 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"runtime"
 	"slices"
 	"strings"
 
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/cliplugins/builtin"
-	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/cliplugins/catalog"
 	cr "github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/chat/conversationruntime"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/chat/mainchat/runtimecache"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/coding/cli"
+	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/coding/clisession"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/jsutil"
 )
 
@@ -133,53 +132,11 @@ func New(backendID string, resolve func(string) (Config, error)) *Factory {
 	}
 }
 
-// DefaultConfig performs metadata-only discovery using PATH and default home dirs.
+// DefaultConfig performs metadata-only discovery using shared clisession.ResolveAcpPaths.
 func DefaultConfig(backendID, cwd string) (Config, error) {
-	if !builtin.UsesAcp(backendID) {
-		return Config{}, fmt.Errorf("%q is not a builtin ACP CLI", backendID)
-	}
-	home, homeErr := os.UserHomeDir()
-	executable := cli.DiscoverBuiltinExecutable(backendID, func() string {
-		if homeErr != nil || home == "" {
-			return ""
-		}
-		var dirs []string
-		if runtime.GOOS == "windows" {
-			localAppData := strings.TrimSpace(os.Getenv("LOCALAPPDATA"))
-			if localAppData == "" {
-				localAppData = filepath.Join(home, "AppData", "Local")
-			}
-			dirs = []string{
-				filepath.Join(localAppData, "agy", "bin"),
-				filepath.Join(localAppData, "cursor-agent"),
-				filepath.Join(home, ".cursor", "bin"),
-				filepath.Join(home, ".local", "bin"),
-			}
-		} else {
-			dirs = []string{
-				filepath.Join(home, ".cursor", "bin"),
-				filepath.Join(home, ".local", "bin"),
-			}
-		}
-		return cli.FindBinInDirs(backendID, dirs)
-	})
-	if executable == "" {
-		return Config{}, fmt.Errorf("%s executable not found on PATH", builtin.FullName(backendID))
-	}
-	if homeErr != nil {
-		return Config{}, homeErr
-	}
-	cfgDir := ""
-	if envVar := builtin.HomeEnv(backendID); envVar != "" {
-		cfgDir = os.Getenv(envVar)
-	}
-	if cfgDir == "" {
-		homeDirs := catalog.HostList(backendID, "homeDirs")
-		if len(homeDirs) > 0 && homeDirs[0] != "" {
-			cfgDir = filepath.Join(home, homeDirs[0])
-		} else {
-			cfgDir = filepath.Join(home, "."+backendID)
-		}
+	executable, cfgDir, err := clisession.ResolveAcpPaths(backendID)
+	if err != nil {
+		return Config{}, err
 	}
 	return Config{
 		BackendID:  backendID,

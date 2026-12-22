@@ -12,6 +12,8 @@ import {
 import '@xyflow/react/dist/style.css';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 
+import { hasExecutableSteps } from '../botDefaults';
+
 import { BotFlowNode } from './BotFlowNode';
 import styles from './DagEditor.module.css';
 import { DagToolbar } from './DagToolbar';
@@ -47,6 +49,7 @@ export interface DagEditorProps {
   onReplayFromStep?: (nodeId: string) => void;
   onOpenHITL?: () => void;
   onExitXRay?: () => void;
+  onRepairExecutableStep?: () => void;
 }
 
 const DagCanvasInner: React.FC<DagEditorProps> = ({
@@ -64,6 +67,7 @@ const DagCanvasInner: React.FC<DagEditorProps> = ({
   onReplayFromStep,
   onOpenHITL,
   onExitXRay,
+  onRepairExecutableStep,
 }) => {
   useLocale();
   const [viewMode, setViewMode] = useState<'canvas' | 'yaml'>('canvas');
@@ -73,8 +77,6 @@ const DagCanvasInner: React.FC<DagEditorProps> = ({
   const [showIssues, setShowIssues] = useState(false);
   const [nlPrompt, setNlPrompt] = useState('');
 
-  const dagRef = useRef(dag);
-  dagRef.current = dag;
   const dagSig = useMemo(() => JSON.stringify(dag), [dag]);
 
   const {
@@ -103,20 +105,26 @@ const DagCanvasInner: React.FC<DagEditorProps> = ({
   }, [isInteractiveXRay]);
 
   const runId = runDetail?.run.id ?? null;
-  const runDetailRef = useRef(runDetail);
-  runDetailRef.current = runDetail;
-
+  const autoFocusedRunIdRef = useRef<string | null>(null);
+  const lastYamlSyncKeyRef = useRef<string>('');
   useEffect(() => {
+    // Reset local inspector state in the same commit as the selected bot change.
     setSelectedNodeId(null);
     setDragPos({});
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     setShowIssues(false);
+    autoFocusedRunIdRef.current = null;
   }, [botId, setSelectedNodeId, setDragPos]);
 
   useEffect(() => {
-    if (!runId) return;
-    const detail = runDetailRef.current;
+    if (!runId) {
+      autoFocusedRunIdRef.current = null;
+      return;
+    }
+    if (autoFocusedRunIdRef.current === runId) return;
+    const detail = runDetail;
     if (!detail || detail.checkpoints.length === 0) return;
-    const validIds = new Set(dagRef.current.nodes.map((n) => n.id));
+    const validIds = new Set(dag.nodes.map((n) => n.id));
     const ordered = [...detail.checkpoints]
       .filter((c) => validIds.has(c.nodeId))
       .sort((a, b) => (a.startedAt ?? 0) - (b.startedAt ?? 0));
@@ -125,13 +133,19 @@ const DagCanvasInner: React.FC<DagEditorProps> = ({
       ordered.find((c) => c.status === 'failed') ??
       ordered.find((c) => c.status === 'waiting_approval' || c.status === 'running') ??
       ordered[ordered.length - 1];
+    autoFocusedRunIdRef.current = runId;
+    // X-Ray selection is derived from the current checkpoint once per runId so polling never steals focus.
     setSelectedNodeId(preferred.nodeId);
-  }, [runId, setSelectedNodeId]);
+  }, [runId, runDetail, dag.nodes, setSelectedNodeId]);
 
   useEffect(() => {
-    setYamlDraft(playbookToYaml(dagRef.current));
+    const syncKey = `${botId ?? ''}:${dagSig}`;
+    if (lastYamlSyncKeyRef.current === syncKey) return;
+    lastYamlSyncKeyRef.current = syncKey;
+    // Keep the YAML editor synchronized before the next assertion/paint after a bot switch.
+    setYamlDraft(playbookToYaml(dag));
     setYamlError('');
-  }, [botId, dagSig]);
+  }, [botId, dag, dagSig]);
 
   useEffect(() => {
     if (!selectedNodeId) return;
@@ -151,10 +165,27 @@ const DagCanvasInner: React.FC<DagEditorProps> = ({
       selectedNode ? runDetail?.checkpoints.find((c) => c.nodeId === selectedNode.id) : undefined,
     [runDetail, selectedNode],
   );
+  const missingExecutableStep = useMemo(() => !hasExecutableSteps(dag), [dag]);
   const errorIssues = useMemo(
     () => validationIssues.filter((i) => i.severity === 'error'),
     [validationIssues],
   );
+  const warningIssues = useMemo(() => {
+    const warnings = validationIssues.filter((i) => i.severity === 'warning');
+    if (missingExecutableStep && !warnings.some((i) => i.code === 'no_executable_steps')) {
+      const triggerNodeId = dag.nodes.find((n) => n.type === 'trigger')?.id;
+      return [
+        ...warnings,
+        {
+          severity: 'warning',
+          nodeId: triggerNodeId,
+          code: 'no_executable_steps',
+          message: String(t('ui.bots.dag-no-executable-steps')),
+        },
+      ];
+    }
+    return warnings;
+  }, [dag.nodes, missingExecutableStep, validationIssues]);
 
   const applyYamlDraft = () => {
     try {
@@ -189,6 +220,8 @@ const DagCanvasInner: React.FC<DagEditorProps> = ({
         viewMode={viewMode}
         paletteOpen={paletteOpen}
         errorIssues={errorIssues}
+        warningIssues={warningIssues}
+        missingExecutableStep={missingExecutableStep}
         showIssues={showIssues}
         onTogglePalette={() => setPaletteOpen((v) => !v)}
         onToggleIssues={() => setShowIssues((v) => !v)}
@@ -196,6 +229,7 @@ const DagCanvasInner: React.FC<DagEditorProps> = ({
         onSwitchMode={switchMode}
         onSave={onSave}
         onTestRun={onTestRun}
+        onRepairExecutableStep={onRepairExecutableStep}
         onFocusNode={(nodeId) => setSelectedNodeId(nodeId)}
       />
 
@@ -284,6 +318,7 @@ const DagCanvasInner: React.FC<DagEditorProps> = ({
 
           {selectedNode && (
             <NodeInspector
+              key={`${selectedNode.id}:${isInteractiveXRay ? 'xray' : 'config'}:${Boolean(selectedCheckpoint)}`}
               node={selectedNode}
               allNodes={dag.nodes}
               checkpoint={selectedCheckpoint}

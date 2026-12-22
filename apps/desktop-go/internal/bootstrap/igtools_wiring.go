@@ -4,8 +4,10 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"strings"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/chat/chatassets"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/chat/convassets"
+	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/chat/convstore"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/coding/cli/harness"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/provider/gwstore"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/gateway/media"
@@ -92,7 +94,7 @@ var delegateToolNames = []string{"delegate_to_cli", "delegate_to_nomi", "delegat
 // registerIgTools = createIgPluginHost 的插件顺序：ToolsBuiltin → UserPreferenceMemory → CompanionTools → DesktopTools
 func registerIgTools(browser igtools.AgentBrowser, r tools.Registry, profile *aifacade.ProfileStore, fac **aifacade.Facade,
 	kb *knowledge.Service, mem *memory.Service, ext *extensions.Service, d *desktop.Service,
-	image igtools.ImageDeps, ts *tasks.Service, conns *connections.Service, assets *convassets.Store, userData string) {
+	image igtools.ImageDeps, ts *tasks.Service, conns *connections.Service, assets *convassets.Store, userData string, sharedConv ...*convstore.Store) {
 	defs := igtools.BuiltinTools(igtools.Env{})
 	// 多步任务的计划清单（长任务自动续轮时靠它记住做到哪）
 	defs = append(defs, igtools.PlanTool())
@@ -108,7 +110,7 @@ func registerIgTools(browser igtools.AgentBrowser, r tools.Registry, profile *ai
 		broker := d.Broker
 		deps := igtools.DeskDepsFor(d, func() []string { return desktopShellEnv(broker) })
 		deps.Browser = browser
-		deps.ConversationFiles = conversationFiles(userData, assets)
+		deps.ConversationFiles = conversationFiles(userData, assets, sharedConv...)
 		if computerSvc != nil {
 			deps.Computer = computerSvc
 			deps.ComputerVision = computerVision
@@ -184,7 +186,11 @@ func registerIgTools(browser igtools.AgentBrowser, r tools.Registry, profile *ai
 				if gate == nil || gate(turn) {
 					return true
 				}
-				refs, err := assets.List(turn.ConversationID)
+				if strings.Contains(turn.ConvoText, "attachment:") {
+					return true
+				}
+				owner, _ := convassets.ResolveOwner(turn.ConversationID)
+				refs, err := assets.List(owner)
 				return err == nil && len(refs) > 0
 			}
 		}
@@ -214,13 +220,13 @@ func markExternalReads(defs []tools.Definition, mark func(context.Context)) []to
 	return defs
 }
 
-// desktopShellEnv = cliChildEnv(false)：工作区命令与 agent 标签同一套环境（凭据类变量同样不继承）
+// desktopShellEnv = cliChildEnv：工作区命令与 agent 标签同一套环境（凭据类变量同样不继承）
 func desktopShellEnv(b *desktop.PermissionBroker) []string {
 	var allow []string
 	if b != nil {
 		allow = b.CliEnvAllow()
 	}
-	o := harness.CliChildEnv(false, nil, allow)
+	o := harness.CliChildEnv(nil, allow)
 	var env []string
 	for _, k := range o.Keys() {
 		if v, ok := o.Get(k).(string); ok {

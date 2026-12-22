@@ -104,6 +104,17 @@ const (
 	SafeModeDeny            = "deny"
 )
 
+// BotRuntimeSpec pins a Bot's default execution runtime (Nomi gateway model or builtin CLI).
+type BotRuntimeSpec struct {
+	Kind            string `json:"kind"` // "nomi" | "cli"
+	ModelRef        string `json:"modelRef,omitempty"`
+	Cli             string `json:"cli,omitempty"`
+	Source          string `json:"source,omitempty"` // "local" | "official" | "thirdParty"
+	AccountID       string `json:"accountId,omitempty"`
+	Model           string `json:"model,omitempty"`
+	ReasoningEffort string `json:"reasoningEffort,omitempty"`
+}
+
 // BotSpec declares a durable Bot actor, its triggers, schedule policy, PlaybookDAG,
 // capability grants, ledger schema, and budget guardrails.
 type BotSpec struct {
@@ -115,6 +126,7 @@ type BotSpec struct {
 	Enabled        bool            `json:"enabled"`
 	Source         string          `json:"source"` // user | plugin:<id> | template:<id>
 	Version        int             `json:"version"`
+	Runtime        *BotRuntimeSpec `json:"runtime,omitempty"`
 	Triggers       []TriggerSpec   `json:"triggers"`
 	SchedulePolicy SchedulePolicy  `json:"schedulePolicy"`
 	Playbook       PlaybookDAG     `json:"playbook"`
@@ -198,7 +210,9 @@ type ConnectionGrant struct {
 type SafeOutputRule struct {
 	Action           string `json:"action"`
 	Mode             string `json:"mode"` // auto | require_approval | deny
-	AllowWhenTainted bool   `json:"allowWhenTainted,omitempty"`
+	// AllowWhenTainted is deprecated and retained only for schema compatibility;
+	// it is ignored under the Spec §3.4 taint escalation invariant.
+	AllowWhenTainted bool `json:"allowWhenTainted,omitempty"`
 }
 
 type ComputerPolicy struct {
@@ -290,6 +304,7 @@ func (r BotRun) ToUpdatedEvent() RunUpdatedEvent {
 type PlaybookSnapshot struct {
 	WorkflowID   string          `json:"workflowId,omitempty"`
 	WorkflowName string          `json:"workflowName,omitempty"`
+	Runtime      *BotRuntimeSpec `json:"runtime,omitempty"`
 	Playbook     PlaybookDAG     `json:"playbook"`
 	Capabilities CapabilityGrant `json:"capabilities"`
 	Budget       BudgetPolicy    `json:"budget"`
@@ -320,6 +335,7 @@ type LedgerRecord struct {
 	Data      map[string]any `json:"data,omitempty"`
 	Tags      []string       `json:"tags,omitempty"`
 	LastRunID string         `json:"lastRunId,omitempty"`
+	Tainted   bool           `json:"tainted,omitempty"`
 	Version   int            `json:"version"`
 	CreatedAt int64          `json:"createdAt"`
 	UpdatedAt int64          `json:"updatedAt"`

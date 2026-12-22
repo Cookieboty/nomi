@@ -554,6 +554,7 @@ export function shoulderPlug(img: RigImageSource, g: ArmGeom): CanvasImageSource
 }
 
 const sideFillCache = new WeakMap<object, Record<string, CanvasImageSource | null>>();
+const imageDataCache = new WeakMap<object, ImageData>();
 
 /**
  * Everything opaque on `body` but transparent on `body-noarm` on one side of the torso
@@ -572,13 +573,15 @@ export function bodySideFill(
   let entry: Record<string, CanvasImageSource | null> = sideFillCache.get(key) ?? {};
   const ck = shoulder ? `${side}p${Math.round(radius)}` : side;
   if (entry[ck] !== undefined) return entry[ck] ?? null;
-  if (Object.keys(entry).length >= 16) entry = {};
+  if (Object.keys(entry).length >= 4) entry = {};
   sideFillCache.set(key, entry);
   let out: CanvasImageSource | null;
   try {
     const bw = (body as { width: number }).width;
     const bh = (body as { height: number }).height;
     const mk = (img: RigImageSource) => {
+      const cached = imageDataCache.get(img as object);
+      if (cached && cached.width === bw && cached.height === bh) return cached;
       const c =
         typeof OffscreenCanvas !== 'undefined'
           ? new OffscreenCanvas(bw, bh)
@@ -586,7 +589,9 @@ export function bodySideFill(
       const x = c.getContext('2d', { willReadFrequently: true }) as CanvasRenderingContext2D;
       x.clearRect(0, 0, bw, bh);
       x.drawImage(img as CanvasImageSource, 0, 0);
-      return x.getImageData(0, 0, bw, bh);
+      const data = x.getImageData(0, 0, bw, bh);
+      imageDataCache.set(img as object, data);
+      return data;
     };
     const dBody = mk(body);
     const dNo = mk(bodyNoarm);

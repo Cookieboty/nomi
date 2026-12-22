@@ -27,7 +27,7 @@ export interface FileDiff {
 /** diff 缓存上限：会话聚合每次会按序走完全部编辑调用，上限过小时 LRU 也会整轮失效 */
 export const DIFF_CACHE_MAX = 1000;
 /** 再按键长（写入 / 编辑的整段文件内容）限总量：条数上限挡不住大文件，否则关掉的会话也一直占着几百 MB */
-export const DIFF_CACHE_MAX_CHARS = 16_000_000;
+export const DIFF_CACHE_MAX_CHARS = 2_000_000;
 /**
  * 按参数字符串缓存（LRU：命中时移到末尾，满了淘汰最久未用的）。
  * 不按 ToolCall 对象缓存：reduceTrace 每次都新建调用对象，且运行中的调用会被就地补全。

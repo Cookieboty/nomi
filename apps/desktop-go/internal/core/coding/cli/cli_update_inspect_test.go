@@ -166,7 +166,7 @@ func TestInspectEmitsUpdatedWhenLatestArrives(t *testing.T) {
 	release := make(chan struct{})
 	fetchNpmLatest = func(pkg string, _ int) string {
 		<-release
-		if pkg == NpmPkg["claude"] {
+		if pkg == npmPkgFor("claude") {
 			return "2.2.0"
 		}
 		return "1.0.0"

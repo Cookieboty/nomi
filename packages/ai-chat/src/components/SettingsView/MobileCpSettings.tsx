@@ -434,7 +434,9 @@ export const MobileCpSettings: React.FC = () => {
   const [hostError, setHostError] = useState<string | null>(null);
   const knownDeviceIdsRef = useRef<Set<string> | null>(null);
   const pairModalOpenRef = useRef(false);
-  pairModalOpenRef.current = pairModalOpen;
+  useEffect(() => {
+    pairModalOpenRef.current = pairModalOpen;
+  }, [pairModalOpen]);
   const remoteRef = useRef<HTMLDivElement | null>(null);
 
   const scrollToRemote = useCallback(() => {

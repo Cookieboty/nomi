@@ -7,7 +7,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/app/plugins"
+	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/foundation/pluginport"
 )
 
 type Options struct {
@@ -117,7 +117,7 @@ type Service struct {
 	idxCache      indexFile
 	entries       map[string]StudioDocIndexEntry
 	docDirs       map[string]string
-	pluginStudios []plugins.PluginStudioAsset
+	pluginStudios []pluginport.PluginStudioAsset
 }
 
 func New(opts Options) *Service {
@@ -133,17 +133,17 @@ func New(opts Options) *Service {
 }
 
 // SetPluginStudios records enabled plugin Studio surfaces (A1).
-func (s *Service) SetPluginStudios(assets []plugins.PluginStudioAsset) {
+func (s *Service) SetPluginStudios(assets []pluginport.PluginStudioAsset) {
 	s.mu.Lock()
-	s.pluginStudios = append([]plugins.PluginStudioAsset(nil), assets...)
+	s.pluginStudios = append([]pluginport.PluginStudioAsset(nil), assets...)
 	s.mu.Unlock()
 }
 
 // ListPluginStudios returns a snapshot of enabled plugin Studio surfaces.
-func (s *Service) ListPluginStudios() []plugins.PluginStudioAsset {
+func (s *Service) ListPluginStudios() []pluginport.PluginStudioAsset {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
-	return append([]plugins.PluginStudioAsset(nil), s.pluginStudios...)
+	return append([]pluginport.PluginStudioAsset(nil), s.pluginStudios...)
 }
 
 // SetProjectRootResolver binds or updates the project root resolver after wireProjects completes.

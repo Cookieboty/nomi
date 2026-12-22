@@ -1,7 +1,7 @@
 /** 发文框的属性（从 index.tsx 拆出，控制单文件行数） */
 import type React from 'react';
 
-import type { ComposerDraft, createComposerDraftStore } from '../../services/composerDrafts';
+import type { createComposerDraftStore } from '../../services/composerDrafts';
 import type { HarnessTabMeta } from '../../services/harnessClient';
 import type { ImageAttachment } from '../../services/screenClient';
 import type { SlashBridge } from '../../slash/types';
@@ -105,5 +105,6 @@ export interface MessageInputProps {
   /** 铺满模式下经标签拖放触发主对话插入路径的自定义事件名 */
   dropEvent?: string;
   /** 会话续聊补全候选（CLI 与 Nomi 主对话启用，Bot 不使用） */
+  suggestionTab?: HarnessTabMeta | null; // undefined = 不启用，null = 主对话（含托管 CLI）
   taskCompletions?: readonly CliTaskSuggestion[];
 }

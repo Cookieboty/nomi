@@ -25,7 +25,14 @@ import {
   useAiChatActions,
   useAiChatSelector,
 } from '../../contexts/aiChatStore';
-import { getSmartTitle, setSmartTitle, subscribeSmartTitle } from '../../services/chatPrefs';
+import {
+  getAiSuggestions,
+  setAiSuggestions,
+  subscribeAiSuggestions,
+  getSmartTitle,
+  setSmartTitle,
+  subscribeSmartTitle,
+} from '../../services/chatPrefs';
 import { confirmDialog } from '../ConfirmDialog';
 import { LocalPanel } from '../lazyPanels';
 
@@ -57,6 +64,30 @@ const SmartTitleRow: React.FC = () => {
         onChange={setSmartTitle}
         aria-label={t('ui.chat-settings.smart-chat-titles')}
         data-testid="smart-title-switch"
+      />
+    </SettingRow>
+  );
+};
+
+const AiSuggestionsRow: React.FC = () => {
+  const on = useSyncExternalStore(subscribeAiSuggestions, getAiSuggestions, getAiSuggestions);
+  return (
+    <SettingRow
+      title={
+        <span className={styles.rowTitleLine}>
+          <span className={styles.rowIconTile} data-tone="accent" aria-hidden="true">
+            <Icon icon={Sparkles} size={14} />
+          </span>
+          <span>{t('ui.chat-settings.ai-tab-suggestions')}</span>
+        </span>
+      }
+      description={t('ui.chat-settings.ai-tab-suggestions-desc')}
+    >
+      <Switch
+        checked={on}
+        onChange={setAiSuggestions}
+        aria-label={t('ui.chat-settings.ai-tab-suggestions')}
+        data-testid="ai-tab-suggestions-switch"
       />
     </SettingRow>
   );
@@ -219,6 +250,7 @@ export const PrivacySection: React.FC<{
             </Button>
           </SettingRow>
           <SmartTitleRow />
+          <AiSuggestionsRow />
           <SettingRow
             title={
               <span className={styles.rowTitleLine}>

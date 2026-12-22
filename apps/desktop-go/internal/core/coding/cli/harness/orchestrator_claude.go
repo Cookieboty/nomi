@@ -582,7 +582,7 @@ func (o *Orchestrator) ensureClaudeLive(tab *util.Obj, spawnLaunch *tabLaunch) *
 	if useNode {
 		cmd, args = nodeExecPath(), append([]string{bin}, args...)
 	}
-	child := gate(o.spawnCLI(tabSnap, cmd, args, tabCwd, o.taskEnv(tabSnap, o.childEnv(useNode, sl, nil))))
+	child := gate(o.spawnCLI(tabSnap, cmd, args, tabCwd, o.taskEnv(tabSnap, o.childEnv(sl, nil))))
 	if spawnLaunch != nil {
 		o.watchTabRelease(tabSnap, child)
 	}
@@ -602,7 +602,7 @@ func (o *Orchestrator) ensureClaudeLive(tab *util.Obj, spawnLaunch *tabLaunch) *
 	o.mu.Unlock()
 
 	claudeTabSource := o.sourceOf(tabSnap)
-	claudeLaunchEnv := o.childEnv(false, sl, nil)
+	claudeLaunchEnv := o.childEnv(sl, nil)
 	claudeCfgSettingsPath := filepath.Join(usage.ClaudeConfigDir(o.home, claudeLaunchEnv), "settings.json")
 	var claudeEffortEnv *string
 	if v, ok := claudeLaunchEnv.Get("CLAUDE_CODE_EFFORT_LEVEL").(string); ok {
@@ -1241,7 +1241,7 @@ func (o *Orchestrator) dropRecycledClaude(tabID string, live *claudeLiveSession)
 	}
 	var act teardownActions
 	o.collectTeardownClaudeLiveLocked(tabID, &act, sbxStatus)
-	if len(o.live.claude) == 0 {
+	if len(o.live.claude) == 0 && len(o.live.acp) == 0 && len(o.live.codex) == 0 {
 		o.stopIdleSweepLocked()
 	}
 	o.mu.Unlock()

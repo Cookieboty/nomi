@@ -1,6 +1,7 @@
 package terminal
 
 import (
+	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/procbox"
 	"errors"
 	"os/exec"
 	"runtime"
@@ -35,7 +36,7 @@ func openAt(goos, dir string, look func(string) (string, error), run func(*exec.
 		}
 		// start 起一个独立的 PowerShell 窗口；/D 设它的工作目录（cmd 本身不弹窗）
 		c := exec.Command("cmd.exe", "/c", "start", "", "/D", dir, "powershell.exe", "-NoExit")
-		hideWindow(c)
+		procbox.HideWindow(c)
 		return run(c)
 	default:
 		for _, t := range []struct {

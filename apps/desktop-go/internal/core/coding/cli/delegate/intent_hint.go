@@ -1,14 +1,13 @@
 package delegate
 
 // 对话里「这件事要不要派出去」的判断规则（docs/features/scheduling-calendar.md）：每轮用户对话请求发出前追加到系统提示。
-// 由内核统一追加，用户自定义了系统提示也生效；文字只随「有没有能委派的 agent」变（codingcli），平时不打断前缀缓存。
+// 由内核统一追加，用户自定义了系统提示也生效；文字只随「有没有能委派的 agent」变（hasCLI），平时不打断前缀缓存。
 // 后台任务的执行（extra.taskId）与 agent 标签里的调用（extra.callerTabId）不加。
 // 文字在 prompts/text/dispatch-hint.md。
 
 import (
 	"errors"
 
-	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/coding/codingcli"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/foundation/prompts"
 )
 
@@ -22,7 +21,7 @@ var DispatchHint = DispatchHintFor(true)
 
 // ApplyDispatchHint = applyDispatchHint（就地改写 options）：用户对话的请求追加判断规则；
 // 后台任务执行、agent 标签里的调用不加。返回是否追加了
-func ApplyDispatchHint(options map[string]any) (bool, error) {
+func ApplyDispatchHint(options map[string]any, hasCLI bool) (bool, error) {
 	if extra, ok := options["extra"].(map[string]any); ok {
 		if _, isStr := extra["taskId"].(string); isStr {
 			return false, nil
@@ -35,7 +34,7 @@ func ApplyDispatchHint(options map[string]any) (bool, error) {
 	if !ok {
 		return false, nil
 	}
-	hint := DispatchHintFor(codingcli.Available())
+	hint := DispatchHintFor(hasCLI)
 	for _, x := range msgs {
 		if x == nil {
 			// m.role 读 null 抛 TypeError

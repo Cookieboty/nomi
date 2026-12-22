@@ -3,6 +3,7 @@
 package launch
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
@@ -78,7 +79,40 @@ func symlinkNode(target, link, kind string) error {
 		t, _ := filepath.Abs(target)
 		return createJunction(t, link)
 	}
-	return os.Symlink(target, link)
+	err := os.Symlink(target, link)
+	if err == nil {
+		return nil
+	}
+	// On Windows without Developer Mode / SeCreateSymbolicLinkPrivilege, fall back
+	// to NTFS junction for directories and hard link (or atomic copy) for regular files.
+	resolved := target
+	if !filepath.IsAbs(resolved) {
+		resolved = filepath.Join(filepath.Dir(link), resolved)
+	}
+	abs, _ := filepath.Abs(resolved)
+	st, statErr := os.Stat(abs)
+	if kind == "dir" || (statErr == nil && st.IsDir()) {
+		if jErr := createJunction(abs, link); jErr == nil {
+			return nil
+		}
+		return err
+	}
+	if statErr == nil && st.Mode().IsRegular() {
+		if lErr := os.Link(abs, link); lErr == nil {
+			return nil
+		}
+		data, rErr := os.ReadFile(abs)
+		if rErr != nil {
+			return err
+		}
+		if wErr := os.WriteFile(link, data, 0o600); wErr == nil {
+			return nil
+		}
+	}
+	if errors.Is(err, os.ErrPermission) {
+		return err
+	}
+	return err
 }
 
 const ioReparseTagMountPoint = 0xA0000003

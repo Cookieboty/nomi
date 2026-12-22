@@ -1,5 +1,18 @@
 # @nomi-ai/i18n
 
+## 0.5.12
+
+### Patch Changes
+
+- fix(chat,bots,plugins): 统一 Bot 附件归属与无头 CLI 附件读取、校验工作流可执行步骤并优化控制台与插件空间画板加载；按会话去重非破坏性授权并收紧浏览器接管权限；修复托管会话准备期取消竞态、ACP 启动失败分类及运行时友好错误提示。
+
+## 0.5.11
+
+### Patch Changes
+
+- ca3da5b: feat(chat): 默认开启 AI 生成的 Tab 续聊提示，可在隐私设置中关闭。Codex 和 Claude Code 可通过当前登录账号独立生成下一句，按 Tab 填入草稿。生成失败时保留本地提示。
+- ca3da5b: fix(chat): 输入框的 Tab 补全优先提示本轮明确的下一步，过滤否定结论、代码示例和截断的长句。Esc 只收起当前会话的提示。
+
 ## 0.5.10
 
 ### Patch Changes

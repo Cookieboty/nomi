@@ -68,7 +68,9 @@ func (s *Store) lockStore() (func(), error) {
 		return nil, err
 	}
 	s.mu.Lock()
-	s.loaded = false // Other Store instances share the OS lock, not this cache.
+	if fp := s.diskFingerprint(); !s.loaded || s.lastDiskFP == "" || fp != s.lastDiskFP {
+		s.loaded = false // Another Store instance modified disk state under the OS lock.
+	}
 	s.locked = true
 	return func() { s.locked = false; s.mu.Unlock(); unlock() }, nil
 }

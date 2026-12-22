@@ -21,33 +21,10 @@ var (
 	semanticName = &StrS{Min: -1, Max: -1, Re: regexp.MustCompile(`^[a-z][a-zA-Z]{0,31}$`),
 		ReSrc: "/^[a-z][a-zA-Z]{0,31}$/", ReMsg: "semantic name (camelCase), not a clip / motion id"}
 
-	idIn = sObj("id", str)
-
-	sessionMeta        = RecordS{Union(str, num, Bool)}
-	createSessionInput = sObj("title", Opt(str), "agentPreset", Opt(str), "meta", Opt(sessionMeta))
-
-	storedSession = sObj("id", str, "title", str, "createdAt", num, "updatedAt", num,
-		"agentPreset", Opt(str), "meta", Opt(RecordS{Unknown}))
-
-	memoryFactKinds   = []string{"preference", "identity", "goal", "dislike", "habit", "note"}
-	memoryFactSources = []string{"user", "inferred", "distilled", "system"}
-	memoryFact        = sObj("id", str, "kind", Enum(memoryFactKinds...), "text", str,
-		"source", Enum(memoryFactSources...), "at", num, "confidence", Opt(num))
-	storedMemoryFact = sObj("id", str, "kind", storedEnum(memoryFactKinds...), "text", str,
-		"source", storedEnum(memoryFactSources...), "at", num, "confidence", Opt(num))
-	sessionSummary = sObj("sessionId", str, "summary", str, "updatedAt", num, "stepCount", num)
-
 	toolSpec = sObj("name", str, "description", str, "parametersJsonSchema", Unknown,
 		"dangerous", Opt(Bool), "enabled", Opt(Bool))
 
 	profilePatch = sObj("patch", RecordS{Unknown}, "source", Enum("user", "inferred", "distilled"), "reason", Opt(str))
-
-	pcmChunk   = sObj("sampleRate", Lit(16000.0), "bitDepth", Lit(16.0), "channels", Lit(1.0), "data", Bytes)
-	asrOptions = sObj("providerId", Opt(str), "language", Opt(str), "prompt", Opt(str))
-	ttsOptions = sObj("providerId", Opt(str), "voiceId", Opt(str), "language", Opt(str),
-		"rate", Opt(num), "pitch", Opt(num), "volume", Opt(num),
-		"format", Opt(Enum("mp3", "wav", "ogg")), "reqId", Opt(str))
-	ttsIn = sObj("text", str, "opts", Opt(ttsOptions))
 
 	hitbox = Enum("head", "face", "body", "hand", "hem", "legs", "any")
 	report = discS{Key: "type", Vals: []string{"touched", "clicked", "scene"}, Opts: []Schema{

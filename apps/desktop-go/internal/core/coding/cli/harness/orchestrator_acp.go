@@ -4,7 +4,6 @@ package harness
 
 import (
 	"errors"
-	"regexp"
 	"slices"
 	"strings"
 	"sync"
@@ -16,7 +15,7 @@ import (
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/clisdk/drivers"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/clisdk/rpc"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/coding/cli"
-	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/coding/cli/gemini"
+	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/coding/clisession"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/i18n"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/jsutil"
 )
@@ -105,31 +104,9 @@ func (e *causeError) Unwrap() error { return e.cause }
 
 func withCause(msg string, cause error) error { return &causeError{msg, cause} }
 
-// acpAuthRequiredRe：ACP 建会话时 CLI 说还没登录（Kimi Code、MiniMax Code 都回 -32000 "Authentication required"）
-var acpAuthRequiredRe = regexp.MustCompile(`(?i)authentication required|auth_required|run .* login`)
-
 // acpDisplayName：内置助手的显示名（没有时统称 CLI）。
 func acpDisplayName(backend string) string {
 	return cli.AcpDisplayName(backend)
-}
-
-func acpUntrustedModeErr(backend, cwd string, err error) error {
-	if err == nil {
-		return nil
-	}
-	cap := builtin.Acp(backend)
-	if cap != nil && cap.IsUntrustedModeError != nil && cap.IsUntrustedModeError(err.Error()) {
-		return gemini.NewUntrustedError(cwd, err)
-	}
-	return nil
-}
-
-func acpUntrustedExitErr(backend, cwd string, exitCode *int, stderr string, err error) error {
-	cap := builtin.Acp(backend)
-	if cap != nil && cap.IsUntrustedExit != nil && cap.IsUntrustedExit(exitCode, stderr) {
-		return gemini.NewUntrustedError(cwd, err)
-	}
-	return nil
 }
 
 func strsOf(v any) []string {
@@ -209,14 +186,14 @@ func (o *Orchestrator) ensureAcpLive(tab *util.Obj, signal *util.AbortSignal) *u
 				throw(i18n.T("electron.common.cli-not-found-set-nomi-use-mock", builtin.FullName(backend)))
 			}
 			bin = found
-			argv = builtin.AcpArgs(backend)
-			argv = append(argv, cli.AcpExtraArgs(backend, o.extraDirs(tabSnap))...)
+			var extra []string
 			if backend == "dsh" {
-				if cli.RepairDshPatchFile(cli.DshPatchPath(o.home)) {
+				if clisession.RepairDshPatchIfNeeded(backend, o.home) {
 					o.d.Logger.Info("dsh: repaired empty cordis.patch.yml", nil)
 				}
-				argv = append(argv, spawnLaunch.args...)
+				extra = spawnLaunch.args
 			}
+			argv = clisession.BuildAcpArgs(backend, o.extraDirs(tabSnap), extra)
 		}
 		useNode := IsScript(bin)
 		tabCwd := str(tabSnap, "cwd")
@@ -229,7 +206,7 @@ func (o *Orchestrator) ensureAcpLive(tab *util.Obj, signal *util.AbortSignal) *u
 		if backend == "dsh" {
 			acpExtraEnv = cli.PermissionLaunchFor("dsh", str(tabSnap, "permissionMode"), nil).Env
 		}
-		child := gate(o.spawnCLI(tabSnap, cmd, args, tabCwd, o.taskEnv(tabSnap, o.childEnv(useNode, spawnLaunch, acpExtraEnv))))
+		child := gate(o.spawnCLI(tabSnap, cmd, args, tabCwd, o.taskEnv(tabSnap, o.childEnv(spawnLaunch, acpExtraEnv))))
 		o.watchTabRelease(tabSnap, child)
 		var stderrMu sync.Mutex
 		stderrTail := ""
@@ -243,14 +220,13 @@ func (o *Orchestrator) ensureAcpLive(tab *util.Obj, signal *util.AbortSignal) *u
 		if o.d.GeminiPromptIdleMs != nil {
 			idle = int(*o.d.GeminiPromptIdleMs)
 		}
-		driverOpts := drivers.AcpDriverOptions{
+		driverOpts := clisession.NewAcpDriverOptions(clisession.AcpDriverConfig{
+			BackendID:          backend,
 			Child:              child,
 			PermissionIDPrefix: sp("acp-perm-"),
 			PromptIdleMs:       &idle,
-			RPC:                rpc.ConnectionOptions{TimeoutMessage: cli.AcpTimeoutMessageFor(backend)},
 			Kill:               killTree,
-		}
-		cli.ApplyAcpCapability(&driverOpts, backend)
+		})
 		driver := drivers.NewAcpDriver(driverOpts)
 		readyFuture := util.NewFuture[struct{}]()
 		live := &acpLiveSession{
@@ -435,10 +411,10 @@ func (o *Orchestrator) ensureAcpLive(tab *util.Obj, signal *util.AbortSignal) *u
 				modeNow = r.Get("currentModeId")
 			} else if err.Error() != "ACP agent returned no session" {
 				// 没登录（ACP 的 auth_required）：内置的告诉用户去哪里登录，别只给一句英文报错
-				if acpAuthRequiredRe.MatchString(err.Error()) && builtin.WithAccounts(backend) {
+				if clisession.IsAcpAuthRequiredError(err) && builtin.WithAccounts(backend) {
 					return errors.New(i18n.T("electron.common.cli-needs-sign-in", name))
 				}
-				if acpAuthRequiredRe.MatchString(err.Error()) && builtin.LocalOnly(backend) {
+				if clisession.IsAcpAuthRequiredError(err) && builtin.LocalOnly(backend) {
 					if cli.LocalAuthSupported(backend) {
 						cli.SetLocalAuthCache(backend, false)
 					}
@@ -451,7 +427,7 @@ func (o *Orchestrator) ensureAcpLive(tab *util.Obj, signal *util.AbortSignal) *u
 					}
 					return errors.New(i18n.T("electron.common.cli-local-needs-sign-in", name, binName))
 				}
-				if acpAuthRequiredRe.MatchString(err.Error()) {
+				if clisession.IsAcpAuthRequiredError(err) {
 					if cap := builtin.Acp(backend); cap != nil && cap.AuthRequiredKey != "" {
 						return errors.New(i18n.T(cap.AuthRequiredKey))
 					}
@@ -530,7 +506,7 @@ func (o *Orchestrator) ensureAcpLive(tab *util.Obj, signal *util.AbortSignal) *u
 				appliedModeID, e := o.applyAcpSessionMode(live, initMode, modeNow, signal).Wait()
 				if e != nil {
 					why := rpc.InnermostMessage(e.Error())
-					if ue := acpUntrustedModeErr(backend, tabCwd, e); ue != nil {
+					if ue := clisession.CheckAcpUntrustedModeError(backend, tabCwd, e); ue != nil {
 						return ue
 					}
 					return withCause(i18n.T("electron.common.cli-did-not-confirm-the-permission-mode-so", name, why), e)
@@ -556,7 +532,7 @@ func (o *Orchestrator) ensureAcpLive(tab *util.Obj, signal *util.AbortSignal) *u
 				stderrMu.Lock()
 				tailRaw := stderrTail
 				stderrMu.Unlock()
-				if ue := acpUntrustedExitErr(backend, tabCwd, child.ExitCode(), tailRaw, startErr); ue != nil {
+				if ue := clisession.CheckAcpUntrustedExitError(backend, tabCwd, child.ExitCode(), tailRaw, startErr); ue != nil {
 					return nil, ue
 				}
 				if builtin.FallbackTransport(backend) != "" {
@@ -644,7 +620,7 @@ func (o *Orchestrator) applyAcpSessionMode(live *acpLiveSession, mode string, mo
 			if _, e := live.driver.SetPermissionModeSignal(want, signal).Wait(); e == nil {
 				return want, nil
 			} else {
-				if ue := acpUntrustedModeErr(live.backend, live.cwd, e); ue != nil {
+				if ue := clisession.CheckAcpUntrustedModeError(live.backend, live.cwd, e); ue != nil {
 					return "", e
 				}
 				if !canFallback || !isUnsupportedAcpModeError(e) {
@@ -1278,7 +1254,7 @@ func (o *Orchestrator) ListAcpSessions(backend, cwd, cursor string) *util.Future
 			cmd, args = nodeExecPath(), append([]string{bin}, args...)
 		}
 		// 临时进程不属于任何标签：spawnCLI 要求已注册的标签（否则报「标签已关闭」），这里与模型目录探测一样直接起
-		child := gate(SpawnHarness(cmd, args, cwd, o.childEnv(useNode, &tabLaunch{sig: "list-sessions", official: true}, nil), "list-sessions:"+backend))
+		child := gate(SpawnHarness(cmd, args, cwd, o.childEnv(&tabLaunch{sig: "list-sessions", official: true}, nil), "list-sessions:"+backend))
 		driverOpts := drivers.AcpDriverOptions{
 			Child:              child,
 			Kill:               killTree,

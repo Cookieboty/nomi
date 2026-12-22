@@ -3,6 +3,7 @@ package claudert
 import (
 	"os"
 	"testing"
+	"time"
 
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/cliplugins/claude"
 	cr "github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/chat/conversationruntime"
@@ -64,10 +65,15 @@ func TestClaudeEffortReplacementAndRollback(t *testing.T) {
 	}
 }
 func TestClaudeKeepWarm(t *testing.T) {
-	r := &Runtime{worker: &worker{completed: true}}
+	r := &Runtime{worker: &worker{completed: true, completedAt: time.Now()}}
 	if !r.RequiresWarmProcess() {
 		t.Fatal("cold resume unproven")
 	}
+	r.worker.completedAt = time.Now().Add(-(maxWarmIdleTTL + time.Minute))
+	if r.RequiresWarmProcess() {
+		t.Fatal("expired idle process must be reclaimable")
+	}
+	r.worker.completedAt = time.Now()
 	r.worker.stopped = true
 	if r.RequiresWarmProcess() {
 		t.Fatal("stopped process pinned")

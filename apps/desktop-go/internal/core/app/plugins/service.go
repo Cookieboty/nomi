@@ -20,6 +20,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/foundation/pluginport"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/foundation/utils"
 	"github.com/google/uuid"
 )
@@ -34,33 +35,12 @@ const (
 	registryFileName     = "registry.json"
 )
 
-type PluginStyleAsset struct {
-	Path string `json:"path"`
-	Code string `json:"code"`
-}
+type PluginStyleAsset = pluginport.PluginStyleAsset
 
 var ErrPermissionRequired = errors.New("plugin requires permission confirmation before enabling")
 var ErrMarketplaceRequired = errors.New("plugin must be installed from the marketplace")
 
-type InstalledPlugin struct {
-	Builtin                    bool                `json:"builtin,omitempty"`
-	RuntimeRevision            string              `json:"runtimeRevision"`
-	MarketplaceSourceID        string              `json:"marketplaceSourceId,omitempty"`
-	RequiresMarketplaceInstall bool                `json:"requiresMarketplaceInstall,omitempty"`
-	ID                         string              `json:"id"`
-	Manifest                   Manifest            `json:"manifest"`
-	Enabled                    bool                `json:"enabled"`
-	Tier                       string              `json:"tier"`
-	Settings                   map[string]any      `json:"settings,omitempty"`
-	DevPath                    string              `json:"-"`
-	InstalledAt                int64               `json:"installedAt"`
-	GrantedPermissions         []string            `json:"grantedPermissions,omitempty"`
-	GrantedAt                  int64               `json:"grantedAt,omitempty"`
-	Error                      string              `json:"error,omitempty"`
-	ResolvedStyles             []PluginStyleAsset  `json:"resolvedStyles,omitempty"`
-	ResolvedUISlots            []PluginUISlotAsset `json:"resolvedUISlots,omitempty"`
-	ResolvedStudios            []PluginStudioAsset `json:"resolvedStudios,omitempty"`
-}
+type InstalledPlugin = pluginport.InstalledPlugin
 
 type registryEntry struct {
 	MarketplaceSourceID string         `json:"marketplaceSourceId,omitempty"`
@@ -358,26 +338,7 @@ func tierRank(tier string) int {
 }
 
 func intersectPermissions(granted, declared []string) []string {
-	if len(granted) == 0 || len(declared) == 0 {
-		return nil
-	}
-	declSet := make(map[string]bool, len(declared))
-	for _, p := range declared {
-		declSet[p] = true
-	}
-	seen := make(map[string]bool, len(granted))
-	out := make([]string, 0, len(granted))
-	for _, p := range granted {
-		if declSet[p] && !seen[p] {
-			seen[p] = true
-			out = append(out, p)
-		}
-	}
-	if len(out) == 0 {
-		return nil
-	}
-	sort.Strings(out)
-	return out
+	return pluginport.IntersectPermissions(granted, declared)
 }
 
 func hasPrivilegeEscalation(prevM, nextM Manifest, prevTier, nextTier string) bool {
@@ -443,20 +404,12 @@ func hasContributionEscalation(prev, next Contributes) bool {
 
 // EffectivePermissions returns granted ∩ declared permissions for an installed plugin.
 func EffectivePermissions(p InstalledPlugin) []string {
-	if p.GrantedAt <= 0 {
-		return nil
-	}
-	return intersectPermissions(p.GrantedPermissions, p.Manifest.Permissions)
+	return pluginport.EffectivePermissions(p)
 }
 
 // HasGrantedPermission reports whether perm is both declared by manifest and granted by the user.
 func HasGrantedPermission(p InstalledPlugin, perm string) bool {
-	for _, g := range EffectivePermissions(p) {
-		if g == perm {
-			return true
-		}
-	}
-	return false
+	return pluginport.HasGrantedPermission(p, perm)
 }
 
 func (s *Service) loadOne(entry registryEntry) InstalledPlugin {

@@ -4,7 +4,7 @@ import (
 	"math"
 	"strings"
 
-	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/chat/sidechat"
+	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/foundation/modelrole"
 	u "github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/jsutil"
 )
 
@@ -77,7 +77,7 @@ func (s *Service) NomiContextWithTokens(role string, longContext *bool, contextT
 
 // ChatRoleOf = chatRoleOf(role, method)
 func ChatRoleOf(role any, method string) string {
-	if r, ok := role.(string); ok && sidechat.KnownRole(r) {
+	if r, ok := role.(string); ok && modelrole.KnownRole(r) {
 		return r
 	}
 	if strings.HasPrefix(method, "agent") {

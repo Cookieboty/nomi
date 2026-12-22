@@ -88,7 +88,7 @@ export function usePlainSends({ stateRef, dispatch, inflight, maybeIngest }: Sen
         if (turn.exists()) maybeIngest([...history, userMessage, aiMessage], turn.convoId);
       } catch (error) {
         outcome = isAbortError(error) ? 'stopped' : 'error';
-        dispatch({ type: 'SET_ERROR', payload: errorMessage(error) });
+        if (!isAbortError(error)) dispatch({ type: 'SET_ERROR', payload: errorMessage(error) });
       } finally {
         dispatch({ type: 'SET_LOADING', payload: false, convoId: turn.convoId, outcome });
       }
@@ -141,7 +141,7 @@ export function usePlainSends({ stateRef, dispatch, inflight, maybeIngest }: Sen
         await turn.save(aiMessage);
       } catch (error) {
         outcome = isAbortError(error) ? 'stopped' : 'error';
-        dispatch({ type: 'SET_ERROR', payload: errorMessage(error) });
+        if (!isAbortError(error)) dispatch({ type: 'SET_ERROR', payload: errorMessage(error) });
       } finally {
         dispatch({ type: 'SET_LOADING', payload: false, convoId: turn.convoId, outcome });
       }

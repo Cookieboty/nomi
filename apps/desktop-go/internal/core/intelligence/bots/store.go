@@ -192,6 +192,7 @@ func initStoreSchema(db *sql.DB) error {
 			data_json TEXT NOT NULL DEFAULT '{}',
 			tags_json TEXT NOT NULL DEFAULT '[]',
 			last_run_id TEXT NOT NULL DEFAULT '',
+			tainted INTEGER NOT NULL DEFAULT 0,
 			version INTEGER NOT NULL DEFAULT 1,
 			created_at INTEGER NOT NULL,
 			updated_at INTEGER NOT NULL,
@@ -286,6 +287,7 @@ func initStoreSchema(db *sql.DB) error {
 		def   string
 	}{
 		{"bots", "workflows_json", "TEXT NOT NULL DEFAULT '[]'"},
+		{"bots", "runtime_json", "TEXT NOT NULL DEFAULT ''"},
 		{"bot_dlq", "trigger_kind", "TEXT NOT NULL DEFAULT ''"},
 		{"bot_dlq", "tainted_from_external", "INTEGER NOT NULL DEFAULT 0"},
 		{"bot_dlq", "causation_id", "TEXT NOT NULL DEFAULT ''"},
@@ -297,6 +299,7 @@ func initStoreSchema(db *sql.DB) error {
 		{"bot_runs", "lease_expires", "INTEGER NOT NULL DEFAULT 0"},
 		{"bot_step_checkpoints", "resume_inbox_id", "TEXT NOT NULL DEFAULT ''"},
 		{"bot_step_checkpoints", "trace_json", "TEXT NOT NULL DEFAULT '[]'"},
+		{"bot_ledger", "tainted", "INTEGER NOT NULL DEFAULT 0"},
 	}
 	for _, m := range colMigrations {
 		if err := ensureColumn(db, m.table, m.col, m.def); err != nil {
@@ -353,13 +356,18 @@ func (s *Store) UpsertBot(bot BotSpec) (BotSpec, error) {
 	if bot.Triggers == nil {
 		bot.Triggers = []TriggerSpec{}
 	}
+	runtimeJSON := ""
+	if bot.Runtime != nil {
+		runtimeJSON = marshalJSON(bot.Runtime, "")
+	}
 	_, err := s.db.Exec(`
 		INSERT INTO bots (
 			id, name, description, icon, enabled, source, version,
+			runtime_json,
 			triggers_json, schedule_policy_json, playbook_json, workflows_json,
 			ledger_schema_json, capabilities_json, budget_json,
 			created_at, updated_at
-		) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+		) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 		ON CONFLICT(id) DO UPDATE SET
 			name = excluded.name,
 			description = excluded.description,
@@ -367,6 +375,7 @@ func (s *Store) UpsertBot(bot BotSpec) (BotSpec, error) {
 			enabled = excluded.enabled,
 			source = excluded.source,
 			version = excluded.version,
+			runtime_json = excluded.runtime_json,
 			triggers_json = excluded.triggers_json,
 			schedule_policy_json = excluded.schedule_policy_json,
 			playbook_json = excluded.playbook_json,
@@ -377,6 +386,7 @@ func (s *Store) UpsertBot(bot BotSpec) (BotSpec, error) {
 			updated_at = excluded.updated_at
 	`,
 		bot.ID, bot.Name, bot.Description, bot.Icon, boolToInt(bot.Enabled), bot.Source, bot.Version,
+		runtimeJSON,
 		marshalJSON(bot.Triggers, "[]"),
 		marshalJSON(bot.SchedulePolicy, "{}"),
 		marshalJSON(bot.Playbook, "{}"), marshalJSON(bot.Workflows, "[]"),
@@ -394,15 +404,22 @@ func (s *Store) UpsertBot(bot BotSpec) (BotSpec, error) {
 func scanBotRow(scan func(dest ...any) error) (BotSpec, error) {
 	var b BotSpec
 	var enabled int
-	var triggersJSON, schedJSON, pbJSON, workflowsJSON, ledgerSchema, capsJSON, budgetJSON string
+	var runtimeJSON, triggersJSON, schedJSON, pbJSON, workflowsJSON, ledgerSchema, capsJSON, budgetJSON string
 	if err := scan(
 		&b.ID, &b.Name, &b.Description, &b.Icon, &enabled, &b.Source, &b.Version,
+		&runtimeJSON,
 		&triggersJSON, &schedJSON, &pbJSON, &workflowsJSON, &ledgerSchema, &capsJSON, &budgetJSON,
 		&b.CreatedAt, &b.UpdatedAt,
 	); err != nil {
 		return BotSpec{}, err
 	}
 	b.Enabled = enabled != 0
+	if runtimeJSON != "" && runtimeJSON != "null" {
+		var rt BotRuntimeSpec
+		if json.Unmarshal([]byte(runtimeJSON), &rt) == nil && rt.Kind != "" {
+			b.Runtime = &rt
+		}
+	}
 	_ = json.Unmarshal([]byte(triggersJSON), &b.Triggers)
 	_ = json.Unmarshal([]byte(schedJSON), &b.SchedulePolicy)
 	_ = json.Unmarshal([]byte(pbJSON), &b.Playbook)
@@ -430,6 +447,7 @@ func (s *Store) GetBot(id string) (BotSpec, error) {
 func (s *Store) getBotLocked(id string) (BotSpec, error) {
 	row := s.db.QueryRow(`
 		SELECT id, name, description, icon, enabled, source, version,
+			runtime_json,
 			triggers_json, schedule_policy_json, playbook_json, workflows_json,
 			ledger_schema_json, capabilities_json, budget_json,
 			created_at, updated_at
@@ -447,6 +465,7 @@ func (s *Store) ListBots() ([]BotSpec, error) {
 	defer s.mu.RUnlock()
 	rows, err := s.db.Query(`
 		SELECT id, name, description, icon, enabled, source, version,
+			runtime_json,
 			triggers_json, schedule_policy_json, playbook_json, workflows_json,
 			ledger_schema_json, capabilities_json, budget_json,
 			created_at, updated_at
@@ -499,8 +518,9 @@ func (s *Store) UpsertLedger(rec LedgerRecord) (LedgerRecord, error) {
 	defer s.mu.Unlock()
 	now := s.now()
 	var prevVer int
+	var prevTainted int
 	var createdAt int64
-	err := s.db.QueryRow(`SELECT version, created_at FROM bot_ledger WHERE bot_id = ? AND entity_key = ?`, rec.BotID, rec.EntityKey).Scan(&prevVer, &createdAt)
+	err := s.db.QueryRow(`SELECT version, tainted, created_at FROM bot_ledger WHERE bot_id = ? AND entity_key = ?`, rec.BotID, rec.EntityKey).Scan(&prevVer, &prevTainted, &createdAt)
 	if errors.Is(err, sql.ErrNoRows) {
 		rec.Version = 1
 		rec.CreatedAt = now
@@ -509,6 +529,9 @@ func (s *Store) UpsertLedger(rec LedgerRecord) (LedgerRecord, error) {
 	} else {
 		rec.Version = prevVer + 1
 		rec.CreatedAt = createdAt
+		if prevTainted != 0 {
+			rec.Tainted = true
+		}
 	}
 	rec.UpdatedAt = now
 	if rec.Data == nil {
@@ -519,20 +542,21 @@ func (s *Store) UpsertLedger(rec LedgerRecord) (LedgerRecord, error) {
 	}
 	_, err = s.db.Exec(`
 		INSERT INTO bot_ledger (
-			bot_id, entity_key, status, title, data_json, tags_json, last_run_id, version, created_at, updated_at
-		) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+			bot_id, entity_key, status, title, data_json, tags_json, last_run_id, tainted, version, created_at, updated_at
+		) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 		ON CONFLICT(bot_id, entity_key) DO UPDATE SET
 			status = excluded.status,
 			title = excluded.title,
 			data_json = excluded.data_json,
 			tags_json = excluded.tags_json,
 			last_run_id = excluded.last_run_id,
+			tainted = MAX(bot_ledger.tainted, excluded.tainted),
 			version = excluded.version,
 			updated_at = excluded.updated_at
 	`,
 		rec.BotID, rec.EntityKey, rec.Status, rec.Title,
 		marshalJSON(rec.Data, "{}"), marshalJSON(rec.Tags, "[]"),
-		rec.LastRunID, rec.Version, rec.CreatedAt, rec.UpdatedAt,
+		rec.LastRunID, boolToInt(rec.Tainted), rec.Version, rec.CreatedAt, rec.UpdatedAt,
 	)
 	return rec, err
 }
@@ -540,12 +564,14 @@ func (s *Store) UpsertLedger(rec LedgerRecord) (LedgerRecord, error) {
 func scanLedgerRow(scan func(dest ...any) error) (LedgerRecord, error) {
 	var rec LedgerRecord
 	var dataJSON, tagsJSON string
+	var tainted int
 	if err := scan(
 		&rec.BotID, &rec.EntityKey, &rec.Status, &rec.Title,
-		&dataJSON, &tagsJSON, &rec.LastRunID, &rec.Version, &rec.CreatedAt, &rec.UpdatedAt,
+		&dataJSON, &tagsJSON, &rec.LastRunID, &tainted, &rec.Version, &rec.CreatedAt, &rec.UpdatedAt,
 	); err != nil {
 		return LedgerRecord{}, err
 	}
+	rec.Tainted = tainted != 0
 	_ = json.Unmarshal([]byte(dataJSON), &rec.Data)
 	_ = json.Unmarshal([]byte(tagsJSON), &rec.Tags)
 	if rec.Data == nil {
@@ -561,7 +587,7 @@ func (s *Store) GetLedger(botID, entityKey string) (LedgerRecord, error) {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 	row := s.db.QueryRow(`
-		SELECT bot_id, entity_key, status, title, data_json, tags_json, last_run_id, version, created_at, updated_at
+		SELECT bot_id, entity_key, status, title, data_json, tags_json, last_run_id, tainted, version, created_at, updated_at
 		FROM bot_ledger WHERE bot_id = ? AND entity_key = ?
 	`, botID, entityKey)
 	rec, err := scanLedgerRow(row.Scan)
@@ -578,7 +604,7 @@ func (s *Store) QueryLedger(botID, status, tag string, limit int) ([]LedgerRecor
 		limit = 200
 	}
 	query := `
-		SELECT bot_id, entity_key, status, title, data_json, tags_json, last_run_id, version, created_at, updated_at
+		SELECT bot_id, entity_key, status, title, data_json, tags_json, last_run_id, tainted, version, created_at, updated_at
 		FROM bot_ledger
 		WHERE bot_id = ? AND (? = '' OR status = ?)
 		ORDER BY updated_at DESC`

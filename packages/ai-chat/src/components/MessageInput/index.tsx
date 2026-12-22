@@ -7,6 +7,7 @@ import React, {
   useMemo,
   useState,
   useRef,
+  useId,
 } from 'react';
 
 import {
@@ -19,6 +20,7 @@ import {
 } from '../../contexts/aiChatStore';
 import { useLibrary } from '../../contexts/ArtifactLibrary';
 import { useManagedRuntime } from '../../contexts/ManagedRuntimeContext';
+import { useAiPromptSuggestion } from '../../hooks/useAiPromptSuggestion';
 import { useComposerDraftBinding } from '../../hooks/useComposerDraftBinding';
 import { useNextDelegate } from '../../hooks/useNextDelegate';
 import { useNextSwarm, useSwarmJoinables } from '../../hooks/useSwarm';
@@ -142,6 +144,7 @@ const MessageInputImpl: React.FC<MessageInputProps> = ({
   dropZoneRef,
   dropEvent,
   taskCompletions,
+  suggestionTab,
 }) => {
   // 语言切换时重渲染：memo 挡住了根组件的更新，这里自己订阅（#140）
   useLocale();
@@ -184,8 +187,10 @@ const MessageInputImpl: React.FC<MessageInputProps> = ({
   const [atClosed, setAtClosed] = useState<string | null>(null);
   const [atPanelQuery, setAtPanelQuery] = useState('');
   const [atScope, setAtScope] = useState<AtPathScope>('all');
-  const [ghostDismissedDraft, setGhostDismissedDraft] = useState<string | null>(null);
+  const [dismissedGhost, setDismissedGhost] = useState<string | null>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
+  const fileInputId = useId();
+  const composerDropTargetId = useId();
   const containerRef = useRef<HTMLDivElement>(null);
   const segmentRefs = useRef<Map<number, HTMLTextAreaElement>>(new Map());
   const activeCursorRef = useRef<DraftInsertCursor | null>(null);
@@ -217,6 +222,7 @@ const MessageInputImpl: React.FC<MessageInputProps> = ({
     isComposing,
   } = useComposing(textareaRef, (el) => {
     setMessage(el.value);
+    if (el.value !== message) setDismissedGhost(null);
     const start = el.selectionStart ?? el.value.length;
     const end = el.selectionEnd ?? start;
     setCaret(start);
@@ -229,7 +235,7 @@ const MessageInputImpl: React.FC<MessageInputProps> = ({
 
   // 输入框是非受控的：DOM 自己持有文本，React 只在外部改值且不在组字时写回。
   useUncontrolledValue(textareaRef, message, isComposing, clearComposing);
-  const newlineCaret = useRef<number | null>(null);
+  const pendingCaret = useRef<number | null>(null);
   // 列向 flex 里 flex:1 的基准高度是 0，行内 height 不生效，所以这里按内容写回，并封顶。
   useAutoHeight(
     textareaRef,
@@ -239,15 +245,30 @@ const MessageInputImpl: React.FC<MessageInputProps> = ({
   );
   useLayoutEffect(() => {
     const el = textareaRef.current;
-    if (!el || newlineCaret.current === null) return;
-    const caret = newlineCaret.current;
-    newlineCaret.current = null;
+    if (!el) return;
+    const datasetCaret = el.dataset.newlineCaret;
+    const caret = pendingCaret.current ?? (datasetCaret ? Number(datasetCaret) : null);
+    if (caret === null || !Number.isFinite(caret)) return;
+    pendingCaret.current = null;
+    delete el.dataset.newlineCaret;
     el.setSelectionRange(caret, caret);
     if (caret === el.value.length) el.scrollTop = el.scrollHeight;
   }, [message]);
   // 挂载时已有的请求视为处理过（切标签重挂载不再重复填入）
   const seenFill = useRef(fill?.nonce);
   const fillNonce = fill?.nonce;
+  // 图片附件操作需要在填充 effect 之前声明，避免渲染期间闭包引用后置声明。
+  const [viewing, setViewing] = useState<ImageAttachment | null>(null);
+  const closeViewer = useCallback(() => setViewing(null), []);
+  const [imgErr, setImgErr] = useState('');
+  const addImages = useCallback(
+    (list: ImageAttachment[]) => {
+      setImgErr('');
+      setImages((cur) => addImagesToList(cur, list, setImgErr));
+      requestAnimationFrame(() => textareaRef.current?.focus());
+    },
+    [setImages],
+  );
   useEffect(() => {
     if (!fill || fill.nonce === seenFill.current) return;
     seenFill.current = fill.nonce;
@@ -263,6 +284,9 @@ const MessageInputImpl: React.FC<MessageInputProps> = ({
         caret: textareaRef.current?.value.length ?? message.length,
       };
     }
+    // Fill is an imperative handoff from the quote/reference picker. Keep the update in
+    // this effect so the newly inserted comment receives focus before the caller continues.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     if (fill.images?.length) addImages(fill.images);
     setFocusTick((n) => n + 1);
   }, [fillNonce]); // eslint-disable-line react-hooks/exhaustive-deps -- 只按 nonce 触发
@@ -306,17 +330,6 @@ const MessageInputImpl: React.FC<MessageInputProps> = ({
   const { kbMode, kbAvailable, toggleKb } = useKnowledgeMode(textareaRef);
 
   // ───── 图片附件：粘贴 / 拖入（images/files 由 draft binding 持有）─────
-  const [viewing, setViewing] = useState<ImageAttachment | null>(null);
-  const closeViewer = useCallback(() => setViewing(null), []);
-  const [imgErr, setImgErr] = useState('');
-  const addImages = useCallback(
-    (list: ImageAttachment[]) => {
-      setImgErr('');
-      setImages((cur) => addImagesToList(cur, list, setImgErr));
-      requestAnimationFrame(() => textareaRef.current?.focus());
-    },
-    [setImages],
-  );
   const addFiles = useCallback(
     async (files: File[]) => {
       const imgs = await processImageFiles(files, setImgErr);
@@ -441,7 +454,7 @@ const MessageInputImpl: React.FC<MessageInputProps> = ({
     setSlashIdx(0);
     setAgentIdx(0);
     setAtIdx(0);
-    setGhostDismissedDraft(null);
+    setDismissedGhost(null);
     // 刚敲下一个新的 `@`：重新读工作区树（文件可能刚被助手改过）
     const tok = atPathToken(e.target.value, e.target.selectionStart ?? e.target.value.length);
     if (tok && tok.query === '' && e.target.value.length > message.length) atPaths.reload();
@@ -486,7 +499,7 @@ const MessageInputImpl: React.FC<MessageInputProps> = ({
       requestAnimationFrame(() => textareaRef.current?.focus());
     }
   }
-  const dragOver = useDragDrop(takeFiles, takeHostFiles);
+  const dragOver = useDragDrop(takeFiles, takeHostFiles, containerRef, composerDropTargetId);
 
   const pathDragOver = useFilePathDrop({
     zoneRef: dropZoneRef ?? containerRef,
@@ -539,14 +552,47 @@ const MessageInputImpl: React.FC<MessageInputProps> = ({
       setMessage((m) => (m ? `${m} ${text}` : text));
       requestAnimationFrame(() => textareaRef.current?.focus());
     },
-    [onBeforeSend, onSend, actions, kbMode, kbAvailable],
+    [onBeforeSend, onSend, actions, kbMode, kbAvailable, setMessage],
   );
   const cv = useChatVoice({ disabled, onText: onVoiceText });
 
-  const allCommands = buildAllCommands(
-    {
-      onAttach: () => fileInputRef.current?.click(),
-      onArtifacts: artifactChat && library?.enabled ? () => setPicker(pickerKey) : undefined,
+  const onAttach = useCallback(() => {
+    document.getElementById(fileInputId)?.click();
+  }, [fileInputId]);
+  const openArtifactsPicker = useCallback(() => setPicker(pickerKey), [pickerKey]);
+  const openCvSettings = useCallback(() => cv.setShowSettings(true), [cv]);
+  const commands = useMemo(
+    () =>
+      buildAllCommands(
+        {
+          onAttach,
+          onArtifacts: artifactChat && library?.enabled ? openArtifactsPicker : undefined,
+          onProvidersClick,
+          onDesktopClick,
+          onHubClick,
+          onExtClick,
+          onLocalClick,
+          onSettingsClick,
+          onPluginsClick,
+          toggleKb,
+          insertAt,
+        },
+        {
+          bindings,
+          kbMode,
+          kbAvailable,
+          cwd,
+          delegate,
+          cvReady: cv.ready,
+          cvAvailable: cv.v.available,
+          onCvSettings: openCvSettings,
+        },
+      ).filter((c) => c.show),
+    [
+      onAttach,
+      artifactChat,
+      library?.enabled,
+      openArtifactsPicker,
       onProvidersClick,
       onDesktopClick,
       onHubClick,
@@ -556,20 +602,17 @@ const MessageInputImpl: React.FC<MessageInputProps> = ({
       onPluginsClick,
       toggleKb,
       insertAt,
-    },
-    {
       bindings,
       kbMode,
       kbAvailable,
       cwd,
       delegate,
-      cvReady: cv.ready,
-      cvAvailable: cv.v.available,
-      onCvSettings: () => cv.setShowSettings(true),
-    },
+      cv.ready,
+      cv.v.available,
+      openCvSettings,
+    ],
   );
-  const commands = allCommands.filter((c) => c.show);
-  const uiSlash = commandsToSlashCommands(commands);
+  const uiSlash = useMemo(() => commandsToSlashCommands(commands), [commands]);
   const managed = useManagedRuntime();
   const managedCommands = !onSend && managed?.isManagedActive ? managed.view?.commands : undefined;
   const managedSlash = useMemo(
@@ -689,15 +732,16 @@ const MessageInputImpl: React.FC<MessageInputProps> = ({
   );
   const atOpen = atCandidateReady && (Boolean(cwd) || peerAtOptions.length > 0);
   const atPaths = useAtPathOptions(atOpen && Boolean(cwd), cwd, roots);
-  useEffect(() => {
-    if (!atOpen) {
-      setAtPanelQuery('');
-      setAtScope('all');
-    }
-  }, [atOpen]);
-  const effectiveAtQuery = [atToken?.query ?? '', atPanelQuery].filter(Boolean).join(' ');
+  const visibleAtPanelQuery = atOpen ? atPanelQuery : '';
+  const visibleAtScope = atOpen ? atScope : 'all';
+  const effectiveAtQuery = [atToken?.query ?? '', visibleAtPanelQuery].filter(Boolean).join(' ');
   const atOptions = atToken
-    ? filterAtPathOptions([...peerAtOptions, ...atPaths.options], effectiveAtQuery, 50, atScope)
+    ? filterAtPathOptions(
+        [...peerAtOptions, ...atPaths.options],
+        effectiveAtQuery,
+        50,
+        visibleAtScope,
+      )
     : [];
   const atHasPeers = peerAtOptions.length > 0;
   const atHasSameDirPeers = peerAtOptions.some((o) => o.sameWorkspace);
@@ -764,6 +808,8 @@ const MessageInputImpl: React.FC<MessageInputProps> = ({
     setMessage(next);
     setCaret(pos);
     setAtIdx(0);
+    setAtPanelQuery('');
+    setAtScope('all');
     atPaths.reload();
     requestAnimationFrame(() => {
       el?.focus();
@@ -789,8 +835,21 @@ const MessageInputImpl: React.FC<MessageInputProps> = ({
     else void c.run('', undefined as never);
   }
 
-  const completionActive = Boolean(
-    taskCompletions?.length &&
+  const aiSuggestion = useAiPromptSuggestion({
+    tab: compact || disabled ? undefined : suggestionTab,
+    view: managed?.view,
+    messages: contextMessages,
+    scope: activeDraftKey,
+    busy,
+    editing: !!rawDraft || images.length > 0 || files.length > 0,
+    isComposing,
+    dismissed: dismissedGhost,
+  });
+  const suggestions = aiSuggestion ? [aiSuggestion, ...(taskCompletions ?? [])] : taskCompletions;
+  const candidate =
+    suggestions?.length &&
+    images.length === 0 &&
+    files.length === 0 &&
     !isDisabled &&
     !busy &&
     !compact &&
@@ -798,29 +857,31 @@ const MessageInputImpl: React.FC<MessageInputProps> = ({
     !agentOpen &&
     !modelOpen &&
     !atOpen &&
-    linkedDraft.references.length === 0,
-  );
-  const ghostCompletion =
-    completionActive &&
-    ghostDismissedDraft !== message &&
-    (message === '' || Math.min(caret, message.length) === message.length)
-      ? resolveCliGhostCompletion(message, taskCompletions!)
+    linkedDraft.references.length === 0 &&
+    (message === '' || caret === message.length)
+      ? resolveCliGhostCompletion(message, suggestions)
       : null;
+  // 空草稿在会话间相同，Esc 只针对当前会话、轮次和候选。
+  const ghostKey =
+    candidate &&
+    JSON.stringify([
+      activeDraftKey,
+      candidate.suggestion.turnId,
+      candidate.suggestion.id,
+      candidate.fullText,
+    ]);
+  const ghostCompletion = dismissedGhost === ghostKey ? null : candidate;
 
   function applyCompletionText(nextText: string) {
+    pendingCaret.current = nextText.length;
     setMessage(nextText);
     setCaret(nextText.length);
-    setGhostDismissedDraft(null);
-    requestAnimationFrame(() => {
-      const el = textareaRef.current;
-      if (!el) return;
-      el.focus();
-      el.setSelectionRange(nextText.length, nextText.length);
-    });
+    setDismissedGhost(null);
   }
 
+  // The factory only stores event callbacks. None of the ref-backed callbacks run during render.
+  // eslint-disable-next-line react-hooks/refs
   const handleKeyDown = createKeyDownHandler({
-    composingRef,
     agentOpen,
     agentOptions,
     agentIdx,
@@ -850,19 +911,45 @@ const MessageInputImpl: React.FC<MessageInputProps> = ({
     message,
     hasReferences: linkedDraft.references.length > 0,
     busy,
-    queue,
     handleSend,
     getChatMessages: () => chatStore.get().messages,
-    newlineCaret,
     ghostCompletion,
     acceptGhostCompletion: ghostCompletion
       ? () => applyCompletionText(ghostCompletion.fullText)
       : undefined,
-    dismissGhostCompletion: ghostCompletion ? () => setGhostDismissedDraft(message) : undefined,
+    dismissGhostCompletion: ghostCompletion ? () => setDismissedGhost(ghostKey) : undefined,
   });
 
+  const onComposerDelegate = (
+    target: Parameters<typeof setNextDelegate>[0],
+    meta: Parameters<typeof setNextDelegate>[1],
+  ) => {
+    setNextDelegate(target, meta);
+    requestAnimationFrame(() => textareaRef.current?.focus());
+  };
+  const onComposerClearDelegate = () => setNextDelegate(null);
+  const onComposerSelectSwarm = (enabled: boolean) => {
+    setNextSwarm(enabled ? { preferredCLIs: [] } : null);
+    requestAnimationFrame(() => textareaRef.current?.focus());
+  };
+  const onComposerSend = () => {
+    void handleSend(queue ? 'queue' : undefined);
+  };
+  const onComposerInsert = () => {
+    void handleSend('steer');
+  };
+  const onComposerQueue = () => {
+    void handleSend('queue');
+  };
+
   return (
-    <div ref={containerRef} className={styles.messageInputContainer} data-nomi-part="composer">
+    <div
+      ref={containerRef}
+      className={styles.messageInputContainer}
+      data-nomi-part="composer"
+      data-file-drop-target=""
+      data-nomi-composer-drop-target={composerDropTargetId}
+    >
       {chatError && (
         <ErrorHint
           error={chatError}
@@ -915,12 +1002,12 @@ const MessageInputImpl: React.FC<MessageInputProps> = ({
           atIdx={atIdx}
           onPickAtPath={pickAtPath}
           onHoverAtPath={setAtIdx}
-          atSearchQuery={atPanelQuery}
+          atSearchQuery={visibleAtPanelQuery}
           onAtSearchChange={(q) => {
             setAtPanelQuery(q);
             setAtIdx(0);
           }}
-          atScope={atScope}
+          atScope={visibleAtScope}
           onAtScopeChange={(sc) => {
             setAtScope(sc);
             setAtIdx(0);
@@ -1020,6 +1107,15 @@ const MessageInputImpl: React.FC<MessageInputProps> = ({
             disabled={isDisabled}
             className={styles.messageTextarea}
             aria-label={tr('ui.mascot-theme.message-input')}
+            aria-autocomplete={ghostCompletion ? 'inline' : undefined}
+            aria-description={
+              ghostCompletion
+                ? tr(
+                    'ui.session-workspace.cli-task-completion-description',
+                    ghostCompletion.fullText,
+                  )
+                : undefined
+            }
             data-testid="chat-input"
             rows={1}
           />
@@ -1030,22 +1126,17 @@ const MessageInputImpl: React.FC<MessageInputProps> = ({
           menuOpen={menuOpen}
           onMenuOpenChange={setMenuOpen}
           fileInputRef={fileInputRef}
+          fileInputId={fileInputId}
           onFiles={takeFiles}
-          onDelegate={(target, meta) => {
-            setNextDelegate(target, meta);
-            requestAnimationFrame(() => textareaRef.current?.focus());
-          }}
+          onDelegate={onComposerDelegate}
           kbMode={kbMode}
           kbAvailable={kbAvailable}
           toggleKb={toggleKb}
           nextDelegate={nextDelegate}
-          onClearDelegate={() => setNextDelegate(null)}
+          onClearDelegate={onComposerClearDelegate}
           showTopologyToggle={Boolean(delegate && delegateClient.available())}
           swarmActive={Boolean(delegate && nextSwarm)}
-          onSelectSwarm={(enabled) => {
-            setNextSwarm(enabled ? { preferredCLIs: [] } : null);
-            requestAnimationFrame(() => textareaRef.current?.focus());
-          }}
+          onSelectSwarm={onComposerSelectSwarm}
           joinable={Boolean(curJoinableEntry)}
           joinableRolePrompt={curJoinableEntry?.rolePrompt}
           onToggleJoinable={
@@ -1080,14 +1171,14 @@ const MessageInputImpl: React.FC<MessageInputProps> = ({
           stopFn={stopFn}
           // 运行中（「排队」/「插入」）的发送键语义与图标一致：Agent 标签走 queue（Ctrl+Enter 同义），
           // Nomi 主对话的支持插入时插入，否则也排队；从不按「插入」默认
-          onSend={() => void handleSend(queue ? 'queue' : undefined)}
+          onSend={onComposerSend}
           sendDisabled={
             isDisabled || (!linkedDraft.serialized.trim() && !images.length && !files.length)
           }
           queueActive={!!queue && busy}
           canSteer={queue?.steerable === true}
-          onInsert={() => void handleSend('steer')}
-          onQueue={() => void handleSend('queue')}
+          onInsert={onComposerInsert}
+          onQueue={onComposerQueue}
           // 只有运行中且带着待发列表（能真的排队）时，发送键才按「排队」走；CLI 标签没有列表时直接派发
           queueUpCanQueue={!!queue && !busyOverride}
           busy={busy}

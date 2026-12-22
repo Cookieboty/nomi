@@ -380,7 +380,6 @@ export const ContextQuotaPopover: React.FC<ContextQuotaPopoverProps> = ({
 
   return (
     <div
-      ref={rim.ref}
       className={styles.popover}
       role={role}
       aria-label={role === 'dialog' ? t('ui.usage-tools.context-vial-label') : undefined}

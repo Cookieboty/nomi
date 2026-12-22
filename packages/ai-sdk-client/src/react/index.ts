@@ -5,8 +5,6 @@
  */
 
 export * from './AIProvider';
-export * from './useChat';
 export * from './useAgent';
 export * from './useAIEvents';
-export * from './useTTSLipSync';
 export * from './useUserProfile';

@@ -45,7 +45,8 @@ type ServerFrame struct {
 	Output any           `json:"output,omitempty"`
 	Data   any           `json:"data,omitempty"`
 	Error  *ErrorPayload `json:"error,omitempty"`
-	Event  string        `json:"event,omitempty"`
+	Event      string        `json:"event,omitempty"`
+	preEncoded []byte
 }
 
 type ErrorPayload struct {
@@ -157,6 +158,7 @@ func (r *Router) EmitTo(event string, data any, surface string) bool {
 	}
 	r.subMu.Unlock()
 	delivered, anySub := false, false
+	var targets []*Session
 	for _, s := range ss {
 		s.mu.Lock()
 		ok := s.subs[event]
@@ -167,7 +169,18 @@ func (r *Router) EmitTo(event string, data any, surface string) bool {
 		}
 		if ok {
 			delivered = true
-			s.send(ServerFrame{T: "event", Event: event, Data: data})
+			targets = append(targets, s)
+		}
+	}
+	if len(targets) > 0 {
+		frame := ServerFrame{T: "event", Event: event, Data: data}
+		if len(targets) > 1 {
+			if raw, err := EncodeWire(frame); err == nil {
+				frame.preEncoded = raw
+			}
+		}
+		for _, s := range targets {
+			s.send(frame)
 		}
 	}
 	if r.Pending != nil {

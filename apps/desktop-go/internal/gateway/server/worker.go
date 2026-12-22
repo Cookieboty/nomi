@@ -7,6 +7,7 @@ package server
 // PostMessage (tests use a fake port; the desktop host uses an in-process port).
 
 import (
+	"net/http"
 	"os"
 	"strconv"
 
@@ -78,6 +79,12 @@ func RunGatewayWorker(port WorkerPort, hooks GatewayHooks) {
 		}
 	}
 
+	setHandler := func(h http.Handler) {
+		if s, ok := port.(interface{ SetHandler(http.Handler) }); ok {
+			s.SetHandler(h)
+		}
+	}
+
 	apply := func(cfg *config.GatewayConfig) {
 		loadCatalog(cfg.CatalogFile)
 		key := cfg.Host + ":" + strconv.Itoa(cfg.Port)
@@ -86,6 +93,7 @@ func RunGatewayWorker(port WorkerPort, hooks GatewayHooks) {
 			return
 		}
 		if gw != nil {
+			setHandler(nil)
 			gw.Stop()
 		}
 		h := hooks
@@ -100,11 +108,13 @@ func RunGatewayWorker(port WorkerPort, hooks GatewayHooks) {
 		if err := gw.Start(); err != nil {
 			gw = nil
 			listenKey = ""
+			setHandler(nil)
 			// Port in use etc.: the main process prompts and retries.
 			port.PostMessage(WorkerOutbound{Type: "error", Message: err.Error(), Fatal: true})
 			return
 		}
 		listenKey = key
+		setHandler(gw.Handler())
 		p := cfg.Port
 		if a := gw.Address(); a != nil {
 			p = a.Port
@@ -126,6 +136,7 @@ func RunGatewayWorker(port WorkerPort, hooks GatewayHooks) {
 			select {
 			case m = <-chain:
 			case <-done:
+				setHandler(nil)
 				if gw != nil {
 					gw.Stop()
 				}
@@ -135,6 +146,7 @@ func RunGatewayWorker(port WorkerPort, hooks GatewayHooks) {
 			case "config":
 				apply(m.Config)
 			case "stop":
+				setHandler(nil)
 				if gw != nil {
 					gw.Stop()
 				}

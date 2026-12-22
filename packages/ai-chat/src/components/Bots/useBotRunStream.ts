@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 
 import { api, hasTransport } from '../../services/api';
 import type { HarnessTraceEvent } from '../../services/harnessClient';
@@ -24,6 +24,8 @@ interface RawRunStreamEvent {
   seq?: number;
   kind: 'reset' | 'delta' | 'thinking' | 'trace';
   text?: string;
+  fullText?: string;
+  offset?: number;
   active?: boolean;
   event?: Record<string, unknown>;
   trace?: Record<string, unknown>[];
@@ -294,12 +296,34 @@ function applyStreamEvent(cur: CachedRunStream, ev: RawRunStreamEvent): CachedRu
   if (ev.kind === 'delta') {
     const delta = typeof ev.text === 'string' ? ev.text : '';
     if (!delta) return cur;
+    const fullText = typeof ev.fullText === 'string' ? ev.fullText : undefined;
+    const offset =
+      typeof ev.offset === 'number' && ev.offset >= 0 ? Math.floor(ev.offset) : undefined;
+    let text = fullText ?? cur.text + delta;
+    if (fullText === undefined && offset !== undefined) {
+      const currentLength = cur.text.length;
+      const end = offset + delta.length;
+      if (currentLength < offset) {
+        return {
+          ...cur,
+          nodeId: ev.nodeId ?? cur.nodeId,
+          hydrated: false,
+          thinking: false,
+          pendingEvents: [...cur.pendingEvents, ev].slice(-200),
+        };
+      }
+      if (currentLength >= end) {
+        text = cur.text;
+      } else if (currentLength > offset) {
+        text = cur.text + delta.slice(currentLength - offset);
+      }
+    }
     return {
       ...cur,
       nodeId: ev.nodeId ?? cur.nodeId,
       seq,
       thinking: false,
-      text: cur.text + delta,
+      text,
     };
   }
   if (ev.kind === 'thinking') {
@@ -332,6 +356,7 @@ const streamListeners = new Set<() => void>();
 let subscriberCount = 0;
 let unsubscribeStream: (() => void) | null = null;
 let unsubscribeReconnect: (() => void) | null = null;
+let pendingNotifyRaf: number | null = null;
 
 function cacheKey(botId: string, runId: string): string {
   return `${botId}:${runId}`;
@@ -346,7 +371,27 @@ function pruneCache(): void {
 }
 
 function notifyStreamListeners(): void {
+  if (pendingNotifyRaf !== null && typeof cancelAnimationFrame === 'function') {
+    cancelAnimationFrame(pendingNotifyRaf);
+    pendingNotifyRaf = null;
+  }
   for (const fn of [...streamListeners]) fn();
+}
+
+const IN_VITEST = Boolean(
+  (globalThis as { process?: { env?: Record<string, string | undefined> } }).process?.env?.VITEST,
+);
+
+function scheduleNotifyStreamListeners(): void {
+  if (IN_VITEST || typeof requestAnimationFrame !== 'function') {
+    notifyStreamListeners();
+    return;
+  }
+  if (pendingNotifyRaf !== null) return;
+  pendingNotifyRaf = requestAnimationFrame(() => {
+    pendingNotifyRaf = null;
+    for (const fn of [...streamListeners]) fn();
+  });
 }
 
 function handleRawStreamEvent(raw: unknown): void {
@@ -389,7 +434,11 @@ function handleRawStreamEvent(raw: unknown): void {
   streamCache.delete(key);
   streamCache.set(key, next);
   pruneCache();
-  notifyStreamListeners();
+  if (ev.kind === 'reset') {
+    notifyStreamListeners();
+  } else {
+    scheduleNotifyStreamListeners();
+  }
 }
 
 function handleTransportReconnect(): void {
@@ -411,6 +460,10 @@ function retainStreamSubscription(onChange: () => void): () => void {
     streamListeners.delete(onChange);
     subscriberCount = Math.max(0, subscriberCount - 1);
     if (subscriberCount === 0) {
+      if (pendingNotifyRaf !== null && typeof cancelAnimationFrame === 'function') {
+        cancelAnimationFrame(pendingNotifyRaf);
+        pendingNotifyRaf = null;
+      }
       unsubscribeStream?.();
       unsubscribeStream = null;
       unsubscribeReconnect?.();
@@ -445,8 +498,17 @@ function computeHydratedStream(
     const replay = cur.pendingEvents
       .filter((ev) => typeof ev.seq === 'number' && ev.seq > live.seq)
       .sort((a, b) => (a.seq ?? 0) - (b.seq ?? 0));
-    for (const ev of replay) {
-      next = applyStreamEvent(next, ev);
+    for (let i = 0; i < replay.length; i++) {
+      const ev = replay[i]!;
+      const applied = applyStreamEvent(next, ev);
+      if (!applied.hydrated) {
+        next = {
+          ...applied,
+          pendingEvents: replay.slice(i).slice(-200),
+        };
+        break;
+      }
+      next = applied;
     }
   }
   return next;
@@ -460,8 +522,14 @@ export function useBotRunStream(
   botId: string,
   orderedRuns: readonly BotRun[],
   detailsByRunId: Readonly<Record<string, BotRunDetail>>,
+  onNeedRehydrate?: (runId: string) => void,
 ): Record<string, BotRunLiveStream> {
   const [tick, setTick] = useState(0);
+  const rehydrateRequestedRef = useRef<Map<string, string>>(new Map());
+  const onNeedRehydrateRef = useRef(onNeedRehydrate);
+  useEffect(() => {
+    onNeedRehydrateRef.current = onNeedRehydrate;
+  }, [onNeedRehydrate]);
 
   useEffect(() => {
     if (!hasTransport() || !botId) return;
@@ -472,23 +540,35 @@ export function useBotRunStream(
     if (!botId) return;
     for (const run of orderedRuns) {
       const detail = detailsByRunId[run.id];
-      if (!detail) continue;
       const key = cacheKey(botId, run.id);
       const isTerminal =
         run.status !== 'queued' && run.status !== 'running' && run.status !== 'waiting_approval';
       if (isTerminal) {
-        streamCache.delete(key);
+        rehydrateRequestedRef.current.delete(run.id);
+        if (detail) streamCache.delete(key);
         continue;
       }
-      const cur = streamCache.get(key);
-      const next = computeHydratedStream(botId, detail, cur);
-      if (next && next !== cur) {
-        streamCache.delete(key);
-        streamCache.set(key, next);
-        pruneCache();
+      if (detail) {
+        const cur = streamCache.get(key);
+        const next = computeHydratedStream(botId, detail, cur);
+        if (next && next !== cur) {
+          streamCache.delete(key);
+          streamCache.set(key, next);
+          pruneCache();
+        }
+      }
+      const latest = streamCache.get(key);
+      if (latest?.hydrated) {
+        rehydrateRequestedRef.current.delete(run.id);
+      } else if (latest && !latest.hydrated && onNeedRehydrateRef.current) {
+        const reqKey = `${latest.seq}:${latest.pendingEvents.length}`;
+        if (rehydrateRequestedRef.current.get(run.id) !== reqKey) {
+          rehydrateRequestedRef.current.set(run.id, reqKey);
+          onNeedRehydrateRef.current(run.id);
+        }
       }
     }
-  }, [botId, detailsByRunId, orderedRuns]);
+  }, [botId, detailsByRunId, orderedRuns, tick]);
 
   return useMemo(() => {
     void tick;

@@ -4,6 +4,7 @@ import React from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { MessageInput } from '../src/components/MessageInput';
+import type * as KbClientModule from '../src/services/kbClient';
 
 let isLoading = true;
 vi.mock('../src/contexts/AiChatContext', () => ({
@@ -13,7 +14,7 @@ vi.mock('../src/contexts/AiChatContext', () => ({
   }),
 }));
 vi.mock('../src/services/kbClient', async (orig) => ({
-  ...(await orig<typeof import('../src/services/kbClient')>()),
+  ...(await orig<typeof KbClientModule>()),
   kbClient: { available: () => true },
 }));
 

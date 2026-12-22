@@ -1182,3 +1182,42 @@ func TestDirectPairFailureStopsPairingRelay(t *testing.T) {
 		return s.relayLive() == 0 && !s.RelayStatus().PairingOnline
 	})
 }
+
+func TestWaitRelayBoundedDoesNotHoldLockWhileWorkerExits(t *testing.T) {
+	s, _ := newTestService(t, false)
+	sch := s.relays()
+	stop := make(chan struct{})
+	sch.mu.Lock()
+	sch.workers["dev-1"] = stop
+	sch.wg.Add(1)
+	sch.mu.Unlock()
+
+	exited := make(chan struct{})
+	go func() {
+		defer close(exited)
+		defer sch.wg.Done()
+		time.Sleep(20 * time.Millisecond)
+		// Exiting worker acquires sch.mu; waitRelayBounded must not hold it.
+		s.setRelayStatus("dev-1", stop, false, "closed")
+	}()
+
+	start := time.Now()
+	s.waitRelayBounded(500 * time.Millisecond)
+	elapsed := time.Since(start)
+	<-exited
+	if elapsed >= 250*time.Millisecond {
+		t.Fatalf("waitRelayBounded stalled for %v, expected prompt exit without lock contention", elapsed)
+	}
+	if _, _, _, err := s.devices.issue("phone-2", [32]byte{1}); err != nil {
+		t.Fatal(err)
+	}
+	s.mu.Lock()
+	s.enabled = true
+	s.stopped = false
+	s.relay = RelaySettings{Enabled: true, URL: "ws://127.0.0.1:1"}
+	s.mu.Unlock()
+	s.refreshRelay()
+	if got := s.relayLive(); got != 0 {
+		t.Fatalf("refreshRelay must not register new workers after waitRelayBounded, live=%d", got)
+	}
+}

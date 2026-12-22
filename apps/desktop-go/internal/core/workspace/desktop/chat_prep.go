@@ -7,7 +7,6 @@ import (
 	"strings"
 
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/chat/sidechat"
-	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/coding/codingcli"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/foundation/prompts"
 )
 
@@ -58,9 +57,14 @@ func (s *Service) CheckSendAll(receivers []*Provider, signal context.Context, wh
 	return CheckSendAll(receivers, signal, what, s.Broker.CheckSend)
 }
 
-// WorkspaceSystemHint：项目提示（prompts/text/workspace.md）
+// WorkspaceSystemHint：项目提示（prompts/text/workspace.md，默认本机有可委派的 agent）
 func WorkspaceSystemHint(name string, ws Workspace, autoApprove bool) string {
-	return prompts.Render("workspace", map[string]any{"Name": name, "Workspace": ws.Primary, "Extra": ws.Extra, "AutoApprove": autoApprove, "HasCli": codingcli.Available()})
+	return WorkspaceSystemHintFor(name, ws, autoApprove, true)
+}
+
+// WorkspaceSystemHintFor：项目提示（显式传入本机是否有可委派的 agent）
+func WorkspaceSystemHintFor(name string, ws Workspace, autoApprove, hasCLI bool) string {
+	return prompts.Render("workspace", map[string]any{"Name": name, "Workspace": ws.Primary, "Extra": ws.Extra, "AutoApprove": autoApprove, "HasCli": hasCLI})
 }
 
 // WorkspaceBroker：PrepareChat 用到的 PermissionBroker 能力
@@ -68,6 +72,7 @@ type WorkspaceBroker struct {
 	WorkspaceOf func(projectID any) Workspace
 	ProjectName func(id string) string
 	AutoApprove func() bool
+	HasCLI      func() bool
 }
 
 // ApplyConversationWorkspace：按 extra.projectId 取这一轮的项目目录（就地改写 options）。
@@ -100,7 +105,11 @@ func ApplyConversationWorkspace(options map[string]any, b WorkspaceBroker) (Work
 	if b.ProjectName != nil {
 		name = b.ProjectName(ws.ProjectID)
 	}
-	hint := WorkspaceSystemHint(name, ws, b.AutoApprove())
+	hasCLI := true
+	if b.HasCLI != nil {
+		hasCLI = b.HasCLI()
+	}
+	hint := WorkspaceSystemHintFor(name, ws, b.AutoApprove(), hasCLI)
 	if msgs, ok := options["messages"].([]any); ok {
 		for _, x := range msgs {
 			if x == nil {

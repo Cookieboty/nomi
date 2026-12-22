@@ -4,7 +4,7 @@ import React, { useEffect, useState } from 'react';
 
 import { providerOverrideActive } from '../../services/providerClient';
 
-import { EXTERNAL_TRIGGER_KINDS } from './botDefaults';
+import { EXTERNAL_TRIGGER_KINDS, toBotRuntimeSpec } from './botDefaults';
 import { BotFailure } from './BotRecovery';
 import { BotRuntimeModelPicker, type BotRuntimeModelValue } from './BotRuntimeModelPicker';
 import styles from './Bots.module.css';
@@ -47,7 +47,12 @@ function actionLabel(action: string) {
 }
 
 // A generated draft must never reuse an existing ID, account binding or permission grant.
-function reviewDraft(bot: BotSpec, name: string, icon?: string): BotSpec {
+function reviewDraft(
+  bot: BotSpec,
+  name: string,
+  icon?: string,
+  selectedRuntime?: BotRuntimeModelValue,
+): BotSpec {
   const triggers = bot.triggers.map((tr) => {
     if (EXTERNAL_TRIGGER_KINDS.has(tr.kind)) {
       const config = { ...tr.config };
@@ -68,11 +73,18 @@ function reviewDraft(bot: BotSpec, name: string, icon?: string): BotSpec {
     }
     return { ...node, config };
   });
+  const effectiveRuntime =
+    selectedRuntime?.kind === 'cli'
+      ? toBotRuntimeSpec(selectedRuntime)
+      : selectedRuntime?.modelRef
+        ? toBotRuntimeSpec(selectedRuntime)
+        : bot.runtime;
   return {
     name: name.trim() || bot.name,
     icon,
     description: bot.description,
     enabled: false,
+    ...(effectiveRuntime ? { runtime: effectiveRuntime } : {}),
     capabilities: {},
     triggers,
     schedulePolicy: bot.schedulePolicy,
@@ -247,6 +259,7 @@ export function BotWorkflowDialog({
           { ...result.bot, description: result.bot.description?.trim() || prompt.trim() },
           initialName,
           icon,
+          runtime,
         ),
       );
       setPicked({});
@@ -265,25 +278,34 @@ export function BotWorkflowDialog({
   const save = async () => {
     if (!draft || !canCreate) return;
     const spec = { ...draft, name: draft.name.trim(), enabled: true };
-    if (required.length) {
+    const cliAllow =
+      draft.runtime?.kind === 'cli' && draft.runtime.cli ? [draft.runtime.cli] : undefined;
+    if (required.length || cliAllow) {
       spec.capabilities = {
-        connections: required.map(({ selected, capabilities }) => ({
-          connectionId: selected!.id,
-          capabilities,
-          resources: [],
-        })),
+        ...(cliAllow ? { allowedCustomAgents: cliAllow } : {}),
+        ...(required.length
+          ? {
+              connections: required.map(({ selected, capabilities }) => ({
+                connectionId: selected!.id,
+                capabilities,
+                resources: [],
+              })),
+            }
+          : {}),
       };
-      spec.playbook = {
-        ...draft.playbook,
-        nodes: draft.playbook.nodes.map((n) => {
-          if (n.type !== 'connector_action' || typeof n.config?.action !== 'string') return n;
-          const action = n.config.action;
-          const source = required.find((r) => r.capabilities.includes(action));
-          return source?.selected
-            ? { ...n, config: { ...n.config, connectionId: source.selected.id } }
-            : n;
-        }),
-      };
+      if (required.length) {
+        spec.playbook = {
+          ...draft.playbook,
+          nodes: draft.playbook.nodes.map((n) => {
+            if (n.type !== 'connector_action' || typeof n.config?.action !== 'string') return n;
+            const action = n.config.action;
+            const source = required.find((r) => r.capabilities.includes(action));
+            return source?.selected
+              ? { ...n, config: { ...n.config, connectionId: source.selected.id } }
+              : n;
+          }),
+        };
+      }
     }
     try {
       setError('');

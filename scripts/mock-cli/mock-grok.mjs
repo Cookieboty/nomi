@@ -1,6 +1,15 @@
 #!/usr/bin/env node
 import { appendFileSync, readFileSync, writeFileSync } from 'node:fs';
 
+const SANDBOX_NOTE_START = "You are running inside Nomi's sandbox.";
+function stripSandboxNote(raw) {
+  const s = String(raw ?? '');
+  const trimmed = s.trimStart();
+  if (!trimmed.startsWith(SANDBOX_NOTE_START)) return s;
+  const sep = trimmed.indexOf('\n\n');
+  return sep >= 0 ? trimmed.slice(sep + 2) : '';
+}
+
 /** 可被取消打断的等待：收到取消时立即醒来（与真实 CLI 一样马上结束这一轮，测试不用白等） */
 const wakers = new Map();
 function sleepCancellable(key, ms) {
@@ -247,9 +256,10 @@ if (args[0] === 'agent' && args[1] === 'stdio') {
   async function prompt(id, p) {
     const sid = p.sessionId;
     cancelled.delete(sid);
-    const text = (p.prompt || []).map((c) => c.text || '').join('');
+    const rawText = (p.prompt || []).map((c) => c.text || '').join('');
     if (process.env.NOMI_MOCK_PROMPT_LOG)
-      appendFileSync(process.env.NOMI_MOCK_PROMPT_LOG, `${JSON.stringify(text)}\n`);
+      appendFileSync(process.env.NOMI_MOCK_PROMPT_LOG, `${JSON.stringify(rawText)}\n`);
+    const text = stripSandboxNote(rawText);
     update(sid, {
       sessionUpdate: 'agent_thought_chunk',
       content: { type: 'text', text: 'thinking…' },
@@ -489,7 +499,8 @@ if (resumed === 'session-unknown') {
 }
 const sessionId = resumed || process.env.NOMI_MOCK_SESSION || 'session-mock-grok-1';
 const pIdx = Math.max(args.indexOf('-p'), args.indexOf('--single'));
-const prompt = args[pIdx + 1] ?? '';
+const rawPrompt = args[pIdx + 1] ?? '';
+const prompt = stripSandboxNote(rawPrompt);
 // 模型 / 思考深度覆盖参数（与真实 CLI 的 -m / --model / --reasoning-effort 对齐）
 const modelOverride = flag('-m') ?? flag('--model');
 const effortOverride = flag('--reasoning-effort') ?? flag('--effort');
@@ -501,7 +512,7 @@ function logPrompt(text) {
   const argvLog = process.env.NOMI_MOCK_ARGV_LOG;
   if (argvLog) appendFileSync(argvLog, `${JSON.stringify(args)}\n`);
 }
-logPrompt(prompt);
+logPrompt(rawPrompt);
 if (modelOverride && !/^[A-Za-z0-9_][A-Za-z0-9._:/-]*$/.test(modelOverride)) {
   process.stderr.write(`mock-grok: invalid model ${modelOverride}\n`);
   process.exit(2);

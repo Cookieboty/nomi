@@ -20,6 +20,7 @@ import (
 
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/cliplugins/builtin"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/chat/sidechat"
+	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/foundation/taskmodel"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/i18n"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/intelligence/connections"
 )
@@ -607,20 +608,7 @@ func (s *Service) Create(in CreateRequest, createdBy string) (Task, error) {
 }
 
 // DelegatedInput：createDelegated 的入参
-type DelegatedInput struct {
-	Title          string
-	Goal           string
-	ConversationID *string
-	Executor       ExecutorSpec // kind: cli | nomi
-	Level          int          // 2 | 3 | 4
-	Paths          []string
-	// Category：缺省 coding
-	Category string
-	// Priority：urgent | high | medium | low；空 = 不设
-	Priority string
-	// Acceptance：auto（缺省，做完直接收下）/ user（等你验收）；派给 Nomi 的总是 auto
-	Acceptance string
-}
+type DelegatedInput = taskmodel.DelegatedInput
 
 func priorityOf(p string) *string {
 	if slices.Contains(TaskPriorities, p) {

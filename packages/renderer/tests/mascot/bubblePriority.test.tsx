@@ -1,29 +1,29 @@
 // @vitest-environment happy-dom
 import { act, cleanup, render } from '@testing-library/react';
-import React from 'react';
+import React, { useEffect } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('@/mascot/catalog', async (orig) => ({
-  ...(await orig<typeof import('../../src/mascot/catalog')>()),
+  ...(await orig<CatalogModule>()),
   loadCatalog: () => new Promise(() => undefined),
 }));
 
 import { MascotProvider, useMascot } from '../../src/contexts/MascotContext';
 import { useCompanionMessage } from '../../src/hooks/useCompanionMessage';
 import { GREETING_DELAY_MS, GREETING_PRIORITY, useMascotTips } from '../../src/hooks/useMascotTips';
+import type * as CatalogModule from '../../src/mascot/catalog';
 
 type Api = {
   show: ReturnType<typeof useCompanionMessage>['showMessage'];
   dispatch: ReturnType<typeof useMascot>['dispatch'];
   msg: string | null;
 };
-const api: Api = { show: () => undefined, dispatch: () => undefined, msg: null };
-const Probe: React.FC = () => {
+const Probe: React.FC<{ onReady: (api: Api) => void }> = ({ onReady }) => {
   const { showMessage } = useCompanionMessage();
   const { state, dispatch } = useMascot();
-  api.show = showMessage;
-  api.dispatch = dispatch;
-  api.msg = state.currentMessage;
+  useEffect(() => {
+    onReady({ show: showMessage, dispatch, msg: state.currentMessage });
+  }, [dispatch, onReady, showMessage, state.currentMessage]);
   return null;
 };
 const Tips: React.FC = () => {
@@ -43,9 +43,14 @@ describe('mascot bubble priority', () => {
   });
 
   it('a reply shown before the greeting delay is not replaced by the greeting (E12)', () => {
+    let api: Api;
     render(
       <MascotProvider config={{}}>
-        <Probe />
+        <Probe
+          onReady={(value) => {
+            api = value;
+          }}
+        />
         <Tips />
       </MascotProvider>,
     );
@@ -56,9 +61,14 @@ describe('mascot bubble priority', () => {
   });
 
   it('a rejected lower-priority line does not shorten the shown line', () => {
+    let api: Api;
     render(
       <MascotProvider config={{}}>
-        <Probe />
+        <Probe
+          onReady={(value) => {
+            api = value;
+          }}
+        />
       </MascotProvider>,
     );
     act(() => api.show('reply', 10_000, 9));

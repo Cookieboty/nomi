@@ -83,11 +83,12 @@ type browserBot struct {
 	wait                 func() func()
 	stop                 func()
 	read                 *browserReadConsent
+	onHandoff            func(host string)
 }
 
 // Browser privileges are attached by the runner, never by model-supplied arguments.
 func WithBotBrowser(ctx context.Context, bot, name, run, node string, grants []string, wait func() func(), stop func()) context.Context {
-	return context.WithValue(ctx, browserBotKey{}, browserBot{"run:" + run, name, "bot:" + bot + "/" + run + "/" + node, slices.Clone(grants), wait, stop, &browserReadConsent{}})
+	return context.WithValue(ctx, browserBotKey{}, browserBot{"run:" + run, name, "bot:" + bot + "/" + run + "/" + node, slices.Clone(grants), wait, stop, &browserReadConsent{}, nil})
 }
 
 type pageResult struct {
@@ -223,6 +224,9 @@ func readyPage(ctx context.Context, b AgentBrowser, owner, id string, bot browse
 		if bot.read != nil {
 			*bot.read = browserReadConsent{}
 		}
+		if bot.onHandoff != nil {
+			bot.onHandoff(cu.Host)
+		}
 		finish := func() {}
 		if bot.wait != nil {
 			finish = bot.wait()
@@ -262,6 +266,16 @@ func (k *deskKit) browserTool(name string, input z) tools.Definition {
 		owner, actor, source := "chat:"+ec.ConversationID, i18n.T("ui.bots.browser-chat"), sourceOf(ctx)
 		if scoped {
 			owner, actor, source = bot.owner, bot.actor, bot.source
+		} else if k.d.Broker != nil {
+			convID := ec.ConversationID
+			if convID == "" {
+				convID = tools.ConversationFrom(ctx)
+			}
+			if convID != "" {
+				bot.onHandoff = func(host string) {
+					k.d.Broker.RevokeConversationBrowserGrants(convID, host)
+				}
+			}
 		}
 		audit := u.NewObj()
 		return k.runAs(source, name, audit, func() (any, string, error) {
@@ -474,6 +488,9 @@ func (k *deskKit) browserTool(name string, input z) tools.Definition {
 					return nil, "", err
 				}
 				dest = d.Host
+				if dest != "" && !strings.EqualFold(dest, cu.Host) {
+					audit.Set("crossSite", true)
+				}
 			}
 			label := strings.Join(strings.Fields(el.Label), " ")
 			if label == "" {

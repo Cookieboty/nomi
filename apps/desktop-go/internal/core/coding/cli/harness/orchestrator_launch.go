@@ -386,8 +386,8 @@ func (o *Orchestrator) officialLaunchFor(backend string, accountID *string) *tab
 	return &tabLaunch{env: a.Env, args: a.Args, strip: a.Strip, official: true, modelInConfig: false, sig: a.Sig, modelSig: ""}
 }
 
-// childEnv(useNode, l, extra?)；extra nil = {}。
-func (o *Orchestrator) childEnv(useNode bool, l *tabLaunch, extra *util.Obj) *util.Obj {
+// childEnv(l, extra?)；extra nil = {}。
+func (o *Orchestrator) childEnv(l *tabLaunch, extra *util.Obj) *util.Obj {
 	if extra == nil {
 		extra = util.NewObj()
 	}
@@ -395,7 +395,7 @@ func (o *Orchestrator) childEnv(useNode bool, l *tabLaunch, extra *util.Obj) *ut
 	if o.d.EnvAllow != nil {
 		allow = o.d.EnvAllow()
 	}
-	env := CliChildEnv(useNode, extra.Clone().Assign(l.env), allow)
+	env := CliChildEnv(extra.Clone().Assign(l.env), allow)
 	if l.official && o.d.Gateway != nil {
 		env = o.d.Gateway.OfficialEnv(env)
 	}

@@ -33,7 +33,7 @@ import {
   notifyConversationsChanged,
   type ConversationStore,
 } from '../services/conversationStore';
-import { harnessClient, MAIN_TAB_ID, type HarnessTabMeta } from '../services/harnessClient';
+import { MAIN_TAB_ID, type HarnessTabMeta } from '../services/harnessClient';
 import { cliTranscriptKey } from '../services/transcriptView';
 import { cliSessionKey, nomiSessionKey, paneKeysKey, parseSessionKey } from '../utils/sessionPanes';
 

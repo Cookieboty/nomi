@@ -5,6 +5,8 @@ import (
 	"encoding/hex"
 	"math"
 	"net/http"
+	"strconv"
+	"strings"
 	"sync"
 
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/gateway/stream/events"
@@ -73,6 +75,64 @@ type prefix struct {
 	estimates []float64
 }
 
+const largeMediaFingerprintLimit = 32768
+
+func foldLargeMediaForToken(v any, key string, depth int) (any, bool) {
+	if depth > 32 {
+		return v, false
+	}
+	switch x := v.(type) {
+	case string:
+		if len(x) <= largeMediaFingerprintLimit {
+			return v, false
+		}
+		isURI := strings.HasPrefix(x, "data:") && strings.Contains(x[:256], ";base64,")
+		if isURI || key == "data" {
+			return "__media__:" + strconv.Itoa(len(x)) + ":" + x[:64] + ":" + x[len(x)-64:], true
+		}
+		return v, false
+	case []any:
+		var copied []any
+		for i, e := range x {
+			nv, changed := foldLargeMediaForToken(e, "", depth+1)
+			if changed {
+				if copied == nil {
+					copied = make([]any, len(x))
+					copy(copied, x)
+				}
+				copied[i] = nv
+			}
+		}
+		if copied != nil {
+			return copied, true
+		}
+		return v, false
+	case *u.Obj:
+		if x == nil {
+			return v, false
+		}
+		var copied *u.Obj
+		for _, k := range x.Keys() {
+			e := x.Get(k)
+			nv, changed := foldLargeMediaForToken(e, k, depth+1)
+			if changed {
+				if copied == nil {
+					copied = u.NewObj()
+					for _, ck := range x.Keys() {
+						copied.Set(ck, x.Get(ck))
+					}
+				}
+				copied.Set(k, nv)
+			}
+		}
+		if copied != nil {
+			return copied, true
+		}
+		return v, false
+	}
+	return v, false
+}
+
 func prefixOf(wire string, body any) *prefix {
 	b, ok := body.(*u.Obj)
 	if !ok || b == nil {
@@ -92,7 +152,8 @@ func prefixOf(wire string, body any) *prefix {
 	p := &prefix{}
 	h := wire
 	for _, x := range parts {
-		s := u.Stringify(x)
+		fx, _ := foldLargeMediaForToken(x, "", 0)
+		s := u.Stringify(fx)
 		h = sha1hex(h + "\n" + s)
 		p.hashes = append(p.hashes, h)
 		p.estimates = append(p.estimates, EstimateTokens(s))

@@ -13,13 +13,11 @@ type Procedure struct {
 	Surfaces  []string
 }
 
-// 合计 708：mutation 503 / query 200 / stream 5
+// 合计 690：mutation 494 / query 192 / stream 4
 var Procedures = []Procedure{
 	{Name: "agents.scan", Kind: "mutation", Dangerous: false, Surfaces: []string{"chat", "settings"}},
 	{Name: "agents.setSettings", Kind: "mutation", Dangerous: false, Surfaces: []string{"chat", "settings"}},
 	{Name: "agents.state", Kind: "query", Dangerous: false, Surfaces: []string{"chat", "settings"}},
-	{Name: "ai.asr.list", Kind: "query", Dangerous: false, Surfaces: nil},
-	{Name: "ai.asr.transcribe", Kind: "mutation", Dangerous: false, Surfaces: nil},
 	{Name: "ai.avatar.activity", Kind: "mutation", Dangerous: false, Surfaces: nil},
 	{Name: "ai.avatar.emotion", Kind: "mutation", Dangerous: false, Surfaces: nil},
 	{Name: "ai.avatar.gesture", Kind: "mutation", Dangerous: false, Surfaces: nil},
@@ -32,30 +30,14 @@ var Procedures = []Procedure{
 	{Name: "ai.chat.sendMessage", Kind: "mutation", Dangerous: false, Surfaces: nil},
 	{Name: "ai.chat.steer", Kind: "mutation", Dangerous: false, Surfaces: nil},
 	{Name: "ai.chat.stream", Kind: "stream", Dangerous: false, Surfaces: nil},
-	{Name: "ai.memory.facts.delete", Kind: "mutation", Dangerous: false, Surfaces: nil},
-	{Name: "ai.memory.facts.list", Kind: "query", Dangerous: false, Surfaces: nil},
-	{Name: "ai.memory.facts.put", Kind: "mutation", Dangerous: false, Surfaces: nil},
-	{Name: "ai.memory.summaries.get", Kind: "query", Dangerous: false, Surfaces: nil},
-	{Name: "ai.memory.summaries.put", Kind: "mutation", Dangerous: false, Surfaces: nil},
 	{Name: "ai.memory.userProfile.export", Kind: "query", Dangerous: false, Surfaces: nil},
 	{Name: "ai.memory.userProfile.get", Kind: "query", Dangerous: false, Surfaces: nil},
 	{Name: "ai.memory.userProfile.import", Kind: "mutation", Dangerous: false, Surfaces: nil},
 	{Name: "ai.memory.userProfile.reset", Kind: "mutation", Dangerous: false, Surfaces: nil},
 	{Name: "ai.memory.userProfile.set", Kind: "mutation", Dangerous: false, Surfaces: nil},
-	{Name: "ai.sessions.create", Kind: "mutation", Dangerous: false, Surfaces: nil},
-	{Name: "ai.sessions.delete", Kind: "mutation", Dangerous: false, Surfaces: nil},
-	{Name: "ai.sessions.fork", Kind: "mutation", Dangerous: false, Surfaces: nil},
-	{Name: "ai.sessions.get", Kind: "query", Dangerous: false, Surfaces: nil},
-	{Name: "ai.sessions.list", Kind: "query", Dangerous: false, Surfaces: nil},
-	{Name: "ai.sessions.rename", Kind: "mutation", Dangerous: false, Surfaces: nil},
 	{Name: "ai.tools.confirm", Kind: "mutation", Dangerous: true, Surfaces: nil},
 	{Name: "ai.tools.list", Kind: "query", Dangerous: false, Surfaces: nil},
 	{Name: "ai.tools.setEnabled", Kind: "mutation", Dangerous: false, Surfaces: nil},
-	{Name: "ai.tts.list", Kind: "query", Dangerous: false, Surfaces: nil},
-	{Name: "ai.tts.listVoices", Kind: "query", Dangerous: false, Surfaces: nil},
-	{Name: "ai.tts.stop", Kind: "mutation", Dangerous: false, Surfaces: nil},
-	{Name: "ai.tts.stream", Kind: "stream", Dangerous: false, Surfaces: nil},
-	{Name: "ai.tts.synth", Kind: "mutation", Dangerous: false, Surfaces: nil},
 	{Name: "ai.userQuestion.answer", Kind: "mutation", Dangerous: false, Surfaces: []string{"chat"}},
 	{Name: "ai.userQuestion.pending", Kind: "query", Dangerous: false, Surfaces: []string{"chat"}},
 	{Name: "appIcon.get", Kind: "query", Dangerous: false, Surfaces: []string{"chat"}},
@@ -149,6 +131,7 @@ var Procedures = []Procedure{
 	{Name: "cliAccount.remove", Kind: "mutation", Dangerous: true, Surfaces: []string{"chat", "settings"}},
 	{Name: "cliAccount.rename", Kind: "mutation", Dangerous: false, Surfaces: []string{"chat", "settings"}},
 	{Name: "cliAccount.setDefault", Kind: "mutation", Dangerous: false, Surfaces: []string{"chat", "settings"}},
+	{Name: "cliAccount.suggestPrompt", Kind: "mutation", Dangerous: true, Surfaces: []string{"chat"}},
 	{Name: "cliUpdate.busy", Kind: "query", Dangerous: false, Surfaces: []string{"chat", "settings"}},
 	{Name: "cliUpdate.dismiss", Kind: "mutation", Dangerous: false, Surfaces: []string{"chat", "settings"}},
 	{Name: "cliUpdate.environment", Kind: "query", Dangerous: false, Surfaces: []string{"chat", "settings"}},
@@ -481,7 +464,6 @@ var Procedures = []Procedure{
 	{Name: "mem.state", Kind: "query", Dangerous: false, Surfaces: nil},
 	{Name: "mem.updateEpisode", Kind: "mutation", Dangerous: false, Surfaces: nil},
 	{Name: "mem.upsertFact", Kind: "mutation", Dangerous: false, Surfaces: nil},
-	{Name: "migration.chatHistory", Kind: "query", Dangerous: false, Surfaces: []string{"chat"}},
 	{Name: "mobileCp.cancelPairing", Kind: "mutation", Dangerous: false, Surfaces: []string{"chat", "settings"}},
 	{Name: "mobileCp.cancelShortCode", Kind: "mutation", Dangerous: false, Surfaces: []string{"chat", "settings"}},
 	{Name: "mobileCp.confirmPair", Kind: "mutation", Dangerous: false, Surfaces: []string{"chat", "settings"}},
@@ -738,8 +720,6 @@ var Events = []string{
 	"ai.message.delta",
 	"ai.tool.confirmRequired",
 	"ai.tool.executed",
-	"ai.tts.chunk",
-	"ai.tts.end",
 	"ai.userProfile.changed",
 	"ai.userQuestion",
 	"avatar.event",
@@ -858,8 +838,6 @@ type StreamSpec[In, Chunk, Out any] struct{ Name string }
 var ProcAgentsScan = CallSpec[AgentsScanInputT, AgentsScanOutputT]{Name: "agents.scan"}
 var ProcAgentsSetSettings = CallSpec[AgentsSetSettingsInputT, AgentsSetSettingsOutputT]{Name: "agents.setSettings"}
 var ProcAgentsState = CallSpec[AgentsStateInputT, AgentsStateOutputT]{Name: "agents.state"}
-var ProcAiAsrList = CallSpec[AiAsrListInputT, AiAsrListOutputT]{Name: "ai.asr.list"}
-var ProcAiAsrTranscribe = CallSpec[AiAsrTranscribeInputT, AiAsrTranscribeOutputT]{Name: "ai.asr.transcribe"}
 var ProcAiAvatarActivity = CallSpec[AiAvatarActivityInputT, AiAvatarActivityOutputT]{Name: "ai.avatar.activity"}
 var ProcAiAvatarEmotion = CallSpec[AiAvatarEmotionInputT, AiAvatarEmotionOutputT]{Name: "ai.avatar.emotion"}
 var ProcAiAvatarGesture = CallSpec[AiAvatarGestureInputT, AiAvatarGestureOutputT]{Name: "ai.avatar.gesture"}
@@ -872,30 +850,14 @@ var ProcAiChatRegenerate = StreamSpec[AiChatRegenerateInputT, AiChatRegenerateCh
 var ProcAiChatSendMessage = CallSpec[AiChatSendMessageInputT, AiChatSendMessageOutputT]{Name: "ai.chat.sendMessage"}
 var ProcAiChatSteer = CallSpec[AiChatSteerInputT, AiChatSteerOutputT]{Name: "ai.chat.steer"}
 var ProcAiChatStream = StreamSpec[AiChatStreamInputT, AiChatStreamChunkT, any]{Name: "ai.chat.stream"}
-var ProcAiMemoryFactsDelete = CallSpec[AiMemoryFactsDeleteInputT, AiMemoryFactsDeleteOutputT]{Name: "ai.memory.facts.delete"}
-var ProcAiMemoryFactsList = CallSpec[AiMemoryFactsListInputT, AiMemoryFactsListOutputT]{Name: "ai.memory.facts.list"}
-var ProcAiMemoryFactsPut = CallSpec[AiMemoryFactsPutInputT, AiMemoryFactsPutOutputT]{Name: "ai.memory.facts.put"}
-var ProcAiMemorySummariesGet = CallSpec[AiMemorySummariesGetInputT, AiMemorySummariesGetOutputT]{Name: "ai.memory.summaries.get"}
-var ProcAiMemorySummariesPut = CallSpec[AiMemorySummariesPutInputT, AiMemorySummariesPutOutputT]{Name: "ai.memory.summaries.put"}
 var ProcAiMemoryUserProfileExport = CallSpec[AiMemoryUserProfileExportInputT, AiMemoryUserProfileExportOutputT]{Name: "ai.memory.userProfile.export"}
 var ProcAiMemoryUserProfileGet = CallSpec[AiMemoryUserProfileGetInputT, AiMemoryUserProfileGetOutputT]{Name: "ai.memory.userProfile.get"}
 var ProcAiMemoryUserProfileImport = CallSpec[AiMemoryUserProfileImportInputT, AiMemoryUserProfileImportOutputT]{Name: "ai.memory.userProfile.import"}
 var ProcAiMemoryUserProfileReset = CallSpec[AiMemoryUserProfileResetInputT, AiMemoryUserProfileResetOutputT]{Name: "ai.memory.userProfile.reset"}
 var ProcAiMemoryUserProfileSet = CallSpec[AiMemoryUserProfileSetInputT, AiMemoryUserProfileSetOutputT]{Name: "ai.memory.userProfile.set"}
-var ProcAiSessionsCreate = CallSpec[AiSessionsCreateInputT, AiSessionsCreateOutputT]{Name: "ai.sessions.create"}
-var ProcAiSessionsDelete = CallSpec[AiSessionsDeleteInputT, AiSessionsDeleteOutputT]{Name: "ai.sessions.delete"}
-var ProcAiSessionsFork = CallSpec[AiSessionsForkInputT, AiSessionsForkOutputT]{Name: "ai.sessions.fork"}
-var ProcAiSessionsGet = CallSpec[AiSessionsGetInputT, AiSessionsGetOutputT]{Name: "ai.sessions.get"}
-var ProcAiSessionsList = CallSpec[AiSessionsListInputT, AiSessionsListOutputT]{Name: "ai.sessions.list"}
-var ProcAiSessionsRename = CallSpec[AiSessionsRenameInputT, AiSessionsRenameOutputT]{Name: "ai.sessions.rename"}
 var ProcAiToolsConfirm = CallSpec[AiToolsConfirmInputT, AiToolsConfirmOutputT]{Name: "ai.tools.confirm"}
 var ProcAiToolsList = CallSpec[AiToolsListInputT, AiToolsListOutputT]{Name: "ai.tools.list"}
 var ProcAiToolsSetEnabled = CallSpec[AiToolsSetEnabledInputT, AiToolsSetEnabledOutputT]{Name: "ai.tools.setEnabled"}
-var ProcAiTtsList = CallSpec[AiTtsListInputT, AiTtsListOutputT]{Name: "ai.tts.list"}
-var ProcAiTtsListVoices = CallSpec[AiTtsListVoicesInputT, AiTtsListVoicesOutputT]{Name: "ai.tts.listVoices"}
-var ProcAiTtsStop = CallSpec[AiTtsStopInputT, AiTtsStopOutputT]{Name: "ai.tts.stop"}
-var ProcAiTtsStream = StreamSpec[AiTtsStreamInputT, AiTtsStreamChunkT, any]{Name: "ai.tts.stream"}
-var ProcAiTtsSynth = CallSpec[AiTtsSynthInputT, AiTtsSynthOutputT]{Name: "ai.tts.synth"}
 var ProcAiUserQuestionAnswer = CallSpec[AiUserQuestionAnswerInputT, AiUserQuestionAnswerOutputT]{Name: "ai.userQuestion.answer"}
 var ProcAiUserQuestionPending = CallSpec[AiUserQuestionPendingInputT, AiUserQuestionPendingOutputT]{Name: "ai.userQuestion.pending"}
 var ProcAppIconGet = CallSpec[AppIconGetInputT, AppIconGetOutputT]{Name: "appIcon.get"}
@@ -989,6 +951,7 @@ var ProcCliAccountRefresh = CallSpec[CliAccountRefreshInputT, CliAccountRefreshO
 var ProcCliAccountRemove = CallSpec[CliAccountRemoveInputT, CliAccountRemoveOutputT]{Name: "cliAccount.remove"}
 var ProcCliAccountRename = CallSpec[CliAccountRenameInputT, CliAccountRenameOutputT]{Name: "cliAccount.rename"}
 var ProcCliAccountSetDefault = CallSpec[CliAccountSetDefaultInputT, CliAccountSetDefaultOutputT]{Name: "cliAccount.setDefault"}
+var ProcCliAccountSuggestPrompt = CallSpec[CliAccountSuggestPromptInputT, CliAccountSuggestPromptOutputT]{Name: "cliAccount.suggestPrompt"}
 var ProcCliUpdateBusy = CallSpec[CliUpdateBusyInputT, CliUpdateBusyOutputT]{Name: "cliUpdate.busy"}
 var ProcCliUpdateDismiss = CallSpec[CliUpdateDismissInputT, CliUpdateDismissOutputT]{Name: "cliUpdate.dismiss"}
 var ProcCliUpdateEnvironment = CallSpec[CliUpdateEnvironmentInputT, CliUpdateEnvironmentOutputT]{Name: "cliUpdate.environment"}
@@ -1321,7 +1284,6 @@ var ProcMemSetSettings = CallSpec[MemSetSettingsInputT, MemSetSettingsOutputT]{N
 var ProcMemState = CallSpec[MemStateInputT, MemStateOutputT]{Name: "mem.state"}
 var ProcMemUpdateEpisode = CallSpec[MemUpdateEpisodeInputT, MemUpdateEpisodeOutputT]{Name: "mem.updateEpisode"}
 var ProcMemUpsertFact = CallSpec[MemUpsertFactInputT, MemUpsertFactOutputT]{Name: "mem.upsertFact"}
-var ProcMigrationChatHistory = CallSpec[MigrationChatHistoryInputT, MigrationChatHistoryOutputT]{Name: "migration.chatHistory"}
 var ProcMobileCpCancelPairing = CallSpec[MobileCpCancelPairingInputT, MobileCpCancelPairingOutputT]{Name: "mobileCp.cancelPairing"}
 var ProcMobileCpCancelShortCode = CallSpec[MobileCpCancelShortCodeInputT, MobileCpCancelShortCodeOutputT]{Name: "mobileCp.cancelShortCode"}
 var ProcMobileCpConfirmPair = CallSpec[MobileCpConfirmPairInputT, MobileCpConfirmPairOutputT]{Name: "mobileCp.confirmPair"}
@@ -1569,8 +1531,6 @@ var SpecNames = map[string]string{
 	"ProcAgentsScan":                           "agents.scan",
 	"ProcAgentsSetSettings":                    "agents.setSettings",
 	"ProcAgentsState":                          "agents.state",
-	"ProcAiAsrList":                            "ai.asr.list",
-	"ProcAiAsrTranscribe":                      "ai.asr.transcribe",
 	"ProcAiAvatarActivity":                     "ai.avatar.activity",
 	"ProcAiAvatarEmotion":                      "ai.avatar.emotion",
 	"ProcAiAvatarGesture":                      "ai.avatar.gesture",
@@ -1583,30 +1543,14 @@ var SpecNames = map[string]string{
 	"ProcAiChatSendMessage":                    "ai.chat.sendMessage",
 	"ProcAiChatSteer":                          "ai.chat.steer",
 	"ProcAiChatStream":                         "ai.chat.stream",
-	"ProcAiMemoryFactsDelete":                  "ai.memory.facts.delete",
-	"ProcAiMemoryFactsList":                    "ai.memory.facts.list",
-	"ProcAiMemoryFactsPut":                     "ai.memory.facts.put",
-	"ProcAiMemorySummariesGet":                 "ai.memory.summaries.get",
-	"ProcAiMemorySummariesPut":                 "ai.memory.summaries.put",
 	"ProcAiMemoryUserProfileExport":            "ai.memory.userProfile.export",
 	"ProcAiMemoryUserProfileGet":               "ai.memory.userProfile.get",
 	"ProcAiMemoryUserProfileImport":            "ai.memory.userProfile.import",
 	"ProcAiMemoryUserProfileReset":             "ai.memory.userProfile.reset",
 	"ProcAiMemoryUserProfileSet":               "ai.memory.userProfile.set",
-	"ProcAiSessionsCreate":                     "ai.sessions.create",
-	"ProcAiSessionsDelete":                     "ai.sessions.delete",
-	"ProcAiSessionsFork":                       "ai.sessions.fork",
-	"ProcAiSessionsGet":                        "ai.sessions.get",
-	"ProcAiSessionsList":                       "ai.sessions.list",
-	"ProcAiSessionsRename":                     "ai.sessions.rename",
 	"ProcAiToolsConfirm":                       "ai.tools.confirm",
 	"ProcAiToolsList":                          "ai.tools.list",
 	"ProcAiToolsSetEnabled":                    "ai.tools.setEnabled",
-	"ProcAiTtsList":                            "ai.tts.list",
-	"ProcAiTtsListVoices":                      "ai.tts.listVoices",
-	"ProcAiTtsStop":                            "ai.tts.stop",
-	"ProcAiTtsStream":                          "ai.tts.stream",
-	"ProcAiTtsSynth":                           "ai.tts.synth",
 	"ProcAiUserQuestionAnswer":                 "ai.userQuestion.answer",
 	"ProcAiUserQuestionPending":                "ai.userQuestion.pending",
 	"ProcAppIconGet":                           "appIcon.get",
@@ -1700,6 +1644,7 @@ var SpecNames = map[string]string{
 	"ProcCliAccountRemove":                     "cliAccount.remove",
 	"ProcCliAccountRename":                     "cliAccount.rename",
 	"ProcCliAccountSetDefault":                 "cliAccount.setDefault",
+	"ProcCliAccountSuggestPrompt":              "cliAccount.suggestPrompt",
 	"ProcCliUpdateBusy":                        "cliUpdate.busy",
 	"ProcCliUpdateDismiss":                     "cliUpdate.dismiss",
 	"ProcCliUpdateEnvironment":                 "cliUpdate.environment",
@@ -2032,7 +1977,6 @@ var SpecNames = map[string]string{
 	"ProcMemState":                             "mem.state",
 	"ProcMemUpdateEpisode":                     "mem.updateEpisode",
 	"ProcMemUpsertFact":                        "mem.upsertFact",
-	"ProcMigrationChatHistory":                 "migration.chatHistory",
 	"ProcMobileCpCancelPairing":                "mobileCp.cancelPairing",
 	"ProcMobileCpCancelShortCode":              "mobileCp.cancelShortCode",
 	"ProcMobileCpConfirmPair":                  "mobileCp.confirmPair",

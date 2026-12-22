@@ -825,11 +825,25 @@ func (c *Controller) tick() {
 		if inside || leftOrEntered || c.drag != nil {
 			c.lastActivityAt = now
 		}
-		if leftOrEntered || ((inside || c.cfg.GlobalLook) && (now-c.lastCursorAt >= cursorMS || math.IsNaN(c.lastCursor.X))) {
+		if leftOrEntered {
 			c.lastCursorAt = now
 			c.lastCursor = pt{rx, ry}
 			c.lastCursorInside = inside
+			if inside {
+				c.send("window.mouseEnter", nil)
+			} else {
+				c.send("window.mouseLeave", nil)
+			}
 			c.send("mascot.cursor", CursorEvent{X: rx, Y: ry, Inside: inside})
+		} else if (inside || c.cfg.GlobalLook) && (now-c.lastCursorAt >= cursorMS || math.IsNaN(c.lastCursor.X)) {
+			if !inside && !math.IsNaN(c.lastCursor.X) && math.Hypot(rx-c.lastCursor.X, ry-c.lastCursor.Y) < 6 {
+				// Skip tiny external cursor jitter (< 6px) to cut WS broadcasts.
+			} else {
+				c.lastCursorAt = now
+				c.lastCursor = pt{rx, ry}
+				c.lastCursorInside = inside
+				c.send("mascot.cursor", CursorEvent{X: rx, Y: ry, Inside: inside})
+			}
 		} else if !inside {
 			c.lastCursor = pt{rx, ry}
 		}

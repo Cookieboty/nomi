@@ -111,7 +111,7 @@ func TestProbeFindsBundledCliWithoutPath(t *testing.T) {
 		t.Setenv(k, "")
 	}
 	for _, k := range []string{"codex", "claude"} {
-		t.Setenv(envBin[k], "")
+		t.Setenv(envBinName(k), "")
 	}
 	t.Setenv("NOMI_USE_MOCK_CLI", "")
 

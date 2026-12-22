@@ -50,6 +50,36 @@ type rawManagedEnvelope struct {
 	Checksum string          `json:"Checksum"`
 }
 
+func marshalManagedWithChecksum(d ManagedDocument) ([]byte, error) {
+	d.Checksum = ""
+	b, err := json.Marshal(d)
+	if err != nil {
+		return nil, err
+	}
+	sum := sha256.Sum256(b)
+	hexSum := hex.EncodeToString(sum[:])
+	// Replace trailing empty `"Checksum":""}` (or splice before closing `}`) without re-marshaling.
+	const emptyField = `,"Checksum":""}`
+	if bytes.HasSuffix(b, []byte(emptyField)) {
+		out := make([]byte, 0, len(b)+len(hexSum))
+		out = append(out, b[:len(b)-len(emptyField)]...)
+		out = append(out, `,"Checksum":"`...)
+		out = append(out, hexSum...)
+		out = append(out, `"}`...)
+		return out, nil
+	}
+	if len(b) > 0 && b[len(b)-1] == '}' {
+		out := make([]byte, 0, len(b)+14+len(hexSum)+2)
+		out = append(out, b[:len(b)-1]...)
+		out = append(out, `,"Checksum":"`...)
+		out = append(out, hexSum...)
+		out = append(out, `"}`...)
+		return out, nil
+	}
+	d.Checksum = hexSum
+	return json.Marshal(d)
+}
+
 func documentSum(d ManagedDocument) string {
 	d.Checksum = ""
 	b, _ := json.Marshal(d)
@@ -89,10 +119,37 @@ func verifyDocumentSum(b []byte, d ManagedDocument) bool {
 	if d.Checksum == "" {
 		return false
 	}
+	if fastSum, ok := fastTrailingEnvelopeSum(b, d.Checksum); ok {
+		return fastSum
+	}
 	if rawSum, ok := rawEnvelopeSum(b); ok && d.Checksum == rawSum {
 		return true
 	}
 	return d.Checksum == documentSum(d)
+}
+
+// fastTrailingEnvelopeSum 命中 marshalManagedWithChecksum 写出的固定尾部 `,"Checksum":"<64hex>"}`，
+// 直接在原始字节上做一次流式 SHA-256 校验，跳过二次反序列化与重序列化。
+func fastTrailingEnvelopeSum(b []byte, checksum string) (bool, bool) {
+	const prefix = `,"Checksum":"`
+	const hexLen = 64
+	const suffix = `"}`
+	trimmed := bytes.TrimRight(b, " \t\r\n")
+	need := len(prefix) + hexLen + len(suffix)
+	if len(trimmed) < need || !bytes.HasSuffix(trimmed, []byte(suffix)) {
+		return false, false
+	}
+	tail := trimmed[len(trimmed)-need:]
+	if !bytes.HasPrefix(tail, []byte(prefix)) {
+		return false, false
+	}
+	if string(tail[len(prefix):len(prefix)+hexLen]) != checksum {
+		return false, false
+	}
+	h := sha256.New()
+	_, _ = h.Write(trimmed[:len(trimmed)-need])
+	_, _ = h.Write([]byte(`,"Checksum":""}`))
+	return hex.EncodeToString(h.Sum(nil)) == checksum, true
 }
 
 func readManaged(path string) (ManagedDocument, error) {
@@ -176,6 +233,7 @@ func (l *ManagedLease) Close() error {
 	defer l.mu.Unlock()
 	if !l.closed {
 		l.closed = true
+		l.lastDoc = nil
 		l.unlock()
 	}
 	return nil
@@ -233,8 +291,7 @@ func (l *ManagedLease) commit(state cr.Checkpoint, deleted bool) error {
 	old.Sequence++
 	old.State = state
 	old.Deleted = deleted
-	old.Checksum = documentSum(old)
-	b, err := json.Marshal(old)
+	b, err := marshalManagedWithChecksum(old)
 	if err != nil {
 		return err
 	}
@@ -335,8 +392,8 @@ func (l *ManagedLease) UpdateMeta(fn func(meta map[string]any) bool) error {
 	}
 	old.Sequence++
 	old.Meta = norm
-	old.Checksum = documentSum(old)
-	docBytes, err := json.Marshal(old)
+	old.Checksum = ""
+	docBytes, err := marshalManagedWithChecksum(old)
 	if err != nil {
 		return err
 	}
@@ -453,8 +510,8 @@ func (l *ManagedLease) writeProjectID(projectID string, requireUnset bool) error
 	}
 	old.Sequence++
 	old.Meta = norm
-	old.Checksum = documentSum(old)
-	docBytes, err := json.Marshal(old)
+	old.Checksum = ""
+	docBytes, err := marshalManagedWithChecksum(old)
 	if err != nil {
 		return err
 	}

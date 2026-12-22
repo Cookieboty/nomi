@@ -11,9 +11,9 @@ import (
 
 	blm "github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/ai/bundleigbase/llm"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/ai/sdk/facade"
-	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/cliplugins/builtin"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/app/browserwindow"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/app/mobilecp"
+	mobilecphost "github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/app/mobilecp/hostadapter"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/app/tabwindows"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/chat/chatassets"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/chat/mainchat"
@@ -22,13 +22,17 @@ import (
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/coding/cli"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/coding/cli/accounts"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/coding/cli/harness"
+	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/coding/fleet"
+	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/coding/swarm"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/coding/extagents"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/coding/sideterminal"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/companion/character"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/companion/island"
+	islandpending "github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/companion/island/pending"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/foundation/deps"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/i18n"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/intelligence/bots"
+	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/intelligence/bots/botrt"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/media/voice"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/mediahandlers"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/provider/providerlink"
@@ -123,7 +127,7 @@ func (a *bootstrapApp) initHandlers() {
 	gatewayRequestsRef.Store(gatewayRequests)
 	a.addCleanup("gateway-requests", gatewayRequests.Dispose)
 	projs := wireProjects(a.router, a.userData, a.desktopSvc.Broker)
-	registerProjectTools(a.toolRegistry, projs)
+	botrt.RegisterProjectTools(a.toolRegistry, projs)
 	if a.bundle != nil && a.bundle.Studio != nil {
 		a.bundle.Studio.SetProjectRootResolver(func(projectID string) string {
 			return projs.Roots(projectID).Primary
@@ -134,7 +138,7 @@ func (a *bootstrapApp) initHandlers() {
 			return projs.Roots(projectID).Primary
 		})
 		a.b8.Bots.SetProjectLister(func() []bots.ProjectSummary {
-			return projectSummariesOf(projs)
+			return botrt.ProjectSummariesOf(projs)
 		})
 	}
 	a.wireFileWatch(projs)
@@ -150,7 +154,25 @@ func (a *bootstrapApp) initHandlers() {
 	}
 	a.addCleanup("preview-resources", a.previewResources.Shutdown)
 	cliPlugins, disposeHarness := wireHarness(a.router, a.userData, a.home, a.ports, a.gatewaySvc, a.shellP.Quality,
-		a.desktopSvc.Broker.CheckCliWorkspace, a.desktopSvc.Broker.CliEnvAllow, sandboxDeps(a.desktopSvc.Broker), projs)
+		a.desktopSvc.Broker.CheckCliWorkspace, a.desktopSvc.Broker.CliEnvAllow, sandboxDeps(a.desktopSvc.Broker), projs, a.bundle.Conversations)
+	if harnessAccounts != nil {
+		harnessAccounts.SetSuggestGateway(func(ctx context.Context, provider, model *string, system, userJSON string) (string, error) {
+			cf := a.chatFacadeRef.Load()
+			if cf == nil {
+				return "", errors.New("ai service not ready")
+			}
+			role, maxTok := "chat", float64(128)
+			resp, err := cf.SendMessage(ctx, &facade.ChatStreamOptions{
+				Role: &role, Provider: provider, Model: model, NoContext: true, MaxTokens: &maxTok,
+				Messages: []blm.ChatMessage{{Role: "system", Content: system}, {Role: "user", Content: userJSON}},
+				Signal:   ctx.Done(),
+			})
+			if err != nil || resp == nil || resp.FinishReason != "stop" || len(resp.ToolCalls) > 0 {
+				return "", err
+			}
+			return resp.Content, nil
+		})
+	}
 	refreshManagedCLI := mainchathost.WireManagedCLIs(a.bundle.ConversationRuntime, a.bundle.Conversations, projs, mainchathost.Deps{
 		Gateway:             a.gatewaySvc,
 		Accounts:            harnessAccounts,
@@ -163,6 +185,12 @@ func (a *bootstrapApp) initHandlers() {
 			}
 		},
 	})
+	if a.bundle.Plugins != nil {
+		a.bundle.Plugins.RegisterConsumer(cli.NewAcpCliPluginConsumer(a.bundle.Plugins, cliPlugins, func() {
+			refreshManagedCLI("")
+		}))
+		a.bundle.Plugins.SyncConsumers()
+	}
 
 	// External agent drivers (user + plugin) register into managed mainchat as ext.<id>.
 	if a.bundle.ExtAgents != nil {
@@ -198,9 +226,7 @@ func (a *bootstrapApp) initHandlers() {
 	}
 
 	a.registerShellPathHook(func() {
-		for _, id := range builtin.Ordered {
-			refreshManagedCLI(id)
-		}
+		refreshManagedCLI("")
 		a.router.EmitTo("cli.launcherChanged", cli.LaunchersView(), "chat")
 	})
 	worktreeMainchatRef.Store(a.bundle.ConversationRuntime)
@@ -267,7 +293,7 @@ func (a *bootstrapApp) initHandlers() {
 	a.desktopSvc.Broker.OnReviewed = func(tool string, r *desktop.CommandReview) {
 		log.Printf("[desktop] command reviewed tool=%s risk=%s authorization=%s outcome=%s", tool, r.Risk, r.Authorization, r.Outcome)
 	}
-	a.addCleanup("coding", wireCoding(a.router, a.userData, cliPlugins, a.desktopSvc, a.gatewaySvc, a.toolRegistry, a.b8.Tasks, refreshManagedCLI))
+	a.addCleanup("coding", wireCoding(a.router, a.userData, a.bundle.Conversations, cliPlugins, a.desktopSvc, a.gatewaySvc, a.toolRegistry, a.b8.Tasks, func(fn func() bool) { a.cliAvailable.Store(&fn) }, refreshManagedCLI))
 	a.addCleanup("swarm", wireSwarm(a.router, a.userData, a.desktopSvc, a.toolRegistry, a.bundle.Conversations, func(ctx context.Context, sysPrompt, userPrompt string) (string, error) {
 		chatFacade := a.chatFacadeRef.Load()
 		if chatFacade == nil {
@@ -289,9 +315,17 @@ func (a *bootstrapApp) initHandlers() {
 	}))
 	a.addCleanup("agents", wireAgents(a.router, a.userData, a.desktopSvc))
 	a.addCleanup("fleet", wireFleet(a.router, a.userData, a.b8.Tasks, a.chatHandlers, a.toolRegistry, a.bootTasksReady))
-	a.addCleanup("island-pending", wireIslandPending(a.isl, islandPendingSources{orch: harnessOrch, tasks: a.b8.Tasks, desktop: a.desktopSvc,
-		open:   func(target, id string) { islandOpenItem(a.sh, a.router, target, id) },
-		screen: func() island.Screen { return islandScreenOf(a.sh) }}))
+	islHub, stopIslPending := islandpending.Wire(a.isl, islandpending.Sources{
+		Orch:      islandHarnessOf(harnessOrch),
+		Tasks:     a.b8.Tasks,
+		Desktop:   a.desktopSvc,
+		AskBroker: askBroker,
+		OnWire:    func() { trackIslandActiveTab(harnessOrch) },
+		Open:      func(target, id string) { islandOpenItem(a.sh, a.router, target, id) },
+		Screen:    func() island.Screen { return islandScreenOf(a.sh) },
+	})
+	islandHub.Store(islHub)
+	a.addCleanup("island-pending", stopIslPending)
 	wireScreenAndPending(a.router, a.userData, a.rootLog, a.desktopSvc)
 	a.addCleanup("harness", disposeHarness)
 	// 对话标签弹到独立窗口（chatWindow.*）：外壳在后面才建，按需取
@@ -347,7 +381,7 @@ func (a *bootstrapApp) initHandlers() {
 	// 也不与契约 WebSocket 共用端口。设置页（mobileCp.*）读写同一个开关；状态变化经
 	// mobileCp.changed 推给对话窗口与设置页（只带状态：没有配对链接、没有 token）。
 	// 会话真相源：对话 = convstore + 主会话运行时，CLI = harness 标签。
-	sessions := newMobilecpSessionSource(a.bundle.Conversations, a.bundle.ConversationRuntime,
+	sessions := mobilecphost.NewSessionSource(a.bundle.Conversations, a.bundle.ConversationRuntime,
 		func() *harness.Orchestrator { return harnessOrch })
 	sessions.SetWorkspace(projs, func(ids []string) {
 		a.router.EmitTo("conversations.changed", map[string]any{"source": "mobilecp", "ids": ids, "index": true}, "chat")
@@ -355,8 +389,12 @@ func (a *bootstrapApp) initHandlers() {
 	sessions.SetChatAssets(a.chatAssetsLib, filepath.Join(a.userData, "chat", "images"))
 	sessions.SetModelsAndQuota(a.gatewaySvc, func() *usage.UsageService { return usageRef.Load() }, func() *accounts.AccountService { return accountsRef.Load() })
 	sessions.SetAskAndWorkspaceGuard(askBroker, a.desktopSvc.Broker.CheckProtectedDir, a.desktopSvc.Broker.CheckProjectFolder)
-	sessions.SetBoardServices(a.b8.Tasks)
+	sessions.SetBoardServices(a.b8.Tasks, func() *fleet.Service { return fleetSvc.Load() })
+	sessions.SetSwarmService(func() *swarm.Service { return swarmSvcRef.Load() })
 	sessions.SetBots(a.b8.Bots, a.b8.Complete)
+	sessions.SetBotsCompleteFor(func(bot *bots.BotSpec) deps.CompleteFunc {
+		return a.ensureBotRT().CompleteForSpec(bot, a.b8.Complete)
+	})
 	sessions.SetVoice(voiceSvc)
 	phoneCtl := mobilecp.New(mobilecp.Options{
 		UserData:     a.userData,
@@ -368,8 +406,10 @@ func (a *bootstrapApp) initHandlers() {
 		a.router.EmitTo("mobileCp.changed", phoneCtl.State(), "chat")
 		a.router.EmitTo("mobileCp.changed", phoneCtl.State(), "settings")
 	})
-	wireMobilecpSessions(sessions, phoneCtl, a.bundle.RuntimeListeners, harnessOrch)
-	if unsubBots := wireMobilecpBots(a.b8, phoneCtl); unsubBots != nil {
+	mobilecphost.WireSessions(sessions, phoneCtl, a.bundle.RuntimeListeners, harnessOrch, func(fn func()) {
+		mobilecpAskListener.Store(&fn)
+	})
+	if unsubBots := mobilecphost.WireBots(a.b8, phoneCtl); unsubBots != nil {
 		a.addCleanup("mobilecp-bots", unsubBots)
 	}
 	sessions.AddConversationListeners(a.bundle.ConvListeners)
@@ -380,6 +420,7 @@ func (a *bootstrapApp) initHandlers() {
 	if err := phoneCtl.Start(); err != nil {
 		log.Printf("[mobilecp] start failed: %v", err)
 	}
+	a.addCleanup("mobilecp-sessions", sessions.Close)
 	a.addCleanup("mobilecp", phoneCtl.Stop)
 	a.handlersReady.Store(true)
 	a.maybeWakeTasks()

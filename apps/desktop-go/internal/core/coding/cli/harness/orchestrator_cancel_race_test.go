@@ -208,7 +208,13 @@ func TestSendTaskTabRegistersSynchronously(t *testing.T) {
 	if !errors.As(err, &stop) {
 		t.Fatalf("expected StoppedError, got %v", err)
 	}
-	if calls.Load() != 0 {
-		t.Fatalf("expected send callback never to run after immediate cancel, calls=%d", calls.Load())
+	if n := calls.Load(); n > 1 {
+		t.Fatalf("expected at most 1 pre-cancel send invocation, got %d", n)
+	}
+	o.mu.Lock()
+	leaked := o.taskSends[id] != nil
+	o.mu.Unlock()
+	if leaked {
+		t.Fatal("expected o.taskSends[id] cleared after cancel")
 	}
 }

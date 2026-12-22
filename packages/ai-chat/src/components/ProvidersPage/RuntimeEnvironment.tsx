@@ -30,7 +30,7 @@ export function useCliEnvironment() {
 
   useEffect(() => {
     if (!cliUpdateClient.available()) return;
-    void load();
+    queueMicrotask(() => void load());
     // 装完 / 更新完再看一次（npm 装的 CLI 可能顺带换了 PATH 上的东西）
     return cliUpdateClient.onEvent((e) => {
       if (e.phase === 'done') void load();

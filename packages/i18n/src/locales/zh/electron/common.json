@@ -632,5 +632,10 @@
   "electron.common.self-update-version-unchanged-fallback": "自更新命令已退出，但版本仍为 {0}，改用下一种方式继续更新…",
   "electron.common.update-version-unchanged": "命令已执行完成，但检测到的版本仍为 {0}（最新版本 {1}）",
   "electron.common.cli-did-not-respond-for-seconds-so-the": "{0} 响应超时（{1} 秒没有响应），已取消这次请求。请重试，若反复出现请检查网络或重启该会话。",
-  "electron.common.the-cli-session-ended-this-message-was-not": "{0} 会话已结束，这条消息没有发送"
+  "electron.common.the-cli-session-ended-this-message-was-not": "{0} 会话已结束，这条消息没有发送",
+  "electron.common.ext-agent-contributed-by": "外部驱动来源：{0}",
+  "electron.common.ext-agent-attach-project": "请先绑定项目文件夹后再通过该外部 Agent 对话",
+  "electron.common.ext-agent-missing-executable": "在 PATH 中未找到该外部 Agent 可执行文件",
+  "electron.common.ext-agent-missing-endpoint": "外部 HTTP Agent 接口地址为空",
+  "electron.common.ext-agent-unsupported-protocol": "未知的外部 Agent 协议"
 }

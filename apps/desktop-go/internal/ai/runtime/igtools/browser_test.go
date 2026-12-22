@@ -193,3 +193,77 @@ func TestBrowserOpenUsesSanitizedResumeEntry(t *testing.T) {
 		t.Fatalf("result %s, %v, remembered %q", u.Stringify(out), err, gotURL)
 	}
 }
+
+type autoAllowUI struct {
+	broker *desktop.PermissionBroker
+	asked  int
+}
+
+func (u *autoAllowUI) Request(req desktop.ConfirmRequest) {
+	u.asked++
+	go u.broker.Answer(req.ID, true, false)
+}
+func (u *autoAllowUI) Cancel(string) {}
+
+func TestChatBrowserReadReusesConsentUntilHandoffOrSiteChange(t *testing.T) {
+	e := newCuEnv(t)
+	ui := &autoAllowUI{broker: e.svc.Broker}
+	e.svc.Broker.UI = ui
+	e.svc.Broker.PermissionMode = func() desktop.PermMode { return "auto" }
+
+	b := &scriptedBrowser{}
+	k := &deskKit{DeskDeps{Broker: e.svc.Broker, Audit: e.svc.Audit, Browser: b}}
+	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+	defer cancel()
+	ctx = tools.WithConversation(ctx, "chat-browser-1")
+	ec := tools.ExecContext{ConversationID: "chat-browser-1", Provider: &tools.ToolCallProvider{ID: "p1", BaseURL: "http://localhost:9000"}}
+
+	// 连续读取同一站点 3 次：仅确认 1 次
+	for i := 0; i < 3; i++ {
+		b.pages = append(b.pages, normalPage, normalPage)
+		out, err := k.browserTool("browser_read", bReadIn).Execute(ctx, u.NewObj(), ec)
+		if err != nil || !strings.Contains(u.Stringify(out), `"ok":true`) {
+			t.Fatalf("read %d: %s %v", i, u.Stringify(out), err)
+		}
+	}
+	if ui.asked != 1 {
+		t.Fatalf("expected 1 approval for 3 same-site reads, got %d", ui.asked)
+	}
+
+	// 遇到登录 handoff：撤销该站点授权，再次读取必须重新确认
+	b.pages = append(b.pages, loginPage, normalPage, normalPage)
+	out, err := k.browserTool("browser_read", bReadIn).Execute(ctx, u.NewObj(), ec)
+	if err != nil || !strings.Contains(u.Stringify(out), `"ok":true`) {
+		t.Fatalf("read after handoff: %s %v", u.Stringify(out), err)
+	}
+	if ui.asked != 2 || b.waits != 1 {
+		t.Fatalf("expected re-approval after handoff, asked=%d waits=%d", ui.asked, b.waits)
+	}
+
+	// 切换站点：再次确认
+	otherPage := `{"url":"https://1.1.1.1/"}`
+	b.pages = append(b.pages, otherPage, otherPage)
+	out, err = k.browserTool("browser_read", bReadIn).Execute(ctx, u.NewObj(), ec)
+	if err != nil || !strings.Contains(u.Stringify(out), `"ok":true`) {
+		t.Fatalf("read other site: %s %v", u.Stringify(out), err)
+	}
+	if ui.asked != 3 {
+		t.Fatalf("expected re-approval for different site, asked=%d", ui.asked)
+	}
+
+	// 同站 browser_click 允许一次后可复用；跨站跳转必须再次确认
+	b.pages = append(b.pages,
+		normalPage, `{"url":"https://8.8.8.8/","target":{"tag":"button","label":"Next","destination":"https://8.8.8.8/p2"}}`, `{"done":true}`, normalPage,
+		normalPage, `{"url":"https://8.8.8.8/","target":{"tag":"button","label":"Next2","destination":"https://8.8.8.8/p3"}}`, `{"done":true}`, normalPage,
+		normalPage, `{"url":"https://8.8.8.8/","target":{"tag":"a","label":"Ext","destination":"https://1.1.1.1/"}}`, `{"done":true}`, normalPage,
+	)
+	for i := 0; i < 3; i++ {
+		out, err = k.browserTool("browser_click", clickIn).Execute(ctx, u.NewObj("selector", "@abcdef012345-1"), ec)
+		if err != nil || !strings.Contains(u.Stringify(out), `"dispatched":true`) {
+			t.Fatalf("click %d: %s %v", i, u.Stringify(out), err)
+		}
+	}
+	if ui.asked != 5 {
+		t.Fatalf("expected 5 total approvals (same-site click reused, cross-site asked), got %d", ui.asked)
+	}
+}

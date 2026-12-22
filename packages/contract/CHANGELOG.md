@@ -1,5 +1,17 @@
 # @nomi-ai/contract
 
+## 0.9.1
+
+### Patch Changes
+
+- 6a5cb86: fix(desktop): 修复 Bot 粘贴、拖入文件时会话错位和流式回复重连丢字的问题，支持读取会话中的 XLSX、DOCX 附件。修复 Codex 兼容性、续聊模型选择、移动端中继退出和知识库检索一致性问题。
+
+## 0.9.0
+
+### Minor Changes
+
+- ca3da5b: feat(chat): 默认开启 AI 生成的 Tab 续聊提示，可在隐私设置中关闭。Codex 和 Claude Code 可通过当前登录账号独立生成下一句，按 Tab 填入草稿。生成失败时保留本地提示。
+
 ## 0.8.2
 
 ### Patch Changes

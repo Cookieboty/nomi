@@ -133,7 +133,7 @@ func parseInWorker(filePath string, maxBytes int64, memMb int, timeoutMs float64
 	cmd, err := box.StartFactory(func() (*exec.Cmd, error) {
 		c := exec.CommandContext(ctx, exe)
 		c.Env = append(os.Environ(), workerEnv+"=1", workerEnv+"_MEM_MB="+strconv.Itoa(memMb))
-		hideWindow(c)
+		procbox.HideWindow(c)
 		in, err := c.StdinPipe()
 		if err != nil {
 			return nil, err

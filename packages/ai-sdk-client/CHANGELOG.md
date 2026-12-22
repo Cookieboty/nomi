@@ -1,5 +1,20 @@
 # @nomi-ai/ai-sdk-client
 
+## 0.0.27
+
+### Patch Changes
+
+- fix(chat,bots,plugins): 统一 Bot 附件归属与无头 CLI 附件读取、校验工作流可执行步骤并优化控制台与插件空间画板加载；按会话去重非破坏性授权并收紧浏览器接管权限；修复托管会话准备期取消竞态、ACP 启动失败分类及运行时友好错误提示。
+- Updated dependencies [6a5cb86]
+  - @nomi-ai/contract@0.9.1
+
+## 0.0.26
+
+### Patch Changes
+
+- Updated dependencies [ca3da5b]
+  - @nomi-ai/contract@0.9.0
+
 ## 0.0.25
 
 ### Patch Changes

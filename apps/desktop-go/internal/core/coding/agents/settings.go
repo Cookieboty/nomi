@@ -5,14 +5,15 @@ import (
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/jsutil"
 )
 
-// Kinds = AgentKind 的固定顺序（settings.tools 键序；内置 agent）。
-var Kinds = func() []AgentKind {
-	out := []AgentKind{}
-	for _, id := range builtin.Ordered {
+// AllKinds returns all registered built-in and dynamic agent kinds in display order.
+func AllKinds() []AgentKind {
+	all := builtin.AllOrdered()
+	out := make([]AgentKind, 0, len(all))
+	for _, id := range all {
 		out = append(out, AgentKind(id))
 	}
 	return out
-}()
+}
 
 // Settings：agent 进度监测设置。
 type Settings struct {
@@ -31,7 +32,7 @@ func DefaultAgentWatch() Settings {
 
 func allTools() map[AgentKind]bool {
 	m := map[AgentKind]bool{}
-	for _, k := range Kinds {
+	for _, k := range AllKinds() {
 		m[k] = true
 	}
 	return m
@@ -48,7 +49,7 @@ func (s Settings) clone() Settings {
 
 func (s Settings) toolsObj() *util.Obj {
 	o := util.NewObj()
-	for _, k := range Kinds {
+	for _, k := range AllKinds() {
 		o.Set(k, s.Tools[k])
 	}
 	return o
@@ -91,7 +92,7 @@ func SanitizeAgentWatch(raw any, base Settings) Settings {
 		SummaryEnabled: b(o.Get("summaryEnabled"), base.SummaryEnabled),
 		Tools:          map[AgentKind]bool{},
 	}
-	for _, k := range Kinds {
+	for _, k := range AllKinds() {
 		out.Tools[k] = b(tools.Get(k), true)
 	}
 	return out

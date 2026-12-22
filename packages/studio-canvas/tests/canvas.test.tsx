@@ -1,4 +1,11 @@
 // @vitest-environment happy-dom
+// @ts-expect-error studio-canvas tsconfig intentionally limits types to vite/client
+import fs from 'node:fs';
+// @ts-expect-error studio-canvas tsconfig intentionally limits types to vite/client
+import path from 'node:path';
+// @ts-expect-error studio-canvas tsconfig intentionally limits types to vite/client
+import { fileURLToPath } from 'node:url';
+
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import React from 'react';
 import { afterEach, describe, expect, it } from 'vitest';
@@ -243,5 +250,15 @@ describe('studio-canvas bridge handshake & interactive flows', () => {
     await act(async () => {
       bridge.dispose();
     });
+  });
+
+  it('produces a self-contained single-file dist/ui/index.html when built', () => {
+    const here = path.dirname(fileURLToPath(import.meta.url));
+    const indexPath = path.resolve(here, '../dist/ui/index.html');
+    if (!fs.existsSync(indexPath)) return;
+    const html = fs.readFileSync(indexPath, 'utf8');
+    expect(html).toContain('<script type="module">');
+    expect(html).toContain('<style>');
+    expect(html).not.toMatch(/(?:src|href)=["']\.\/assets\//i);
   });
 });

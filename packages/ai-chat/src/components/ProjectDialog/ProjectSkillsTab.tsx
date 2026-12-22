@@ -100,7 +100,7 @@ export const ProjectSkillsTab: React.FC<ProjectSkillsTabProps> = ({ projectId, o
   );
 
   useEffect(() => {
-    void loadList();
+    queueMicrotask(() => void loadList());
   }, [loadList]);
 
   const confirmDiscardIfDirty = async () => {

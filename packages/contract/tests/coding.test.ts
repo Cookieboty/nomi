@@ -58,7 +58,7 @@ describe('appContract · D3 coding', () => {
       if (
         chatAndSettings.has(name) ||
         name.startsWith('cli.localAuth') ||
-        name.startsWith('cliAccount.') ||
+        (name.startsWith('cliAccount.') && name !== 'cliAccount.suggestPrompt') ||
         name.startsWith('cliUpdate.') ||
         name.startsWith('agents.')
       ) {
@@ -82,6 +82,7 @@ describe('appContract · D3 coding', () => {
       'cliAccount.networkSet',
       'cliAccount.openUrl',
       'cliAccount.remove',
+      'cliAccount.suggestPrompt',
       'cliUpdate.run',
       'delegate.dispatch',
       'delegate.setSettings',

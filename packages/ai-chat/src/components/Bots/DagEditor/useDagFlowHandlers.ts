@@ -140,10 +140,8 @@ export function useDagFlowHandlers(
 ) {
   const [selectedNodeId, setSelectedNodeId] = useState<string | null>(null);
   const [dragPos, setDragPos] = useState<Record<string, NodePosition>>({});
-  const measuredRef = useRef<Record<string, Node['measured']>>({});
+  const [measuredMap, setMeasuredMap] = useState<Record<string, Node['measured']>>({});
   const edgeSeqRef = useRef(0);
-  const dagRef = useRef(dag);
-  dagRef.current = dag;
 
   const { screenToFlowPosition } = useReactFlow();
 
@@ -153,13 +151,22 @@ export function useDagFlowHandlers(
         dag,
         selectedNodeId,
         dragPos,
-        measuredRef.current,
+        measuredMap,
         runDetail,
         validationIssues,
         onReplayFromStep,
         onOpenHITL,
       ),
-    [dag, selectedNodeId, dragPos, runDetail, validationIssues, onReplayFromStep, onOpenHITL],
+    [
+      dag,
+      selectedNodeId,
+      dragPos,
+      measuredMap,
+      runDetail,
+      validationIssues,
+      onReplayFromStep,
+      onOpenHITL,
+    ],
   );
   const flowEdges = useMemo(() => toFlowEdges(dag, runDetail), [dag, runDetail]);
 
@@ -173,7 +180,13 @@ export function useDagFlowHandlers(
 
       for (const c of list) {
         if (c.type === 'dimensions' && c.dimensions) {
-          measuredRef.current[c.id] = c.dimensions;
+          setMeasuredMap((prev) => {
+            const cur = prev[c.id];
+            if (cur && cur.width === c.dimensions!.width && cur.height === c.dimensions!.height) {
+              return prev;
+            }
+            return { ...prev, [c.id]: c.dimensions };
+          });
         } else if (c.type === 'select') {
           if (c.selected) nextSelected = c.id;
           else if (nextSelected === undefined && c.id === selectedNodeId) nextSelected = null;
@@ -200,7 +213,7 @@ export function useDagFlowHandlers(
       }
       if (!hasStructural) return;
 
-      const curDag = dagRef.current;
+      const curDag = dag;
       const nextDagNodes: DAGNode[] = changes.applyTo(flowNodes).map((fn) => {
         const orig = curDag.nodes.find((d) => d.id === fn.id);
         return {
@@ -213,7 +226,7 @@ export function useDagFlowHandlers(
       });
       onChange({ ...curDag, nodes: nextDagNodes });
     },
-    [flowNodes, onChange, selectedNodeId],
+    [dag, flowNodes, onChange, selectedNodeId],
   );
 
   const handleEdgesChange: OnEdgesChange<Edge> = useCallback(
@@ -222,7 +235,7 @@ export function useDagFlowHandlers(
         .toArray()
         .some((c) => c.type === 'add' || c.type === 'remove' || c.type === 'replace');
       if (!structural) return;
-      const curDag = dagRef.current;
+      const curDag = dag;
       const origById = new Map(curDag.edges.map((e) => [e.id, e]));
       const nextEdges: DAGEdge[] = changes.applyTo(flowEdges).map((fe) => {
         const orig = origById.get(fe.id);
@@ -237,7 +250,7 @@ export function useDagFlowHandlers(
       });
       onChange({ ...curDag, edges: nextEdges });
     },
-    [flowEdges, onChange],
+    [dag, flowEdges, onChange],
   );
 
   const handleConnect = useCallback(
@@ -250,7 +263,7 @@ export function useDagFlowHandlers(
         target: conn.target,
         targetHandle: conn.targetHandle ?? undefined,
       };
-      const curDag = dagRef.current;
+      const curDag = dag;
       const origById = new Map(curDag.edges.map((e) => [e.id, e]));
       const merged = addEdge(newEdge, flowEdges);
       onChange({
@@ -268,12 +281,12 @@ export function useDagFlowHandlers(
         }),
       });
     },
-    [flowEdges, onChange],
+    [dag, flowEdges, onChange],
   );
 
   const insertNodeAt = useCallback(
     (type: DagNodeType, position?: { x: number; y: number }) => {
-      const curDag = dagRef.current;
+      const curDag = dag;
       const meta = NODE_CATALOG.find((c) => c.type === type);
       let idx = curDag.nodes.length + 1;
       let id = `n_${type}_${idx}`;
@@ -294,7 +307,7 @@ export function useDagFlowHandlers(
       onChange({ ...curDag, nodes: [...curDag.nodes, nextNode] });
       setSelectedNodeId(id);
     },
-    [onChange],
+    [dag, onChange],
   );
 
   const handleDrop = useCallback(

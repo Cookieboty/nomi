@@ -59,13 +59,15 @@ export function useDelegateResults(
   useEffect(() => {
     if (!key) return;
     const idsList = key.split('\n');
-    setResults((prev) => {
-      const fromCache = readFromCache(cachedResults, idsList);
-      return Object.keys(fromCache).length ? { ...fromCache, ...prev } : prev;
-    });
-    setFollowUps((prev) => {
-      const fromCache = readFromCache(cachedFollowUps, idsList);
-      return Object.keys(fromCache).length ? { ...fromCache, ...prev } : prev;
+    queueMicrotask(() => {
+      setResults((prev) => {
+        const fromCache = readFromCache(cachedResults, idsList);
+        return Object.keys(fromCache).length ? { ...fromCache, ...prev } : prev;
+      });
+      setFollowUps((prev) => {
+        const fromCache = readFromCache(cachedFollowUps, idsList);
+        return Object.keys(fromCache).length ? { ...fromCache, ...prev } : prev;
+      });
     });
     if (!delegateClient.available()) return;
     const ids = new Set(idsList);
