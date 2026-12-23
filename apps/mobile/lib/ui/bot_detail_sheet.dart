@@ -594,15 +594,17 @@ class _BotDlqScreenState extends State<BotDlqScreen> {
       Map<String, dynamic>? payload;
       if (item.triggerPayload.trim().startsWith('{')) {
         final decoded = jsonDecode(item.triggerPayload);
-        if (decoded is Map)
+        if (decoded is Map) {
           payload = {for (final e in decoded.entries) '${e.key}': e.value};
+        }
       }
       await client.replayBotDlq(id: item.id, payload: payload);
       await _refresh();
     } on Object catch (e) {
-      if (mounted)
+      if (mounted) {
         ScaffoldMessenger.of(context)
             .showSnackBar(SnackBar(content: Text(S.of(context).sendError(e))));
+      }
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -616,9 +618,10 @@ class _BotDlqScreenState extends State<BotDlqScreen> {
       await client.dismissBotDlq(item.id);
       await _refresh();
     } on Object catch (e) {
-      if (mounted)
+      if (mounted) {
         ScaffoldMessenger.of(context)
             .showSnackBar(SnackBar(content: Text(S.of(context).sendError(e))));
+      }
     } finally {
       if (mounted) setState(() => _busy = false);
     }

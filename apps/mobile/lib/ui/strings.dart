@@ -514,16 +514,20 @@ class S {
     required int failed,
   }) {
     final parts = <String>[];
-    if (tasks > 0)
+    if (tasks > 0) {
       parts.add(_t('$tasks 个任务', tasks == 1 ? '1 task' : '$tasks tasks'));
-    if (histories > 0)
+    }
+    if (histories > 0) {
       parts.add(
         _t('$histories 段会话', histories == 1 ? '1 chat' : '$histories chats'),
       );
-    if (files > 0)
+    }
+    if (files > 0) {
       parts.add(_t('$files 个文件', files == 1 ? '1 file' : '$files files'));
-    if (failed > 0)
+    }
+    if (failed > 0) {
       parts.add(_t('$failed 项失败', failed == 1 ? '1 failed' : '$failed failed'));
+    }
     if (parts.isEmpty) return _t('没有新的内容', 'Nothing new');
     return _t('已同步 ${parts.join(" · ")}', 'Synced ${parts.join(" · ")}');
   }

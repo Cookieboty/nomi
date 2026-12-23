@@ -863,8 +863,9 @@ void main() {
       TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
           .setMockMethodCallHandler(bgChannel, (call) async {
             calls.add(_RecordedCall(call.method, call.arguments));
-            if (call.method == 'startForegroundService')
+            if (call.method == 'startForegroundService') {
               return true; // requested only
+            }
             if (call.method == 'isForegroundServiceRunning') return fgsRunning;
             return true;
           });

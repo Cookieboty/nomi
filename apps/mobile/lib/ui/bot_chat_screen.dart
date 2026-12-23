@@ -113,8 +113,9 @@ class _BotChatScreenState extends State<BotChatScreen> {
     if (!mounted ||
         dlqId == null ||
         dlqId.isEmpty ||
-        client.phase != Phase.online)
+        client.phase != Phase.online) {
       return;
+    }
     try {
       final items = await client.listBotDlq(botId: widget.botId);
       if (!mounted || !items.any((item) => item.id == dlqId)) return;
@@ -211,8 +212,9 @@ class _BotChatScreenState extends State<BotChatScreen> {
         bot == null ||
         _sending ||
         !bot.enabled ||
-        client.phase != Phase.online)
+        client.phase != Phase.online) {
       return;
+    }
     if (_speech?.listening == true) await _speech!.stop();
     final msg = (forcedMessage ?? _text.text).trim();
     final wfId =
@@ -749,8 +751,9 @@ class _BotChatScreenState extends State<BotChatScreen> {
                                   await client.setBotEnabled(bot.id, true);
                                   await _refresh(quiet: true);
                                 } on Object catch (e) {
-                                  if (mounted)
+                                  if (mounted) {
                                     setState(() => _error = s.sendError(e));
+                                  }
                                 }
                               }
                             : null,

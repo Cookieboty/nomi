@@ -87,8 +87,9 @@ class Endpoint {
       // Only 127.0.0.1 / ::1 are refused (the computer itself, not reachable from a phone); unlike
       // InternetAddress.isLoopback, other 127.0.0.0/8 addresses are accepted (a test computer may
       // advertise 127.0.0.2). A wildcard is not an address to dial, either.
-      if (ip.isLoopback && RegExp(r'^(127\.0\.0\.1|::1)$').hasMatch(ip.address))
+      if (ip.isLoopback && RegExp(r'^(127\.0\.0\.1|::1)$').hasMatch(ip.address)) {
         return null;
+      }
       if (ip.address == '0.0.0.0' || ip.address == '::') return null;
       // IPv6 is kept as the parsed, canonical form (dialed with brackets, see transport)
       return Endpoint(ip.address.toLowerCase(), port);
@@ -112,8 +113,9 @@ bool _validHostname(String s) {
   var allDigitsAndDots = true;
   for (final label in s.split('.')) {
     if (label.length > 63 || !_labelRe.hasMatch(label)) return false;
-    if (label.codeUnits.any((u) => u < 0x30 || u > 0x39))
+    if (label.codeUnits.any((u) => u < 0x30 || u > 0x39)) {
       allDigitsAndDots = false;
+    }
   }
   return !allDigitsAndDots;
 }
@@ -135,8 +137,9 @@ class RelayCreds {
     if (j is! Map) return null;
     final key = '${j['key'] ?? ''}';
     final mailbox = '${j['mailbox'] ?? ''}';
-    if (!_relayKeyRe.hasMatch(key) || !_mailboxRe.hasMatch(mailbox))
+    if (!_relayKeyRe.hasMatch(key) || !_mailboxRe.hasMatch(mailbox)) {
       return null;
+    }
     final url = isRelayUrl(j['url']) ? j['url'] as String : '';
     final access = _accessRe.hasMatch('${j['access'] ?? ''}')
         ? '${j['access']}'
@@ -336,10 +339,12 @@ class PairLink {
         port > 65535) {
       throw const FormatException('pairing link is incomplete');
     }
-    if (secret is! String || secret.isEmpty)
+    if (secret is! String || secret.isEmpty) {
       throw const FormatException('pairing link is incomplete');
-    if (p['v'] != null && p['v'] != 1)
+    }
+    if (p['v'] != null && p['v'] != 1) {
       throw const FormatException('pairing link is from another version');
+    }
     final tls = p['tls'];
     return PairLink(
       host: host,

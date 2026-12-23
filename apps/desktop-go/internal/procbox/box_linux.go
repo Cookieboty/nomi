@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"sync"
@@ -64,8 +65,43 @@ func linuxScopeAvailable() bool {
 	return systemdScopeReady
 }
 
+func canWrapLinuxExec(cmd *exec.Cmd) bool {
+	if cmd == nil || cmd.Err != nil || cmd.Path == "" {
+		return false
+	}
+	p := cmd.Path
+	if !filepath.IsAbs(p) {
+		if strings.Contains(p, "/") {
+			if cmd.Dir != "" {
+				p = filepath.Join(cmd.Dir, p)
+			}
+		} else {
+			resolved, err := exec.LookPath(p)
+			if err != nil {
+				return false
+			}
+			p = resolved
+		}
+	}
+	st, err := os.Stat(p)
+	if err != nil || !st.Mode().IsRegular() || st.Mode()&0o111 == 0 {
+		return false
+	}
+	f, err := os.Open(p)
+	if err != nil {
+		return false
+	}
+	defer f.Close()
+	var hdr [4]byte
+	n, _ := f.Read(hdr[:])
+	if n >= 4 && hdr[0] == 0x7f && hdr[1] == 'E' && hdr[2] == 'L' && hdr[3] == 'F' {
+		return true
+	}
+	return n >= 2 && hdr[0] == '#' && hdr[1] == '!'
+}
+
 func (b *Box) wrapLinuxScope(cmd *exec.Cmd) string {
-	if cmd == nil || b.cfg.JobMemoryBytes == 0 || !linuxScopeAvailable() {
+	if cmd == nil || b.cfg.JobMemoryBytes == 0 || !canWrapLinuxExec(cmd) || !linuxScopeAvailable() {
 		return ""
 	}
 	systemdRun, err := exec.LookPath("systemd-run")

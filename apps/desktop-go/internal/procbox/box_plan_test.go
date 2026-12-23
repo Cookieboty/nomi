@@ -203,4 +203,20 @@ func TestBuildLinuxScopeArgs(t *testing.T) {
 			t.Errorf("BuildLinuxScopeArgs missing %q in %q", sub, joined)
 		}
 	}
+
+	strictArgs := BuildLinuxScopeArgs("nomi-strict-10-1.scope", Config{
+		Profile:        ProfileStrict,
+		MaxProcesses:   4,
+		JobMemoryBytes: 136 << 20,
+	}, "/usr/bin/worker", nil)
+	foundTasks := false
+	for i := 0; i+1 < len(strictArgs); i++ {
+		if strictArgs[i] == "-p" && strictArgs[i+1] == "TasksMax=64" {
+			foundTasks = true
+			break
+		}
+	}
+	if !foundTasks {
+		t.Errorf("BuildLinuxScopeArgs(strict, MaxProcesses=4) missing -p TasksMax=64 in %v", strictArgs)
+	}
 }

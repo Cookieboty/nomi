@@ -173,8 +173,9 @@ class BackgroundKeepAliveController {
       if (!_androidFgRunning) {
         final requested = await _startAndroidForegroundService();
         if (_disposed || !_inBackground) {
-          if (requested || _androidFgRunning)
+          if (requested || _androidFgRunning) {
             unawaited(_stopAndroidForegroundService());
+          }
           return;
         }
         if (requested) {
@@ -396,8 +397,9 @@ class BackgroundKeepAliveController {
     final key = jsonEncode([sessionId, kind, botId, itemId]);
     final now = DateTime.now();
     final last = _recentNotified[key];
-    if (last != null && now.difference(last) < const Duration(seconds: 5))
+    if (last != null && now.difference(last) < const Duration(seconds: 5)) {
       return;
+    }
     _recentNotified[key] = now;
     if (_recentNotified.length > 128) {
       _recentNotified.removeWhere(

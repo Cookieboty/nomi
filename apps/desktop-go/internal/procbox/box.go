@@ -61,6 +61,7 @@ const (
 	cliTotalMinBudgetBytes uint64 = 6 << 30
 	cliTotalMaxReserve     uint64 = 4 << 30
 	cliLinuxMaxSwapBytes   uint64 = 2 << 30
+	minLinuxTasksMax       uint32 = 64
 )
 
 // ComputeTotalCLIMemoryBytes 根据宿主机物理内存与环境变量 NOMI_CLI_TOTAL_MEMORY_MB
@@ -211,8 +212,12 @@ func BuildLinuxScopeArgs(unitName string, cfg Config, origPath string, origArgs 
 		}
 		args = append(args, "-p", "MemorySwapMax="+strconv.FormatUint(swap, 10))
 	}
-	if maxProcs > 0 {
-		args = append(args, "-p", "TasksMax="+strconv.FormatUint(uint64(maxProcs), 10))
+	tasksMax := maxProcs
+	if tasksMax > 0 && tasksMax < minLinuxTasksMax {
+		tasksMax = minLinuxTasksMax
+	}
+	if tasksMax > 0 {
+		args = append(args, "-p", "TasksMax="+strconv.FormatUint(uint64(tasksMax), 10))
 	}
 	args = append(args, "--", origPath)
 	args = append(args, origArgs...)

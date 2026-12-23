@@ -386,13 +386,15 @@ class NomiClient {
         await _offerOn(cand, code);
         return;
       } on RpcError catch (e) {
-        if (_pairingCancelled || e.code == 'CANCELLED')
+        if (_pairingCancelled || e.code == 'CANCELLED') {
           throw RpcError('CANCELLED', 'cancelled');
+        }
         last = e;
         if (e.code == 'FORBIDDEN' ||
             e.code == 'BAD_INPUT' ||
-            e.code == 'UNAVAILABLE')
+            e.code == 'UNAVAILABLE') {
           rethrow;
+        }
       } on Object {
         if (_pairingCancelled) throw RpcError('CANCELLED', 'cancelled');
         last = RpcError('UNREACHABLE', 'could not reach the computer');
@@ -406,8 +408,9 @@ class NomiClient {
     final seen = <String>{};
     final out = <DiscoveryCandidate>[];
     for (final c in all) {
-      if (c.pin.isEmpty || c.host.isEmpty || c.port < 1 || c.port > 65535)
+      if (c.pin.isEmpty || c.host.isEmpty || c.port < 1 || c.port > 65535) {
         continue;
+      }
       if (!seen.add('${c.pin}:${c.host}:${c.port}')) continue;
       out.add(c);
     }
@@ -477,11 +480,12 @@ class NomiClient {
       'pairedAt': DateTime.now().millisecondsSinceEpoch,
       'relay': mergedRelay,
     });
-    if (c == null)
+    if (c == null) {
       throw RpcError(
         'INTERNAL',
         'the computer did not return a device credential',
       );
+    }
     _gen++;
     _retry?.cancel();
     _upgradeDebounce?.cancel();
@@ -940,8 +944,9 @@ class NomiClient {
       if (relayStarted ||
           winner.isCompleted ||
           _stale(gen) ||
-          _isAuth(directErr))
+          _isAuth(directErr)) {
         return;
+      }
       relayStarted = true;
       unawaited(
         dialer
@@ -1107,8 +1112,9 @@ class NomiClient {
     final host = hello['advertisedHost'];
     if (host is String && host.trim().isNotEmpty && port is int) {
       final ep = Endpoint.normalize(host, port);
-      if (ep != null && ep.key != c.tunnel?.key)
+      if (ep != null && ep.key != c.tunnel?.key) {
         next = next.copyWith(tunnel: ep);
+      }
     } else if (c.tunnel != null) {
       next = next.copyWith(clearTunnel: true);
     }
@@ -1174,8 +1180,9 @@ class NomiClient {
             '${data['accessSecret'] ?? ''}',
           )
         : c.relay!.withEndpoint('', '');
-    if (nextRelay.url == c.relay!.url && nextRelay.access == c.relay!.access)
+    if (nextRelay.url == c.relay!.url && nextRelay.access == c.relay!.access) {
       return;
+    }
     final next = c.copyWith(relay: nextRelay);
     conn = next;
     if (_book.hosts.any((h) => hostId(h) == hostId(next))) _book.put(next);
@@ -1359,8 +1366,9 @@ class NomiClient {
         _disposed ||
         _suspended ||
         rpc == null ||
-        phase != Phase.online)
+        phase != Phase.online) {
       return;
+    }
     _verifying = true;
     final gen = _gen;
     const probeTimeout = Duration(seconds: 2);
@@ -1394,8 +1402,9 @@ class NomiClient {
         _suspended ||
         _upgrading ||
         conn == null ||
-        phase != Phase.online)
+        phase != Phase.online) {
       return false;
+    }
     if (route != 'relay' && reachability != 'tunnel') return false;
     final now = DateTime.now();
     if (!force &&
@@ -1796,8 +1805,9 @@ class NomiClient {
   }
 
   void _scheduleBotsRefresh() {
-    if (_disposed || _suspended || phase != Phase.online || !supportsBots)
+    if (_disposed || _suspended || phase != Phase.online || !supportsBots) {
       return;
+    }
     _botRefreshTimer?.cancel();
     _botRefreshTimer = Timer(const Duration(milliseconds: 250), () {
       unawaited(refreshBots());
@@ -1940,8 +1950,9 @@ class NomiClient {
     final params = <String, Object?>{'sessionId': s.id, 'approvalId': a.id};
     if (optionId != null && optionId.isNotEmpty) params['optionId'] = optionId;
     if (choice != null && choice.isNotEmpty) params['choice'] = choice;
-    if (feedback != null && feedback.trim().isNotEmpty)
+    if (feedback != null && feedback.trim().isNotEmpty) {
       params['feedback'] = feedback.trim();
+    }
     await _call(approve ? 'sessions.approve' : 'sessions.reject', params);
     s.removeApproval(a.id);
   }
@@ -1997,8 +2008,9 @@ class NomiClient {
       'approvalId': target.id,
     };
     if (approve && target.isPlan) params['choice'] = 'manual';
-    if (!approve && feedback != null && feedback.trim().isNotEmpty)
+    if (!approve && feedback != null && feedback.trim().isNotEmpty) {
       params['feedback'] = feedback.trim();
+    }
     await _call(approve ? 'sessions.approve' : 'sessions.reject', params);
     if (opened != null && opened.id == sessionId) {
       opened.removeApproval(target.id);
@@ -2053,8 +2065,9 @@ class NomiClient {
     bool refresh = false,
   }) async {
     final params = <String, Object?>{};
-    if (sessionId != null && sessionId.isNotEmpty)
+    if (sessionId != null && sessionId.isNotEmpty) {
       params['sessionId'] = sessionId;
+    }
     if (backend != null && backend.isNotEmpty) params['backend'] = backend;
     if (source != null && source.isNotEmpty) params['source'] = source;
     if (refresh) params['refresh'] = true;
@@ -2077,10 +2090,12 @@ class NomiClient {
     if (source != null && source.isNotEmpty) params['source'] = source;
     if (model != null && model.isNotEmpty) params['model'] = model;
     if (effort != null && effort.isNotEmpty) params['effort'] = effort;
-    if (accountId != null && accountId.isNotEmpty)
+    if (accountId != null && accountId.isNotEmpty) {
       params['accountId'] = accountId;
-    if (projectId != null && projectId.isNotEmpty)
+    }
+    if (projectId != null && projectId.isNotEmpty) {
       params['projectId'] = projectId;
+    }
     final res = await _call('sessions.setModel', params);
     final st = SessionModelState.fromJson(res['state']);
     final idx = sessions.indexWhere((x) => x.id == sessionId);
@@ -2115,11 +2130,12 @@ class NomiClient {
     if (name != null && name.trim().isNotEmpty) params['name'] = name.trim();
     final res = await _call('workspace.pickDir', params);
     final proj = ProjectOption.fromJson(res['project']);
-    if (proj == null)
+    if (proj == null) {
       throw RpcError(
         'INTERNAL',
         'missing project in workspace.pickDir response',
       );
+    }
     return proj;
   }
 
@@ -2132,11 +2148,12 @@ class NomiClient {
       'projectId': projectId,
     });
     final sum = SessionSummary.fromJson(res['session']);
-    if (sum == null)
+    if (sum == null) {
       throw RpcError(
         'INTERNAL',
         'missing session in sessions.setProject response',
       );
+    }
     _upsertSessionSummary(sum);
     return sum;
   }
@@ -2166,8 +2183,9 @@ class NomiClient {
     }
     final res = await _call('sessions.switchRuntime', params);
     final sum = SessionSummary.fromJson(res['session']);
-    if (sum == null)
+    if (sum == null) {
       throw RpcError('INTERNAL', 'missing session in switchRuntime response');
+    }
     _upsertSessionSummary(sum);
     return sum;
   }
@@ -2186,8 +2204,9 @@ class NomiClient {
     }
     final res = await _call('sessions.create', params);
     final sum = SessionSummary.fromJson(res['session']);
-    if (sum == null)
+    if (sum == null) {
       throw RpcError('INTERNAL', 'missing session in createSession response');
+    }
     _upsertSessionSummary(sum);
     return sum;
   }
