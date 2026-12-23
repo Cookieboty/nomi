@@ -19,9 +19,17 @@ import 'widgets.dart';
 
 /// Mobile Bot conversation & execution stream screen (aligns with desktop `BotChatPanel.tsx`).
 class BotChatScreen extends StatefulWidget {
-  const BotChatScreen({super.key, required this.botId, this.initialBot});
+  const BotChatScreen({
+    super.key,
+    required this.botId,
+    this.initialBot,
+    this.initialInboxItemId,
+    this.initialDlqItemId,
+  });
   final String botId;
   final BotSummary? initialBot;
+  final String? initialInboxItemId;
+  final String? initialDlqItemId;
 
   @override
   State<BotChatScreen> createState() => _BotChatScreenState();
@@ -101,6 +109,28 @@ class _BotChatScreenState extends State<BotChatScreen> {
       });
     }
     await _refresh();
+    final dlqId = widget.initialDlqItemId;
+    if (!mounted ||
+        dlqId == null ||
+        dlqId.isEmpty ||
+        client.phase != Phase.online)
+      return;
+    try {
+      final items = await client.listBotDlq(botId: widget.botId);
+      if (!mounted || !items.any((item) => item.id == dlqId)) return;
+      unawaited(
+        push(
+          context,
+          BotDlqScreen(
+            botId: widget.botId,
+            botName: _bot?.name ?? '',
+            initialItemId: dlqId,
+          ),
+        ),
+      );
+    } on Object {
+      // Missing or unavailable DLQ entries still leave the correct Bot open.
+    }
   }
 
   Future<void> _refresh({bool quiet = false}) {
@@ -158,10 +188,14 @@ class _BotChatScreenState extends State<BotChatScreen> {
 
   BotSummary? get _bot => _timeline?.bot ?? widget.initialBot;
 
-  List<({String id, String name, String desc})> _allTasks(S s, BotSummary bot) => [
-        (id: 'primary', name: bot.name, desc: bot.description),
-        for (final w in bot.workflows) (id: w.id, name: w.name, desc: w.description),
-      ];
+  List<({String id, String name, String desc})> _allTasks(
+    S s,
+    BotSummary bot,
+  ) => [
+    (id: 'primary', name: bot.name, desc: bot.description),
+    for (final w in bot.workflows)
+      (id: w.id, name: w.name, desc: w.description),
+  ];
 
   ({String id, String name, String desc})? _selectedTask(S s, BotSummary bot) {
     for (final t in _allTasks(s, bot)) {
@@ -173,10 +207,16 @@ class _BotChatScreenState extends State<BotChatScreen> {
   Future<void> _send({String? forcedMessage, String? forcedWorkflowId}) async {
     final client = _client;
     final bot = _bot;
-    if (client == null || bot == null || _sending || !bot.enabled || client.phase != Phase.online) return;
+    if (client == null ||
+        bot == null ||
+        _sending ||
+        !bot.enabled ||
+        client.phase != Phase.online)
+      return;
     if (_speech?.listening == true) await _speech!.stop();
     final msg = (forcedMessage ?? _text.text).trim();
-    final wfId = forcedWorkflowId ?? (_mode != 'auto' && _mode != 'chat' ? _mode : null);
+    final wfId =
+        forcedWorkflowId ?? (_mode != 'auto' && _mode != 'chat' ? _mode : null);
     if (msg.isEmpty && wfId == null) return;
 
     setState(() {
@@ -218,11 +258,13 @@ class _BotChatScreenState extends State<BotChatScreen> {
   void _scrollToBottom() {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (_scroll.hasClients) {
-        unawaited(_scroll.animateTo(
-          _scroll.position.maxScrollExtent,
-          duration: Motion.fast,
-          curve: Motion.fluid,
-        ));
+        unawaited(
+          _scroll.animateTo(
+            _scroll.position.maxScrollExtent,
+            duration: Motion.fast,
+            curve: Motion.fluid,
+          ),
+        );
       }
     });
   }
@@ -236,10 +278,17 @@ class _BotChatScreenState extends State<BotChatScreen> {
         final c = ctx.colors;
         final t = ctx.type;
         return Container(
-          padding: const EdgeInsets.fromLTRB(Space.page, Space.x4, Space.page, Space.x6),
+          padding: const EdgeInsets.fromLTRB(
+            Space.page,
+            Space.x4,
+            Space.page,
+            Space.x6,
+          ),
           decoration: BoxDecoration(
             color: c.surface,
-            borderRadius: const BorderRadius.vertical(top: Radius.circular(Radii.lg)),
+            borderRadius: const BorderRadius.vertical(
+              top: Radius.circular(Radii.lg),
+            ),
           ),
           child: Column(
             mainAxisSize: MainAxisSize.min,
@@ -248,23 +297,44 @@ class _BotChatScreenState extends State<BotChatScreen> {
               Text(s.botsRouteModeTitle, style: t.headline),
               const SizedBox(height: Space.x2_5),
               ListTile(
-                leading: NomiIcon(NomiIconData.sparkles, color: _mode == 'auto' ? c.accentText : c.textSecondary),
+                leading: NomiIcon(
+                  NomiIconData.sparkles,
+                  color: _mode == 'auto' ? c.accentText : c.textSecondary,
+                ),
                 title: Text(s.botsRouteAuto),
-                trailing: _mode == 'auto' ? NomiIcon(NomiIconData.check, color: c.accentText) : null,
+                trailing: _mode == 'auto'
+                    ? NomiIcon(NomiIconData.check, color: c.accentText)
+                    : null,
                 onTap: () => Navigator.of(ctx).pop('auto'),
               ),
               ListTile(
-                leading: NomiIcon(NomiIconData.messageCircle, color: _mode == 'chat' ? c.accentText : c.textSecondary),
+                leading: NomiIcon(
+                  NomiIconData.messageCircle,
+                  color: _mode == 'chat' ? c.accentText : c.textSecondary,
+                ),
                 title: Text(s.botsRouteChat),
-                trailing: _mode == 'chat' ? NomiIcon(NomiIconData.check, color: c.accentText) : null,
+                trailing: _mode == 'chat'
+                    ? NomiIcon(NomiIconData.check, color: c.accentText)
+                    : null,
                 onTap: () => Navigator.of(ctx).pop('chat'),
               ),
               for (final task in tasks)
                 ListTile(
-                  leading: NomiIcon(NomiIconData.playerPlay, color: _mode == task.id ? c.accentText : c.textSecondary),
+                  leading: NomiIcon(
+                    NomiIconData.playerPlay,
+                    color: _mode == task.id ? c.accentText : c.textSecondary,
+                  ),
                   title: Text(task.name),
-                  subtitle: task.desc.isEmpty ? null : Text(task.desc, maxLines: 1, overflow: TextOverflow.ellipsis),
-                  trailing: _mode == task.id ? NomiIcon(NomiIconData.check, color: c.accentText) : null,
+                  subtitle: task.desc.isEmpty
+                      ? null
+                      : Text(
+                          task.desc,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                  trailing: _mode == task.id
+                      ? NomiIcon(NomiIconData.check, color: c.accentText)
+                      : null,
                   onTap: () => Navigator.of(ctx).pop(task.id),
                 ),
             ],
@@ -293,10 +363,17 @@ class _BotChatScreenState extends State<BotChatScreen> {
         final c = ctx.colors;
         final t = ctx.type;
         return Container(
-          padding: const EdgeInsets.fromLTRB(Space.page, Space.x4, Space.page, Space.x6),
+          padding: const EdgeInsets.fromLTRB(
+            Space.page,
+            Space.x4,
+            Space.page,
+            Space.x6,
+          ),
           decoration: BoxDecoration(
             color: c.surface,
-            borderRadius: const BorderRadius.vertical(top: Radius.circular(Radii.lg)),
+            borderRadius: const BorderRadius.vertical(
+              top: Radius.circular(Radii.lg),
+            ),
           ),
           child: Column(
             mainAxisSize: MainAxisSize.min,
@@ -306,9 +383,18 @@ class _BotChatScreenState extends State<BotChatScreen> {
               const SizedBox(height: Space.x2),
               for (final task in tasks)
                 ListTile(
-                  leading: NomiIcon(NomiIconData.playerPlay, color: c.accentText),
+                  leading: NomiIcon(
+                    NomiIconData.playerPlay,
+                    color: c.accentText,
+                  ),
                   title: Text(s.botsRunNamed(task.name)),
-                  subtitle: task.desc.isEmpty ? null : Text(task.desc, maxLines: 1, overflow: TextOverflow.ellipsis),
+                  subtitle: task.desc.isEmpty
+                      ? null
+                      : Text(
+                          task.desc,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
                   onTap: () => Navigator.of(ctx).pop(task.id),
                 ),
             ],
@@ -344,7 +430,8 @@ class _BotChatScreenState extends State<BotChatScreen> {
     final sp = _speech;
     final s = S.of(context);
     if (sp == null) {
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(s.voiceUnavailable)));
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(s.voiceUnavailable)));
       return;
     }
     if (sp.listening) {
@@ -357,7 +444,9 @@ class _BotChatScreenState extends State<BotChatScreen> {
       onResult: (recognized, _) {
         if (!mounted) return;
         final trimmed = recognized.trim();
-        final combined = _speechBaseText.isEmpty ? trimmed : '$_speechBaseText $trimmed';
+        final combined = _speechBaseText.isEmpty
+            ? trimmed
+            : '$_speechBaseText $trimmed';
         _text.value = TextEditingValue(
           text: combined,
           selection: TextSelection.collapsed(offset: combined.length),
@@ -369,7 +458,9 @@ class _BotChatScreenState extends State<BotChatScreen> {
         try {
           final txt = await c.transcribeVoice(wav);
           if (!mounted || txt.trim().isEmpty) return;
-          final combined = _speechBaseText.isEmpty ? txt.trim() : '$_speechBaseText ${txt.trim()}';
+          final combined = _speechBaseText.isEmpty
+              ? txt.trim()
+              : '$_speechBaseText ${txt.trim()}';
           _text.value = TextEditingValue(
             text: combined,
             selection: TextSelection.collapsed(offset: combined.length),
@@ -403,7 +494,11 @@ class _BotChatScreenState extends State<BotChatScreen> {
     final selectedTask = bot != null ? _selectedTask(s, bot) : null;
     final badge = bot == null
         ? 'none'
-        : (!bot.enabled ? 'disabled' : (inbox.isNotEmpty ? 'pending' : (bot.isRunning ? 'running' : 'none')));
+        : (!bot.enabled
+              ? 'disabled'
+              : (inbox.isNotEmpty
+                    ? 'pending'
+                    : (bot.isRunning ? 'running' : 'none')));
 
     return WarmBackground(
       child: Scaffold(
@@ -413,24 +508,40 @@ class _BotChatScreenState extends State<BotChatScreen> {
           leading: IconButton(
             key: const Key('page-back'),
             tooltip: s.back,
-            icon: NomiIcon(NomiIconData.arrowLeft, size: IconSizes.lg, color: c.text),
+            icon: NomiIcon(
+              NomiIconData.arrowLeft,
+              size: IconSizes.lg,
+              color: c.text,
+            ),
             onPressed: () => Navigator.of(context).maybePop(),
           ),
           title: Row(
             children: [
-              BotAvatarWidget(seed: widget.botId, icon: bot?.icon ?? '', size: 32, badge: badge),
+              BotAvatarWidget(
+                seed: widget.botId,
+                icon: bot?.icon ?? '',
+                size: 32,
+                badge: badge,
+              ),
               const SizedBox(width: Space.x2_5),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(bot?.name ?? widget.botId, maxLines: 1, overflow: TextOverflow.ellipsis, style: t.headline),
+                    Text(
+                      bot?.name ?? widget.botId,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: t.headline,
+                    ),
                     Text(
                       !online
                           ? s.offline
                           : (inbox.isNotEmpty
-                              ? s.botsPendingCount(inbox.length)
-                              : (bot != null && !bot.enabled ? s.botsFilterDisabled : routeText(s, client, short: true))),
+                                ? s.botsPendingCount(inbox.length)
+                                : (bot != null && !bot.enabled
+                                      ? s.botsFilterDisabled
+                                      : routeText(s, client, short: true))),
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: t.caption.copyWith(color: c.textSecondary),
@@ -445,21 +556,35 @@ class _BotChatScreenState extends State<BotChatScreen> {
               IconButton(
                 key: const Key('bot-chat-history'),
                 tooltip: s.botsRunsHistory,
-                icon: NomiIcon(NomiIconData.history, size: IconSizes.md, color: c.text),
-                onPressed: () => push(context, BotRunsScreen(bot: bot, initialRuns: runs.reversed.toList())),
+                icon: NomiIcon(
+                  NomiIconData.history,
+                  size: IconSizes.md,
+                  color: c.text,
+                ),
+                onPressed: () => push(
+                  context,
+                  BotRunsScreen(bot: bot, initialRuns: runs.reversed.toList()),
+                ),
               ),
             if (bot != null)
               IconButton(
                 key: const Key('bot-chat-info'),
                 tooltip: s.botsDetailTitle,
-                icon: NomiIcon(NomiIconData.infoCircle, size: IconSizes.md, color: c.text),
+                icon: NomiIcon(
+                  NomiIconData.infoCircle,
+                  size: IconSizes.md,
+                  color: c.text,
+                ),
                 onPressed: () => unawaited(
                   showBotDetailSheet(
                     context,
                     bot: bot,
                     runs: runs.reversed.toList(),
                     onEnabledChanged: (_) => unawaited(_refresh(quiet: true)),
-                    onRunWorkflow: (wfId) => _send(forcedMessage: _text.text.trim(), forcedWorkflowId: wfId),
+                    onRunWorkflow: (wfId) => _send(
+                      forcedMessage: _text.text.trim(),
+                      forcedWorkflowId: wfId,
+                    ),
                   ),
                 ),
               ),
@@ -469,100 +594,153 @@ class _BotChatScreenState extends State<BotChatScreen> {
           children: [
             if (!online)
               Padding(
-                padding: const EdgeInsets.fromLTRB(Space.page, 0, Space.page, Space.x2),
+                padding: const EdgeInsets.fromLTRB(
+                  Space.page,
+                  0,
+                  Space.page,
+                  Space.x2,
+                ),
                 child: Notice(text: '${s.offline} · ${s.composerOffline}'),
               ),
             if (_error.isNotEmpty)
               Padding(
-                padding: const EdgeInsets.fromLTRB(Space.page, 0, Space.page, Space.x2),
+                padding: const EdgeInsets.fromLTRB(
+                  Space.page,
+                  0,
+                  Space.page,
+                  Space.x2,
+                ),
                 child: Notice(text: _error, danger: true),
               ),
             Expanded(
               child: _loading && entries.isEmpty
                   ? const Center(child: CircularProgressIndicator())
                   : entries.isEmpty && _example == null
-                      ? Center(
-                          child: Padding(
-                            padding: const EdgeInsets.all(Space.x6),
+                  ? Center(
+                      child: Padding(
+                        padding: const EdgeInsets.all(Space.x6),
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            BotAvatarWidget(
+                              seed: widget.botId,
+                              icon: bot?.icon ?? '',
+                              size: 64,
+                            ),
+                            const SizedBox(height: Space.x3),
+                            Text(
+                              bot?.name ?? '',
+                              style: t.title,
+                              textAlign: TextAlign.center,
+                            ),
+                            if (bot != null && bot.description.isNotEmpty) ...[
+                              const SizedBox(height: Space.x1_5),
+                              Text(
+                                bot.description,
+                                style: t.footnote,
+                                textAlign: TextAlign.center,
+                              ),
+                            ],
+                          ],
+                        ),
+                      ),
+                    )
+                  : ListView(
+                      controller: _scroll,
+                      padding: const EdgeInsets.fromLTRB(
+                        Space.page,
+                        Space.x2,
+                        Space.page,
+                        Space.x4,
+                      ),
+                      children: [
+                        for (var i = 0; i < entries.length; i++) ...[
+                          if (entries[i].turn != null)
+                            _buildDialogueTurn(
+                              context,
+                              s,
+                              c,
+                              t,
+                              entries[i].turn!,
+                              bot,
+                              isLatest: i == entries.length - 1,
+                              online: online,
+                            )
+                          else if (entries[i].run != null)
+                            _buildRunTurn(
+                              context,
+                              s,
+                              c,
+                              t,
+                              entries[i].run!,
+                              bot,
+                              online: online,
+                            ),
+                          const SizedBox(height: Space.x3),
+                        ],
+                        if (_example != null)
+                          AppCard(
+                            key: const Key('bot-example-preview'),
                             child: Column(
-                              mainAxisSize: MainAxisSize.min,
+                              crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
-                                BotAvatarWidget(seed: widget.botId, icon: bot?.icon ?? '', size: 64),
-                                const SizedBox(height: Space.x3),
-                                Text(bot?.name ?? '', style: t.title, textAlign: TextAlign.center),
-                                if (bot != null && bot.description.isNotEmpty) ...[
-                                  const SizedBox(height: Space.x1_5),
-                                  Text(bot.description, style: t.footnote, textAlign: TextAlign.center),
-                                ],
+                                Text(
+                                  s.botsExampleLabel,
+                                  style: t.caption.copyWith(
+                                    color: c.accentText,
+                                  ),
+                                ),
+                                const SizedBox(height: Space.x1_5),
+                                Text(_example!.input, style: t.subhead),
+                                const SizedBox(height: Space.x1_5),
+                                MarkdownView(text: _example!.result),
+                                const SizedBox(height: Space.x2),
+                                Align(
+                                  alignment: Alignment.centerRight,
+                                  child: TextButton(
+                                    onPressed: () {
+                                      _text.text = _example!.input;
+                                      setState(() => _example = null);
+                                    },
+                                    child: Text(s.botsExampleUse),
+                                  ),
+                                ),
                               ],
                             ),
                           ),
-                        )
-                      : ListView(
-                          controller: _scroll,
-                          padding: const EdgeInsets.fromLTRB(Space.page, Space.x2, Space.page, Space.x4),
-                          children: [
-                            for (var i = 0; i < entries.length; i++) ...[
-                              if (entries[i].turn != null)
-                                _buildDialogueTurn(
-                                  context,
-                                  s,
-                                  c,
-                                  t,
-                                  entries[i].turn!,
-                                  bot,
-                                  isLatest: i == entries.length - 1,
-                                  online: online,
-                                )
-                              else if (entries[i].run != null)
-                                _buildRunTurn(context, s, c, t, entries[i].run!, bot, online: online),
-                              const SizedBox(height: Space.x3),
-                            ],
-                            if (_example != null)
-                              AppCard(
-                                key: const Key('bot-example-preview'),
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    Text(s.botsExampleLabel, style: t.caption.copyWith(color: c.accentText)),
-                                    const SizedBox(height: Space.x1_5),
-                                    Text(_example!.input, style: t.subhead),
-                                    const SizedBox(height: Space.x1_5),
-                                    MarkdownView(text: _example!.result),
-                                    const SizedBox(height: Space.x2),
-                                    Align(
-                                      alignment: Alignment.centerRight,
-                                      child: TextButton(
-                                        onPressed: () {
-                                          _text.text = _example!.input;
-                                          setState(() => _example = null);
-                                        },
-                                        child: Text(s.botsExampleUse),
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              ),
-                          ],
-                        ),
+                      ],
+                    ),
             ),
             if (inbox.isNotEmpty)
               BotApprovalCard(
                 items: inbox,
+                initialItemId: widget.initialInboxItemId,
                 onResolved: () => unawaited(_refresh(quiet: true)),
               ),
             if (_buffered)
               Padding(
-                padding: const EdgeInsets.fromLTRB(Space.page, 0, Space.page, Space.x1_5),
+                padding: const EdgeInsets.fromLTRB(
+                  Space.page,
+                  0,
+                  Space.page,
+                  Space.x1_5,
+                ),
                 child: Notice(text: s.botsBufferedNotice),
               ),
             if (bot != null && !bot.enabled)
               Padding(
-                padding: const EdgeInsets.fromLTRB(Space.page, 0, Space.page, Space.x4),
+                padding: const EdgeInsets.fromLTRB(
+                  Space.page,
+                  0,
+                  Space.page,
+                  Space.x4,
+                ),
                 child: AppCard(
                   child: Row(
                     children: [
-                      Expanded(child: Text(s.botsPausedBanner, style: t.subhead)),
+                      Expanded(
+                        child: Text(s.botsPausedBanner, style: t.subhead),
+                      ),
                       FilledButton(
                         key: const Key('bot-enable-inline'),
                         onPressed: online
@@ -571,7 +749,8 @@ class _BotChatScreenState extends State<BotChatScreen> {
                                   await client.setBotEnabled(bot.id, true);
                                   await _refresh(quiet: true);
                                 } on Object catch (e) {
-                                  if (mounted) setState(() => _error = s.sendError(e));
+                                  if (mounted)
+                                    setState(() => _error = s.sendError(e));
                                 }
                               }
                             : null,
@@ -582,7 +761,16 @@ class _BotChatScreenState extends State<BotChatScreen> {
                 ),
               )
             else
-              _buildComposer(context, s, c, t, bot, routing, selectedTask, online),
+              _buildComposer(
+                context,
+                s,
+                c,
+                t,
+                bot,
+                routing,
+                selectedTask,
+                online,
+              ),
           ],
         ),
       ),
@@ -599,7 +787,9 @@ class _BotChatScreenState extends State<BotChatScreen> {
     required bool isLatest,
     required bool online,
   }) {
-    final tasks = bot != null ? _allTasks(s, bot) : const <({String id, String name, String desc})>[];
+    final tasks = bot != null
+        ? _allTasks(s, bot)
+        : const <({String id, String name, String desc})>[];
     final suggested = tasks.where((w) => w.id == turn.workflowId).firstOrNull;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -607,8 +797,13 @@ class _BotChatScreenState extends State<BotChatScreen> {
         Align(
           alignment: Alignment.centerRight,
           child: Container(
-            constraints: BoxConstraints(maxWidth: MediaQuery.sizeOf(context).width * 0.78),
-            padding: const EdgeInsets.symmetric(horizontal: Space.x3_5, vertical: Space.x2_5),
+            constraints: BoxConstraints(
+              maxWidth: MediaQuery.sizeOf(context).width * 0.78,
+            ),
+            padding: const EdgeInsets.symmetric(
+              horizontal: Space.x3_5,
+              vertical: Space.x2_5,
+            ),
             decoration: BoxDecoration(
               color: c.bubble,
               borderRadius: BorderRadius.circular(Radii.lg),
@@ -618,16 +813,28 @@ class _BotChatScreenState extends State<BotChatScreen> {
         ),
         const SizedBox(height: Space.x2),
         MarkdownView(text: turn.reply),
-        if (suggested != null && _mode == 'auto' && isLatest && bot?.enabled == true) ...[
+        if (suggested != null &&
+            _mode == 'auto' &&
+            isLatest &&
+            bot?.enabled == true) ...[
           const SizedBox(height: Space.x2),
           Align(
             alignment: Alignment.centerLeft,
             child: OutlinedButton.icon(
               key: Key('bot-suggest-run-${suggested.id}'),
               onPressed: online && !_sending
-                  ? () => unawaited(_send(forcedMessage: turn.message, forcedWorkflowId: suggested.id))
+                  ? () => unawaited(
+                      _send(
+                        forcedMessage: turn.message,
+                        forcedWorkflowId: suggested.id,
+                      ),
+                    )
                   : null,
-              icon: NomiIcon(NomiIconData.playerPlay, size: IconSizes.sm, color: c.accentText),
+              icon: NomiIcon(
+                NomiIconData.playerPlay,
+                size: IconSizes.sm,
+                color: c.accentText,
+              ),
               label: Text(s.botsRunNamed(suggested.name)),
             ),
           ),
@@ -652,8 +859,13 @@ class _BotChatScreenState extends State<BotChatScreen> {
           Align(
             alignment: Alignment.centerRight,
             child: Container(
-              constraints: BoxConstraints(maxWidth: MediaQuery.sizeOf(context).width * 0.78),
-              padding: const EdgeInsets.symmetric(horizontal: Space.x3_5, vertical: Space.x2_5),
+              constraints: BoxConstraints(
+                maxWidth: MediaQuery.sizeOf(context).width * 0.78,
+              ),
+              padding: const EdgeInsets.symmetric(
+                horizontal: Space.x3_5,
+                vertical: Space.x2_5,
+              ),
               decoration: BoxDecoration(
                 color: c.bubble,
                 borderRadius: BorderRadius.circular(Radii.lg),
@@ -664,7 +876,10 @@ class _BotChatScreenState extends State<BotChatScreen> {
         else
           Center(
             child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: Space.x3, vertical: Space.x1),
+              padding: const EdgeInsets.symmetric(
+                horizontal: Space.x3,
+                vertical: Space.x1,
+              ),
               decoration: BoxDecoration(
                 color: c.surfaceMuted,
                 borderRadius: BorderRadius.circular(Radii.pill),
@@ -682,10 +897,18 @@ class _BotChatScreenState extends State<BotChatScreen> {
               SizedBox(
                 width: 12,
                 height: 12,
-                child: CircularProgressIndicator(strokeWidth: 2, color: c.accent),
+                child: CircularProgressIndicator(
+                  strokeWidth: 2,
+                  color: c.accent,
+                ),
               ),
               const SizedBox(width: Space.x2),
-              Expanded(child: Text(s.botsRunningStep, style: t.subhead.copyWith(color: c.textSecondary))),
+              Expanded(
+                child: Text(
+                  s.botsRunningStep,
+                  style: t.subhead.copyWith(color: c.textSecondary),
+                ),
+              ),
               TextButton(
                 key: Key('bot-run-cancel-${run.id}'),
                 onPressed: online
@@ -704,7 +927,9 @@ class _BotChatScreenState extends State<BotChatScreen> {
           Notice(
             text: run.error.isNotEmpty
                 ? run.error
-                : (run.status == 'cancelled' ? s.botsRunCancelled : s.botsRunFailed),
+                : (run.status == 'cancelled'
+                      ? s.botsRunCancelled
+                      : s.botsRunFailed),
             danger: true,
           ),
           const SizedBox(height: Space.x1_5),
@@ -717,14 +942,21 @@ class _BotChatScreenState extends State<BotChatScreen> {
                 ),
               TextButton(
                 onPressed: () => unawaited(
-                  showBotRunTimelineSheet(context, runId: run.id, botName: bot?.name ?? '', onChanged: () => unawaited(_refresh(quiet: true))),
+                  showBotRunTimelineSheet(
+                    context,
+                    runId: run.id,
+                    botName: bot?.name ?? '',
+                    onChanged: () => unawaited(_refresh(quiet: true)),
+                  ),
                 ),
                 child: Text(s.botsRunDetails),
               ),
             ],
           ),
         ] else ...[
-          MarkdownView(text: run.replyText.isNotEmpty ? run.replyText : s.botsEmptyOutput),
+          MarkdownView(
+            text: run.replyText.isNotEmpty ? run.replyText : s.botsEmptyOutput,
+          ),
           const SizedBox(height: Space.x1),
           Row(
             children: [
@@ -745,7 +977,10 @@ class _BotChatScreenState extends State<BotChatScreen> {
                 ),
                 child: Text(
                   '${s.botsRunDetails} >',
-                  style: t.caption.copyWith(color: c.accentText, fontWeight: FontWeight.w600),
+                  style: t.caption.copyWith(
+                    color: c.accentText,
+                    fontWeight: FontWeight.w600,
+                  ),
                 ),
               ),
             ],
@@ -769,7 +1004,12 @@ class _BotChatScreenState extends State<BotChatScreen> {
     return SafeArea(
       top: false,
       child: Padding(
-        padding: const EdgeInsets.fromLTRB(Space.page, Space.x1, Space.page, Space.x2_5),
+        padding: const EdgeInsets.fromLTRB(
+          Space.page,
+          Space.x1,
+          Space.page,
+          Space.x2_5,
+        ),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -783,34 +1023,59 @@ class _BotChatScreenState extends State<BotChatScreen> {
                     children: [
                       ActionChip(
                         key: const Key('bot-route-mode-chip'),
-                        avatar: NomiIcon(NomiIconData.sparkles, size: IconSizes.xs, color: c.accentText),
+                        avatar: NomiIcon(
+                          NomiIconData.sparkles,
+                          size: IconSizes.xs,
+                          color: c.accentText,
+                        ),
                         label: Text(
                           selectedTask != null
                               ? selectedTask.name
-                              : (_mode == 'chat' ? s.botsRouteChat : s.botsRouteAuto),
+                              : (_mode == 'chat'
+                                    ? s.botsRouteChat
+                                    : s.botsRouteAuto),
                         ),
-                        onPressed: online && !_sending ? () => unawaited(_pickRouteMode(s, bot)) : null,
+                        onPressed: online && !_sending
+                            ? () => unawaited(_pickRouteMode(s, bot))
+                            : null,
                       ),
                       const SizedBox(width: Space.x2),
                       ActionChip(
                         key: const Key('bot-quick-run-chip'),
-                        avatar: NomiIcon(NomiIconData.playerPlay, size: IconSizes.xs, color: c.accentText),
+                        avatar: NomiIcon(
+                          NomiIconData.playerPlay,
+                          size: IconSizes.xs,
+                          color: c.accentText,
+                        ),
                         label: Text(s.botsQuickRun),
-                        onPressed: online && !_sending ? () => unawaited(_quickRun(s, bot)) : null,
+                        onPressed: online && !_sending
+                            ? () => unawaited(_quickRun(s, bot))
+                            : null,
                       ),
                       const SizedBox(width: Space.x2),
                       ActionChip(
                         key: const Key('bot-example-chip'),
-                        avatar: NomiIcon(NomiIconData.bulb, size: IconSizes.xs, color: c.textSecondary),
+                        avatar: NomiIcon(
+                          NomiIconData.bulb,
+                          size: IconSizes.xs,
+                          color: c.textSecondary,
+                        ),
                         label: Text(s.botsShowExample),
-                        onPressed: online && !_sending ? () => unawaited(_loadExample(s, bot)) : null,
+                        onPressed: online && !_sending
+                            ? () => unawaited(_loadExample(s, bot))
+                            : null,
                       ),
                     ],
                   ),
                 ),
               ),
             Container(
-              padding: const EdgeInsets.fromLTRB(Space.x3_5, Space.x1, Space.x1_5, Space.x1),
+              padding: const EdgeInsets.fromLTRB(
+                Space.x3_5,
+                Space.x1,
+                Space.x1_5,
+                Space.x1,
+              ),
               decoration: BoxDecoration(
                 color: c.surface,
                 borderRadius: BorderRadius.circular(Radii.xl),
@@ -829,7 +1094,9 @@ class _BotChatScreenState extends State<BotChatScreen> {
                       textInputAction: TextInputAction.send,
                       onSubmitted: (_) => unawaited(_send()),
                       decoration: InputDecoration(
-                        hintText: selectedTask != null ? s.botsWorkflowHint : s.botsChatHint,
+                        hintText: selectedTask != null
+                            ? s.botsWorkflowHint
+                            : s.botsChatHint,
                         border: InputBorder.none,
                         isDense: true,
                       ),
@@ -837,7 +1104,9 @@ class _BotChatScreenState extends State<BotChatScreen> {
                   ),
                   IconButton(
                     key: const Key('bot-chat-mic'),
-                    onPressed: online && !_sending ? () => unawaited(_toggleVoice()) : null,
+                    onPressed: online && !_sending
+                        ? () => unawaited(_toggleVoice())
+                        : null,
                     icon: NomiIcon(
                       NomiIconData.microphone,
                       size: IconSizes.md,
@@ -848,16 +1117,22 @@ class _BotChatScreenState extends State<BotChatScreen> {
                     valueListenable: _text,
                     builder: (_, val, _) {
                       final canSend =
-                          online && !_sending && (val.text.trim().isNotEmpty || selectedTask != null);
+                          online &&
+                          !_sending &&
+                          (val.text.trim().isNotEmpty || selectedTask != null);
                       return IconButton(
                         key: const Key('bot-chat-send'),
                         onPressed: canSend ? () => unawaited(_send()) : null,
                         style: IconButton.styleFrom(
                           backgroundColor: canSend ? c.accent : c.surfaceMuted,
-                          foregroundColor: canSend ? c.onAccent : c.textTertiary,
+                          foregroundColor: canSend
+                              ? c.onAccent
+                              : c.textTertiary,
                         ),
                         icon: NomiIcon(
-                          selectedTask != null ? NomiIconData.playerPlay : NomiIconData.send,
+                          selectedTask != null
+                              ? NomiIconData.playerPlay
+                              : NomiIconData.send,
                           size: IconSizes.sm,
                           color: canSend ? c.onAccent : c.textTertiary,
                         ),

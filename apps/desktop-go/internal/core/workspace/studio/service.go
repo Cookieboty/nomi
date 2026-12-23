@@ -146,6 +146,14 @@ func (s *Service) ListPluginStudios() []pluginport.PluginStudioAsset {
 	return append([]pluginport.PluginStudioAsset(nil), s.pluginStudios...)
 }
 
+// UserData returns the configured userData root directory.
+func (s *Service) UserData() string {
+	if s == nil {
+		return ""
+	}
+	return s.opts.UserData
+}
+
 // SetProjectRootResolver binds or updates the project root resolver after wireProjects completes.
 func (s *Service) SetProjectRootResolver(fn func(projectID string) string) {
 	s.mu.Lock()

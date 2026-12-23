@@ -2,6 +2,7 @@ package hostadapter
 
 import (
 	"encoding/json"
+	"reflect"
 
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/app/mobilecp"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/intelligence/bots"
@@ -136,22 +137,24 @@ func toBotInboxItemView(item bots.HITLInboxItem, botName string) mobilecp.BotInb
 	if len(allowed) == 0 {
 		allowed = []string{bots.HITLActionApprove, bots.HITLActionEditPayload, bots.HITLActionRejectWithFeedback, bots.HITLActionAbort}
 	}
+	sanitized := sanitizeMobileImpactDiff(item.TargetAction, item.ImpactDiff)
 	return mobilecp.BotInboxItemView{
-		ID:             item.ID,
-		BotID:          item.BotID,
-		BotName:        botName,
-		RunID:          item.RunID,
-		NodeID:         item.NodeID,
-		Title:          item.Title,
-		TargetAction:   item.TargetAction,
-		Status:         item.Status,
-		TriggerKind:    item.Provenance.TriggerKind,
-		CausationID:    item.Provenance.CausationID,
-		Summary:        truncateRunes(item.Provenance.Summary, 1000),
-		Tainted:        item.Provenance.Tainted,
-		ImpactDiff:     sanitizeMobileImpactDiff(item.TargetAction, item.ImpactDiff),
-		AllowedActions: allowed,
-		CreatedAt:      item.CreatedAt,
+		ID:                item.ID,
+		BotID:             item.BotID,
+		BotName:           botName,
+		RunID:             item.RunID,
+		NodeID:            item.NodeID,
+		Title:             item.Title,
+		TargetAction:      item.TargetAction,
+		Status:            item.Status,
+		TriggerKind:       item.Provenance.TriggerKind,
+		CausationID:       item.Provenance.CausationID,
+		Summary:           truncateRunes(item.Provenance.Summary, 1000),
+		Tainted:           item.Provenance.Tainted,
+		ImpactDiff:        sanitized,
+		ImpactDiffClipped: !reflect.DeepEqual(item.ImpactDiff, sanitized),
+		AllowedActions:    allowed,
+		CreatedAt:         item.CreatedAt,
 	}
 }
 

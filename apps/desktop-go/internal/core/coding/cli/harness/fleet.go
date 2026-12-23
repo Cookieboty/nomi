@@ -6,13 +6,18 @@ package harness
 
 import (
 	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
+	"runtime"
 	"time"
 
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/clisdk"
+	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/coding/agents"
+	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/coding/cli"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/jsutil"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/nodeproc"
+	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/procbox"
 )
 
 func procAlive(ch clisdk.ChildLike) bool {
@@ -104,11 +109,26 @@ type FrozenTab struct {
 	At     time.Time
 }
 
-// frozenRecord：落盘的冻结记录（Nomi 崩溃 / 被强杀后，下次启动据此把还停着的进程恢复）
+// frozenRecord：落盘的冻结记录（Nomi 崩溃 / 被强杀后，下次启动据此决定恢复还是直接清理）
 type frozenRecord struct {
 	Pid   int    `json:"pid"`
 	Start string `json:"start"`
+	By    string `json:"by,omitempty"`
 }
+
+var (
+	recoverFrozenLimitBytes = func() float64 {
+		return float64(procbox.ComputeCLIMemoryBytes(0, os.Getenv("NOMI_CLI_MAX_MEMORY_MB")))
+	}
+	recoverFrozenReadProcs = func() *agents.ProcTable {
+		plat := runtime.GOOS
+		if plat == "windows" {
+			plat = "win32"
+		}
+		return agents.ReadProcTableFresh(plat)
+	}
+	recoverFrozenPressure = agents.SystemMemory
+)
 
 func (o *Orchestrator) frozenPath() string { return filepath.Join(o.d.Root, "frozen.json") }
 
@@ -117,7 +137,7 @@ func (o *Orchestrator) collectFrozenRecordsLocked() []frozenRecord {
 	recs := []frozenRecord{}
 	for _, f := range o.frozen {
 		for _, p := range f.Pids {
-			recs = append(recs, frozenRecord{Pid: p, Start: f.Starts[p]})
+			recs = append(recs, frozenRecord{Pid: p, Start: f.Starts[p], By: f.By})
 		}
 	}
 	return recs
@@ -148,7 +168,8 @@ func (o *Orchestrator) writeFrozenDisk() {
 	o.writeFrozenRecords(recs)
 }
 
-// recoverFrozen：启动时恢复上次没来得及恢复的进程（崩溃 / 强杀）：只恢复启动时间对得上的，pid 被复用的不碰
+// recoverFrozen：启动时处理上次没来得及恢复的进程（崩溃 / 强杀）：只处理启动时间对得上的，pid 被复用的不碰。
+// 若这批进程总物理内存已超限，或内存守护/旧格式遗留且当前系统处于告警/危急压力下，直接 SIGKILL 避免二次拖死。
 func (o *Orchestrator) recoverFrozen() {
 	if o.d.Root == "" {
 		return
@@ -167,10 +188,85 @@ func (o *Orchestrator) recoverFrozen() {
 		pids = append(pids, r.Pid)
 	}
 	now := procStarts(pids)
+	self := os.Getpid()
+	matched := make([]frozenRecord, 0, len(recs))
+	hasMemoryFreeze := false
+	for _, r := range recs {
+		if r.Pid > 1 && r.Pid != self && r.Start != "" && now[r.Pid] == r.Start {
+			matched = append(matched, r)
+			if r.By == "" || r.By == pausedByMemory {
+				hasMemoryFreeze = true
+			}
+		}
+	}
+	if len(matched) == 0 {
+		return
+	}
+	tbl := recoverFrozenReadProcs()
+	seenMem := map[float64]bool{}
+	totalBytes := 0.0
+	if tbl != nil {
+		for _, r := range matched {
+			sub := tbl.GroupSubtree(float64(r.Pid), nil)
+			if len(sub) == 0 {
+				sub = []float64{float64(r.Pid)}
+			}
+			for _, p := range sub {
+				if seenMem[p] {
+					continue
+				}
+				seenMem[p] = true
+				if rp, ok := tbl.Get(p); ok {
+					totalBytes += rp.RSS
+				}
+			}
+		}
+	}
+	limit := recoverFrozenLimitBytes()
+	oversized := limit > 0 && totalBytes >= limit
+	p := recoverFrozenPressure()
+	pressured := hasMemoryFreeze && (p.Level == agents.PressureWarn || p.Level == agents.PressureCritical)
+	if oversized || pressured {
+		matchedSet := make(map[int]bool, len(matched))
+		for _, r := range matched {
+			matchedSet[r.Pid] = true
+		}
+		killSeen := map[int]bool{}
+		var targets []int
+		addTarget := func(pid int) {
+			if pid > 1 && pid != self && !killSeen[pid] {
+				killSeen[pid] = true
+				targets = append(targets, pid)
+			}
+		}
+		// 子进程在前、匹配根进程在后，确保先清理后代（含被 PID 1 收养的同组孤儿孙进程）再结束父进程
+		if tbl != nil {
+			for i := len(matched) - 1; i >= 0; i-- {
+				sub := tbl.GroupSubtree(float64(matched[i].Pid), nil)
+				for j := len(sub) - 1; j >= 0; j-- {
+					pid := int(sub[j])
+					if !matchedSet[pid] {
+						addTarget(pid)
+					}
+				}
+			}
+		}
+		for i := len(matched) - 1; i >= 0; i-- {
+			addTarget(matched[i].Pid)
+		}
+		killed := 0
+		for _, pid := range targets {
+			if nodeproc.KillPid(pid, "SIGKILL") == nil {
+				killed++
+			}
+		}
+		o.d.Logger.Warn("harness killed frozen processes left by the last run",
+			util.NewObj("count", float64(killed), "bytes", totalBytes, "pressure", p.Level))
+		return
+	}
 	n := 0
-	for i := len(recs) - 1; i >= 0; i-- {
-		r := recs[i]
-		if r.Pid > 1 && r.Start != "" && now[r.Pid] == r.Start && resumePid(r.Pid) == nil {
+	for i := len(matched) - 1; i >= 0; i-- {
+		if resumePid(matched[i].Pid) == nil {
 			n++
 		}
 	}
@@ -346,6 +442,153 @@ func (o *Orchestrator) thawIfFrozen(id string) {
 	if has {
 		o.ThawTab(id)
 	}
+}
+
+// ForceAbortTab：内存守护专用——不先 SIGCONT 解冻、不走软中断 grace，直接对整棵进程树发 SIGKILL 释放内存并拆除会话状态。
+func (o *Orchestrator) ForceAbortTab(id string, extraPids []int) bool {
+	return o.ForceAbortTabWithReason(id, extraPids, "")
+}
+
+// ForceAbortTabWithReason：同 ForceAbortTab，并在强杀后向标签写入一条明确的错误说明消息（不触发自动重试）。
+func (o *Orchestrator) ForceAbortTabWithReason(id string, extraPids []int, reason string) bool {
+	sbxStatus := o.SandboxStatus()
+	o.mu.Lock()
+	tab := o.tabLocked(id)
+	frozen := o.frozen[id]
+	rootPids := o.tabPidsLocked(id)
+	hasChild := o.children.Has(id)
+	liveClaude := o.live.claude[id]
+	liveAcp := o.live.acp[id]
+	liveCodex := o.live.codex[id]
+	send := o.sendAborts[id]
+	queued := tab != nil && tab.Get("status") == "queued"
+	taskStopped, taskEff := o.stopTaskSendLocked(id)
+	pendingStopped := false
+	for ps := range o.pendingSends[id] {
+		ps.stopped = true
+		pendingStopped = true
+	}
+	if tab == nil && frozen == nil && len(rootPids) == 0 && !hasChild &&
+		liveClaude == nil && liveAcp == nil && liveCodex == nil && send == nil && !taskStopped && !pendingStopped {
+		o.mu.Unlock()
+		return false
+	}
+	if frozen == nil && len(rootPids) == 0 && !hasChild &&
+		liveClaude == nil && liveAcp == nil && liveCodex == nil && send == nil &&
+		!queued && !taskStopped && !pendingStopped && len(extraPids) == 0 {
+		o.mu.Unlock()
+		return false
+	}
+	o.stopRequested[id] = true
+	if o.delegatedUnsent[id] {
+		o.stopBeforeStart[id] = true
+	}
+	// 先摘除冻结记录，避免 collectTeardownClaudeLiveLocked 把它塞进 act.thaws 发 SIGCONT。
+	f := o.collectThawLocked(id)
+	var frozenRecs []frozenRecord
+	if f != nil {
+		frozenRecs = o.collectFrozenRecordsLocked()
+	}
+	var act teardownActions
+	o.collectTeardownClaudeLiveLocked(id, &act, sbxStatus)
+	// 强杀路径不做异步 closeSession（防止等 1.5s）。
+	for i := range act.acpCloses {
+		act.acpCloses[i].closeSession = false
+	}
+	if child := o.children.Get(id); child != nil {
+		act.extraChildren = append(act.extraChildren, child)
+		o.children.Delete(id)
+		o.collectClearPermissionTimeoutsLocked(id, &act)
+	}
+	o.mu.Unlock()
+
+	self := os.Getpid()
+	rootSet := make(map[int]bool, len(rootPids))
+	for _, rp := range rootPids {
+		if rp > 1 && rp != self {
+			rootSet[rp] = true
+		}
+	}
+	seen := map[int]bool{}
+	var targets []int
+	add := func(p int) {
+		if p > 1 && p != self && !seen[p] {
+			seen[p] = true
+			targets = append(targets, p)
+		}
+	}
+	// 先杀所有非根后代，再杀根进程。
+	for _, rp := range rootPids {
+		for _, p := range cli.ListDescendants(rp, 8) {
+			if !rootSet[p] {
+				add(p)
+			}
+		}
+		for _, p := range nodeproc.JobProcessIDs(rp) {
+			if !rootSet[p] {
+				add(p)
+			}
+		}
+	}
+	for _, p := range extraPids {
+		if !rootSet[p] {
+			add(p)
+		}
+	}
+	var matchedFrozen []int
+	if f != nil {
+		now := procStarts(f.Pids)
+		for i := len(f.Pids) - 1; i >= 0; i-- {
+			p := f.Pids[i]
+			if f.Starts[p] != "" && now[p] == f.Starts[p] {
+				matchedFrozen = append(matchedFrozen, p)
+				if !rootSet[p] {
+					add(p)
+				}
+			}
+		}
+	}
+	for _, p := range extraPids {
+		add(p)
+	}
+	for _, p := range matchedFrozen {
+		add(p)
+	}
+	for _, rp := range rootPids {
+		add(rp)
+	}
+	killed := 0
+	for _, p := range targets {
+		if nodeproc.KillPid(p, "SIGKILL") == nil {
+			killed++
+		}
+	}
+	if f != nil {
+		o.writeFrozenRecords(frozenRecs)
+	}
+	if taskEff != nil {
+		taskEff.run(o)
+	}
+	if send != nil {
+		send.Abort()
+	}
+	act.run(o)
+	if reason != "" {
+		o.mu.Lock()
+		hasTab := o.tabLocked(id) != nil
+		o.mu.Unlock()
+		if hasTab {
+			o.appendMessage(id, util.NewObj(
+				"id", fmt.Sprintf("mem-abort-%d", time.Now().UnixNano()),
+				"role", "assistant",
+				"content", reason,
+				"isError", true,
+				"timestamp", nowMs(),
+			))
+		}
+	}
+	o.d.Logger.Warn("harness tab force-aborted for memory", util.NewObj("tabId", id, "killed", float64(killed)))
+	return true
 }
 
 // thawAll：退出前恢复所有冻结的进程（不能把用户的 CLI 留在冻结状态）

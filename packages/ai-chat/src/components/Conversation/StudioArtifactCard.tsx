@@ -16,6 +16,7 @@ const STUDIO_CARD_TOOLS = new Set([
   'studio_arrange_layout',
   'studio_resolve_annotation',
   'studio_link_items',
+  'artifact_import_images',
 ]);
 
 export interface StudioArtifactInfo {
@@ -67,6 +68,7 @@ function summaryText(info: StudioArtifactInfo): string {
     case 'studio_create_doc':
       return t('ui.session-workspace.studio-created-doc');
     case 'studio_upsert_items':
+    case 'artifact_import_images':
       return t('ui.session-workspace.studio-updated-items', info.updatedCount);
     case 'studio_arrange_layout':
       return t('ui.session-workspace.studio-arranged-layout', info.itemCount);

@@ -120,16 +120,32 @@ export function useAiChatBridges({
         const persist = (msg: ChatMessage) => {
           if (!alive) return;
           const addOpts = !msg.hidden && beforeId ? { beforeId } : undefined;
+          const dispatchForCurrent = () => {
+            if (managed) {
+              if (!addOpts) {
+                dispatch({ type: 'UPSERT_MESSAGES', payload: [msg] });
+              } else if (!stateRef.current.messages.some((x) => x.id === msg.id)) {
+                dispatch({ type: 'ADD_MESSAGE', payload: msg, ...addOpts });
+              }
+              return;
+            }
+            dispatch({ type: 'ADD_MESSAGE', payload: msg, ...addOpts });
+          };
           if (targetId && ipcClient.saveMessageTo) {
             // 只在目标会话仍是当前展示时更新 UI，避免污染另一会话（#116）
             if (ipcClient.currentConversationId?.() === targetId) {
-              dispatch({ type: 'ADD_MESSAGE', payload: msg, ...addOpts });
+              dispatchForCurrent();
+            } else if (managed && r.persisted) {
+              void ipcClient
+                .conversationStore?.()
+                ?.refreshManaged?.(targetId)
+                ?.catch(() => undefined);
             }
             if (!managed) {
               void ipcClient.saveMessageTo(msg, targetId).catch(() => undefined);
             }
           } else {
-            dispatch({ type: 'ADD_MESSAGE', payload: msg, ...addOpts });
+            dispatchForCurrent();
             if (!managed) {
               void ipcClient.saveMessage(msg).catch(() => undefined);
             }
@@ -182,10 +198,26 @@ export function useAiChatBridges({
           }
         }
 
+        const markBackgroundOutcome = () => {
+          if (
+            r.background &&
+            !r.followUp &&
+            effectiveTargetId &&
+            (r.status === 'done' || r.status === 'error')
+          ) {
+            dispatch({
+              type: 'MARK_CONVO_OUTCOME',
+              convoId: effectiveTargetId,
+              outcome: r.status === 'error' ? 'error' : 'done',
+            });
+          }
+        };
+
         // 原位已有 DelegateCard 实时展示状态/总结/改动且无图片产出：写静默上下文留给下一轮模型，不在底部堆气泡
         const hasCard = !r.followUp && !r.images?.length && hasDelegateCardForTask(msgs, r.taskId);
         if (hasCard) {
           persist({ ...m, hidden: true });
+          markBackgroundOutcome();
           if (liveIsCurrent) {
             emitDelegateNotice({
               kind: r.status === 'error' ? 'failed' : 'done',
@@ -197,6 +229,7 @@ export function useAiChatBridges({
 
         // 无原位卡片（如 `/agent` 直接派出）、followUp 续聊或有生成图片：作为可见消息写入，确保产出不丢失
         persist(m);
+        markBackgroundOutcome();
       };
 
       // 没有改动文件：直接处理；有改动：先从子任务会话里补上每个文件的 +/− 与 Diff（读不到就只带文件列表）

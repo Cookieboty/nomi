@@ -18,6 +18,11 @@ import (
 	"github.com/google/uuid"
 )
 
+type autoAllowItem struct {
+	id    string
+	input *util.Obj
+}
+
 type worker struct {
 	mu                            sync.Mutex
 	last                          *turn
@@ -28,6 +33,8 @@ type worker struct {
 	sid, lastID, stderr, failure  string
 	permissionMode                string
 	expectedNativeMode            string
+	sessionToolAllow              map[string]bool
+	pendingAutoAllow              []autoAllowItem
 	closed                        chan struct{}
 	closeOnce                     sync.Once
 	active                        *turn
@@ -113,12 +120,23 @@ func (r *Runtime) spawn(sid string, resume bool) *worker {
 		LaunchEnv:   launchEnv,
 		ExtraEnv:    cfg.ExtraEnv,
 	})
-	w := &worker{sid: sid, permissionMode: permMode, expectedNativeMode: nativeMode, closed: make(chan struct{}), onTitle: r.emitTitle}
+	w := &worker{
+		sid:                sid,
+		permissionMode:     permMode,
+		expectedNativeMode: nativeMode,
+		sessionToolAllow:   map[string]bool{},
+		closed:             make(chan struct{}),
+		onTitle:            r.emitTitle,
+	}
+	r.mu.Lock()
+	convID := r.token.ConversationID
+	r.mu.Unlock()
 	parse := claude.NewParser()
 	nodeproc.Spawn(cfg.Executable, args, nodeproc.Options{
 		Cwd:      cfg.Cwd,
 		Env:      env,
 		Detached: true,
+		Meta:     nodeproc.ProcessMeta{OwnerKind: "mainchat", OwnerID: convID, Label: "claude", Managed: true},
 		Setup: func(c *nodeproc.Child) {
 			w.mu.Lock()
 			w.child = c
@@ -374,7 +392,15 @@ func (w *worker) acceptForegroundBashTaskLocked(subtype, taskID, taskType, subag
 func (w *worker) line(line string, final bool) bool {
 	w.mu.Lock()
 	stopRead, failDetail := w.lineLocked(line, final)
+	auto := w.pendingAutoAllow
+	w.pendingAutoAllow = nil
+	drv := w.driver
 	w.mu.Unlock()
+	if drv != nil {
+		for _, item := range auto {
+			drv.RespondPermission(item.id, util.NewObj("decision", "allow", "updatedInput", item.input))
+		}
+	}
 	if failDetail != "" {
 		w.fail(failDetail)
 	}
@@ -501,9 +527,10 @@ func (w *worker) lineLocked(line string, _ bool) (bool, string) {
 		t.success = true
 	case "control_request":
 		var req struct {
-			Subtype string          `json:"subtype"`
-			Tool    string          `json:"tool_name"`
-			Input   json.RawMessage `json:"input"`
+			Subtype               string          `json:"subtype"`
+			Tool                  string          `json:"tool_name"`
+			Input                 json.RawMessage `json:"input"`
+			PermissionSuggestions json.RawMessage `json:"permission_suggestions"`
 		}
 		if len(j.Request) == 0 || json.Unmarshal(j.Request, &req) != nil ||
 			req.Subtype != "can_use_tool" || req.Tool == "" || j.RequestID == "" ||
@@ -518,9 +545,44 @@ func (w *worker) lineLocked(line string, _ bool) (bool, string) {
 		if err != nil || !ok {
 			return true, "invalid native approval input"
 		}
+		exitPlan := strings.EqualFold(strings.ReplaceAll(strings.ReplaceAll(req.Tool, "_", ""), "-", ""), "exitplanmode")
+		if !exitPlan && w.permissionMode != "deny" && w.sessionToolAllow[req.Tool] {
+			if t.autoApproved == nil {
+				t.autoApproved = map[string]bool{}
+			}
+			t.autoApproved[j.RequestID] = true
+			w.pendingAutoAllow = append(w.pendingAutoAllow, autoAllowItem{id: j.RequestID, input: input})
+			return false, ""
+		}
 		t.approvals[j.RequestID] = input
 		if t.approvalTools != nil {
 			t.approvalTools[j.RequestID] = req.Tool
+		}
+		var sugs []any
+		if len(req.PermissionSuggestions) > 0 {
+			if parsed, perr := util.Parse(req.PermissionSuggestions); perr == nil {
+				if arr, ok := parsed.([]any); ok && len(arr) > 0 {
+					sugs = arr
+					if t.approvalSuggestions == nil {
+						t.approvalSuggestions = map[string][]any{}
+					}
+					t.approvalSuggestions[j.RequestID] = sugs
+				}
+			}
+		}
+		if !exitPlan {
+			opts := []cr.ApprovalOption{
+				{ID: "allow_once", Kind: "allow_once", Name: "Allow once"},
+				{ID: "allow_session", Kind: "allow_always", Name: "Allow for this session"},
+			}
+			if len(sugs) > 0 {
+				opts = append(opts, cr.ApprovalOption{ID: "allow_suggestions", Kind: "allow_always", Name: "Always allow"})
+			}
+			opts = append(opts, cr.ApprovalOption{ID: "deny", Kind: "reject_once", Name: "Deny"})
+			if t.approvalOptions == nil {
+				t.approvalOptions = map[string][]cr.ApprovalOption{}
+			}
+			t.approvalOptions[j.RequestID] = opts
 		}
 	case "assistant", "stream_event", "system", "error":
 	default:
@@ -697,6 +759,10 @@ func (w *worker) parsedLocked(ev *util.Obj) (title string, onTitle func(string),
 		}
 	case "permission":
 		id := util.Str(ev.Get("id"))
+		if t.autoApproved[id] {
+			delete(t.autoApproved, id)
+			return "", nil, ""
+		}
 		rawInput, ok := t.approvals[id]
 		if !ok {
 			return "", nil, "permission lacks original native input"
@@ -718,6 +784,7 @@ func (w *worker) parsedLocked(ev *util.Obj) (title string, onTitle func(string),
 			Summary:     toolName,
 			ArgsPreview: preview,
 			Danger:      danger,
+			Options:     t.approvalOptions[id],
 		}
 		return "", nil, w.queueLocked(e)
 	case "tool":

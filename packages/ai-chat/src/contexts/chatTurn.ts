@@ -264,6 +264,8 @@ export interface ActiveStream extends SteerableStream {
   external?: boolean;
   getHandoffSnapshot?: () => HandoffSnapshot;
   handoffPromise?: Promise<string | null>;
+  /** 转后台接管已成功返回 taskId（收尾时传 handoff: true，避免误标为 stopped） */
+  handoffDone?: boolean;
 }
 
 /** 进行中这一轮的消息快照（用户消息 + 已生成的回复）：回复一轮结束才落盘（用户消息发出时就已先存） */

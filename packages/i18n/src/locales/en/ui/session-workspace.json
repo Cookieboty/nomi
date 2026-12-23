@@ -432,6 +432,8 @@
   "ui.session-workspace.unstaged": "Unstaged",
   "ui.session-workspace.untracked": "Untracked",
   "ui.session-workspace.upstream": "Upstream: {0}",
+  "ui.session-workspace.delegate-open-transcript": "View full transcript",
+  "ui.session-workspace.delegate-report-unavailable": "No summary recorded for this run. Open in the side pane to view the transcript.",
   "ui.session-workspace.view-changes": "View changes",
   "ui.session-workspace.view-subtask": "View subtask",
   "ui.session-workspace.waiting-for-you-to-approve-the-handoff": "Waiting for you to approve the handoff",

@@ -184,4 +184,114 @@ describe('Nomi 发送结局 outcome (#408)', () => {
     await tick();
     expect(ipc.conversationStore().get(bgId)?.unreadAt).toBeGreaterThan(0);
   });
+
+  it('MARK_CONVO_OUTCOME：后台任务完成标记未读；查看中不留点；失败标记 error；handoff 不误标 stopped', async () => {
+    const kernel = createMemoryConversationKernel();
+    await prepareConversationStore({ kernel });
+    const ui = mountClient('ok');
+    await tick();
+    const ipc = ui.ref.api.state.ipcClient as SdkIPCClient;
+    const bgId = ipc.conversationStore().create().id;
+    const viewingId = ipc.conversationStore().create().id;
+    ipc.conversationStore().switchTo(viewingId);
+    await act(async () => {
+      await ui.ref.api.actions.loadChatHistory();
+    });
+
+    // 转后台结束（handoff: true）：不记为 stopped 也不误亮 done
+    act(() => {
+      ui.ref.api.dispatch({ type: 'SET_LOADING', payload: true, convoId: bgId });
+      ui.ref.api.dispatch({
+        type: 'SET_LOADING',
+        payload: false,
+        convoId: bgId,
+        outcome: 'stopped',
+        handoff: true,
+      });
+    });
+    expect(ui.ref.api.state.doneConvos).toEqual([]);
+    expect(ui.ref.api.state.convoOutcomes?.[bgId]).toBeUndefined();
+
+    // 后台任务在非当前会话完成 → 亮起完成点并落盘 unreadAt
+    act(() => {
+      ui.ref.api.dispatch({ type: 'MARK_CONVO_OUTCOME', convoId: bgId, outcome: 'done' });
+    });
+    expect(ui.ref.api.state.doneConvos).toContain(bgId);
+    expect(ui.ref.api.state.convoOutcomes?.[bgId]).toBe('done');
+    await tick();
+    expect(ipc.conversationStore().get(bgId)?.unreadAt).toBeGreaterThan(0);
+
+    // 用户正在看的会话后台完成 → 不留未读点
+    act(() => {
+      ui.ref.api.dispatch({ type: 'MARK_CONVO_OUTCOME', convoId: viewingId, outcome: 'done' });
+    });
+    expect(ui.ref.api.state.doneConvos).not.toContain(viewingId);
+
+    // 后台任务失败 → 移除完成点并标为 error
+    act(() => {
+      ui.ref.api.dispatch({ type: 'MARK_CONVO_OUTCOME', convoId: bgId, outcome: 'error' });
+    });
+    expect(ui.ref.api.state.doneConvos).not.toContain(bgId);
+    expect(ui.ref.api.state.convoOutcomes?.[bgId]).toBe('error');
+  });
+
+  it('delegate.completed 后台完成：托管会话写入 doneConvos 并走 runtimeUpdateMeta 落盘 unreadAt', async () => {
+    const prevTransport = apiMock.transport;
+    const prevInvoke = apiMock.invoke;
+    apiMock.transport = true;
+    const updateMetaCalls: Array<{ id: string; unreadAt?: number | null }> = [];
+    apiMock.invoke = vi.fn(async (name: string, input: unknown) => {
+      if (name === 'conversations.runtimeUpdateMeta') {
+        updateMetaCalls.push(input as { id: string; unreadAt?: number | null });
+        return { ok: true };
+      }
+      return null;
+    });
+    try {
+      const kernel = createMemoryConversationKernel();
+      await prepareConversationStore({ kernel });
+      const ui = mountClient('ok');
+      await tick();
+      const ipc = ui.ref.api.state.ipcClient as SdkIPCClient;
+      const store = ipc.conversationStore();
+      const managedId = store.create().id;
+      const viewingId = store.create().id;
+      vi.spyOn(store, 'isManaged').mockImplementation((id) => id === managedId);
+      const refreshManagedSpy = vi
+        .spyOn(store, 'refreshManaged')
+        .mockImplementation(async () => undefined);
+      const updateMetaSpy = vi.spyOn(store, 'updateMeta');
+      store.switchTo(viewingId);
+      await act(async () => {
+        await ui.ref.api.actions.loadChatHistory();
+      });
+
+      await act(async () => {
+        apiMock.router!.events.publish('delegate.completed', {
+          taskId: 'task_bg_managed_1',
+          cli: 'codex',
+          status: 'done',
+          background: true,
+          persisted: true,
+          conversationId: managedId,
+          summary: '后台任务完成总结',
+          filesVerified: false,
+          approvals: { asked: 0, denied: 0, timedOut: 0 },
+          durationMs: 1200,
+        });
+        await new Promise((r) => setTimeout(r, 20));
+      });
+
+      expect(ui.ref.api.state.doneConvos).toContain(managedId);
+      expect(ui.ref.api.state.convoOutcomes?.[managedId]).toBe('done');
+      expect(
+        updateMetaCalls.some((c) => c.id === managedId && typeof c.unreadAt === 'number'),
+      ).toBe(true);
+      expect(refreshManagedSpy).toHaveBeenCalledWith(managedId);
+      expect(updateMetaSpy).not.toHaveBeenCalledWith(managedId, expect.anything());
+    } finally {
+      apiMock.transport = prevTransport;
+      apiMock.invoke = prevInvoke;
+    }
+  });
 });

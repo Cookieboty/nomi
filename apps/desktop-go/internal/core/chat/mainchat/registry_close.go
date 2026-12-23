@@ -269,6 +269,7 @@ func (r *Registry) Close() {
 		}
 		delete(r.titleLookups, id)
 	}
+	r.pendingExternal = nil
 	r.mu.Unlock()
 	if stopReclaim != nil {
 		close(stopReclaim)

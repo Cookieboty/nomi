@@ -35,6 +35,8 @@ type Options struct {
 	// Setup 可选钩子：在启动 stdout/stderr 读取与 wait goroutine（或 spawn 失败事件）前同步调用，
 	// 用于零竞态地注册 OnStdout/OnStderr/OnError/OnClose 回调。
 	Setup func(*Child)
+	// Meta 可选归属元数据：Managed=true 时自动纳入全局托管进程注册表与崩溃防孤儿账本。
+	Meta ProcessMeta
 }
 
 // SpawnError = Node 的 spawn 错误（err.code / err.errno / err.syscall / err.path / err.message）。
@@ -401,7 +403,7 @@ func Spawn(file string, args []string, o Options) *Child {
 		stdinW, stdoutR, stdoutW, stderrR, stderrW = inW, outR, outW, errR, errW
 		return cmd, nil
 	}
-	cmd, box, err := startChildCmd(buildCmd)
+	cmd, box, err := startChildCmdWithOpts(buildCmd, o)
 	if err != nil {
 		closeAllPipes()
 		return fail(errnoOf(err), codeOf(err))
@@ -410,6 +412,14 @@ func Spawn(file string, args []string, o Options) *Child {
 	c.cmd = cmd
 	c.box = box
 	c.Pid = cmd.Process.Pid
+	registerManaged(c.Pid, o.Meta, func() int {
+		if box != nil {
+			if err := box.Terminate(); err == nil {
+				return 1
+			}
+		}
+		return 0
+	})
 	c.Stdin = &Stdin{c: c, w: stdinW, writable: stdinW != nil, queue: make(chan []byte, 4096)}
 	if stdinW != nil {
 		go func() {
@@ -509,6 +519,7 @@ func Spawn(file string, args []string, o Options) *Child {
 		c.signalCode = sig
 		c.exitFired = true
 		c.closeFired = true
+		unregisterManaged(c.Pid)
 		releaseCmdBox(c.box, cmd)
 		c.mu.Unlock()
 		c.Stdin.Abort()

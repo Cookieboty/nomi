@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"testing"
+	"time"
 
 	cr "github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/chat/conversationruntime"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/chat/convstore"
@@ -23,6 +24,15 @@ func (hangRuntime) Start(context.Context, cr.RuntimeRequest, func(cr.Event) erro
 	return cr.SubmitResult{Kind: cr.SubmitAccepted}
 }
 func (hangRuntime) Cancel(context.Context, cr.AttemptToken) cr.CancelResult { return cr.CancelResult{} }
+
+type cancelableHangRuntime struct{ hangRuntime }
+
+func (cancelableHangRuntime) Capabilities() cr.Capabilities {
+	return cr.Capabilities{Cancel: true, PermissionModes: []string{"ask"}, Budget: 4096}
+}
+func (cancelableHangRuntime) Cancel(context.Context, cr.AttemptToken) cr.CancelResult {
+	return cr.CancelResult{Kind: cr.CancelStopped, Work: cr.Activity{Known: true}}
+}
 func (hangRuntime) Approve(context.Context, cr.ApprovalDecision) error      { return nil }
 
 func newHandoffRegistry(t *testing.T, id string) (*Registry, *convstore.Store) {
@@ -147,5 +157,114 @@ func TestRecordHandoffCreateFailureWritesNothing(t *testing.T) {
 	// 预留已还回：之后同一 id 可以重试成功
 	if id, _, err := r.RecordHandoff("c-fail", HandoffRecord{MessageID: "m_f", UserGoal: "bg", ReplyText: "r"}, func() (string, error) { return "task_ok", nil }); err != nil || id != "task_ok" {
 		t.Fatalf("retry after create failure = %q %v", id, err)
+	}
+}
+
+func TestRecordBackgroundResultPersistsAndIsIdempotent(t *testing.T) {
+	r, s := newHandoffRegistry(t, "c-res")
+	var cbCalled bool
+	rec := BackgroundResultRecord{
+		EntryID:   "delegate-t1-a1",
+		TaskID:    "t1",
+		Content:   "**后台的 Nomi** 完成了委派任务。\n\n结果总结",
+		Timestamp: 12345,
+	}
+	handled, committedNow, err := r.RecordBackgroundResult("c-res", rec, func() { cbCalled = true })
+	if err != nil || !handled || !committedNow || cbCalled {
+		t.Fatalf("first commit = handled:%v now:%v cb:%v err:%v", handled, committedNow, cbCalled, err)
+	}
+	msgs := projected(t, s, "c-res")
+	if len(msgs) != 1 || msgs[0]["id"] != "delegate-t1-a1" || msgs[0]["content"] != rec.Content || msgs[0]["handoffResultTaskId"] != "t1" {
+		t.Fatalf("unexpected projected messages: %+v", msgs)
+	}
+	if _, hasHidden := msgs[0]["hidden"]; hasHidden {
+		t.Fatalf("expected visible message when no delegate card exists: %+v", msgs[0])
+	}
+	metaRaw, ok, err := s.ConversationMeta("c-res")
+	if err != nil || !ok {
+		t.Fatalf("read meta failed: ok=%v err=%v", ok, err)
+	}
+	var meta map[string]any
+	if err := json.Unmarshal(metaRaw, &meta); err != nil {
+		t.Fatalf("unmarshal meta failed: %v", err)
+	}
+	if got, ok := parseMetaInt64(meta["unreadAt"]); !ok || got != 12345 {
+		t.Fatalf("expected unreadAt=12345 after visible background result, got %+v", meta["unreadAt"])
+	}
+	if got, ok := parseMetaInt64(meta["updatedAt"]); !ok || got < 12345 {
+		t.Fatalf("expected updatedAt>=12345 after background result, got %+v", meta["updatedAt"])
+	}
+	// 幂等重复写入不产生第二条消息
+	handled, committedNow, err = r.RecordBackgroundResult("c-res", rec, nil)
+	if err != nil || !handled || !committedNow {
+		t.Fatalf("idempotent retry = handled:%v now:%v err:%v", handled, committedNow, err)
+	}
+	if n := len(projected(t, s, "c-res")); n != 1 {
+		t.Fatalf("expected single message after retry, got %d", n)
+	}
+}
+
+func TestRecordBackgroundResultQueuesWhileBusyAndFlushesOnIdle(t *testing.T) {
+	if !convstore.ManagedSupported() {
+		t.Skip("managed durability gate")
+	}
+	s := convstore.New(t.TempDir())
+	if _, err := s.Put(json.RawMessage(`{"id":"c-res-busy","backend":"nomi","name":"New Chat"}`), nil, nil); err != nil {
+		t.Fatal(err)
+	}
+	r := New(s, nil)
+	t.Cleanup(r.Close)
+	r.Register("claude", func(string) (cr.Target, error) {
+		return cr.Target{
+			Runtime:  cancelableHangRuntime{},
+			Identity: cr.NativeIdentity{DriverID: "claude", Transport: "fake", DriverVersion: "1", ResumeProtocol: "none", Executable: "claude", Source: "local", ConfigDir: "/tmp/cfg", Cwd: "/tmp/ws", ConfigGen: 1},
+			Env:      cr.CompatibilityKey{PermissionMode: "ask"},
+		}, nil
+	})
+	if err := r.Adopt("c-res-busy", "claude", true); err != nil {
+		t.Fatal(err)
+	}
+	st, err := r.State("c-res-busy")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := r.Send(context.Background(), "c-res-busy", cr.Request{MessageID: "u1", TurnID: "t1", Text: "working"}, st.Generation); err != nil {
+		t.Fatal(err)
+	}
+	done := make(chan struct{})
+	rec := BackgroundResultRecord{
+		EntryID:   "delegate-t2-a1",
+		TaskID:    "t2",
+		Content:   "延迟回写结果",
+		Timestamp: 23456,
+	}
+	handled, committedNow, err := r.RecordBackgroundResult("c-res-busy", rec, func() { close(done) })
+	if err != nil || !handled || committedNow {
+		t.Fatalf("expected queued while busy: handled:%v now:%v err:%v", handled, committedNow, err)
+	}
+	if n := len(projected(t, s, "c-res-busy")); n != 0 {
+		// 用户消息已在账本中，但结果消息尚不应出现
+		for _, m := range projected(t, s, "c-res-busy") {
+			if m["id"] == "delegate-t2-a1" {
+				t.Fatalf("result must not commit while busy: %+v", m)
+			}
+		}
+	}
+	if _, err := r.Cancel(context.Background(), "c-res-busy"); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case <-done:
+	case <-time.After(2 * time.Second):
+		t.Fatal("timed out waiting for pending external flush after idle")
+	}
+	found := false
+	for _, m := range projected(t, s, "c-res-busy") {
+		if m["id"] == "delegate-t2-a1" && m["content"] == "延迟回写结果" {
+			found = true
+		}
+	}
+	if !found {
+		t.Fatalf("expected flushed background result in ledger, got %+v", projected(t, s, "c-res-busy"))
 	}
 }

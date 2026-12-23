@@ -4,6 +4,7 @@ import 'dart:convert';
 import 'package:material_ui/material_ui.dart';
 
 import '../core/client.dart';
+import '../core/errors.dart';
 import '../core/models.dart';
 import 'format.dart';
 import 'haptics.dart';
@@ -19,41 +20,98 @@ class BotApprovalCard extends StatefulWidget {
     super.key,
     required this.items,
     required this.onResolved,
+    this.initialItemId,
   });
 
   final List<BotInboxItem> items;
   final VoidCallback onResolved;
+  final String? initialItemId;
 
   @override
   State<BotApprovalCard> createState() => _BotApprovalCardState();
 }
 
 class _BotApprovalCardState extends State<BotApprovalCard> {
-  int _index = 0;
+  String? _selectedId;
+  String? _pendingInitialId;
   bool _busy = false;
   final Map<String, Map<String, dynamic>> _editedPayloads = {};
 
-  BotInboxItem get _current {
-    final safeIdx = _index.clamp(0, widget.items.length - 1);
-    return widget.items[safeIdx];
+  @override
+  void initState() {
+    super.initState();
+    _selectedId = widget.items.firstOrNull?.id;
+    _pendingInitialId = widget.initialItemId;
+    _applyPendingInitialSelection();
   }
+
+  @override
+  void didUpdateWidget(covariant BotApprovalCard oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    final oldIndex = oldWidget.items.indexWhere(
+      (item) => item.id == _selectedId,
+    );
+    if (widget.initialItemId != oldWidget.initialItemId) {
+      _pendingInitialId = widget.initialItemId;
+    }
+    _applyPendingInitialSelection();
+    if (!widget.items.any((item) => item.id == _selectedId)) {
+      _selectedId = widget.items.isEmpty
+          ? null
+          : widget.items[oldIndex.clamp(0, widget.items.length - 1)].id;
+    }
+    _editedPayloads.removeWhere(
+      (id, _) =>
+          !widget.items.any((item) => item.id == id && !item.impactDiffClipped),
+    );
+  }
+
+  int get _index => widget.items
+      .indexWhere((item) => item.id == _selectedId)
+      .clamp(0, widget.items.length - 1);
+  BotInboxItem get _current => widget.items[_index];
+
+  void _applyPendingInitialSelection() {
+    final id = _pendingInitialId;
+    if (id != null && widget.items.any((item) => item.id == id)) {
+      _selectedId = id;
+      _pendingInitialId = null;
+    }
+  }
+
+  void _select(int index) => setState(() {
+    _pendingInitialId = null;
+    _selectedId = widget.items[index].id;
+  });
 
   Map<String, dynamic> _originalParams(BotInboxItem item) {
     final diff = item.impactDiff;
-    if (item.targetAction != 'hitl_gate' && diff['action'] is String && diff['params'] is Map) {
+    if (item.targetAction != 'hitl_gate' &&
+        diff['action'] is String &&
+        diff['params'] is Map) {
       return Map<String, dynamic>.from(diff['params'] as Map);
     }
     return Map<String, dynamic>.from(diff);
   }
 
-  Future<void> _submit({
+  Future<bool> _submit({
     required BotInboxItem item,
     required String action,
     String? feedback,
     Map<String, dynamic>? payload,
   }) async {
     final client = AppScope.of(context).client;
-    if (_busy || client.phase != Phase.online) return;
+    if (_busy || client.phase != Phase.online) return false;
+    final latest = widget.items
+        .where((current) => current.id == item.id)
+        .firstOrNull;
+    if (action == 'edit_payload' &&
+        (item.impactDiffClipped ||
+            latest == null ||
+            latest.impactDiffClipped ||
+            !latest.allowedActions.contains('edit_payload'))) {
+      return false;
+    }
     unawaited(NomiHaptics.medium());
     setState(() => _busy = true);
     try {
@@ -63,20 +121,78 @@ class _BotApprovalCardState extends State<BotApprovalCard> {
         feedback: feedback,
         payload: payload,
       );
-      if (!mounted) return;
+      if (!mounted) return false;
       _editedPayloads.remove(item.id);
       widget.onResolved();
+      return true;
     } on Object catch (e) {
-      if (!mounted) return;
+      if (!mounted) return false;
+      final unavailable = _approvalUnavailable(e);
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(S.of(context).sendError(e))),
+        SnackBar(
+          content: Text(
+            unavailable
+                ? S.of(context).botsApprovalUnavailable
+                : S.of(context).sendError(e),
+          ),
+        ),
       );
+      if (unavailable) {
+        _editedPayloads.remove(item.id);
+        widget.onResolved();
+      }
+      return false;
     } finally {
       if (mounted) setState(() => _busy = false);
     }
   }
 
+  bool _approvalUnavailable(Object error) {
+    if (error is! RpcError) return false;
+    if (const {
+      'NOT_FOUND',
+      'BOTS_NOT_FOUND',
+      'ALREADY_RESOLVED',
+      'ALREADY_PROCESSED',
+      'ALREADY_HANDLED',
+      'ALREADY_APPROVED',
+      'ALREADY_REJECTED',
+      'EXPIRED',
+      'STALE',
+    }.contains(error.code)) {
+      return true;
+    }
+    final message = error.message.toLowerCase();
+    return const [
+      'already resolved',
+      'already processed',
+      'already handled',
+      'already approved',
+      'already rejected',
+      'already been resolved',
+      'already been processed',
+      'already been handled',
+      'has been resolved',
+      'no longer pending',
+      'not pending',
+      'not found',
+      'expired',
+      'stale',
+      '已处理',
+      '已被处理',
+      '已审批',
+      '已被审批',
+      '已批准',
+      '已拒绝',
+      '已失效',
+      '已过期',
+      '不存在',
+      '不再待审批',
+    ].any(message.contains);
+  }
+
   Future<void> _openEditParams(BotInboxItem item) async {
+    if (item.impactDiffClipped) return;
     final orig = _originalParams(item);
     final current = _editedPayloads[item.id] ?? orig;
     final res = await showModalBottomSheet<Map<String, dynamic>>(
@@ -85,7 +201,14 @@ class _BotApprovalCardState extends State<BotApprovalCard> {
       backgroundColor: Colors.transparent,
       builder: (_) => _EditParamsSheet(original: orig, initial: current),
     );
-    if (res != null && mounted) {
+    if (res != null &&
+        mounted &&
+        widget.items.any(
+          (current) =>
+              current.id == item.id &&
+              !current.impactDiffClipped &&
+              current.allowedActions.contains('edit_payload'),
+        )) {
       setState(() {
         if (jsonEncode(res) == jsonEncode(orig)) {
           _editedPayloads.remove(item.id);
@@ -95,6 +218,13 @@ class _BotApprovalCardState extends State<BotApprovalCard> {
       });
     }
   }
+
+  Future<void> _openDetails(BotInboxItem item) => showModalBottomSheet<void>(
+    context: context,
+    isScrollControlled: true,
+    backgroundColor: Colors.transparent,
+    builder: (_) => _ApprovalDetailsSheet(item: item),
+  );
 
   Future<void> _openRejectSheet(BotInboxItem item) async {
     final s = S.of(context);
@@ -106,9 +236,14 @@ class _BotApprovalCardState extends State<BotApprovalCard> {
     );
     if (feedback == null || feedback.trim().isEmpty || !mounted) return;
     if (!mounted) return;
-    await _submit(item: item, action: 'reject_with_feedback', feedback: feedback.trim());
-    if (mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(s.botsRejectSubmit)));
+    final resolved = await _submit(
+      item: item,
+      action: 'reject_with_feedback',
+      feedback: feedback.trim(),
+    );
+    if (mounted && resolved) {
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(s.botsRejectSubmit)));
     }
   }
 
@@ -135,14 +270,25 @@ class _BotApprovalCardState extends State<BotApprovalCard> {
     final client = AppScope.of(context).client;
     final online = client.phase == Phase.online;
     final orig = _originalParams(item);
-    final edited = _editedPayloads[item.id];
+    final edited =
+        item.impactDiffClipped || !item.allowedActions.contains('edit_payload')
+        ? null
+        : _editedPayloads[item.id];
     final hasEdit = edited != null;
     final allowed = item.allowedActions.toSet();
     final previewRows = _buildPreviewRows(item, edited ?? orig);
 
     return Container(
       key: Key('bot-approval-card-${item.id}'),
-      margin: const EdgeInsets.fromLTRB(Space.page, Space.x1, Space.page, Space.x1_5),
+      constraints: BoxConstraints(
+        maxHeight: MediaQuery.sizeOf(context).height * 0.6,
+      ),
+      margin: const EdgeInsets.fromLTRB(
+        Space.page,
+        Space.x1,
+        Space.page,
+        Space.x1_5,
+      ),
       padding: const EdgeInsets.all(Space.x3),
       decoration: BoxDecoration(
         color: c.surface,
@@ -150,151 +296,234 @@ class _BotApprovalCardState extends State<BotApprovalCard> {
         border: Border.all(color: c.accent.withValues(alpha: 0.4), width: 1),
         boxShadow: c.cardShadow,
       ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Row(
-            children: [
-              Container(
-                width: 8,
-                height: 8,
-                decoration: BoxDecoration(color: c.accent, shape: BoxShape.circle),
-              ),
-              const SizedBox(width: Space.x1_5),
-              Expanded(
-                child: Text(
-                  item.title.isNotEmpty
-                      ? item.title
-                      : (item.targetAction.isNotEmpty ? item.targetAction : item.nodeId),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: t.rowTitle.copyWith(fontWeight: FontWeight.w600),
+      child: SingleChildScrollView(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Row(
+              children: [
+                Container(
+                  width: 8,
+                  height: 8,
+                  decoration: BoxDecoration(
+                    color: c.accent,
+                    shape: BoxShape.circle,
+                  ),
                 ),
-              ),
-              if (widget.items.length > 1) ...[
-                IconButton(
-                  padding: EdgeInsets.zero,
-                  constraints: const BoxConstraints(minWidth: 28, minHeight: 28),
-                  icon: NomiIcon(NomiIconData.chevronLeft, size: IconSizes.sm, color: c.textSecondary),
-                  onPressed: _index > 0 ? () => setState(() => _index--) : null,
+                const SizedBox(width: Space.x1_5),
+                Expanded(
+                  child: Text(
+                    item.title.isNotEmpty
+                        ? item.title
+                        : (item.targetAction.isNotEmpty
+                              ? item.targetAction
+                              : item.nodeId),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: t.rowTitle.copyWith(fontWeight: FontWeight.w600),
+                  ),
                 ),
-                Text(
-                  '${_index.clamp(0, widget.items.length - 1) + 1}/${widget.items.length}',
-                  style: t.caption.copyWith(fontWeight: FontWeight.w600),
-                ),
-                IconButton(
-                  padding: EdgeInsets.zero,
-                  constraints: const BoxConstraints(minWidth: 28, minHeight: 28),
-                  icon: NomiIcon(NomiIconData.chevronRight, size: IconSizes.sm, color: c.textSecondary),
-                  onPressed: _index < widget.items.length - 1 ? () => setState(() => _index++) : null,
-                ),
-              ],
-              if (allowed.contains('abort'))
-                PopupMenuButton<String>(
-                  key: const Key('bot-approval-more'),
-                  padding: EdgeInsets.zero,
-                  icon: NomiIcon(NomiIconData.dots, size: IconSizes.sm, color: c.textSecondary),
-                  onSelected: (v) {
-                    if (v == 'abort') unawaited(_confirmAbort(item));
-                  },
-                  itemBuilder: (_) => [
-                    PopupMenuItem<String>(
-                      value: 'abort',
-                      child: Text(s.botsAbortAction, style: TextStyle(color: c.danger)),
+                if (widget.items.length > 1) ...[
+                  IconButton(
+                    padding: EdgeInsets.zero,
+                    constraints: const BoxConstraints(
+                      minWidth: 28,
+                      minHeight: 28,
                     ),
+                    icon: NomiIcon(
+                      NomiIconData.chevronLeft,
+                      size: IconSizes.sm,
+                      color: c.textSecondary,
+                    ),
+                    key: const Key('bot-approval-previous'),
+                    tooltip: s.botsPreviousApproval,
+                    onPressed: _index > 0 ? () => _select(_index - 1) : null,
+                  ),
+                  Text(
+                    '${_index.clamp(0, widget.items.length - 1) + 1}/${widget.items.length}',
+                    style: t.caption.copyWith(fontWeight: FontWeight.w600),
+                  ),
+                  IconButton(
+                    padding: EdgeInsets.zero,
+                    constraints: const BoxConstraints(
+                      minWidth: 28,
+                      minHeight: 28,
+                    ),
+                    icon: NomiIcon(
+                      NomiIconData.chevronRight,
+                      size: IconSizes.sm,
+                      color: c.textSecondary,
+                    ),
+                    key: const Key('bot-approval-next'),
+                    tooltip: s.botsNextApproval,
+                    onPressed: _index < widget.items.length - 1
+                        ? () => _select(_index + 1)
+                        : null,
+                  ),
+                ],
+                if (allowed.contains('abort'))
+                  PopupMenuButton<String>(
+                    key: const Key('bot-approval-more'),
+                    padding: EdgeInsets.zero,
+                    icon: NomiIcon(
+                      NomiIconData.dots,
+                      size: IconSizes.sm,
+                      color: c.textSecondary,
+                    ),
+                    onSelected: (v) {
+                      if (v == 'abort') unawaited(_confirmAbort(item));
+                    },
+                    itemBuilder: (_) => [
+                      PopupMenuItem<String>(
+                        value: 'abort',
+                        child: Text(
+                          s.botsAbortAction,
+                          style: TextStyle(color: c.danger),
+                        ),
+                      ),
+                    ],
+                  ),
+              ],
+            ),
+            if (widget.items.length > 1) ...[
+              const SizedBox(height: Space.x2),
+              Notice(text: s.botsParallelApprovals(widget.items.length)),
+            ],
+            if (item.tainted) ...[
+              const SizedBox(height: Space.x2),
+              Notice(
+                text: s.botsTaintedNotice,
+                icon: NomiIconData.alertTriangle,
+              ),
+            ],
+            if (item.summary.isNotEmpty) ...[
+              const SizedBox(height: Space.x2),
+              Text(
+                item.summary,
+                maxLines: 3,
+                overflow: TextOverflow.ellipsis,
+                style: t.subhead.copyWith(color: c.text),
+              ),
+            ],
+            if (previewRows.isNotEmpty) ...[
+              const SizedBox(height: Space.x2),
+              Container(
+                padding: const EdgeInsets.all(Space.x2_5),
+                decoration: BoxDecoration(
+                  color: c.surfaceMuted,
+                  borderRadius: BorderRadius.circular(Radii.sm),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    for (final row in previewRows.take(3))
+                      Padding(
+                        padding: const EdgeInsets.only(bottom: 2),
+                        child: Text(
+                          '${row.$1}: ${row.$2}',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: t.caption.copyWith(color: c.textSecondary),
+                        ),
+                      ),
                   ],
                 ),
+              ),
             ],
-          ),
-          if (item.tainted) ...[
-            const SizedBox(height: Space.x2),
-            Notice(text: s.botsTaintedNotice, icon: NomiIconData.alertTriangle),
-          ],
-          if (item.summary.isNotEmpty) ...[
-            const SizedBox(height: Space.x2),
-            Text(
-              item.summary,
-              maxLines: 3,
-              overflow: TextOverflow.ellipsis,
-              style: t.subhead.copyWith(color: c.text),
-            ),
-          ],
-          if (previewRows.isNotEmpty) ...[
-            const SizedBox(height: Space.x2),
-            Container(
-              padding: const EdgeInsets.all(Space.x2_5),
-              decoration: BoxDecoration(
-                color: c.surfaceMuted,
-                borderRadius: BorderRadius.circular(Radii.sm),
-              ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  for (final row in previewRows.take(3))
-                    Padding(
-                      padding: const EdgeInsets.only(bottom: 2),
-                      child: Text(
-                        '${row.$1}: ${row.$2}',
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: t.caption.copyWith(color: c.textSecondary),
-                      ),
-                    ),
-                ],
-              ),
-            ),
-          ],
-          if (allowed.contains('edit_payload') && (orig.isNotEmpty || !allowed.contains('approve')))
             Align(
               alignment: Alignment.centerLeft,
-              child: TextButton.icon(
-                key: const Key('bot-approval-edit-params'),
-                onPressed: online && !_busy ? () => unawaited(_openEditParams(item)) : null,
-                icon: NomiIcon(NomiIconData.pencil, size: IconSizes.xs, color: c.accentText),
-                label: Text(
-                  hasEdit ? '${s.botsEditParams} · ${s.botsEditApproveAction}' : s.botsEditParams,
-                  style: t.caption.copyWith(color: c.accentText, fontWeight: FontWeight.w600),
-                ),
+              child: TextButton(
+                key: const Key('bot-approval-view-all'),
+                onPressed: () => unawaited(_openDetails(item)),
+                child: Text(s.botsViewAllDetails),
               ),
-            )
-          else
-            const SizedBox(height: Space.x2_5),
-          Row(
-            children: [
-              if (allowed.contains('reject_with_feedback'))
-                Expanded(
-                  child: OutlinedButton(
-                    key: const Key('bot-approval-reject'),
-                    onPressed: online && !_busy ? () => unawaited(_openRejectSheet(item)) : null,
-                    child: Text(s.botsRejectAction),
+            ),
+            if (item.impactDiffClipped) ...[
+              Notice(
+                text: s.botsClippedParamsNotice,
+                icon: NomiIconData.alertTriangle,
+              ),
+              const SizedBox(height: Space.x2),
+            ],
+            if (allowed.contains('edit_payload') &&
+                (item.impactDiffClipped ||
+                    orig.isNotEmpty ||
+                    !allowed.contains('approve')))
+              Align(
+                alignment: Alignment.centerLeft,
+                child: TextButton.icon(
+                  key: const Key('bot-approval-edit-params'),
+                  onPressed: online && !_busy && !item.impactDiffClipped
+                      ? () => unawaited(_openEditParams(item))
+                      : null,
+                  icon: NomiIcon(
+                    NomiIconData.pencil,
+                    size: IconSizes.xs,
+                    color: c.accentText,
+                  ),
+                  label: Text(
+                    hasEdit
+                        ? '${s.botsEditParams} · ${s.botsEditApproveAction}'
+                        : s.botsEditParams,
+                    style: t.caption.copyWith(
+                      color: c.accentText,
+                      fontWeight: FontWeight.w600,
+                    ),
                   ),
                 ),
-              if (allowed.contains('reject_with_feedback') &&
-                  (allowed.contains('approve') || allowed.contains('edit_payload')))
-                const SizedBox(width: Space.x2),
-              if (allowed.contains('approve') || (hasEdit && allowed.contains('edit_payload')))
-                Expanded(
-                  child: FilledButton(
-                    key: const Key('bot-approval-approve'),
-                    onPressed: online && !_busy
-                        ? () => unawaited(
+              )
+            else
+              const SizedBox(height: Space.x2_5),
+            Row(
+              children: [
+                if (allowed.contains('reject_with_feedback'))
+                  Expanded(
+                    child: OutlinedButton(
+                      key: const Key('bot-approval-reject'),
+                      onPressed: online && !_busy
+                          ? () => unawaited(_openRejectSheet(item))
+                          : null,
+                      child: Text(s.botsRejectAction),
+                    ),
+                  ),
+                if (allowed.contains('reject_with_feedback') &&
+                    (allowed.contains('approve') ||
+                        allowed.contains('edit_payload')))
+                  const SizedBox(width: Space.x2),
+                if (allowed.contains('approve') ||
+                    (hasEdit && allowed.contains('edit_payload')))
+                  Expanded(
+                    child: FilledButton(
+                      key: const Key('bot-approval-approve'),
+                      onPressed: online && !_busy
+                          ? () => unawaited(
                               hasEdit
-                                  ? _submit(item: item, action: 'edit_payload', payload: edited)
+                                  ? _submit(
+                                      item: item,
+                                      action: 'edit_payload',
+                                      payload: edited,
+                                    )
                                   : _submit(item: item, action: 'approve'),
                             )
-                        : null,
-                    child: Text(hasEdit ? s.botsEditApproveAction : s.botsApproveAction),
+                          : null,
+                      child: Text(
+                        hasEdit ? s.botsEditApproveAction : s.botsApproveAction,
+                      ),
+                    ),
                   ),
-                ),
-            ],
-          ),
-        ],
+              ],
+            ),
+          ],
+        ),
       ),
     );
   }
 
-  List<(String, String)> _buildPreviewRows(BotInboxItem item, Map<String, dynamic> params) {
+  List<(String, String)> _buildPreviewRows(
+    BotInboxItem item,
+    Map<String, dynamic> params,
+  ) {
     final rows = <(String, String)>[];
     if (item.targetAction.isNotEmpty && item.targetAction != 'hitl_gate') {
       rows.add(('action', item.targetAction));
@@ -306,6 +535,114 @@ class _BotApprovalCardState extends State<BotApprovalCard> {
       rows.add((e.key, v.replaceAll('\n', ' ')));
     }
     return rows;
+  }
+}
+
+class _ApprovalDetailsSheet extends StatelessWidget {
+  const _ApprovalDetailsSheet({required this.item});
+  final BotInboxItem item;
+
+  @override
+  Widget build(BuildContext context) {
+    final s = S.of(context);
+    final c = context.colors;
+    final t = context.type;
+    final details = <(String, String)>[
+      if (item.title.isNotEmpty) (s.botsDraftNameLabel, item.title),
+      if (item.summary.isNotEmpty) (s.botsApprovalSummaryLabel, item.summary),
+      if (item.targetAction.isNotEmpty)
+        (s.botsTargetActionLabel, item.targetAction),
+      if (item.nodeId.isNotEmpty) (s.botsNodeIdLabel, item.nodeId),
+      (
+        s.botsImpactDiffLabel,
+        const JsonEncoder.withIndent('  ').convert(item.impactDiff),
+      ),
+      (s.botsAllowedActionsLabel, item.allowedActions.join(' · ')),
+      (s.botsTaintedLabel, s.botsTaintedValue(item.tainted)),
+      if (item.createdAt > 0)
+        (
+          s.botsCreatedAtLabel,
+          DateTime.fromMillisecondsSinceEpoch(item.createdAt)
+              .toLocal()
+              .toString(),
+        ),
+    ];
+    return Container(
+      key: const Key('bot-approval-details-sheet'),
+      constraints: BoxConstraints(
+        maxHeight: MediaQuery.sizeOf(context).height * 0.85,
+      ),
+      padding: const EdgeInsets.fromLTRB(
+        Space.page,
+        Space.x4,
+        Space.page,
+        Space.x5,
+      ),
+      decoration: BoxDecoration(
+        color: c.surface,
+        borderRadius: const BorderRadius.vertical(
+          top: Radius.circular(Radii.lg),
+        ),
+      ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: Text(s.botsApprovalDetailsTitle, style: t.headline),
+              ),
+              IconButton(
+                key: const Key('bot-approval-details-close'),
+                tooltip: s.back,
+                onPressed: () => Navigator.of(context).pop(),
+                icon: NomiIcon(
+                  NomiIconData.x,
+                  size: IconSizes.md,
+                  color: c.textSecondary,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: Space.x2),
+          Flexible(
+            child: SingleChildScrollView(
+              key: const Key('bot-approval-details-scroll'),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  if (item.impactDiffClipped) ...[
+                    Notice(
+                      text: s.botsClippedParamsNotice,
+                      icon: NomiIconData.alertTriangle,
+                    ),
+                    const SizedBox(height: Space.x3),
+                  ],
+                  for (final detail in details) ...[
+                    Text(
+                      detail.$1,
+                      style: t.caption.copyWith(
+                        color: c.textSecondary,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                    const SizedBox(height: Space.x1),
+                    SelectableText(
+                      detail.$2,
+                      style: detail.$1 == s.botsImpactDiffLabel
+                          ? t.mono
+                          : t.subhead,
+                    ),
+                    const SizedBox(height: Space.x3),
+                  ],
+                ],
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
   }
 }
 
@@ -327,7 +664,9 @@ class _EditParamsSheetState extends State<_EditParamsSheet> {
   @override
   void initState() {
     super.initState();
-    _jsonCtrl = TextEditingController(text: const JsonEncoder.withIndent('  ').convert(widget.initial));
+    _jsonCtrl = TextEditingController(
+      text: const JsonEncoder.withIndent('  ').convert(widget.initial),
+    );
     _fieldCtrls = {
       for (final e in widget.initial.entries)
         e.key: TextEditingController(
@@ -348,9 +687,12 @@ class _EditParamsSheetState extends State<_EditParamsSheet> {
   void _restore() {
     setState(() {
       _error = '';
-      _jsonCtrl.text = const JsonEncoder.withIndent('  ').convert(widget.original);
+      _jsonCtrl.text = const JsonEncoder.withIndent('  ')
+          .convert(widget.original);
       for (final e in widget.original.entries) {
-        _fieldCtrls[e.key]?.text = e.value is String ? e.value as String : jsonEncode(e.value);
+        _fieldCtrls[e.key]?.text = e.value is String
+            ? e.value as String
+            : jsonEncode(e.value);
       }
     });
   }
@@ -399,11 +741,20 @@ class _EditParamsSheetState extends State<_EditParamsSheet> {
     final c = context.colors;
     final t = context.type;
     return Container(
-      constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(context).height * 0.85),
-      padding: EdgeInsets.fromLTRB(Space.page, Space.x4, Space.page, MediaQuery.viewInsetsOf(context).bottom + Space.x5),
+      constraints: BoxConstraints(
+        maxHeight: MediaQuery.sizeOf(context).height * 0.85,
+      ),
+      padding: EdgeInsets.fromLTRB(
+        Space.page,
+        Space.x4,
+        Space.page,
+        MediaQuery.viewInsetsOf(context).bottom + Space.x5,
+      ),
       decoration: BoxDecoration(
         color: c.surface,
-        borderRadius: const BorderRadius.vertical(top: Radius.circular(Radii.lg)),
+        borderRadius: const BorderRadius.vertical(
+          top: Radius.circular(Radii.lg),
+        ),
       ),
       child: Column(
         mainAxisSize: MainAxisSize.min,
@@ -412,10 +763,7 @@ class _EditParamsSheetState extends State<_EditParamsSheet> {
           Row(
             children: [
               Expanded(child: Text(s.botsEditParamsTitle, style: t.headline)),
-              TextButton(
-                onPressed: _restore,
-                child: Text(s.botsRestoreParams),
-              ),
+              TextButton(onPressed: _restore, child: Text(s.botsRestoreParams)),
               TextButton(
                 onPressed: () {
                   if (!_rawMode) {
@@ -432,7 +780,8 @@ class _EditParamsSheetState extends State<_EditParamsSheet> {
                         }
                       }
                     }
-                    _jsonCtrl.text = const JsonEncoder.withIndent('  ').convert(m);
+                    _jsonCtrl.text = const JsonEncoder.withIndent('  ')
+                        .convert(m);
                   } else {
                     try {
                       final decoded = jsonDecode(_jsonCtrl.text);
@@ -440,7 +789,9 @@ class _EditParamsSheetState extends State<_EditParamsSheet> {
                         for (final e in widget.original.entries) {
                           if (decoded.containsKey(e.key)) {
                             final v = decoded[e.key];
-                            _fieldCtrls[e.key]?.text = v is String ? v : jsonEncode(v);
+                            _fieldCtrls[e.key]?.text = v is String
+                                ? v
+                                : jsonEncode(v);
                           }
                         }
                       }
@@ -473,19 +824,31 @@ class _EditParamsSheetState extends State<_EditParamsSheet> {
                       decoration: InputDecoration(
                         filled: true,
                         fillColor: c.surfaceSunken,
-                        border: OutlineInputBorder(borderRadius: BorderRadius.circular(Radii.md)),
+                        border: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(Radii.md),
+                        ),
                       ),
                     )
                   : Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
                         for (final e in widget.original.entries) ...[
-                          Text(e.key, style: t.caption.copyWith(color: c.textSecondary, fontWeight: FontWeight.w600)),
+                          Text(
+                            e.key,
+                            style: t.caption.copyWith(
+                              color: c.textSecondary,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
                           const SizedBox(height: Space.x1),
                           TextField(
                             key: Key('bot-param-field-${e.key}'),
                             controller: _fieldCtrls[e.key],
-                            maxLines: e.value is String && (e.value as String).length > 60 ? 4 : 1,
+                            maxLines:
+                                e.value is String &&
+                                    (e.value as String).length > 60
+                                ? 4
+                                : 1,
                             decoration: InputDecoration(
                               filled: true,
                               fillColor: c.surfaceMuted,
@@ -535,10 +898,17 @@ class _RejectFeedbackSheetState extends State<_RejectFeedbackSheet> {
     final c = context.colors;
     final t = context.type;
     return Container(
-      padding: EdgeInsets.fromLTRB(Space.page, Space.x4, Space.page, MediaQuery.viewInsetsOf(context).bottom + Space.x5),
+      padding: EdgeInsets.fromLTRB(
+        Space.page,
+        Space.x4,
+        Space.page,
+        MediaQuery.viewInsetsOf(context).bottom + Space.x5,
+      ),
       decoration: BoxDecoration(
         color: c.surface,
-        borderRadius: const BorderRadius.vertical(top: Radius.circular(Radii.lg)),
+        borderRadius: const BorderRadius.vertical(
+          top: Radius.circular(Radii.lg),
+        ),
       ),
       child: Column(
         mainAxisSize: MainAxisSize.min,
@@ -565,7 +935,9 @@ class _RejectFeedbackSheetState extends State<_RejectFeedbackSheet> {
           const SizedBox(height: Space.x3),
           FilledButton(
             key: const Key('bot-reject-feedback-submit'),
-            onPressed: _ctrl.text.trim().isEmpty ? null : () => Navigator.of(context).pop(_ctrl.text.trim()),
+            onPressed: _ctrl.text.trim().isEmpty
+                ? null
+                : () => Navigator.of(context).pop(_ctrl.text.trim()),
             child: Text(s.botsRejectSubmit),
           ),
         ],
@@ -680,7 +1052,11 @@ class _BotInboxScreenState extends State<BotInboxScreen> {
           leading: IconButton(
             key: const Key('page-back'),
             tooltip: s.back,
-            icon: NomiIcon(NomiIconData.arrowLeft, size: IconSizes.lg, color: c.text),
+            icon: NomiIcon(
+              NomiIconData.arrowLeft,
+              size: IconSizes.lg,
+              color: c.text,
+            ),
             onPressed: () => Navigator.of(context).maybePop(),
           ),
           title: Text(s.botsInboxTitle, style: t.headline),
@@ -691,47 +1067,56 @@ class _BotInboxScreenState extends State<BotInboxScreen> {
           child: _loading && _items.isEmpty
               ? const Center(child: CircularProgressIndicator())
               : _items.isEmpty
-                  ? ListView(
-                      children: [
-                        SizedBox(
-                          height: MediaQuery.sizeOf(context).height * 0.6,
-                          child: EmptyState(
-                            icon: NomiIconData.shieldCheck,
-                            title: s.botsInboxEmpty,
-                            body: s.botsInboxEmptyBody,
-                          ),
-                        ),
-                      ],
-                    )
-                  : ListView(
-                      padding: const EdgeInsets.only(bottom: Space.x8),
-                      children: [
-                        for (final item in _items) ...[
-                          Padding(
-                            padding: const EdgeInsets.fromLTRB(Space.page, Space.x2, Space.page, 0),
-                            child: Row(
-                              children: [
-                                Expanded(
-                                  child: Text(
-                                    '${item.botName.isNotEmpty ? item.botName : item.botId} · ${s.botsTriggerSourceLabel(item.triggerKind)} · ${ago(s, item.createdAt)}',
-                                    style: t.caption.copyWith(color: c.textSecondary, fontWeight: FontWeight.w600),
-                                  ),
-                                ),
-                                if (widget.onOpenBot != null)
-                                  TextButton(
-                                    onPressed: () => widget.onOpenBot!(item.botId),
-                                    child: Text(s.botsOpenBotChat),
-                                  ),
-                              ],
-                            ),
-                          ),
-                          BotApprovalCard(
-                            items: [item],
-                            onResolved: () => unawaited(_refresh()),
-                          ),
-                        ],
-                      ],
+              ? ListView(
+                  children: [
+                    SizedBox(
+                      height: MediaQuery.sizeOf(context).height * 0.6,
+                      child: EmptyState(
+                        icon: NomiIconData.shieldCheck,
+                        title: s.botsInboxEmpty,
+                        body: s.botsInboxEmptyBody,
+                      ),
                     ),
+                  ],
+                )
+              : ListView(
+                  padding: const EdgeInsets.only(bottom: Space.x8),
+                  children: [
+                    for (final item in _items) ...[
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(
+                          Space.page,
+                          Space.x2,
+                          Space.page,
+                          0,
+                        ),
+                        child: Row(
+                          children: [
+                            Expanded(
+                              child: Text(
+                                '${item.botName.isNotEmpty ? item.botName : item.botId} · ${s.botsTriggerSourceLabel(item.triggerKind)} · ${ago(s, item.createdAt)}',
+                                style: t.caption.copyWith(
+                                  color: c.textSecondary,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                            ),
+                            if (widget.onOpenBot != null)
+                              TextButton(
+                                onPressed: () => widget.onOpenBot!(item.botId),
+                                child: Text(s.botsOpenBotChat),
+                              ),
+                          ],
+                        ),
+                      ),
+                      BotApprovalCard(
+                        key: ValueKey(item.id),
+                        items: [item],
+                        onResolved: () => unawaited(_refresh()),
+                      ),
+                    ],
+                  ],
+                ),
         ),
       ),
     );

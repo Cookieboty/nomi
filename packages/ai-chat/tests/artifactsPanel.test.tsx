@@ -303,6 +303,7 @@ describe('AssetLibraryPage multi-kind vault upgrade', () => {
           updatedAt: 2000,
         },
       ],
+      'studio.deleteDoc': () => null,
     });
 
     render(<AssetLibraryPage active onBack={vi.fn()} onOpenStudioDoc={onOpenStudioDoc} />);
@@ -328,6 +329,13 @@ describe('AssetLibraryPage multi-kind vault upgrade', () => {
     fireEvent.click(screen.getByTestId('vault-studio-doc_canvas_1'));
     expect(onOpenStudioDoc).toHaveBeenCalledWith(
       expect.objectContaining({ id: 'doc_canvas_1', title: '产品白板' }),
+    );
+
+    // 删除 Studio 文档：确认后调用 studio.deleteDoc
+    (window as unknown as { confirm: unknown }).confirm = vi.fn(() => true);
+    fireEvent.click(screen.getByTestId('vault-delete-doc_canvas_1'));
+    await waitFor(() =>
+      expect(fake.inputs('studio.deleteDoc')).toEqual([{ docId: 'doc_canvas_1' }]),
     );
   });
 });

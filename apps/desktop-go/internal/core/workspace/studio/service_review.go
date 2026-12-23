@@ -20,15 +20,23 @@ func docStats(doc StudioDocument) (changedCount, openComments int) {
 	return changedCount, openComments
 }
 
+func isEmptyShellDoc(entry StudioDocIndexEntry) bool {
+	return entry.ItemCount == 0 && entry.ContentVersion == 0 && len(entry.Deliveries) == 0 && entry.OpenComments == 0
+}
+
 func (s *Service) computeSummaryLocked() StudioSummary {
 	byProj := map[string]StudioBucketSummary{}
 	bySess := map[string]StudioBucketSummary{}
-	totalDocs := len(s.entries)
+	totalDocs := 0
 
 	projLatest := map[string]int64{}
 	sessLatest := map[string]int64{}
 
 	for _, entry := range s.entries {
+		if isEmptyShellDoc(entry) {
+			continue
+		}
+		totalDocs++
 		if entry.ProjectID != "" {
 			b := byProj[entry.ProjectID]
 			b.DocCount++

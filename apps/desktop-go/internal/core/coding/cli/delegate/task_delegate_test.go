@@ -456,3 +456,61 @@ func TestHandoffTaskAnnouncesCompleted(t *testing.T) {
 		t.Fatalf("unexpected handoff completion payload: %v", util.Stringify(p))
 	}
 }
+
+func TestAnnounceTaskPersistsManagedResult(t *testing.T) {
+	ft := newFakeTasks()
+	var savedMu sync.Mutex
+	var savedBody, savedEntryID string
+	var deferredCb func()
+	deferred := true
+	e := newTaskEnv(t, util.NewObj(), ft)
+	e.svc.d.RecordManagedResult = func(convID, entryID, taskID, content string, timestamp int64, followUp, hasImages bool, onCommitted func()) (bool, bool, error) {
+		savedMu.Lock()
+		savedEntryID = entryID
+		savedBody = content
+		deferredCb = onCommitted
+		isDeferred := deferred
+		savedMu.Unlock()
+		return true, !isDeferred, nil
+	}
+	via := "handoff"
+	cid := "conv_managed"
+	ft.mu.Lock()
+	ft.recs["task_m1"] = &tasks.Record{
+		Task: tasks.Task{
+			ID:     "task_m1",
+			Title:  "托管后台任务",
+			Origin: tasks.Origin{ConversationID: &cid, CreatedBy: "user", Via: &via},
+			Executor: tasks.ExecutorSpec{
+				Kind: "nomi",
+			},
+		},
+	}
+	ft.mu.Unlock()
+	ft.advance("task_m1", tasks.StatusDone, &tasks.Attempt{
+		ID:     "att_1",
+		Result: &tasks.AttemptResult{Summary: "托管总结内容"},
+	}, nil)
+	waitUntil(t, func() bool { return len(e.completed()) == 1 })
+	p := e.completed()[0]
+	if p.Get("messageId") != "delegate-task_m1-att_1" || p.Get("persisted") != true {
+		t.Fatalf("expected persisted flag and stable messageId, got %v", util.Stringify(p))
+	}
+	savedMu.Lock()
+	body, entryID, cb := savedBody, savedEntryID, deferredCb
+	savedMu.Unlock()
+	if entryID != "delegate-task_m1-att_1" || !strings.Contains(body, "托管总结内容") {
+		t.Fatalf("unexpected persisted payload: id=%q body=%q", entryID, body)
+	}
+	// Deferred commit: must not MarkAnnounced until async callback runs.
+	if ft.Announced("task_m1", "att_1") {
+		t.Fatal("must not mark announced before deferred commit callback")
+	}
+	if cb == nil {
+		t.Fatal("expected deferred callback")
+	}
+	cb()
+	if !ft.Announced("task_m1", "att_1") {
+		t.Fatal("expected announced after deferred commit callback")
+	}
+}

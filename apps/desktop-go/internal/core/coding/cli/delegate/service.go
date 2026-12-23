@@ -128,6 +128,10 @@ type Deps struct {
 	InPlaceTracker *InPlaceTracker
 	// ConvBridge：M1 Bot 委派可见 Nomi 会话桥接（可空）
 	ConvBridge ConvBridge
+	// RecordManagedResult：将后台任务 / 跟进结果幂等写入内核托管会话账本（单写者，可空）。
+	// onCommitted 仅在会话当前正忙、结果延后到空闲时异步落盘成功后回调；
+	// committedNow=true 时由调用方同步收尾（避免锁重入）。
+	RecordManagedResult func(convID, entryID, taskID, content string, timestamp int64, followUp, hasImages bool, onCommitted func()) (handled, committedNow bool, err error)
 }
 
 func (s *Service) sandboxStatus() string {
@@ -250,7 +254,8 @@ type Service struct {
 	persist sync.Mutex
 	wg      sync.WaitGroup
 	// announceMu：任务结束的回报串行做（同一次结果只报一次）
-	announceMu sync.Mutex
+	announceMu      sync.Mutex
+	pendingAnnounce map[string]bool
 }
 
 type pin struct {
@@ -272,7 +277,7 @@ func New(d Deps) *Service {
 	if d.Random == nil {
 		d.Random = rand.Float64
 	}
-	s := &Service{d: d, pins: map[string]pin{}, tasks: map[string]*bgTask{}, followUps: map[string]*util.Obj{}, botConvs: map[string]string{}}
+	s := &Service{d: d, pins: map[string]pin{}, tasks: map[string]*bgTask{}, followUps: map[string]*util.Obj{}, botConvs: map[string]string{}, pendingAnnounce: map[string]bool{}}
 	s.settings = s.load()
 	s.loadTasks()
 	// 后台委派任务结束：把结果回报给来源对话（只报一次，记在任务日志里）。
@@ -285,6 +290,9 @@ func New(d Deps) *Service {
 
 // WaitIdle：等后台 runChild 收尾（测试 / 退出用）
 func (s *Service) WaitIdle() { s.wg.Wait() }
+
+// AnnounceTask：对外暴露任务结束回报入口（供启动恢复时补发未回报的终态任务）。
+func (s *Service) AnnounceTask(id string) { s.announceTask(id) }
 
 func (s *Service) file() string      { return filepath.Join(s.d.Root, "settings.json") }
 func (s *Service) tasksFile() string { return filepath.Join(s.d.Root, "tasks.json") }

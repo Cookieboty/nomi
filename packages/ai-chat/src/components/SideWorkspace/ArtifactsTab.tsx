@@ -12,6 +12,7 @@ import {
   IconSearch,
   IconStack2,
   IconTable,
+  IconTrash,
   IconWorld,
 } from '@tabler/icons-react';
 import React, {
@@ -36,10 +37,12 @@ import {
   type ArtifactKind,
   type ArtifactScopeMode,
 } from '../../services/artifacts';
+import { requestDeliveryTargetCompose } from '../../services/deliveryTarget';
 import { getInstalledPlugins, getPluginStudios, subscribePlugins } from '../../services/plugins';
 import {
   acceptStudioRevision,
   createStudioDoc,
+  deleteStudioDoc,
   findPluginForStudioType,
   getStudioDoc,
   listStudioRevisions,
@@ -275,6 +278,25 @@ export const ArtifactsTab: React.FC<{
     [selectedDocId, loadSelectedDoc, reload],
   );
 
+  const handleDeleteDoc = useCallback(
+    async (doc: Pick<StudioDocIndexEntry, 'id' | 'title'>) => {
+      const ok = await confirmDialog({
+        title: t('ui.media.delete-artifact-title'),
+        message: t('ui.media.delete-artifact-body', doc.title),
+        danger: true,
+      });
+      if (!ok) return;
+      await deleteStudioDoc(doc.id);
+      if (selectedDocId === doc.id) {
+        setSelectedDocId(null);
+        setDocView(null);
+        setShowRevisions(false);
+      }
+      reload();
+    },
+    [selectedDocId, reload],
+  );
+
   if (
     selectedDocId &&
     docView?.document.id === selectedDocId &&
@@ -378,6 +400,15 @@ export const ArtifactsTab: React.FC<{
               {t('ui.session-workspace.studio-open-in')}
             </Button>
           )}
+          <Button
+            size="sm"
+            variant="ghost"
+            onClick={() => void handleDeleteDoc(doc)}
+            data-testid={`artifact-delete-${doc.id}`}
+          >
+            <Icon icon={IconTrash} size={14} />
+            {t('ui.foundation.delete')}
+          </Button>
         </header>
 
         <div className={styles.inspectorBody}>
@@ -596,9 +627,23 @@ export const ArtifactsTab: React.FC<{
 
       <div className={styles.body}>
         {filteredEntries.length === 0 ? (
-          <p className={styles.empty} data-testid="artifacts-empty">
-            {t('ui.session-workspace.artifacts-empty')}
-          </p>
+          <div className={styles.empty} data-testid="artifacts-empty">
+            <p>{t('ui.session-workspace.artifacts-empty')}</p>
+            {onComposeText && (
+              <Button
+                size="sm"
+                variant="secondary"
+                data-testid="artifacts-quick-generate-images"
+                onClick={() => {
+                  const prompt = t('ui.media.quick-generate-images-prompt');
+                  onComposeText(prompt);
+                  requestDeliveryTargetCompose('images', prompt);
+                }}
+              >
+                {t('ui.media.quick-generate-images-cta')}
+              </Button>
+            )}
+          </div>
         ) : (
           <div className={styles.grid} data-testid="artifacts-grid">
             {filteredEntries.map((entry) => {
@@ -725,6 +770,15 @@ export const ArtifactsTab: React.FC<{
                         </Button>
                       )
                     )}
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      aria-label={t('ui.foundation.delete')}
+                      onClick={() => void handleDeleteDoc(doc)}
+                      data-testid={`artifact-delete-${doc.id}`}
+                    >
+                      <Icon icon={IconTrash} size={13} />
+                    </Button>
                   </div>
                 </article>
               );

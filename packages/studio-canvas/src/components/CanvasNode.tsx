@@ -6,6 +6,7 @@ import { parseShapePayload, type StudioAnnotation, type StudioItem } from '../ty
 export const CanvasNode: React.FC<{
   item: StudioItem;
   payload: string | undefined;
+  resolvedImageSrc?: string;
   annotations: StudioAnnotation[];
   locale: string;
   selected: boolean;
@@ -22,6 +23,7 @@ export const CanvasNode: React.FC<{
 }> = ({
   item,
   payload,
+  resolvedImageSrc,
   annotations,
   locale,
   selected,
@@ -185,6 +187,20 @@ export const CanvasNode: React.FC<{
   const renderFrame = () => {
     const lowZoom = zoom < 0.35;
     const isHtml = item.contentType === 'html';
+    const isImage = item.contentType === 'image';
+    const isSvg = item.contentType === 'svg';
+    const trimmed = (payload ?? '').trim();
+    const imgSrc = isImage
+      ? trimmed.startsWith('data:image/')
+        ? trimmed
+        : resolvedImageSrc
+      : isSvg
+        ? trimmed.startsWith('<svg') || trimmed.startsWith('<?xml')
+          ? `data:image/svg+xml;charset=utf-8,${encodeURIComponent(trimmed)}`
+          : trimmed.startsWith('data:image/')
+            ? trimmed
+            : resolvedImageSrc
+        : undefined;
     return (
       <div className="node-frame" data-testid={`canvas-frame-${item.id}`}>
         <div className="node-frame-head">
@@ -214,6 +230,30 @@ export const CanvasNode: React.FC<{
               }}
             >
               {tr(locale, 'node.lodPreview')}
+            </div>
+          ) : (isImage || isSvg) && imgSrc ? (
+            <img
+              className="node-frame-image"
+              data-testid={`canvas-frame-img-${item.id}`}
+              src={imgSrc}
+              alt={item.title || item.id}
+              draggable={false}
+            />
+          ) : isImage || isSvg ? (
+            <div
+              data-testid={`canvas-frame-img-loading-${item.id}`}
+              style={{
+                height: '100%',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                padding: 12,
+                fontSize: 12,
+                opacity: 0.7,
+                textAlign: 'center',
+              }}
+            >
+              {item.title || item.id}
             </div>
           ) : (
             <pre className="node-frame-pre">{payload ?? ''}</pre>

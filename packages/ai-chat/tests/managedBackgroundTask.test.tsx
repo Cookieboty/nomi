@@ -8,6 +8,7 @@ import type { AiChatState } from '../src/contexts/AiChatContext';
 import type { ActiveStream } from '../src/contexts/chatTurn';
 import { useBackgroundHandoff } from '../src/contexts/sends/backgroundHandoff';
 import { buildManagedHandoffSnapshot } from '../src/contexts/sends/managedSend';
+import { useAiChatBridges } from '../src/contexts/useAiChatBridges';
 import type { ChatMessage } from '../src/types/chat';
 import type { IPCClient } from '../src/types/ipc';
 
@@ -262,5 +263,63 @@ describe('托管会话（CLI / API 底座）运行中转后台', () => {
     expect(input.userGoal).toHaveLength(8000);
     expect(input.partialContent).toHaveLength(20000);
     expect(input.partialContent).toBe('B'.repeat(20000));
+  });
+
+  it('托管会话收到 delegate.completed（带 messageId 与 persisted）时使用 UPSERT 去重且不调 legacy save', async () => {
+    const fake = installFakeApi(() => null);
+    const f = setup({ managed: true });
+    renderHook(() =>
+      useAiChatBridges({
+        ipcClient: {
+          currentConversationId: () => 'c',
+          isManagedConversation: () => true,
+          saveMessage: f.save,
+          saveMessageTo: f.save,
+          conversationStore: () => ({
+            getMessages: () => [prior],
+            refreshManaged: f.refreshManaged,
+          }),
+        } as unknown as IPCClient,
+        stateRef: {
+          current: { ipcClient: {} as IPCClient, messages: [prior], config: {} } as AiChatState,
+        },
+        dispatch: f.dispatch,
+        activeStream: { current: new Map() },
+        inflight: { current: new Map() },
+        sendStreamRef: { current: null },
+      }),
+    );
+
+    await act(async () => {
+      fake.emit('delegate.completed', {
+        taskId: 't_bg',
+        cli: 'nomi',
+        status: 'done',
+        summary: '托管任务完成总结',
+        filesVerified: false,
+        approvals: { asked: 0, denied: 0, timedOut: 0 },
+        durationMs: 120,
+        background: true,
+        conversationId: 'c',
+        messageId: 'delegate-t_bg-att1',
+        persisted: true,
+      });
+      await fake.settle();
+    });
+
+    expect(f.save).not.toHaveBeenCalled();
+    expect(actions(f.dispatch, 'ADD_MESSAGE')).toHaveLength(0);
+    expect(actions(f.dispatch, 'UPSERT_MESSAGES')).toEqual([
+      {
+        type: 'UPSERT_MESSAGES',
+        payload: [
+          expect.objectContaining({
+            id: 'delegate-t_bg-att1',
+            handoffResultTaskId: 't_bg',
+            origin: 'background',
+          }),
+        ],
+      },
+    ]);
   });
 });

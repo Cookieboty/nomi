@@ -93,6 +93,7 @@ func TestDelegateExhaustsFiveRetriesAndNeverReusesFailedTab(t *testing.T) {
 		"自动模式在这个会话里校验不了动作：Claude 的安全检查要跑在服务端",
 		"Auto mode can't check actions in this session: Claude's safety check runs on the server",
 		"auto_mode_no_check_in_session",
+		"electron.common.auto-mode-cannot-check-actions (Bash)",
 	} {
 		if got := classifyRunError(msg); got != "executor_crashed" || !isRetryableRunError(got) {
 			t.Fatalf("classifyRunError(%q) = %q, want retryable executor_crashed", msg, got)

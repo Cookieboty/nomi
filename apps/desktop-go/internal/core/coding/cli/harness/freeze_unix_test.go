@@ -8,8 +8,11 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"syscall"
 	"testing"
+	"time"
 
+	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/coding/agents"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/jsutil"
 )
 
@@ -148,5 +151,167 @@ func TestMemoryFreezeSkipsForegroundTab(t *testing.T) {
 	setActive(id)
 	if !o.FreezeTab(id, []int{cmd.Process.Pid}, "user") {
 		t.Fatal("the user's own pause still applies to the current tab")
+	}
+}
+
+func waitPidGone(t *testing.T, pid int, timeout time.Duration) {
+	t.Helper()
+	deadline := time.Now().Add(timeout)
+	for time.Now().Before(deadline) {
+		if err := syscall.Kill(pid, 0); err != nil {
+			return
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	t.Fatalf("process %d is still alive after %v", pid, timeout)
+}
+
+// ForceAbortTab 必须跳过 SIGCONT 解冻，直接对冻结的父子进程树发送 SIGKILL 并清空 frozen.json。
+func TestForceAbortTabKillsFrozenProcessTree(t *testing.T) {
+	tmp := t.TempDir()
+	root := filepath.Join(tmp, "h")
+	idle := 0.0
+	o := New(Deps{Root: root, Home: tmp, DefaultCwd: tmp, Logger: nopLogger{}, Ports: nopPorts{}, IdleReclaimMs: &idle})
+	defer o.Dispose()
+
+	cmd := exec.Command("sh", "-c", "sleep 30 & wait")
+	if err := cmd.Start(); err != nil {
+		t.Fatal(err)
+	}
+	waitDone := make(chan struct{})
+	go func() {
+		_, _ = cmd.Process.Wait()
+		close(waitDone)
+	}()
+	t.Cleanup(func() {
+		_ = syscall.Kill(cmd.Process.Pid, syscall.SIGKILL)
+		select {
+		case <-waitDone:
+		case <-time.After(time.Second):
+		}
+	})
+
+	var childPid int
+	deadline := time.Now().Add(2 * time.Second)
+	for time.Now().Before(deadline) {
+		out, err := exec.Command("pgrep", "-P", strconv.Itoa(cmd.Process.Pid)).Output()
+		if err == nil {
+			if fields := strings.Fields(string(out)); len(fields) > 0 {
+				if p, err := strconv.Atoi(fields[0]); err == nil && p > 1 {
+					childPid = p
+					break
+				}
+			}
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	if childPid == 0 {
+		t.Fatal("failed to find child sleep process")
+	}
+	t.Cleanup(func() { _ = syscall.Kill(childPid, syscall.SIGKILL) })
+
+	id := util.Str(o.CreateTab(util.NewObj("backend", "codex", "activate", false)).Get("id"))
+	o.trackProc(id, fakeChild{cmd.Process.Pid})
+	if !o.FreezeTab(id, []int{cmd.Process.Pid, childPid}, "memory") {
+		t.Fatal("FreezeTab failed")
+	}
+	if st := procState(t, cmd.Process.Pid); !strings.HasPrefix(st, "T") {
+		t.Fatalf("parent state = %q, want T", st)
+	}
+	if st := procState(t, childPid); !strings.HasPrefix(st, "T") {
+		t.Fatalf("child state = %q, want T", st)
+	}
+	if _, err := os.Stat(filepath.Join(root, "frozen.json")); err != nil {
+		t.Fatalf("expected frozen.json to exist: %v", err)
+	}
+
+	if !o.ForceAbortTab(id, []int{cmd.Process.Pid, childPid}) {
+		t.Fatal("ForceAbortTab returned false")
+	}
+	select {
+	case <-waitDone:
+	case <-time.After(2 * time.Second):
+		t.Fatalf("parent process %d was not reaped after ForceAbortTab", cmd.Process.Pid)
+	}
+	waitPidGone(t, childPid, 2*time.Second)
+	if len(o.FrozenTabs()) != 0 {
+		t.Fatalf("FrozenTabs not cleared: %+v", o.FrozenTabs())
+	}
+	if _, err := os.Stat(filepath.Join(root, "frozen.json")); err == nil {
+		t.Fatal("frozen.json should be removed after ForceAbortTab")
+	}
+}
+
+// 崩溃重启时，若 frozen.json 里的进程总内存超过阈值，必须直接 SIGKILL 而非 SIGCONT 唤醒；启动时间不匹配的进程不碰。
+func TestFreezeCrashRecoveryKillsOversizedProcesses(t *testing.T) {
+	tmp := t.TempDir()
+	root := filepath.Join(tmp, "h")
+	idle := 0.0
+	deps := Deps{Root: root, Home: tmp, DefaultCwd: tmp, Logger: nopLogger{}, Ports: nopPorts{}, IdleReclaimMs: &idle}
+
+	cmd := exec.Command("sleep", "30")
+	if err := cmd.Start(); err != nil {
+		t.Fatal(err)
+	}
+	waitDone := make(chan struct{})
+	go func() {
+		_, _ = cmd.Process.Wait()
+		close(waitDone)
+	}()
+	t.Cleanup(func() {
+		_ = syscall.Kill(cmd.Process.Pid, syscall.SIGKILL)
+		select {
+		case <-waitDone:
+		case <-time.After(time.Second):
+		}
+	})
+	other := startSleep(t)
+
+	func() {
+		o := New(deps)
+		id := util.Str(o.CreateTab(util.NewObj("backend", "claude", "activate", false)).Get("id"))
+		o.trackProc(id, fakeChild{cmd.Process.Pid})
+		if !o.FreezeTab(id, []int{cmd.Process.Pid}, "memory") {
+			t.Fatal("FreezeTab failed")
+		}
+	}()
+
+	_ = suspendPid(other.Process.Pid)
+	t.Cleanup(func() { _ = resumePid(other.Process.Pid) })
+	b, _ := os.ReadFile(filepath.Join(root, "frozen.json"))
+	b = []byte(strings.Replace(string(b), "]", `,{"pid":`+strconv.Itoa(other.Process.Pid)+`,"start":"not the same process","by":"memory"}]`, 1))
+	if err := os.WriteFile(filepath.Join(root, "frozen.json"), b, 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	origLimit := recoverFrozenLimitBytes
+	origProcs := recoverFrozenReadProcs
+	origPressure := recoverFrozenPressure
+	t.Cleanup(func() {
+		recoverFrozenLimitBytes = origLimit
+		recoverFrozenReadProcs = origProcs
+		recoverFrozenPressure = origPressure
+	})
+	recoverFrozenLimitBytes = func() float64 { return 1 }
+	recoverFrozenReadProcs = func() *agents.ProcTable {
+		return agents.NewProcTable([]agents.RawProc{
+			{Pid: float64(cmd.Process.Pid), Ppid: 1, RSS: 1024, Name: "sleep", Cmd: "sleep 30"},
+		})
+	}
+	recoverFrozenPressure = func() agents.MemPressure {
+		return agents.MemPressure{Level: agents.PressureNormal, AvailablePercent: 50}
+	}
+
+	New(deps)
+	select {
+	case <-waitDone:
+	case <-time.After(2 * time.Second):
+		t.Fatalf("oversized frozen process %d was not killed during recovery", cmd.Process.Pid)
+	}
+	if st := procState(t, other.Process.Pid); !strings.HasPrefix(st, "T") {
+		t.Fatalf("mismatched process must not be touched, state = %q", st)
+	}
+	if _, err := os.Stat(filepath.Join(root, "frozen.json")); err == nil {
+		t.Fatal("frozen.json should be removed after recovery")
 	}
 }

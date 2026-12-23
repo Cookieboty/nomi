@@ -529,11 +529,15 @@ func (r *Runtime) Start(ctx context.Context, q cr.RuntimeRequest, accept func(cr
 			}
 		}
 	}
+	r.mu.Lock()
+	convID := r.token.ConversationID
+	r.mu.Unlock()
 	child := nodeproc.Spawn(cfg.Executable, args, nodeproc.Options{
 		Cwd:          cfg.Cwd,
 		Env:          env,
 		Detached:     true,
 		RawCallbacks: true,
+		Meta:         nodeproc.ProcessMeta{OwnerKind: "mainchat", OwnerID: convID, Label: "dsh", Managed: true},
 		Setup: func(c *nodeproc.Child) {
 			w.mu.Lock()
 			w.child = c

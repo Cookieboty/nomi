@@ -53,9 +53,10 @@ type AppServerDriver struct {
 	o             AppServerDriverOptions
 	hub           *clisdk.EventHub
 	mu            sync.Mutex
-	perms         map[string]*util.Future[Json]
-	permOrder     []string
-	questions     map[string]*util.Future[Json]
+	perms            map[string]*util.Future[Json]
+	permOrder        []string
+	sessionElicAllow map[string]bool
+	questions        map[string]*util.Future[Json]
 	questionOrder []string
 	turn          *appTurn
 	exited        bool
@@ -74,7 +75,7 @@ type AppServerDriver struct {
 func NewAppServerDriver(o AppServerDriverOptions) *AppServerDriver {
 	d := &AppServerDriver{
 		o: o, hub: clisdk.NewEventHub(),
-		perms: map[string]*util.Future[Json]{}, questions: map[string]*util.Future[Json]{},
+		perms: map[string]*util.Future[Json]{}, sessionElicAllow: map[string]bool{}, questions: map[string]*util.Future[Json]{},
 	}
 	d.Conn = rpc.NewConnection(o.Child, rpc.Handlers{OnNotification: d.onNotification, OnRequest: d.onRequest}, o.RPC)
 	o.Child.OnClose(func(code *int, _ string) {
@@ -634,7 +635,118 @@ func (d *AppServerDriver) beginQuestion(method string, params Json) *util.Future
 	})
 }
 
+func elicitationBodyObj(params Json) *util.Obj {
+	if params == nil {
+		return nil
+	}
+	if req, ok := params.Get("request").(*util.Obj); ok && req != nil &&
+		(req.Has("mode") || req.Has("requestedSchema") || req.Has("message")) {
+		return req
+	}
+	return params
+}
+
+func elicitationPersistAllowsAlways(params Json) bool {
+	body := elicitationBodyObj(params)
+	if body == nil {
+		return false
+	}
+	meta, _ := body.Get("_meta").(*util.Obj)
+	if meta == nil {
+		meta, _ = body.Get("meta").(*util.Obj)
+	}
+	if meta == nil {
+		return false
+	}
+	switch v := meta.Get("persist").(type) {
+	case string:
+		return strings.EqualFold(strings.TrimSpace(v), "always")
+	case []any:
+		for _, item := range v {
+			if s, ok := item.(string); ok && strings.EqualFold(strings.TrimSpace(s), "always") {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+func firstAllowNetworkAmendment(params Json) Json {
+	if params == nil {
+		return nil
+	}
+	list, _ := params.Get("proposedNetworkPolicyAmendments").([]any)
+	for _, raw := range list {
+		o := util.AsObj(raw)
+		if o != nil && strings.EqualFold(util.Str(o.Get("action")), "allow") {
+			return o.Clone()
+		}
+	}
+	return nil
+}
+
+func buildCodexApprovalOptions(method string, params Json, elicitation bool) []any {
+	if elicitation {
+		opts := []any{
+			O("id", "accept", "kind", "allow_once", "name", "Allow once"),
+			O("id", "accept_session", "kind", "allow_always", "name", "Allow for this session"),
+		}
+		if elicitationPersistAllowsAlways(params) {
+			opts = append(opts, O("id", "accept_always", "kind", "allow_always", "name", "Always allow"))
+		}
+		return append(opts, O("id", "decline", "kind", "reject_once", "name", "Deny"))
+	}
+	switch method {
+	case "item/commandExecution/requestApproval":
+		opts := []any{
+			O("id", "accept", "kind", "allow_once", "name", "Allow once"),
+			O("id", "acceptForSession", "kind", "allow_always", "name", "Allow for this session"),
+		}
+		if params != nil && params.Get("proposedExecpolicyAmendment") != nil {
+			opts = append(opts, O("id", "acceptWithExecpolicyAmendment", "kind", "allow_always", "name", "Always allow similar commands"))
+		}
+		if firstAllowNetworkAmendment(params) != nil {
+			opts = append(opts, O("id", "applyNetworkPolicyAmendment", "kind", "allow_always", "name", "Always allow network host"))
+		}
+		return append(opts, O("id", "decline", "kind", "reject_once", "name", "Deny"))
+	case "item/fileChange/requestApproval":
+		return []any{
+			O("id", "accept", "kind", "allow_once", "name", "Allow once"),
+			O("id", "acceptForSession", "kind", "allow_always", "name", "Allow for this session"),
+			O("id", "decline", "kind", "reject_once", "name", "Deny"),
+		}
+	case "item/permissions/requestApproval":
+		return []any{
+			O("id", "scope_turn", "kind", "allow_once", "name", "Allow for this turn"),
+			O("id", "scope_session", "kind", "allow_always", "name", "Allow for this session"),
+			O("id", "decline", "kind", "reject_once", "name", "Deny"),
+		}
+	default:
+		return []any{
+			O("id", "accept", "kind", "allow_once", "name", "Allow once"),
+			O("id", "decline", "kind", "reject_once", "name", "Deny"),
+		}
+	}
+}
+
 func (d *AppServerDriver) beginPermission(method string, params Json, elicitation bool) *util.Future[any] {
+	summary := CodexApprovalSummary(method, params)
+	serverName := ""
+	elicKey := ""
+	if elicitation {
+		// Keep the registration name separate from the server-provided prompt.
+		if server, ok := params.Get("serverName").(string); ok {
+			serverName = clip(strings.Join(strings.Fields(server), " "), 100)
+		}
+		elicKey = serverName + "\x00" + summary
+		d.mu.Lock()
+		remembered := d.sessionElicAllow[elicKey]
+		d.mu.Unlock()
+		if remembered {
+			return util.ResolvedFuture[any](O("action", "accept", "content", nil, "_meta", O("persist", "session")))
+		}
+	}
+
 	id := strOr(d.o.PermissionIDPrefix, "codex-perm-") + pick(d.o.NewID)()
 	ap := util.NewFuture[Json]()
 
@@ -647,12 +759,9 @@ func (d *AppServerDriver) beginPermission(method string, params Json, elicitatio
 	}
 	d.mu.Unlock()
 
-	req := O("summary", CodexApprovalSummary(method, params), "method", method)
-	if elicitation {
-		// Keep the registration name separate from the server-provided prompt.
-		if server, ok := params.Get("serverName").(string); ok {
-			req.Set("serverName", clip(strings.Join(strings.Fields(server), " "), 100))
-		}
+	req := O("summary", summary, "method", method, "options", buildCodexApprovalOptions(method, params, elicitation))
+	if elicitation && serverName != "" {
+		req.Set("serverName", serverName)
 	}
 	e := O("kind", "permission", "id", id, "request", req)
 	if turnID != "" {
@@ -662,13 +771,21 @@ func (d *AppServerDriver) beginPermission(method string, params Json, elicitatio
 	return util.AsyncFuture(func() (any, error) {
 		answer, _ := ap.Wait()
 		decision := permissionDecision(answer)
+		optionID := ""
+		if answer != nil && answer.Has("optionId") {
+			optionID = util.JSString(answer.Get("optionId"))
+		}
 		if method == "item/permissions/requestApproval" {
 			if decision == "accept" {
 				granted := O()
 				if p, ok := params.Get("permissions").(*util.Obj); ok && p != nil {
 					granted = p.Clone()
 				}
-				return O("permissions", granted, "scope", "turn"), nil
+				scope := "turn"
+				if optionID == "scope_session" {
+					scope = "session"
+				}
+				return O("permissions", granted, "scope", scope), nil
 			}
 			return O("permissions", O()), nil
 		}
@@ -680,7 +797,38 @@ func (d *AppServerDriver) beginPermission(method string, params Json, elicitatio
 			case "cancel":
 				action = "cancel"
 			}
-			return O("action", action, "content", nil), nil
+			resp := O("action", action, "content", nil)
+			if action == "accept" && (optionID == "accept_session" || optionID == "accept_always") {
+				persist := "session"
+				if optionID == "accept_always" {
+					persist = "always"
+				}
+				d.mu.Lock()
+				d.sessionElicAllow[elicKey] = true
+				d.mu.Unlock()
+				resp.Set("_meta", O("persist", persist))
+			}
+			return resp, nil
+		}
+		if decision == "accept" {
+			switch optionID {
+			case "acceptForSession":
+				if method == "item/commandExecution/requestApproval" || method == "item/fileChange/requestApproval" {
+					return O("decision", "acceptForSession"), nil
+				}
+			case "acceptWithExecpolicyAmendment":
+				if method == "item/commandExecution/requestApproval" {
+					if raw := params.Get("proposedExecpolicyAmendment"); raw != nil {
+						return O("decision", O("acceptWithExecpolicyAmendment", O("execpolicy_amendment", raw))), nil
+					}
+				}
+			case "applyNetworkPolicyAmendment":
+				if method == "item/commandExecution/requestApproval" {
+					if amend := firstAllowNetworkAmendment(params); amend != nil {
+						return O("decision", O("applyNetworkPolicyAmendment", O("network_policy_amendment", amend))), nil
+					}
+				}
+			}
 		}
 		return O("decision", decision), nil
 	})

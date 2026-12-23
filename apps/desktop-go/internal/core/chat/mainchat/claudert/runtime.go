@@ -39,6 +39,9 @@ type turn struct {
 	text                   string
 	approvals              map[string]*util.Obj
 	approvalTools          map[string]string
+	approvalOptions        map[string][]cr.ApprovalOption
+	approvalSuggestions    map[string][]any
+	autoApproved           map[string]bool
 	tools                  map[string]bool
 	fgBashTasks            map[string]bool
 	startedAt              time.Time
@@ -73,6 +76,9 @@ func (t *turn) releasePayloads() {
 	t.thinkID = ""
 	t.approvals = nil
 	t.approvalTools = nil
+	t.approvalOptions = nil
+	t.approvalSuggestions = nil
+	t.autoApproved = nil
 	t.tools = nil
 	t.fgBashTasks = nil
 	t.usage = nil
@@ -477,9 +483,12 @@ func (r *Runtime) Start(ctx context.Context, q cr.RuntimeRequest, accept func(cr
 		request:       q,
 		events:        make(chan cr.Event, 256),
 		finished:      make(chan struct{}),
-		approvals:     map[string]*util.Obj{},
-		approvalTools: map[string]string{},
-		tools:         map[string]bool{},
+		approvals:           map[string]*util.Obj{},
+		approvalTools:       map[string]string{},
+		approvalOptions:     map[string][]cr.ApprovalOption{},
+		approvalSuggestions: map[string][]any{},
+		autoApproved:        map[string]bool{},
+		tools:               map[string]bool{},
 		fgBashTasks:   map[string]bool{},
 		streamWake:    make(chan struct{}, 1),
 		startedAt:     time.Now(),
@@ -807,7 +816,38 @@ func (r *Runtime) Approve(ctx context.Context, a cr.ApprovalDecision) error {
 		w.mu.Unlock()
 		return cr.ErrStaleEvent
 	}
+	toolName := t.approvalTools[a.ApprovalID]
+	opts := t.approvalOptions[a.ApprovalID]
+	sugs := t.approvalSuggestions[a.ApprovalID]
+	optID := strings.TrimSpace(a.OptionID)
+	if optID != "" {
+		matched := false
+		kindMatches := false
+		for _, opt := range opts {
+			if opt.ID != optID {
+				continue
+			}
+			matched = true
+			kind := strings.ToLower(strings.TrimSpace(opt.Kind))
+			isReject := strings.Contains(kind, "reject") || strings.Contains(kind, "deny")
+			kindMatches = (isReject == !a.Allow)
+			break
+		}
+		if !matched || !kindMatches {
+			w.mu.Unlock()
+			return cr.ErrStaleEvent
+		}
+	}
 	delete(t.approvals, a.ApprovalID)
+	delete(t.approvalTools, a.ApprovalID)
+	delete(t.approvalOptions, a.ApprovalID)
+	delete(t.approvalSuggestions, a.ApprovalID)
+	if a.Allow && toolName != "" && (optID == "allow_session" || optID == "allow_suggestions") {
+		if w.sessionToolAllow == nil {
+			w.sessionToolAllow = map[string]bool{}
+		}
+		w.sessionToolAllow[toolName] = true
+	}
 	drv := w.driver
 	w.mu.Unlock()
 	answer := util.NewObj("decision", "deny")
@@ -816,6 +856,9 @@ func (r *Runtime) Approve(ctx context.Context, a cr.ApprovalDecision) error {
 	}
 	if a.Allow {
 		answer = util.NewObj("decision", "allow", "updatedInput", input)
+		if len(sugs) > 0 && (optID == "allow_suggestions" || optID == "allow_session") {
+			answer.Set("updatedPermissions", sugs)
+		}
 	}
 	if drv.RespondPermission(a.ApprovalID, answer) {
 		return nil
@@ -823,6 +866,15 @@ func (r *Runtime) Approve(ctx context.Context, a cr.ApprovalDecision) error {
 	w.mu.Lock()
 	if w.active == t {
 		t.approvals[a.ApprovalID] = input
+		if toolName != "" {
+			t.approvalTools[a.ApprovalID] = toolName
+		}
+		if len(opts) > 0 {
+			t.approvalOptions[a.ApprovalID] = opts
+		}
+		if len(sugs) > 0 {
+			t.approvalSuggestions[a.ApprovalID] = sugs
+		}
 	}
 	w.mu.Unlock()
 	return cr.ErrStaleEvent

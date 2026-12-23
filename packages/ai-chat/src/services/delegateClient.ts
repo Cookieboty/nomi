@@ -108,6 +108,12 @@ export interface DelegateResult {
   taskId: string;
   /** 派给 Nomi 的任务是 'nomi' */
   cli: DelegateCli | 'nomi';
+  /** 实际使用的模型（如 `供应商/模型` 或官方模型 id） */
+  model?: string;
+  /** 上游实际返回的模型（与请求不一致时） */
+  responseModel?: string;
+  /** 思考深度档位（如 low / medium / high / xhigh） */
+  reasoningEffort?: string;
   status: 'running' | 'done' | 'error' | 'cancelled';
   cancelledBy?: 'user' | 'nomi' | 'timeout';
   report?: { done: string; changedFiles: string[]; unfinished?: string; needsUser?: string };
@@ -134,6 +140,10 @@ export interface DelegateResult {
   tabId?: string;
   /** 改动落地的目标工作目录（worktree 拷回后为主目录；转存新分支或未验收落地时为 null） */
   cwd?: string | null;
+  /** 内核为该结果分配的稳定消息 ID（托管会话前后端据此去重） */
+  messageId?: string;
+  /** 是否已由内核单写者落盘（或已进入忙态等待队列） */
+  persisted?: boolean;
 }
 
 export function delegateKindLabel(k: DelegateKind): string {

@@ -113,11 +113,14 @@ export function delegateResultMessage(
     if (block) body = `${body}\n\n${block}`;
   }
   return {
-    id: r.followUp ? `delegate-${r.taskId}-f${now}` : `delegate-${r.taskId}-${r.durationMs}`,
+    id:
+      r.messageId ||
+      (r.followUp ? `delegate-${r.taskId}-f${now}` : `delegate-${r.taskId}-${r.durationMs}`),
     role: 'assistant',
     content: body,
     timestamp: now,
     origin: 'background',
+    ...(r.taskId ? { handoffResultTaskId: r.taskId } : {}),
     // 对话里用「已编辑 N 个文件」卡片列出子任务的改动，点开看每个文件的 Diff
     ...(changes?.files.length ? { delegateChanges: changes } : {}),
   };

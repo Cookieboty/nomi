@@ -39,6 +39,7 @@ export interface CanvasHostBridge {
   readonly docId: string;
   readonly locale: string;
   getDoc: (docId: string) => Promise<StudioDocView>;
+  readAssetDataUrl?: (docId: string, ref: string) => Promise<string | null>;
   upsertItems: (input: {
     docId: string;
     summary?: string;
@@ -103,6 +104,13 @@ export function createHostBridge(client: NomiPluginClient): CanvasHostBridge {
     locale: client.init.locale || 'zh-CN',
     getDoc: (docId) =>
       client.call<StudioDocView>('studio.getDoc', { docId, includePayloads: true }),
+    readAssetDataUrl: async (docId, ref) => {
+      const res = await client.call<{ dataUrl?: string }>('studio.readAssetDataUrl', {
+        docId,
+        ref,
+      });
+      return typeof res?.dataUrl === 'string' && res.dataUrl ? res.dataUrl : null;
+    },
     upsertItems: (input) =>
       client.call<{ document: StudioDocument; updatedItemIds: string[] }>(
         'studio.upsertItems',
@@ -219,6 +227,7 @@ export function createStandaloneDemoBridge(docId = 'demo-canvas'): CanvasHostBri
     docId,
     locale: 'zh-CN',
     getDoc: async () => structuredClone(state),
+    readAssetDataUrl: async (_docId, ref) => (ref.startsWith('data:image/') ? ref : null),
     upsertItems: async (input) => {
       const updatedIds: string[] = [];
       for (const spec of input.items) {

@@ -139,6 +139,8 @@ func (a *bootstrapApp) initDomains() {
 	})
 	closeContextMcp := wireContextMcpWithStore(a.userData, a.bundle.Conversations, a.desktopSvc, a.b8.Mem, a.b8.KB, a.bundle.Conversations.Assets(), a.bundle.Studio)
 	a.addCleanup("context-mcp", closeContextMcp)
+	importToolDefs := a.artifactImportToolDefs()
+	attachScopedContextMcpTools(a.userData, a.bundle.Conversations, importToolDefs)
 	a.addCleanup("bot-cli-mcp", a.ensureBotRT().WireCliMcp())
 	// 内存 ProviderStore + ProviderService（providers.* 契约过程 + providers.changed）
 	providerBox := security.NewSecretBox("providers")
@@ -325,6 +327,9 @@ func (a *bootstrapApp) initDomains() {
 		for _, def := range studio.ToolDefinitions(a.bundle.Studio) {
 			a.toolRegistry.Register(def)
 		}
+	}
+	for _, def := range importToolDefs {
+		a.toolRegistry.Register(def)
 	}
 	mcpLog := mcpLogger{}
 	mcpSvc := mcpbridge.New(mcpbridge.Options{

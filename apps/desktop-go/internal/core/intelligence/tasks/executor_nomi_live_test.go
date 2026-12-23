@@ -2,6 +2,7 @@ package tasks
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"os"
 	"strings"
@@ -261,5 +262,75 @@ func TestNomiPersistsThinkingSegmentsInTrace(t *testing.T) {
 	}
 	if thoughts[1]["thinking"] != "准备回复" || thoughts[1]["startedAt"] == nil {
 		t.Fatalf("unexpected second thinking line: %+v", thoughts[1])
+	}
+}
+
+func TestDelegateTracePreservesValidJSONAndNormalToolStillTruncates(t *testing.T) {
+	longCtx := strings.Repeat("上下文", 400)
+	longDone := strings.Repeat("调查发现", 350)
+	longPlain := strings.Repeat("普通文本", 200)
+	argPart1 := `{"cli":"codex","goal":"检查桌面端页面现状","context":"`
+	argPart2 := longCtx + `"}`
+	delOut := `{"ok":true,"data":{"taskId":"tab-123","tabId":"tab-123","cli":"codex","model":"provider/Tifa-6.1-sol","responseModel":"tifa-6.1-sol-real","reasoningEffort":"xhigh","status":"done","report":{"done":"` + longDone + `","changedFiles":["a.ts","b.ts"]},"summary":"","filesVerified":true,"approvals":{"asked":0,"denied":0,"timedOut":0},"durationMs":25000}}`
+
+	h := newLiveHarness(t, func(_ context.Context, _ int, emit func(blm.ChatChunk)) error {
+		emit(blm.ChatChunk{Type: "tool_call.delta", ID: sp("d1"), Name: sp("delegate_to_cli"), ArgumentsJSON: sp(argPart1)})
+		emit(blm.ChatChunk{Type: "tool_call.delta", ID: sp("d1"), Name: sp("delegate_to_cli"), ArgumentsJSON: sp(argPart2)})
+		emit(blm.ChatChunk{Type: "tool_call.result", ID: sp("d1"), Name: sp("delegate_to_cli"), Output: sp(delOut)})
+		emit(blm.ChatChunk{Type: "tool_call.delta", ID: sp("r1"), Name: sp("fs_read_text"), ArgumentsJSON: sp(`{"path":"README.md"}`)})
+		emit(blm.ChatChunk{Type: "tool_call.result", ID: sp("r1"), Name: sp("fs_read_text"), Output: sp(longPlain)})
+		emit(blm.ChatChunk{Type: "delta", Content: "完成"})
+		return nil
+	})
+	id := h.task()
+	h.rt.Command(id, Command{Type: "runNow"})
+	waitFor(t, func() bool { return h.rt.Get(id).Task.Status == StatusDone })
+	h.mu.Lock()
+	defer h.mu.Unlock()
+
+	var delLine, readLine map[string]any
+	for _, l := range h.traces {
+		if l["tool"] == "delegate_to_cli" {
+			delLine = l
+		}
+		if l["tool"] == "fs_read_text" {
+			readLine = l
+		}
+	}
+	if delLine == nil || readLine == nil {
+		t.Fatalf("missing trace lines: del=%v read=%v", delLine, readLine)
+	}
+	inStr, _ := delLine["input"].(string)
+	outStr, _ := delLine["output"].(string)
+	var inObj map[string]any
+	if err := json.Unmarshal([]byte(inStr), &inObj); err != nil {
+		t.Fatalf("delegate input must be valid json: %v (%s)", err, inStr)
+	}
+	if inObj["cli"] != "codex" || inObj["goal"] != "检查桌面端页面现状" {
+		t.Fatalf("unexpected delegate input json: %+v", inObj)
+	}
+	var outObj struct {
+		OK   bool           `json:"ok"`
+		Data map[string]any `json:"data"`
+	}
+	if err := json.Unmarshal([]byte(outStr), &outObj); err != nil {
+		t.Fatalf("delegate output must be valid json: %v (%s)", err, outStr)
+	}
+	if !outObj.OK || outObj.Data["taskId"] != "tab-123" || outObj.Data["tabId"] != "tab-123" ||
+		outObj.Data["cli"] != "codex" || outObj.Data["model"] != "provider/Tifa-6.1-sol" ||
+		outObj.Data["responseModel"] != "tifa-6.1-sol-real" || outObj.Data["status"] != "done" {
+		t.Fatalf("unexpected delegate output data: %+v", outObj)
+	}
+	rep, _ := outObj.Data["report"].(map[string]any)
+	if rep == nil || !strings.HasPrefix(fmt.Sprint(rep["done"]), "调查发现") {
+		t.Fatalf("missing report.done in delegate output: %+v", outObj.Data)
+	}
+	files, _ := rep["changedFiles"].([]any)
+	if len(files) != 2 {
+		t.Fatalf("expected 2 changedFiles, got %+v", files)
+	}
+	plainOut, _ := readLine["output"].(string)
+	if !strings.HasSuffix(plainOut, "…") || len([]rune(plainOut)) > 401 {
+		t.Fatalf("normal tool output should remain truncated to 400 runes, got len=%d", len([]rune(plainOut)))
 	}
 }

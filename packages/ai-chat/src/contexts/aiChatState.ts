@@ -66,12 +66,20 @@ export type AiChatAction =
   | { type: 'UPSERT_MESSAGES'; payload: ChatMessage[] }
   | { type: 'SET_STREAMING'; payload: boolean; convoId?: string }
   | { type: 'SET_CONFIG'; payload: ChatConfig }
-  /** convoId：这次忙碌属于哪个会话（切走后别的会话不显示「回复中」）；结束时附带 outcome；viewing=true 表示用户正看着该会话完成 */
+  /** convoId：这次忙碌属于哪个会话（切走后别的会话不显示「回复中」）；结束时附带 outcome；viewing=true 表示用户正看着该会话完成；handoff=true 表示本轮已转入后台任务 */
   | {
       type: 'SET_LOADING';
       payload: boolean;
       convoId?: string;
       outcome?: ConvoOutcome;
+      viewing?: boolean;
+      handoff?: boolean;
+    }
+  /** 后台任务 / 委派完成后标记来源会话结果（不覆盖正在前台生成的会话） */
+  | {
+      type: 'MARK_CONVO_OUTCOME';
+      convoId: string;
+      outcome: 'done' | 'error';
       viewing?: boolean;
     }
   | { type: 'SET_ERROR'; payload: string | undefined }
@@ -268,6 +276,34 @@ export function aiChatReducer(state: AiChatState, action: AiChatAction): AiChatS
             : {}),
         };
       }
+      if (action.handoff) {
+        const k = action.convoId ? convoKey(action.convoId) : '';
+        const nextDone =
+          k && (state.doneConvos ?? []).includes(k)
+            ? (state.doneConvos ?? []).filter((id) => id !== k)
+            : state.doneConvos;
+        const nextOutcomes = action.convoId
+          ? setOutcome(state.convoOutcomes, action.convoId, undefined)
+          : state.convoOutcomes;
+        const sameView =
+          !action.convoId ||
+          state.viewConvoId === undefined ||
+          action.convoId === state.viewConvoId;
+        const bounded = sameView ? boundDisplayMessages(state.messages) : null;
+        return {
+          ...state,
+          busyConvos: next,
+          isLoading: next.length > 0,
+          doneConvos: nextDone,
+          ...(nextOutcomes !== undefined ? { convoOutcomes: nextOutcomes } : {}),
+          ...(bounded
+            ? {
+                messages: bounded.messages,
+                displayTruncated: state.displayTruncated || bounded.dropped > 0 || undefined,
+              }
+            : {}),
+        };
+      }
       const outcome: ConvoOutcome | undefined = action.convoId
         ? (action.outcome ?? (state.error ? 'error' : 'done'))
         : undefined;
@@ -306,6 +342,39 @@ export function aiChatReducer(state: AiChatState, action: AiChatAction): AiChatS
       return { ...state, error: action.payload };
     case 'SET_IPC_CLIENT':
       return { ...state, ipcClient: action.payload };
+    case 'MARK_CONVO_OUTCOME': {
+      const k = convoKey(action.convoId);
+      if (!k || busyIn(state, k)) return state;
+      if (action.outcome === 'done') {
+        const showDone = !action.viewing;
+        const doneConvos = showDone
+          ? markDone(state.doneConvos, k)
+          : (state.doneConvos ?? []).filter((id) => id !== k);
+        const curOutcome = state.convoOutcomes?.[k];
+        const nextOutcome = showDone
+          ? 'done'
+          : curOutcome === 'stopped' || curOutcome === 'error'
+            ? undefined
+            : curOutcome;
+        const nextOutcomes = setOutcome(state.convoOutcomes, k, nextOutcome);
+        if (doneConvos === state.doneConvos && nextOutcomes === state.convoOutcomes) return state;
+        return {
+          ...state,
+          doneConvos,
+          ...(nextOutcomes !== undefined ? { convoOutcomes: nextOutcomes } : {}),
+        };
+      }
+      const doneConvos = (state.doneConvos ?? []).includes(k)
+        ? (state.doneConvos ?? []).filter((id) => id !== k)
+        : state.doneConvos;
+      const nextOutcomes = setOutcome(state.convoOutcomes, k, 'error');
+      if (doneConvos === state.doneConvos && nextOutcomes === state.convoOutcomes) return state;
+      return {
+        ...state,
+        doneConvos,
+        ...(nextOutcomes !== undefined ? { convoOutcomes: nextOutcomes } : {}),
+      };
+    }
     case 'CLEAR_DONE': {
       const k = convoKey(action.convoId);
       const done = state.doneConvos ?? [];

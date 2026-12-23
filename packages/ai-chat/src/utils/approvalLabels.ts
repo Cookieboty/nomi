@@ -88,6 +88,22 @@ export function localizeApprovalOptionLabel(opt: ApprovalOptionLike): string {
     return t('ui.chat-settings.sandbox-allow-always');
   }
 
+  if (low === 'allow for this session') {
+    return t('ui.chat-settings.sandbox-allow-session');
+  }
+
+  if (low === 'allow for this turn') {
+    return t('ui.chat-settings.approval-allow-turn');
+  }
+
+  if (low === 'always allow similar commands') {
+    return t('ui.chat-settings.approval-allow-similar-commands');
+  }
+
+  if (low === 'always allow network host') {
+    return t('ui.chat-settings.approval-allow-network-host');
+  }
+
   if (low === 'yes, send once') {
     return t('ui.chat-settings.approval-send-once');
   }

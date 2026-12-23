@@ -637,5 +637,8 @@
   "electron.common.ext-agent-attach-project": "请先绑定项目文件夹后再通过该外部 Agent 对话",
   "electron.common.ext-agent-missing-executable": "在 PATH 中未找到该外部 Agent 可执行文件",
   "electron.common.ext-agent-missing-endpoint": "外部 HTTP Agent 接口地址为空",
-  "electron.common.ext-agent-unsupported-protocol": "未知的外部 Agent 协议"
+  "electron.common.ext-agent-unsupported-protocol": "未知的外部 Agent 协议",
+  "electron.common.cli-aborted-memory-limit": "已中止「{0}」：子进程树内存占用达到 {1}（上限 {2}），为避免系统内存耗尽已强制清理。",
+  "electron.common.cli-aborted-memory-budget": "已中止「{0}」：全部后台进程总内存达到 {1}（总预算 {2}），为保护系统稳定已强制清理该任务。",
+  "electron.common.fleet-crash-loop-hold": "检测到应用近期多次因异常退出残留后台进程，已临时暂停后台自动调度，确认安全后可手动恢复。"
 }

@@ -20,44 +20,80 @@ const DefaultPolicy = "balanced"
 // FullSpeedCPUHold：「全速」档里整机 CPU（0–100）到这个值时，新的任务先排着
 const FullSpeedCPUHold = 85
 
-// Policies：三档的具体数值（视图也按这个顺序列）
+// Policies：未获知宿主机物理内存时的默认三档数值（兼容默认回退）
 var Policies = []Policy{
 	{Mode: "saver", MaxParallel: 5},
 	{Mode: "balanced", MaxParallel: 10},
 	{Mode: "max", MaxParallel: 0},
 }
 
-// PolicyOf：模式 → 策略；不认识的按默认
-func PolicyOf(mode string) Policy {
-	for _, p := range Policies {
+// PoliciesForMem 根据宿主机物理内存（字节）动态缩放默认并发上限：
+// ≤16 GiB → 2 / 3 / 0；≤32 GiB → 3 / 5 / 0；>32 GiB → 5 / 8 / 0；≤0 回退默认 Policies。
+func PoliciesForMem(totalMemBytes float64) []Policy {
+	const gib = 1024.0 * 1024 * 1024
+	if totalMemBytes <= 0 {
+		return Policies
+	}
+	switch {
+	case totalMemBytes <= 16*gib:
+		return []Policy{{Mode: "saver", MaxParallel: 2}, {Mode: "balanced", MaxParallel: 3}, {Mode: "max", MaxParallel: 0}}
+	case totalMemBytes <= 32*gib:
+		return []Policy{{Mode: "saver", MaxParallel: 3}, {Mode: "balanced", MaxParallel: 5}, {Mode: "max", MaxParallel: 0}}
+	default:
+		return []Policy{{Mode: "saver", MaxParallel: 5}, {Mode: "balanced", MaxParallel: 8}, {Mode: "max", MaxParallel: 0}}
+	}
+}
+
+// PolicyForMem 返回指定物理内存下对应模式的调度策略；不认识的模式回退默认档。
+func PolicyForMem(mode string, totalMemBytes float64) Policy {
+	opts := PoliciesForMem(totalMemBytes)
+	for _, p := range opts {
 		if p.Mode == mode {
 			return p
 		}
 	}
-	return PolicyOf(DefaultPolicy)
+	for _, p := range opts {
+		if p.Mode == DefaultPolicy {
+			return p
+		}
+	}
+	return opts[0]
+}
+
+// PolicyOf：模式 → 策略；不认识的按默认
+func PolicyOf(mode string) Policy {
+	return PolicyForMem(mode, 0)
+}
+
+func (s *Service) totalMemBytes() float64 {
+	if s.d.TotalMem == nil {
+		return 0
+	}
+	return s.d.TotalMem()
 }
 
 // Policy：当前的调度策略
 func (s *Service) Policy() Policy {
 	s.mu.Lock()
-	defer s.mu.Unlock()
-	return PolicyOf(s.policy)
+	mode := s.policy
+	s.mu.Unlock()
+	return PolicyForMem(mode, s.totalMemBytes())
 }
 
 // ApplyPolicy：把当前策略交给执行方（装配完成后调一次，之后每次 SetPolicy 都会调）
 func (s *Service) ApplyPolicy() {
 	s.mu.Lock()
 	fn := s.d.ApplyPolicy
-	p := PolicyOf(s.policy)
+	mode := s.policy
 	s.mu.Unlock()
 	if fn != nil {
-		fn(p)
+		fn(PolicyForMem(mode, s.totalMemBytes()))
 	}
 }
 
 // SetPolicy：换调度策略（存盘并立即生效）；不认识的模式按默认。换档后不再扣着的，马上放行排队的
 func (s *Service) SetPolicy(mode string) State {
-	p := PolicyOf(mode)
+	p := PolicyForMem(mode, s.totalMemBytes())
 	wasHolding := s.Holding()
 	s.mu.Lock()
 	s.policy = p.Mode

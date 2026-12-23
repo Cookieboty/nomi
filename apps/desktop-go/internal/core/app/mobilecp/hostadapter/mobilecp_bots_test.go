@@ -2,10 +2,13 @@ package hostadapter
 
 import (
 	"context"
+	"encoding/json"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
+	"unicode/utf8"
 
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/contract"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/app/mobilecp"
@@ -237,6 +240,203 @@ func TestWireMobilecpBotsBridge(t *testing.T) {
 	defer unsub()
 }
 
+func TestToBotSummaryViewRuntime(t *testing.T) {
+	for _, kind := range []string{"nomi", "cli"} {
+		t.Run(kind, func(t *testing.T) {
+			runtime := &bots.BotRuntimeSpec{
+				Kind: kind, ModelRef: "provider/model", Cli: "codex", Source: "thirdParty",
+				AccountID: "account-1", Model: "model-1", ReasoningEffort: "high",
+			}
+			view := toBotSummaryView(bots.BotSpec{Runtime: runtime}, 0, 0, 0, "", 0)
+			want := &mobilecp.BotRuntimeSummaryView{
+				Kind: kind, ModelRef: "provider/model", Cli: "codex", Source: "thirdParty",
+				AccountID: "account-1", Model: "model-1", ReasoningEffort: "high",
+			}
+			if !reflect.DeepEqual(view.Runtime, want) {
+				t.Fatalf("runtime = %+v, want %+v", view.Runtime, want)
+			}
+			raw, err := json.Marshal(view)
+			if err != nil {
+				t.Fatal(err)
+			}
+			var wire struct {
+				Runtime map[string]string `json:"runtime"`
+			}
+			if err := json.Unmarshal(raw, &wire); err != nil {
+				t.Fatal(err)
+			}
+			wantJSON := map[string]string{
+				"kind": kind, "modelRef": "provider/model", "cli": "codex", "source": "thirdParty",
+				"accountId": "account-1", "model": "model-1", "reasoningEffort": "high",
+			}
+			if !reflect.DeepEqual(wire.Runtime, wantJSON) {
+				t.Fatalf("runtime JSON = %#v, want %#v", wire.Runtime, wantJSON)
+			}
+		})
+	}
+}
+
+func TestToBotSummaryViewRuntimeOmission(t *testing.T) {
+	for _, tt := range []struct {
+		name    string
+		runtime *bots.BotRuntimeSpec
+	}{
+		{name: "nil"},
+		{name: "empty kind", runtime: &bots.BotRuntimeSpec{ModelRef: "provider/model", Cli: "codex"}},
+		{name: "unknown kind", runtime: &bots.BotRuntimeSpec{Kind: "unknown", ModelRef: "provider/model"}},
+		{name: "wrong case", runtime: &bots.BotRuntimeSpec{Kind: "Nomi"}},
+		{name: "padded kind", runtime: &bots.BotRuntimeSpec{Kind: " cli "}},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			view := toBotSummaryView(bots.BotSpec{Runtime: tt.runtime}, 0, 0, 0, "", 0)
+			if view.Runtime != nil {
+				t.Fatalf("expected omitted runtime, got %+v", view.Runtime)
+			}
+			raw, err := json.Marshal(view)
+			if err != nil {
+				t.Fatal(err)
+			}
+			var wire map[string]json.RawMessage
+			if err := json.Unmarshal(raw, &wire); err != nil {
+				t.Fatal(err)
+			}
+			if _, ok := wire["runtime"]; ok {
+				t.Fatalf("runtime must be absent from JSON: %s", raw)
+			}
+		})
+	}
+	t.Run("empty optional fields", func(t *testing.T) {
+		view := toBotRuntimeSummaryView(&bots.BotRuntimeSpec{Kind: "nomi"})
+		raw, err := json.Marshal(view)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if string(raw) != `{"kind":"nomi"}` {
+			t.Fatalf("unexpected optional runtime fields: %s", raw)
+		}
+	})
+}
+
+func TestToBotSummaryViewRuntimeFieldLimits(t *testing.T) {
+	for _, tt := range []struct {
+		name  string
+		extra int
+	}{
+		{name: "at limit"},
+		{name: "over limit", extra: 10},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			runtime := &bots.BotRuntimeSpec{
+				Kind:            "cli",
+				ModelRef:        strings.Repeat("界", 300+tt.extra),
+				Cli:             strings.Repeat("界", 64+tt.extra),
+				Source:          strings.Repeat("界", 64+tt.extra),
+				AccountID:       strings.Repeat("界", 256+tt.extra),
+				Model:           strings.Repeat("界", 300+tt.extra),
+				ReasoningEffort: strings.Repeat("界", 32+tt.extra),
+			}
+			original := *runtime
+			view := toBotSummaryView(bots.BotSpec{Runtime: runtime}, 0, 0, 0, "", 0)
+			if view.Runtime == nil || view.Runtime.Kind != "cli" {
+				t.Fatalf("expected CLI runtime, got %+v", view.Runtime)
+			}
+			for _, field := range []struct {
+				name  string
+				value string
+				limit int
+			}{
+				{"modelRef", view.Runtime.ModelRef, 300},
+				{"cli", view.Runtime.Cli, 64},
+				{"source", view.Runtime.Source, 64},
+				{"accountId", view.Runtime.AccountID, 256},
+				{"model", view.Runtime.Model, 300},
+				{"reasoningEffort", view.Runtime.ReasoningEffort, 32},
+			} {
+				want := strings.Repeat("界", field.limit)
+				if tt.extra > 0 {
+					want = strings.Repeat("界", field.limit-1) + "…"
+				}
+				if !utf8.ValidString(field.value) || utf8.RuneCountInString(field.value) != field.limit || field.value != want {
+					t.Errorf("%s was not bounded to %d runes: %q", field.name, field.limit, field.value)
+				}
+			}
+			if *runtime != original {
+				t.Fatal("runtime summary mutated the source runtime")
+			}
+		})
+	}
+}
+
+func TestToBotInboxItemViewImpactDiffClipped(t *testing.T) {
+	unchanged := map[string]any{
+		"message": strings.Repeat("界", 600),
+		"options": map[string]any{"enabled": true, "recipients": []any{"a", "b"}},
+	}
+	items := make([]any, 21)
+	for i := range items {
+		items[i] = i
+	}
+	for _, tt := range []struct {
+		name         string
+		targetAction string
+		diff         map[string]any
+		wantDiff     map[string]any
+		wantClipped  bool
+	}{
+		{name: "nil"},
+		{name: "empty", diff: map[string]any{}, wantDiff: map[string]any{}},
+		{name: "unchanged", diff: unchanged, wantDiff: unchanged},
+		{
+			name: "long string", diff: map[string]any{"message": strings.Repeat("界", 601)},
+			wantDiff: map[string]any{"message": strings.Repeat("界", 600) + "…"}, wantClipped: true,
+		},
+		{
+			name: "long array", diff: map[string]any{"items": items},
+			wantDiff: map[string]any{"items": items[:20]}, wantClipped: true,
+		},
+		{
+			name: "unchanged handoff", targetAction: "bot.desktop_handoff",
+			diff:     map[string]any{"app": "Editor", "reason": "review", "completed": false},
+			wantDiff: map[string]any{"app": "Editor", "reason": "review", "completed": false},
+		},
+		{
+			name: "projected handoff", targetAction: "bot.desktop_handoff",
+			diff:     map[string]any{"app": "Editor", "reason": "review", "payload": "desktop-only details"},
+			wantDiff: map[string]any{"app": "Editor", "reason": "review"}, wantClipped: true,
+		},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			original, err := json.Marshal(tt.diff)
+			if err != nil {
+				t.Fatal(err)
+			}
+			view := toBotInboxItemView(bots.HITLInboxItem{TargetAction: tt.targetAction, ImpactDiff: tt.diff}, "")
+			if view.ImpactDiffClipped != tt.wantClipped || !reflect.DeepEqual(view.ImpactDiff, tt.wantDiff) {
+				t.Fatalf("impactDiff = %#v, clipped = %v; want %#v, %v", view.ImpactDiff, view.ImpactDiffClipped, tt.wantDiff, tt.wantClipped)
+			}
+			raw, err := json.Marshal(view)
+			if err != nil {
+				t.Fatal(err)
+			}
+			var wire map[string]json.RawMessage
+			if err := json.Unmarshal(raw, &wire); err != nil {
+				t.Fatal(err)
+			}
+			clipped, present := wire["impactDiffClipped"]
+			if present != tt.wantClipped || (present && string(clipped) != "true") {
+				t.Fatalf("unexpected impactDiffClipped JSON: %s", raw)
+			}
+			after, err := json.Marshal(tt.diff)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if string(after) != string(original) {
+				t.Fatal("inbox projection mutated the source impactDiff")
+			}
+		})
+	}
+}
+
 func TestSanitizeMobileImpactDiffKeepsTypedProjectTransactions(t *testing.T) {
 	diff := map[string]any{
 		"summary":         "review",
@@ -253,5 +453,9 @@ func TestSanitizeMobileImpactDiffKeepsTypedProjectTransactions(t *testing.T) {
 	}
 	if projects[0]["projectId"] != "p2" || projects[0]["changedFileCount"] != 2 || projects[0]["status"] != "conflict_preserved" {
 		t.Fatalf("unexpected mobile project projection: %#v", projects[0])
+	}
+	view := toBotInboxItemView(bots.HITLInboxItem{TargetAction: "bot.multi_project_review", ImpactDiff: diff}, "")
+	if !view.ImpactDiffClipped || !reflect.DeepEqual(view.ImpactDiff, out) {
+		t.Fatalf("typed project projection must be marked clipped: %+v", view)
 	}
 }

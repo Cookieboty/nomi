@@ -215,7 +215,7 @@ func (o *Orchestrator) ReplyPermissionOption(tabID, requestID string, allow bool
 		approve("harness approve-plan mode switch failed")
 		return true
 	}
-	var codexReply func(*bool)
+	var codexReply func(*bool, string)
 	if cl := o.live.codex[tabID]; cl != nil {
 		codexReply = cl.perms[requestID]
 	}
@@ -223,7 +223,7 @@ func (o *Orchestrator) ReplyPermissionOption(tabID, requestID string, allow bool
 		o.clearOnePermissionTimeoutLocked(tabID, requestID)
 		o.mu.Unlock()
 		a := allow
-		codexReply(&a)
+		codexReply(&a, optionID)
 		o.emitEvent(tabID, util.NewObj("type", "permission-resolved", "id", requestID, "reason", reason))
 		approve("harness approve-plan mode switch failed")
 		return true
@@ -232,14 +232,33 @@ func (o *Orchestrator) ReplyPermissionOption(tabID, requestID string, allow bool
 		Writable() bool
 		Write(string) bool
 	}
+	var claudeLive *claudeLiveSession
+	var permTool string
+	var permInput any
+	var permSugs []any
 	if c := o.children.Get(tabID); c != nil {
 		stdin = c.Stdin()
 	} else if l := o.live.claude[tabID]; l != nil && l.child != nil {
 		stdin = l.child.Stdin()
 	}
+	if l := o.live.claude[tabID]; l != nil {
+		claudeLive = l
+		permTool = l.permTools[requestID]
+		permInput = l.permInputs[requestID]
+		permSugs = l.permSuggestions[requestID]
+		delete(l.permTools, requestID)
+		delete(l.permInputs, requestID)
+		delete(l.permSuggestions, requestID)
+	}
 	if stdin == nil || requestID == "" || !stdin.Writable() {
 		o.mu.Unlock()
 		return false
+	}
+	if allow && claudeLive != nil && permTool != "" && (optionID == "allow_session" || optionID == "allow_suggestions") {
+		if claudeLive.sessionToolAllow == nil {
+			claudeLive.sessionToolAllow = map[string]bool{}
+		}
+		claudeLive.sessionToolAllow[permTool] = true
 	}
 	o.clearOnePermissionTimeoutLocked(tabID, requestID)
 	o.mu.Unlock()
@@ -247,6 +266,12 @@ func (o *Orchestrator) ReplyPermissionOption(tabID, requestID string, allow bool
 	var resp *util.Obj
 	if allow {
 		resp = util.NewObj("behavior", "allow")
+		if permInput != nil {
+			resp.Set("updatedInput", permInput)
+		}
+		if len(permSugs) > 0 && (optionID == "allow_suggestions" || optionID == "allow_session") {
+			resp.Set("updatedPermissions", permSugs)
+		}
 	} else {
 		msg := strings.TrimSpace(reason)
 		if msg == "" || msg == "denied" || msg == "timeout" {

@@ -42,6 +42,7 @@ import (
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/workspace/resourcepreview"
 	gwnet "github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/gateway/net"
 	util "github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/jsutil"
+	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/nodeproc"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/procs"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/shell"
 )
@@ -314,7 +315,9 @@ func (a *bootstrapApp) initHandlers() {
 		return resp.Content, nil
 	}))
 	a.addCleanup("agents", wireAgents(a.router, a.userData, a.desktopSvc))
-	a.addCleanup("fleet", wireFleet(a.router, a.userData, a.b8.Tasks, a.chatHandlers, a.toolRegistry, a.bootTasksReady))
+	lr := nodeproc.ConfigureLedger(filepath.Join(a.userData, "runtime", "live-procs.json"))
+	a.addCleanup("nodeproc-ledger", nodeproc.ShutdownLedger)
+	a.addCleanup("fleet", wireFleet(a.router, a.userData, a.b8.Tasks, a.chatHandlers, a.toolRegistry, a.bootTasksReady, lr.CrashLoopDetected))
 	islHub, stopIslPending := islandpending.Wire(a.isl, islandpending.Sources{
 		Orch:      islandHarnessOf(harnessOrch),
 		Tasks:     a.b8.Tasks,

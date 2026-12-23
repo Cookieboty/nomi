@@ -22,8 +22,16 @@ import (
 )
 
 const (
-	// GovernInterval：多久看一次内存压力（读一个 sysctl，便宜；要动手时才读进程表）
+	// GovernInterval：默认巡检间隔（常态有活跃托管单元时会按 nextGovernInterval 自动缩至 1–3s）
 	GovernInterval = 5 * time.Second
+	// GovernIdleInterval：无任何活跃托管单元时的低开销巡检间隔
+	GovernIdleInterval = 10 * time.Second
+	// GovernActiveNormalInterval：Normal 态且有活跃托管单元时的抽检间隔
+	GovernActiveNormalInterval = 3 * time.Second
+	// GovernWarnInterval：Warn 态或有单元逼近限额时的快速巡检间隔
+	GovernWarnInterval = 1500 * time.Millisecond
+	// GovernCriticalInterval：Critical 态的极速巡检间隔
+	GovernCriticalInterval = 1 * time.Second
 	// ReclaimEvery：压力没退时，多久再回收一次空闲进程
 	ReclaimEvery = time.Minute
 	// FreezeEvery：危险时两次冻结之间至少隔多久（等系统回收内存再看效果）
@@ -42,16 +50,22 @@ const (
 var ErrNotPausable = errors.New("FLEET_NOT_PAUSABLE")
 
 type govState struct {
-	auto        bool
-	level       string
-	levelSince  time.Time
-	lastReclaim time.Time
-	lastFreeze  time.Time
-	lastAbort   time.Time
-	lastThaw    time.Time
-	thawedAt    map[string]time.Time
-	last        *Action
-	stop        chan struct{}
+	auto            bool
+	level           string
+	levelSince      time.Time
+	lastReclaim     time.Time
+	lastFreeze      time.Time
+	lastAbort       time.Time
+	lastThaw        time.Time
+	thawedAt        map[string]time.Time
+	prevUsage       map[string]prevSample
+	overLimitStreak map[string]int
+	hasActiveUnits  bool
+	nearLimit       bool
+	bootCrashLoop   bool
+	bootCrashLoopAt time.Time
+	last            *Action
+	stop            chan struct{}
 	// 整机 CPU（0–100，两次 Govern 之间的系统计数差；cpuOK = 已经有一次有效的采样）
 	cpu, cpuBusy, cpuTotal float64
 	cpuOK                  bool
@@ -89,14 +103,10 @@ func (s *Service) saveSettings() {
 	_ = os.WriteFile(s.d.SettingsPath, b, 0o600)
 }
 
-// Start：开始按 GovernEvery 看内存压力（没有 Pressure 依赖时不开）
+// Start：开始按自适应间隔看内存压力（没有 Pressure 依赖时不开）
 func (s *Service) Start() {
 	if s.d.Pressure == nil {
 		return
-	}
-	every := s.d.GovernEvery
-	if every == 0 {
-		every = GovernInterval
 	}
 	s.mu.Lock()
 	if s.gov.stop != nil || s.closed {
@@ -107,17 +117,39 @@ func (s *Service) Start() {
 	s.gov.stop = stop
 	s.mu.Unlock()
 	go func() {
-		t := time.NewTicker(every)
-		defer t.Stop()
+		timer := time.NewTimer(s.nextGovernInterval())
+		defer timer.Stop()
 		for {
 			select {
 			case <-stop:
 				return
-			case <-t.C:
+			case <-timer.C:
 				s.Govern()
+				timer.Reset(s.nextGovernInterval())
 			}
 		}
 	}()
+}
+
+func (s *Service) nextGovernInterval() time.Duration {
+	if s.d.GovernEvery > 0 {
+		return s.d.GovernEvery
+	}
+	s.mu.Lock()
+	level := s.gov.level
+	active := s.gov.hasActiveUnits
+	near := s.gov.nearLimit
+	s.mu.Unlock()
+	switch {
+	case level == agents.PressureCritical && active:
+		return GovernCriticalInterval
+	case level == agents.PressureWarn || near:
+		return GovernWarnInterval
+	case active:
+		return GovernActiveNormalInterval
+	default:
+		return GovernIdleInterval
+	}
 }
 
 func (s *Service) release() {
@@ -151,13 +183,19 @@ func (s *Service) HoldReason() string {
 
 func (s *Service) holdingLocked() bool { return s.holdReasonLocked() != "" }
 
-// holdReasonLocked：自动处理开着且内存紧张；或调度策略是「全速」（不设个数上限，policy.go）且内存偏高 / 紧张、
-// 或整机 CPU 到了 FullSpeedCPUHold。调用方持有 s.mu。
+// holdReasonLocked：崩溃循环保护 / 自动处理开着且内存紧张 / 「全速」档资源忙。调用方持有 s.mu。
 func (s *Service) holdReasonLocked() string {
+	if s.gov.bootCrashLoop {
+		if s.gov.bootCrashLoopAt.IsZero() || s.d.Now().Sub(s.gov.bootCrashLoopAt) < crashLoopHoldTTL {
+			return QueueMemory
+		}
+		s.gov.bootCrashLoop = false
+		s.gov.bootCrashLoopAt = time.Time{}
+	}
 	if s.gov.auto && s.gov.level == agents.PressureCritical {
 		return QueueMemory
 	}
-	if PolicyOf(s.policy).MaxParallel > 0 {
+	if PolicyForMem(s.policy, s.totalMemBytes()).MaxParallel > 0 {
 		return ""
 	}
 	if s.gov.level == agents.PressureWarn || s.gov.level == agents.PressureCritical {
@@ -208,17 +246,36 @@ func (s *Service) Govern() {
 	if p.Level == agents.PressureNormal && now.Sub(since) >= CalmBefore {
 		s.thawOne(now)
 	}
-	// 回收与冻结只在自动处理开着时做
+	// 回收、强杀与冻结只在自动处理开着时做
 	if !auto {
 		return
 	}
+	units := s.allManagedUnits()
+	s.mu.Lock()
+	s.gov.hasActiveUnits = len(units) > 0
+	s.mu.Unlock()
+	if p.Level == agents.PressureNormal {
+		if len(units) > 0 {
+			s.abortRunaway(now, p.Level, false, units)
+		} else {
+			s.mu.Lock()
+			s.gov.nearLimit = false
+			clear(s.gov.prevUsage)
+			clear(s.gov.overLimitStreak)
+			s.mu.Unlock()
+		}
+		return
+	}
 	if p.Level == agents.PressureWarn || p.Level == agents.PressureCritical {
-		s.reclaim(now)
-		if p.Level == agents.PressureCritical {
-			emergency := p.AvailablePercent >= 0 && p.AvailablePercent < emergencyAvailablePct
-			if emergency {
-				s.abortRunaway(now)
-			}
+		emergency := p.Level == agents.PressureCritical && p.AvailablePercent >= 0 && p.AvailablePercent < emergencyAvailablePct
+		// 真休眠优先：危急态先积极退出已完结空闲 CLI 释放 100% 物理内存，而不是发 SIGSTOP 冻结
+		if p.Level == agents.PressureCritical && s.d.ReclaimIdleAggressive != nil {
+			s.reclaimAggressive(now)
+		} else {
+			s.reclaim(now)
+		}
+		aborted := s.abortRunaway(now, p.Level, emergency, units)
+		if p.Level == agents.PressureCritical && !aborted {
 			s.freezeOne(now, emergency)
 		}
 	}
@@ -247,7 +304,37 @@ func (s *Service) reclaim(now time.Time) {
 	}
 }
 
-// candidates：可以自动冻结的（可暂停、非紧急时刚恢复的不算），Nomi 派出的在前、工坊里的在后，同类里内存大的在前
+func (s *Service) reclaimAggressive(now time.Time) {
+	if s.d.ReclaimIdleAggressive == nil {
+		return
+	}
+	if ids := s.d.ReclaimIdleAggressive(); len(ids) > 0 {
+		s.mu.Lock()
+		s.gov.lastReclaim = now
+		s.mu.Unlock()
+		s.fresh()
+		s.emitMemoryEvent(agents.PressureCritical, "reclaimed_aggressive", map[string]any{"count": len(ids)})
+		s.act(Action{Kind: "reclaimed", Count: len(ids), At: now.UnixMilli()})
+	}
+}
+
+// extremeMemoryLimit：单个纳管标签达到整机物理内存（且不低于单标签限额）视为绝对失控，
+// 无论系统压力等级或 AvailablePercent 均立即强杀释放内存，绝不冻结。
+func (s *Service) extremeMemoryLimit(limit float64) float64 {
+	if limit <= 0 || s.d.TotalMem == nil {
+		return 0
+	}
+	total := s.d.TotalMem()
+	if total <= 0 {
+		return 0
+	}
+	if total > limit {
+		return total
+	}
+	return limit
+}
+
+// candidates：可以自动冻结的（可暂停、未达极端失控线、非紧急时刚恢复的不算），Nomi 派出的在前、工坊里的在后，同类里内存大的在前
 func (s *Service) candidates(st State, now time.Time, emergency bool) []Agent {
 	s.mu.Lock()
 	thawed := make(map[string]time.Time, len(s.gov.thawedAt))
@@ -259,9 +346,17 @@ func (s *Service) candidates(st State, now time.Time, emergency bool) []Agent {
 	if s.d.Foreground != nil {
 		fg = s.d.Foreground()
 	}
+	limit := 0.0
+	if s.d.TabMemoryLimitBytes != nil {
+		limit = s.d.TabMemoryLimitBytes()
+	}
 	out := []Agent{}
 	for _, a := range st.Agents {
 		if !a.Pausable || a.Scope != "managed" || a.TabID == "" || a.TabID == fg {
+			continue
+		}
+		// 铁律：严禁冻结高内存进程（>= 单源限额 50%），避免锁死匿名页/Compressor 蒙蔽强杀守护
+		if limit > 0 && rss(a) >= limit*0.5 {
 			continue
 		}
 		if !emergency {
@@ -309,9 +404,13 @@ func (s *Service) treePids(tabID string) []int {
 	out := []int{}
 	seen := map[int]bool{}
 	for _, r := range roots {
+		var extra []int
+		if s.d.JobPids != nil {
+			extra = s.d.JobPids(r)
+		}
 		pids := []float64{float64(r)}
 		if table != nil {
-			if sub := table.Subtree(float64(r)); len(sub) > 0 {
+			if sub := table.GroupSubtree(float64(r), extra); len(sub) > 0 {
 				pids = sub
 			}
 		}
@@ -325,45 +424,216 @@ func (s *Service) treePids(tabID string) []int {
 	return out
 }
 
-func (s *Service) abortRunaway(now time.Time) {
+func (s *Service) abortUnit(u ManagedUnit, pids []int, reason AbortReason) bool {
+	if s.d.AbortUnit != nil {
+		return s.d.AbortUnit(u, pids, reason)
+	}
+	if u.Kind == "tab" {
+		if s.d.AbortTabWithPids != nil {
+			return s.d.AbortTabWithPids(u.ID, pids)
+		}
+		if s.d.AbortTab != nil {
+			return s.d.AbortTab(u.ID)
+		}
+	}
+	return false
+}
+
+func (s *Service) abortRunaway(now time.Time, level string, emergency bool, units []ManagedUnit) bool {
+	if s.d.AbortUnit == nil && s.d.AbortTab == nil && s.d.AbortTabWithPids == nil {
+		return false
+	}
+	limit := 0.0
+	if s.d.TabMemoryLimitBytes != nil {
+		limit = s.d.TabMemoryLimitBytes()
+	}
+	budget := s.totalBudgetBytes()
+	if limit <= 0 && budget <= 0 {
+		return false
+	}
+	hardLimit := s.extremeMemoryLimit(limit)
+	// Warn/Critical 强制穿透缓存实时重读进程表
+	if level == agents.PressureWarn || level == agents.PressureCritical {
+		s.fresh()
+	}
+	table, _ := s.sample()
+	if table == nil {
+		return false
+	}
+
+	samples := make([]unitSample, 0, len(units))
+	liveKeys := make(map[string]bool, len(units))
+	totalManaged := 0.0
+	nearLimit := false
+	for _, u := range units {
+		if u.Kind != "tab" && s.d.AbortUnit == nil {
+			continue
+		}
+		pids, used, topProcs := collectUnitUsage(table, u.RootPids, s.d.SelfPid, s.d.JobPids)
+		if len(pids) == 0 || used <= 0 {
+			continue
+		}
+		key := u.key()
+		liveKeys[key] = true
+		totalManaged += used
+		if limit > 0 && used >= limit*0.75 {
+			nearLimit = true
+		}
+		samples = append(samples, unitSample{unit: u, pids: pids, bytes: used, topProcs: topProcs})
+	}
+
+	type candidate struct {
+		sample unitSample
+		reason AbortReason
+		prio   int
+	}
+	var toAbort []candidate
+	abortedKeys := map[string]bool{}
+
 	s.mu.Lock()
-	due := now.Sub(s.gov.lastAbort) >= FreezeEvery
+	if s.gov.prevUsage == nil {
+		s.gov.prevUsage = map[string]prevSample{}
+	}
+	if s.gov.overLimitStreak == nil {
+		s.gov.overLimitStreak = map[string]int{}
+	}
+	for k := range s.gov.prevUsage {
+		if !liveKeys[k] {
+			delete(s.gov.prevUsage, k)
+		}
+	}
+	for k := range s.gov.overLimitStreak {
+		if !liveKeys[k] {
+			delete(s.gov.overLimitStreak, k)
+		}
+	}
+	for _, sm := range samples {
+		key := sm.unit.key()
+		prev, hasPrev := s.gov.prevUsage[key]
+		s.gov.prevUsage[key] = prevSample{bytes: sm.bytes, at: now}
+
+		var reasonCode string
+		prio := 99
+		switch {
+		case hardLimit > 0 && sm.bytes >= hardLimit:
+			reasonCode, prio = "extreme_limit", 0
+		case limit > 0 && hasPrev && now.Sub(prev.at) <= rapidSpikeMaxGap && sm.bytes >= limit*0.75 && sm.bytes-prev.bytes >= rapidSpikeBytes:
+			reasonCode, prio = "rapid_spike", 1
+		case level == agents.PressureCritical && limit > 0 && sm.bytes >= limit && sm.unit.Paused != nil && sm.unit.Paused.By == PausedByMemory:
+			reasonCode, prio = "frozen_escalation", 2
+		case level == agents.PressureCritical && limit > 0 && sm.bytes >= limit:
+			reasonCode, prio = "single_limit", 3
+		case limit > 0 && sm.bytes >= limit:
+			s.gov.overLimitStreak[key]++
+			if s.gov.overLimitStreak[key] >= 2 {
+				reasonCode, prio = "single_limit", 4
+			}
+		default:
+			delete(s.gov.overLimitStreak, key)
+		}
+		if emergency && limit > 0 && sm.bytes >= limit && reasonCode == "" {
+			reasonCode, prio = "single_limit", 2
+		}
+		if reasonCode != "" {
+			abortedKeys[key] = true
+			toAbort = append(toAbort, candidate{
+				sample: sm,
+				reason: AbortReason{
+					Code:        reasonCode,
+					UsedBytes:   sm.bytes,
+					LimitBytes:  limit,
+					TotalBytes:  totalManaged,
+					BudgetBytes: budget,
+					TopProcs:    sm.topProcs,
+				},
+				prio: prio,
+			})
+		}
+	}
+	s.gov.nearLimit = nearLimit
 	s.mu.Unlock()
-	if !due || s.d.AbortTab == nil || s.d.TabMemoryLimitBytes == nil {
-		return
-	}
-	limit := s.d.TabMemoryLimitBytes()
-	if limit <= 0 {
-		return
-	}
-	s.fresh()
-	st := s.State()
-	var candidates []Agent
-	for _, a := range st.Agents {
-		if a.Scope == "managed" && a.TabID != "" && a.Usage != nil && a.Usage.RSSBytes >= limit {
-			candidates = append(candidates, a)
+
+	sort.SliceStable(toAbort, func(i, j int) bool {
+		if toAbort[i].prio != toAbort[j].prio {
+			return toAbort[i].prio < toAbort[j].prio
 		}
-	}
-	if len(candidates) == 0 {
-		return
-	}
-	sort.SliceStable(candidates, func(i, j int) bool {
-		pi := candidates[i].Paused != nil && candidates[i].Paused.By == PausedByMemory
-		pj := candidates[j].Paused != nil && candidates[j].Paused.By == PausedByMemory
-		if pi != pj {
-			return pi
-		}
-		return rss(candidates[i]) > rss(candidates[j])
+		return toAbort[i].sample.bytes > toAbort[j].sample.bytes
 	})
-	for _, c := range candidates {
-		if s.d.AbortTab(c.TabID) {
-			s.mu.Lock()
-			s.gov.lastAbort = now
-			s.mu.Unlock()
-			s.act(Action{Kind: "reclaimed", Count: 1, At: now.UnixMilli()})
-			return
+
+	// 全局总内存预算检查（仅在 Warn / Critical 下触发）
+	if (level == agents.PressureWarn || level == agents.PressureCritical) && budget > 0 && totalManaged >= budget {
+		remaining := totalManaged
+		for _, c := range toAbort {
+			remaining -= c.sample.bytes
+		}
+		if remaining >= budget {
+			var pool []unitSample
+			for _, sm := range samples {
+				if !abortedKeys[sm.unit.key()] {
+					pool = append(pool, sm)
+				}
+			}
+			// 非前台优先 → 非 workbench 优先 → 内存降序
+			sort.SliceStable(pool, func(i, j int) bool {
+				if pool[i].unit.Foreground != pool[j].unit.Foreground {
+					return !pool[i].unit.Foreground
+				}
+				wi := pool[i].unit.Origin == "workbench"
+				wj := pool[j].unit.Origin == "workbench"
+				if wi != wj {
+					return !wi
+				}
+				return pool[i].bytes > pool[j].bytes
+			})
+			target := budget * budgetReleaseRatio
+			for _, sm := range pool {
+				if remaining < target {
+					break
+				}
+				remaining -= sm.bytes
+				toAbort = append(toAbort, candidate{
+					sample: sm,
+					reason: AbortReason{
+						Code:        "total_budget",
+						UsedBytes:   sm.bytes,
+						LimitBytes:  limit,
+						TotalBytes:  totalManaged,
+						BudgetBytes: budget,
+						TopProcs:    sm.topProcs,
+					},
+					prio: 10,
+				})
+			}
 		}
 	}
+
+	abortedCount := 0
+	for _, c := range toAbort {
+		if abortedCount >= maxAbortsPerCycle {
+			break
+		}
+		if s.abortUnit(c.sample.unit, c.sample.pids, c.reason) {
+			abortedCount++
+			s.emitMemoryEvent(level, "abort_"+c.reason.Code, map[string]any{
+				"kind":        c.sample.unit.Kind,
+				"id":          c.sample.unit.ID,
+				"title":       c.sample.unit.Title,
+				"usedBytes":   c.sample.bytes,
+				"limitBytes":  limit,
+				"totalBytes":  totalManaged,
+				"budgetBytes": budget,
+				"topProcs":    c.sample.topProcs,
+			})
+		}
+	}
+	if abortedCount > 0 {
+		s.mu.Lock()
+		s.gov.lastAbort = now
+		s.mu.Unlock()
+		s.act(Action{Kind: "reclaimed", Count: abortedCount, At: now.UnixMilli()})
+		return true
+	}
+	return false
 }
 
 func (s *Service) freezeOne(now time.Time, emergency bool) {
@@ -473,12 +743,16 @@ func (s *Service) Resume(id string) (State, error) {
 	return st, ErrNotPausable
 }
 
-// SetAutoPause：打开 / 关闭自动暂停（存盘）；关掉时只恢复内存守护暂停的标签。
+// SetAutoPause：打开 / 关闭自动暂停（存盘）；关掉时同时解除启动崩溃循环挂起并恢复内存守护暂停的标签。
 // Nomi 暂停的不跟着开关走，照旧等内存恢复正常后自动继续（#316）；用户手动暂停的不动
 func (s *Service) SetAutoPause(on bool) State {
 	wasHolding := s.Holding()
 	s.mu.Lock()
 	s.gov.auto = on
+	if !on {
+		s.gov.bootCrashLoop = false
+		s.gov.bootCrashLoopAt = time.Time{}
+	}
 	s.mu.Unlock()
 	if wasHolding && !s.Holding() {
 		s.release()

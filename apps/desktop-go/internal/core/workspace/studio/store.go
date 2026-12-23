@@ -195,7 +195,7 @@ func extForContentType(contentType string) string {
 	case "markdown", "md":
 		return ".md"
 	case "image":
-		return ".png"
+		return ".txt"
 	case "slide-json", "custom-json", "json":
 		return ".json"
 	default:

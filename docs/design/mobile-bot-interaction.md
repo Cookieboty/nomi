@@ -273,11 +273,13 @@ sequenceDiagram
 
 1. **钉底审批卡（`BotApprovalCard`）**：
    - 固定悬浮于 `BotChatScreen` 输入框上方（沿用 `SessionScreen`「审批卡钉在输入框上方」原则），一次专注一张卡片；有多条待审批时右上角展示 `1 / n` 与左右切换箭头，或点「全部」跳转 `BotInboxScreen`。
+   - **并行审批与稳定选择**：同批次全部待审批项处理完，本轮才继续；按 `item.id` 保持选中项，列表重排不切换，选中项移除后稳定回退。通知目标稍后到达时首次选中，用户手动翻页后取消待定位。
    - **污点强制警示**：当 `provenance.tainted == true` 时，橙黄色警示条固定显示在标题下方，提示「此操作使用了外部数据，请核对目标与参数」。
    - **人类可读的拟执行摘要**：优先解析结构化 `impactDiff` 为键值摘要（如 `github.comment` 展示仓库/编号/正文摘要；`email.send` 展示收件人/主题/正文预览；`webhook.send` 展示目标 URL/方法），其余情况展示 `provenance.summary` 与折叠的 JSON 预览。
+   - **只读完整详情**：「查看全部」打开可滚动、可选中文本的详情弹层，完整展示手机收到的摘要、`impactDiff` 与审批元信息，不受卡片预览行数限制；服务端裁剪的投影仍不代表完整原参数。
    - **三档动作分层**：
      - **主操作行（两个等宽按钮）**：左「打回…」（描边，打开打回意见 Sheet，支持快捷短语与语音输入，提交 `reject_with_feedback`）；右「批准执行」（实心日落橙，提交 `approve`；若用户修改过参数则变为「按修改批准」，提交 `edit_payload`）。
-     - **次级动作「查看 / 修改参数」**：点击打开参数编辑 **BottomSheet**。优先展示表单字段编辑器（带「切换原始 JSON」与「恢复原值」），提交前按桌面同款规则校验：**不得删除原有参数字段**（防止内核合并修改时静默保留旧值）。
+     - **次级动作「查看 / 修改参数」**：点击打开参数编辑 **BottomSheet**。优先展示表单字段编辑器（带「切换原始 JSON」与「恢复原值」），提交前按桌面同款规则校验：**不得删除原有参数字段**（防止内核合并修改时静默保留旧值）。`impactDiffClipped == true` 时禁用编辑并提示到桌面端编辑，不得将裁剪投影作为完整参数回填。
      - **危险动作「中止此次运行」**：收入卡片右上角 `⋮` 菜单，点击后弹出二次确认弹窗再提交 `abort`，防止单手误触终止整条工作流。
 2. **全局 HITL 审批收件箱（`BotInboxScreen`）**：
    - 聚合所有 Bot 的待审批项，每张卡片标注所属 `Bot 名称 + 触发来源 + 时间`，支持在列表内直接展开处理或跳转对应 `BotChatScreen`。
@@ -303,6 +305,7 @@ sequenceDiagram
 
 - **身份与启停**：大尺寸 `BotAvatar`、Bot 名称、描述、**启用/停用 Switch**（服务端校验外部触发器是否已绑定连接器，未绑定则返回结构化错误并在界面提示原因）。
 - **只读运行摘要**：调度模式（`serial / concurrent / batch / reactive`）、已配置的触发器列表（图标 + 描述，如 `定时 · 每 60 分钟` / `GitHub · 轮询`）、附加任务流列表（点击右侧 `▶` 可直接试跑对应工作流）。
+- **只读运行基座**：仅在 `BotSummaryView.runtime` 有效时展示 Nomi / CLI 及非空的模型、模型引用、CLI、来源、账号 ID、推理强度；缺失时省略该分组，不推断默认基座。
 - **运维入口分组（`GroupedSection`）**：
   - `运行历史` → `BotRunsScreen`（按全部/运行中/失败筛选，点击任一 Run 打开 `BotRunTimelineSheet`）。
   - `失败任务 (DLQ)`（P1，有未处理项时带红色数字）→ `BotDlqScreen`（查看失败节点、错误码、重试次数与载荷预览；支持编辑 JSON 载荷后「重放此任务」或「归档忽略」）。
@@ -326,7 +329,9 @@ sequenceDiagram
 
 - **ntfy 零内容推送**：沿用 `apps/desktop-go/internal/core/app/mobilecp/push.go` 的隐私铁律。当 `bots.Service` 新增状态为 `pending` 的 HITL 审批项时，通过后挂钩调用 `mobilecp.Service` 推送 `PushApproval`（「有操作在等你批准」，Click = `nomi-phone://needs-you`），**不附带任何 Bot 名称、收件人、仓库或正文内容**，遵守全局 5 秒节流。
 - **App 内提醒与灵动岛**：复用 `LiveActivityController`（`apps/mobile/lib/platform/live_activity.dart`）与 `NomiApp` 的 `ReminderNotice` 流：
-  - App 在前台时，非当前页的 Bot 产生新审批或 Run 完成，弹出顶部/底部 SnackBar「查看」，点击跳至 `nomi-phone://bot/<botId>`。
+  - 手机端支持 `session.reminder.kind ∈ {approval, turnDone, botFailure}`；`botFailure` 可仅带 `botId` / `itemId`，无需 `sessionId`。
+  - App 在前台时，收到提醒弹出 SnackBar「查看」；Bot 提醒跳转对应 Bot，并按 `itemId` 定位审批项或失败任务（DLQ），条目已不存在时仍打开该 Bot。
+  - App 在后台时，系统通知按 `(sessionId, kind, botId, itemId)` 在 5 秒内去重，保留不同 Bot、条目和提醒类型；点击携带 `kind` / `itemId` 路由到对应 Bot。
   - App 退后台或保活开启时，将 Bot 运行中数与待审批数并入灵动岛 / Android Live Updates 聚合快照。
 
 ### 4.3 Bot 头像跨端一致性与帧大小控制
@@ -352,6 +357,11 @@ sequenceDiagram
 ### 5.1 新增白名单 RPC 方法与事件
 
 所有方法均归入 `apps/desktop-go/internal/core/app/mobilecp/protocol.go` 白名单并经设备 token 鉴权，错误码复用 `BAD_INPUT` / `UNAUTHORIZED` / `FORBIDDEN` / `NOT_FOUND` / `UNAVAILABLE` / `INTERNAL`。
+
+#### 展示 DTO 的可选字段
+
+- **`BotSummaryView.runtime`**：`bots.list` 的 Bot 摘要（下表记为 `BotSummary`）可带只读运行摘要对象：`kind ∈ {nomi, cli}`，以及可选字符串字段 `modelRef`、`cli`、`source`、`accountId`、`model`、`reasoningEffort`。对象缺失或 `kind` 缺失 / 未知时省略整个摘要；只下发展示字段，不下发密钥或其他凭据。
+- **`BotInboxItemView.impactDiffClipped`**：审批 DTO（下表记为 `BotInboxItem`）的可选布尔值，缺失视为 `false`；`true` 表示 `impactDiff` 是服务端裁剪投影，手机端不得作为完整可编辑参数回填，须禁用编辑并提示到桌面端编辑。
 
 #### P0（核心闭环 + 纯对话轻量创建）
 

@@ -147,3 +147,60 @@ func TestComputeCLIMemoryBytes(t *testing.T) {
 		}
 	}
 }
+
+func TestComputeTotalCLIMemoryBytes(t *testing.T) {
+	cases := []struct {
+		name      string
+		totalPhys uint64
+		env       string
+		want      uintptr
+	}{
+		{"8GB", 8 << 30, "", 4 << 30},
+		{"16GB", 16 << 30, "", (16 << 30) * 65 / 100},
+		{"32GB", 32 << 30, "", (32 << 30) * 65 / 100},
+		{"64GB", 64 << 30, "", (64 << 30) * 65 / 100},
+		{"zero_phys", 0, "", 6 << 30},
+		{"env_off", 32 << 30, "off", 0},
+		{"env_4096", 32 << 30, "4096", 4096 << 20},
+		{"env_clamp_phys", 8 << 30, "16384", 8 << 30},
+	}
+	for _, tc := range cases {
+		if got := ComputeTotalCLIMemoryBytes(tc.totalPhys, tc.env); got != tc.want {
+			t.Errorf("%s: ComputeTotalCLIMemoryBytes(%d, %q) = %d, want %d", tc.name, tc.totalPhys, tc.env, got, tc.want)
+		}
+	}
+}
+
+func TestBuildLinuxScopeArgs(t *testing.T) {
+	args := BuildLinuxScopeArgs("nomi-cli-10-1.scope", Config{
+		Profile:        ProfileCLI,
+		JobMemoryBytes: 8 << 30,
+	}, "/usr/bin/node", []string{"cli.js", "--foo"})
+	joined := ""
+	for i, a := range args {
+		if i > 0 {
+			joined += " "
+		}
+		joined += a
+	}
+	wantSubstrings := []string{
+		"--user --scope --quiet --collect --unit=nomi-cli-10-1.scope",
+		"-p OOMPolicy=continue",
+		"-p MemoryMax=8589934592",
+		"-p MemorySwapMax=2147483648",
+		"-p TasksMax=256",
+		"-- /usr/bin/node cli.js --foo",
+	}
+	for _, sub := range wantSubstrings {
+		found := false
+		for i := 0; i+len(sub) <= len(joined); i++ {
+			if joined[i:i+len(sub)] == sub {
+				found = true
+				break
+			}
+		}
+		if !found {
+			t.Errorf("BuildLinuxScopeArgs missing %q in %q", sub, joined)
+		}
+	}
+}

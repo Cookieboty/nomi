@@ -134,6 +134,7 @@ func (a *bootstrapApp) initFoundation() {
 		return island.Display{Bounds: r(b), WorkArea: r(w)}, ok
 	}
 	i18n.SetLocale(func() string { return a.bundle.Locale.Get().Locale })
+	cli.InstallPluginTranslate()
 	a.charSvc = newCharacterService(a.userData, os.Getenv("NOMI_RESOURCES"), builtinPackDir())
 	a.personaSvc = newPersona(a.charSvc, a.router)
 	a.bundle.OnLocaleChange = append(a.bundle.OnLocaleChange, func() { a.personaSvc.LocaleChanged() })

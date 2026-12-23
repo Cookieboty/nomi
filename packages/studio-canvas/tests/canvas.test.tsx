@@ -8,10 +8,10 @@ import { fileURLToPath } from 'node:url';
 
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import React from 'react';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { App } from '../src/App';
-import { createHostBridge } from '../src/bridge';
+import { createHostBridge, createStandaloneDemoBridge } from '../src/bridge';
 import { exportCanvasToSvg } from '../src/exportSvg';
 import type { StudioDocView } from '../src/types';
 
@@ -250,6 +250,65 @@ describe('studio-canvas bridge handshake & interactive flows', () => {
     await act(async () => {
       bridge.dispose();
     });
+  });
+
+  it('renders image items via bridge.readAssetDataUrl and svg items as data URL img', async () => {
+    const baseBridge = createStandaloneDemoBridge('doc_media');
+    const resolvedUrl = 'data:image/png;base64,iVBORw0KGgo=';
+    const readAssetDataUrl = vi.fn(async (_docId: string, ref: string) =>
+      ref === 'studio-asset://doc_media/assets/shot.png' ? resolvedUrl : null,
+    );
+    const view = createSampleView();
+    view.document.id = 'doc_media';
+    view.document.items = {
+      itm_img: {
+        id: 'itm_img',
+        pageId: 'page_1',
+        title: 'Desktop Shot',
+        contentType: 'image',
+        payloadRef: 'items/itm_img.txt',
+        currentHash: 'hi',
+        baselineHash: 'hi',
+        changed: false,
+        layout: { x: 40, y: 40, w: 300, h: 200, order: 0, zIndex: 1 },
+        updatedAt: Date.now(),
+      },
+      itm_svg: {
+        id: 'itm_svg',
+        pageId: 'page_1',
+        title: 'Vector Card',
+        contentType: 'svg',
+        payloadRef: 'items/itm_svg.svg',
+        currentHash: 'hs',
+        baselineHash: 'hs',
+        changed: false,
+        layout: { x: 380, y: 40, w: 200, h: 160, order: 1, zIndex: 2 },
+        updatedAt: Date.now(),
+      },
+    };
+    view.payloads = {
+      itm_img: 'studio-asset://doc_media/assets/shot.png',
+      itm_svg:
+        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><rect width="10" height="10"/></svg>',
+    };
+    const bridge = {
+      ...baseBridge,
+      docId: 'doc_media',
+      getDoc: async () => structuredClone(view),
+      readAssetDataUrl,
+    };
+
+    render(<App bridge={bridge} />);
+    await waitFor(() => {
+      const img = screen.getByTestId('canvas-frame-img-itm_img') as HTMLImageElement;
+      expect(img.getAttribute('src')).toBe(resolvedUrl);
+    });
+    expect(readAssetDataUrl).toHaveBeenCalledWith(
+      'doc_media',
+      'studio-asset://doc_media/assets/shot.png',
+    );
+    const svgImg = screen.getByTestId('canvas-frame-img-itm_svg') as HTMLImageElement;
+    expect(svgImg.getAttribute('src')).toContain('data:image/svg+xml;charset=utf-8,');
   });
 
   it('produces a self-contained single-file dist/ui/index.html when built', () => {

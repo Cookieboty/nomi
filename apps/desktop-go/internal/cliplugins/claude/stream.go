@@ -429,8 +429,26 @@ func ParseLine(line string, state *StreamState) []Ev {
 				summary = tool + ": " + detail
 			}
 			ev := O("type", "permission", "id", reqID, "summary", summary, "toolName", tool)
+			if req.Has("input") && req.Get("input") != nil {
+				ev.Set("toolInput", req.Get("input"))
+			}
+			var sugs []any
+			if arr, ok := req.Get("permission_suggestions").([]any); ok && len(arr) > 0 {
+				sugs = arr
+				ev.Set("permissionSuggestions", sugs)
+			}
 			if exitPlan {
 				ev.Set("kind", "approve-plan")
+			} else {
+				opts := []any{
+					O("id", "allow_once", "kind", "allow_once", "name", "Allow once"),
+					O("id", "allow_session", "kind", "allow_always", "name", "Allow for this session"),
+				}
+				if len(sugs) > 0 {
+					opts = append(opts, O("id", "allow_suggestions", "kind", "allow_always", "name", "Always allow"))
+				}
+				opts = append(opts, O("id", "deny", "kind", "reject_once", "name", "Deny"))
+				ev.Set("options", opts)
 			}
 			if s := OptStr(req.Get("tool_use_id")); s != nil {
 				ev.Set("toolUseId", *s)

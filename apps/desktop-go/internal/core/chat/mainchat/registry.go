@@ -82,6 +82,8 @@ type Registry struct {
 	beforeTurnCapture      func(convID, turnID, cwd string)
 	liveModes              map[string][]string
 	lastActive             map[string]time.Time
+	pendingExternal        map[string][]pendingExternalResult
+	flushingExternal       map[string]bool
 	nowFn                  func() time.Time
 	stopReclaim            chan struct{}
 }
@@ -187,6 +189,7 @@ func (r *Registry) changed(id string) {
 	if r.notify != nil {
 		r.notify(id)
 	}
+	r.schedulePendingExternalFlush(id)
 }
 func (r *Registry) streamChanged(id string) {
 	r.touchActive(id)

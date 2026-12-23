@@ -7,6 +7,7 @@ import {
   IconPresentation as Presentation,
   IconStack2 as Stack2,
   IconTable as TableIcon,
+  IconTrash as Trash,
   IconWorld as World,
 } from '@tabler/icons-react';
 import React from 'react';
@@ -48,8 +49,9 @@ export const VaultArtifactGrid: React.FC<{
   canReferenceDoc?: (doc: StudioDocIndexEntry) => boolean;
   onOpenDoc: (doc: StudioDocIndexEntry) => void;
   onReferenceDoc?: (doc: StudioDocIndexEntry) => void;
+  onDeleteDoc?: (doc: StudioDocIndexEntry) => void;
   onOpenImage: (image: AssetItem) => void;
-}> = ({ entries, canReferenceDoc, onOpenDoc, onReferenceDoc, onOpenImage }) => (
+}> = ({ entries, canReferenceDoc, onOpenDoc, onReferenceDoc, onDeleteDoc, onOpenImage }) => (
   <div className={styles.vaultGrid} data-testid="vault-artifact-grid">
     {entries.map((entry) => {
       if (entry.source === 'image') {
@@ -146,17 +148,30 @@ export const VaultArtifactGrid: React.FC<{
               </div>
             </div>
           </button>
-          {allowRef && (
+          {(allowRef || onDeleteDoc) && (
             <div className={styles.vaultCardFoot}>
-              <Button
-                size="sm"
-                variant="ghost"
-                onClick={() => onReferenceDoc(doc)}
-                data-testid={`vault-ref-${doc.id}`}
-              >
-                <Icon icon={MessagePlus} size={13} />
-                {t('ui.media.artifact-reference')}
-              </Button>
+              {allowRef && (
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  onClick={() => onReferenceDoc(doc)}
+                  data-testid={`vault-ref-${doc.id}`}
+                >
+                  <Icon icon={MessagePlus} size={13} />
+                  {t('ui.media.artifact-reference')}
+                </Button>
+              )}
+              {onDeleteDoc && (
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  onClick={() => onDeleteDoc(doc)}
+                  data-testid={`vault-delete-${doc.id}`}
+                >
+                  <Icon icon={Trash} size={13} />
+                  {t('ui.foundation.delete')}
+                </Button>
+              )}
             </div>
           )}
         </article>

@@ -80,6 +80,9 @@ func (o *Orchestrator) ReclaimIdle(now float64) []string {
 // MemoryReclaimIdleMs：内存紧张时空闲多久的标签就回收（刚答完、用户可能马上接着问的不动）
 const MemoryReclaimIdleMs = 60_000
 
+// CriticalMemoryReclaimIdleMs：内存危急时积极真休眠阈值（退出 CLI 释放 100% 物理内存，靠 cliSessionId 自动续聊）
+const CriticalMemoryReclaimIdleMs = 15_000
+
 var lastHarnessFreeOSMemUnix atomic.Int64
 
 func freeOSMemoryThrottled() {
@@ -96,6 +99,11 @@ func freeOSMemoryThrottled() {
 // ReclaimIdleNow：内存紧张时立刻回收空闲的 CLI 进程（会话留着，下一条消息照常接上；与空闲回收同一套条件：
 // 没在跑、没有待审批、没有后台任务、能续上会话），不等设置里的空闲时间。返回回收的标签。
 func (o *Orchestrator) ReclaimIdleNow() []string { return o.reclaimIdle(nowMs(), MemoryReclaimIdleMs) }
+
+// ReclaimIdleAggressive：内存危急时以更短空闲阈值执行真休眠回收（释放 100% 内存而非 SIGSTOP 冻结）。
+func (o *Orchestrator) ReclaimIdleAggressive() []string {
+	return o.reclaimIdle(nowMs(), CriticalMemoryReclaimIdleMs)
+}
 
 const maxResidentIdleClis = 4
 

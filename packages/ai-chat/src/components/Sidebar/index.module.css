@@ -866,6 +866,9 @@
   font-size: var(--cd-font-size-xs);
   font-variant-numeric: tabular-nums;
 }
+.row:hover .threadTail,
+.row:focus-within .threadTail,
+.row[data-confirming] .threadTail,
 .row:hover .threadLiveBadge,
 .row:focus-within .threadLiveBadge,
 .row:hover .threadEp,

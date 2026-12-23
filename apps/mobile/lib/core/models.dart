@@ -46,13 +46,19 @@ String cleanPin(Object? v) {
 bool isRelayUrl(Object? raw) {
   if (raw is! String || raw.isEmpty) return false;
   final u = Uri.tryParse(raw);
-  if (u == null || u.host.isEmpty || u.userInfo.isNotEmpty || u.hasQuery || u.hasFragment) {
+  if (u == null ||
+      u.host.isEmpty ||
+      u.userInfo.isNotEmpty ||
+      u.hasQuery ||
+      u.hasFragment) {
     return false;
   }
   if (u.scheme == 'wss') return true;
   if (u.scheme != 'ws') return false;
   final h = u.host.toLowerCase();
-  return h == 'localhost' || h == '::1' || RegExp(r'^127\.\d+\.\d+\.\d+$').hasMatch(h);
+  return h == 'localhost' ||
+      h == '::1' ||
+      RegExp(r'^127\.\d+\.\d+\.\d+$').hasMatch(h);
 }
 
 /// A host that can be dialed directly: host[:port] plus the control port.
@@ -81,7 +87,8 @@ class Endpoint {
       // Only 127.0.0.1 / ::1 are refused (the computer itself, not reachable from a phone); unlike
       // InternetAddress.isLoopback, other 127.0.0.0/8 addresses are accepted (a test computer may
       // advertise 127.0.0.2). A wildcard is not an address to dial, either.
-      if (ip.isLoopback && RegExp(r'^(127\.0\.0\.1|::1)$').hasMatch(ip.address)) return null;
+      if (ip.isLoopback && RegExp(r'^(127\.0\.0\.1|::1)$').hasMatch(ip.address))
+        return null;
       if (ip.address == '0.0.0.0' || ip.address == '::') return null;
       // IPv6 is kept as the parsed, canonical form (dialed with brackets, see transport)
       return Endpoint(ip.address.toLowerCase(), port);
@@ -105,14 +112,20 @@ bool _validHostname(String s) {
   var allDigitsAndDots = true;
   for (final label in s.split('.')) {
     if (label.length > 63 || !_labelRe.hasMatch(label)) return false;
-    if (label.codeUnits.any((u) => u < 0x30 || u > 0x39)) allDigitsAndDots = false;
+    if (label.codeUnits.any((u) => u < 0x30 || u > 0x39))
+      allDigitsAndDots = false;
   }
   return !allDigitsAndDots;
 }
 
 /// Optional relay credentials: key + mailbox from pairing, url + access secret from relay.info.
 class RelayCreds {
-  const RelayCreds({required this.key, required this.mailbox, this.url = '', this.access = ''});
+  const RelayCreds({
+    required this.key,
+    required this.mailbox,
+    this.url = '',
+    this.access = '',
+  });
   final String key;
   final String mailbox;
   final String url;
@@ -122,19 +135,28 @@ class RelayCreds {
     if (j is! Map) return null;
     final key = '${j['key'] ?? ''}';
     final mailbox = '${j['mailbox'] ?? ''}';
-    if (!_relayKeyRe.hasMatch(key) || !_mailboxRe.hasMatch(mailbox)) return null;
+    if (!_relayKeyRe.hasMatch(key) || !_mailboxRe.hasMatch(mailbox))
+      return null;
     final url = isRelayUrl(j['url']) ? j['url'] as String : '';
-    final access = _accessRe.hasMatch('${j['access'] ?? ''}') ? '${j['access']}' : '';
+    final access = _accessRe.hasMatch('${j['access'] ?? ''}')
+        ? '${j['access']}'
+        : '';
     return RelayCreds(key: key, mailbox: mailbox, url: url, access: access);
   }
 
-  Map<String, Object?> toJson() => {'key': key, 'mailbox': mailbox, 'url': url, 'access': access};
+  Map<String, Object?> toJson() => {
+    'key': key,
+    'mailbox': mailbox,
+    'url': url,
+    'access': access,
+  };
 
   RelayCreds withEndpoint(String url, String access) => RelayCreds(
-      key: key,
-      mailbox: mailbox,
-      url: isRelayUrl(url) ? url : '',
-      access: _accessRe.hasMatch(access) ? access : '');
+    key: key,
+    mailbox: mailbox,
+    url: isRelayUrl(url) ? url : '',
+    access: _accessRe.hasMatch(access) ? access : '',
+  );
 }
 
 /// Saved connection: everything the phone keeps, stored only in the OS keychain.
@@ -189,7 +211,13 @@ class ConnInfo {
     final host = j['host'];
     final port = j['port'];
     final token = j['token'];
-    if (host is! String || host.isEmpty || port is! int || port < 1 || port > 65535 || token is! String || token.isEmpty) {
+    if (host is! String ||
+        host.isEmpty ||
+        port is! int ||
+        port < 1 ||
+        port > 65535 ||
+        token is! String ||
+        token.isEmpty) {
       return null;
     }
     return ConnInfo(
@@ -208,20 +236,22 @@ class ConnInfo {
   }
 
   Map<String, Object?> toJson() => {
-        'host': host,
-        'port': port,
-        'token': token,
-        'tlsPin': tlsPin,
-        'deviceId': deviceId,
-        'deviceName': deviceName,
-        'hostname': hostname,
-        'pairedAt': pairedAt,
-        'relay': relay?.toJson(),
-        if (tunnel != null) 'tunnelHost': tunnel!.host,
-        if (tunnel != null) 'tunnelPort': tunnel!.port,
-        if (lanEndpoints.isNotEmpty)
-          'lanEndpoints': lanEndpoints.map((e) => {'host': e.host, 'port': e.port}).toList(),
-      };
+    'host': host,
+    'port': port,
+    'token': token,
+    'tlsPin': tlsPin,
+    'deviceId': deviceId,
+    'deviceName': deviceName,
+    'hostname': hostname,
+    'pairedAt': pairedAt,
+    'relay': relay?.toJson(),
+    if (tunnel != null) 'tunnelHost': tunnel!.host,
+    if (tunnel != null) 'tunnelPort': tunnel!.port,
+    if (lanEndpoints.isNotEmpty)
+      'lanEndpoints': lanEndpoints
+          .map((e) => {'host': e.host, 'port': e.port})
+          .toList(),
+  };
 
   ConnInfo copyWith({
     String? host,
@@ -231,20 +261,19 @@ class ConnInfo {
     Endpoint? tunnel,
     bool clearTunnel = false,
     List<Endpoint>? lanEndpoints,
-  }) =>
-      ConnInfo(
-        host: host ?? this.host,
-        port: port ?? this.port,
-        token: token,
-        tlsPin: tlsPin,
-        deviceId: deviceId,
-        deviceName: deviceName,
-        hostname: hostname,
-        pairedAt: pairedAt,
-        relay: clearRelay ? null : (relay ?? this.relay),
-        tunnel: clearTunnel ? null : (tunnel ?? this.tunnel),
-        lanEndpoints: lanEndpoints ?? this.lanEndpoints,
-      );
+  }) => ConnInfo(
+    host: host ?? this.host,
+    port: port ?? this.port,
+    token: token,
+    tlsPin: tlsPin,
+    deviceId: deviceId,
+    deviceName: deviceName,
+    hostname: hostname,
+    pairedAt: pairedAt,
+    relay: clearRelay ? null : (relay ?? this.relay),
+    tunnel: clearTunnel ? null : (tunnel ?? this.tunnel),
+    lanEndpoints: lanEndpoints ?? this.lanEndpoints,
+  );
 }
 
 /// Optional one-time relay info carried by a pairing link when the computer has a relay enabled.
@@ -307,8 +336,10 @@ class PairLink {
         port > 65535) {
       throw const FormatException('pairing link is incomplete');
     }
-    if (secret is! String || secret.isEmpty) throw const FormatException('pairing link is incomplete');
-    if (p['v'] != null && p['v'] != 1) throw const FormatException('pairing link is from another version');
+    if (secret is! String || secret.isEmpty)
+      throw const FormatException('pairing link is incomplete');
+    if (p['v'] != null && p['v'] != 1)
+      throw const FormatException('pairing link is from another version');
     final tls = p['tls'];
     return PairLink(
       host: host,
@@ -371,7 +402,8 @@ class SessionSummary {
   final bool joinable;
   final int unreadSwarmNotes;
 
-  bool get needsYou => status == SessionStatus.waitingApproval || pendingApprovals > 0;
+  bool get needsYou =>
+      status == SessionStatus.waitingApproval || pendingApprovals > 0;
 
   SessionSummary copyWith({
     String? id,
@@ -392,27 +424,26 @@ class SessionSummary {
     int? swarmWorkers,
     bool? joinable,
     int? unreadSwarmNotes,
-  }) =>
-      SessionSummary(
-        id: id ?? this.id,
-        kind: kind ?? this.kind,
-        title: title ?? this.title,
-        status: status ?? this.status,
-        backend: backend ?? this.backend,
-        model: model ?? this.model,
-        modelLabel: modelLabel ?? this.modelLabel,
-        effort: effort ?? this.effort,
-        projectId: projectId ?? this.projectId,
-        projectName: projectName ?? this.projectName,
-        updatedAt: updatedAt ?? this.updatedAt,
-        lastMessage: lastMessage ?? this.lastMessage,
-        lastMessageRole: lastMessageRole ?? this.lastMessageRole,
-        pendingApprovals: pendingApprovals ?? this.pendingApprovals,
-        swarmActive: swarmActive ?? this.swarmActive,
-        swarmWorkers: swarmWorkers ?? this.swarmWorkers,
-        joinable: joinable ?? this.joinable,
-        unreadSwarmNotes: unreadSwarmNotes ?? this.unreadSwarmNotes,
-      );
+  }) => SessionSummary(
+    id: id ?? this.id,
+    kind: kind ?? this.kind,
+    title: title ?? this.title,
+    status: status ?? this.status,
+    backend: backend ?? this.backend,
+    model: model ?? this.model,
+    modelLabel: modelLabel ?? this.modelLabel,
+    effort: effort ?? this.effort,
+    projectId: projectId ?? this.projectId,
+    projectName: projectName ?? this.projectName,
+    updatedAt: updatedAt ?? this.updatedAt,
+    lastMessage: lastMessage ?? this.lastMessage,
+    lastMessageRole: lastMessageRole ?? this.lastMessageRole,
+    pendingApprovals: pendingApprovals ?? this.pendingApprovals,
+    swarmActive: swarmActive ?? this.swarmActive,
+    swarmWorkers: swarmWorkers ?? this.swarmWorkers,
+    joinable: joinable ?? this.joinable,
+    unreadSwarmNotes: unreadSwarmNotes ?? this.unreadSwarmNotes,
+  );
 
   static SessionSummary? fromJson(Object? j) {
     if (j is! Map || j['id'] is! String) return null;
@@ -439,25 +470,25 @@ class SessionSummary {
   }
 
   Map<String, Object?> toJson() => {
-        'id': id,
-        'kind': kind,
-        'title': title,
-        'status': status,
-        'backend': backend,
-        if (model.isNotEmpty) 'model': model,
-        if (modelLabel.isNotEmpty) 'modelLabel': modelLabel,
-        if (effort.isNotEmpty) 'effort': effort,
-        if (projectId.isNotEmpty) 'projectId': projectId,
-        if (projectName.isNotEmpty) 'projectName': projectName,
-        'updatedAt': updatedAt,
-        if (lastMessage.isNotEmpty) 'lastMessage': lastMessage,
-        if (lastMessageRole.isNotEmpty) 'lastMessageRole': lastMessageRole,
-        'pendingApprovals': pendingApprovals,
-        if (swarmActive) 'swarmActive': true,
-        if (swarmWorkers > 0) 'swarmWorkers': swarmWorkers,
-        if (joinable) 'joinable': true,
-        if (unreadSwarmNotes > 0) 'unreadSwarmNotes': unreadSwarmNotes,
-      };
+    'id': id,
+    'kind': kind,
+    'title': title,
+    'status': status,
+    'backend': backend,
+    if (model.isNotEmpty) 'model': model,
+    if (modelLabel.isNotEmpty) 'modelLabel': modelLabel,
+    if (effort.isNotEmpty) 'effort': effort,
+    if (projectId.isNotEmpty) 'projectId': projectId,
+    if (projectName.isNotEmpty) 'projectName': projectName,
+    'updatedAt': updatedAt,
+    if (lastMessage.isNotEmpty) 'lastMessage': lastMessage,
+    if (lastMessageRole.isNotEmpty) 'lastMessageRole': lastMessageRole,
+    'pendingApprovals': pendingApprovals,
+    if (swarmActive) 'swarmActive': true,
+    if (swarmWorkers > 0) 'swarmWorkers': swarmWorkers,
+    if (joinable) 'joinable': true,
+    if (unreadSwarmNotes > 0) 'unreadSwarmNotes': unreadSwarmNotes,
+  };
 }
 
 class TraceItem {
@@ -506,18 +537,18 @@ class TraceItem {
   }
 
   Map<String, Object?> toJson() => {
-        if (id.isNotEmpty) 'id': id,
-        'kind': kind,
-        if (name.isNotEmpty) 'name': name,
-        if (title.isNotEmpty) 'title': title,
-        if (detail.isNotEmpty) 'detail': detail,
-        if (input.isNotEmpty) 'input': input,
-        if (output.isNotEmpty) 'output': output,
-        if (status.isNotEmpty) 'status': status,
-        if (at != 0) 'at': at,
-        if (endedAt != 0) 'endedAt': endedAt,
-        if (durationMs != 0) 'durationMs': durationMs,
-      };
+    if (id.isNotEmpty) 'id': id,
+    'kind': kind,
+    if (name.isNotEmpty) 'name': name,
+    if (title.isNotEmpty) 'title': title,
+    if (detail.isNotEmpty) 'detail': detail,
+    if (input.isNotEmpty) 'input': input,
+    if (output.isNotEmpty) 'output': output,
+    if (status.isNotEmpty) 'status': status,
+    if (at != 0) 'at': at,
+    if (endedAt != 0) 'endedAt': endedAt,
+    if (durationMs != 0) 'durationMs': durationMs,
+  };
 }
 
 class MessageImage {
@@ -551,12 +582,12 @@ class MessageImage {
   }
 
   Map<String, Object?> toJson() => {
-        if (url.isNotEmpty) 'url': url,
-        if (mime.isNotEmpty) 'mime': mime,
-        if (width > 0) 'width': width,
-        if (height > 0) 'height': height,
-        if (thumb.isNotEmpty) 'thumb': thumb,
-      };
+    if (url.isNotEmpty) 'url': url,
+    if (mime.isNotEmpty) 'mime': mime,
+    if (width > 0) 'width': width,
+    if (height > 0) 'height': height,
+    if (thumb.isNotEmpty) 'thumb': thumb,
+  };
 }
 
 class HistoryMessage {
@@ -591,8 +622,14 @@ class HistoryMessage {
 
   static HistoryMessage? fromJson(Object? j) {
     if (j is! Map) return null;
-    final imgs = (j['imageItems'] as List? ?? const []).map(MessageImage.fromJson).whereType<MessageImage>().toList();
-    final tr = (j['trace'] as List? ?? const []).map(TraceItem.fromJson).whereType<TraceItem>().toList();
+    final imgs = (j['imageItems'] as List? ?? const [])
+        .map(MessageImage.fromJson)
+        .whereType<MessageImage>()
+        .toList();
+    final tr = (j['trace'] as List? ?? const [])
+        .map(TraceItem.fromJson)
+        .whereType<TraceItem>()
+        .toList();
     return HistoryMessage(
       id: '${j['id'] ?? ''}',
       seq: _int(j['seq']),
@@ -609,18 +646,19 @@ class HistoryMessage {
   }
 
   Map<String, Object?> toJson() => {
-        'id': id,
-        if (seq > 0) 'seq': seq,
-        'role': role,
-        'text': text,
-        'timestamp': timestamp,
-        'images': images,
-        if (imageItems.isNotEmpty) 'imageItems': imageItems.map((e) => e.toJson()).toList(),
-        if (trace.isNotEmpty) 'trace': trace.map((e) => e.toJson()).toList(),
-        if (durationMs > 0) 'durationMs': durationMs,
-        if (stopped) 'stopped': stopped,
-        'partial': partial,
-      };
+    'id': id,
+    if (seq > 0) 'seq': seq,
+    'role': role,
+    'text': text,
+    'timestamp': timestamp,
+    'images': images,
+    if (imageItems.isNotEmpty)
+      'imageItems': imageItems.map((e) => e.toJson()).toList(),
+    if (trace.isNotEmpty) 'trace': trace.map((e) => e.toJson()).toList(),
+    if (durationMs > 0) 'durationMs': durationMs,
+    if (stopped) 'stopped': stopped,
+    'partial': partial,
+  };
 }
 
 class ApprovalOption {
@@ -633,7 +671,11 @@ class ApprovalOption {
     if (j is! Map || j['id'] is! String) return null;
     final id = (j['id'] as String).trim();
     if (id.isEmpty) return null;
-    return ApprovalOption(id: id, kind: '${j['kind'] ?? ''}', name: '${j['name'] ?? ''}');
+    return ApprovalOption(
+      id: id,
+      kind: '${j['kind'] ?? ''}',
+      name: '${j['name'] ?? ''}',
+    );
   }
 }
 
@@ -667,13 +709,20 @@ class PendingApproval {
       toolName: '${j['toolName'] ?? ''}',
       canApprovePlan: j['canApprovePlan'] == true,
       canAllowSession: j['canAllowSession'] == true,
-      options: (j['options'] as List? ?? const []).map(ApprovalOption.fromJson).whereType<ApprovalOption>().toList(),
+      options: (j['options'] as List? ?? const [])
+          .map(ApprovalOption.fromJson)
+          .whereType<ApprovalOption>()
+          .toList(),
     );
   }
 }
 
 class QuestionOption {
-  const QuestionOption({required this.id, required this.label, this.description = ''});
+  const QuestionOption({
+    required this.id,
+    required this.label,
+    this.description = '',
+  });
   final String id;
   final String label;
   final String description;
@@ -715,7 +764,10 @@ class QuestionItem {
       prompt: prompt,
       header: '${j['header'] ?? ''}',
       multi: j['multi'] == true,
-      options: (j['options'] as List? ?? const []).map(QuestionOption.fromJson).whereType<QuestionOption>().toList(),
+      options: (j['options'] as List? ?? const [])
+          .map(QuestionOption.fromJson)
+          .whereType<QuestionOption>()
+          .toList(),
     );
   }
 }
@@ -736,7 +788,10 @@ class PendingQuestion {
     if (j is! Map || j['id'] is! String) return null;
     final id = (j['id'] as String).trim();
     if (id.isEmpty) return null;
-    final qs = (j['questions'] as List? ?? const []).map(QuestionItem.fromJson).whereType<QuestionItem>().toList();
+    final qs = (j['questions'] as List? ?? const [])
+        .map(QuestionItem.fromJson)
+        .whereType<QuestionItem>()
+        .toList();
     if (qs.isEmpty) return null;
     return PendingQuestion(
       id: id,
@@ -758,14 +813,18 @@ class QuestionAnswerPick {
   final String custom;
 
   Map<String, Object?> toJson() => {
-        'questionId': questionId,
-        'selected': selected,
-        if (custom.trim().isNotEmpty) 'custom': custom.trim(),
-      };
+    'questionId': questionId,
+    'selected': selected,
+    if (custom.trim().isNotEmpty) 'custom': custom.trim(),
+  };
 }
 
 class WorkspaceShortcut {
-  const WorkspaceShortcut({required this.name, required this.path, this.kind = ''});
+  const WorkspaceShortcut({
+    required this.name,
+    required this.path,
+    this.kind = '',
+  });
   final String name;
   final String path;
   final String kind;
@@ -775,7 +834,11 @@ class WorkspaceShortcut {
     final path = '${j['path'] ?? ''}'.trim();
     final name = '${j['name'] ?? ''}'.trim();
     if (path.isEmpty || name.isEmpty) return null;
-    return WorkspaceShortcut(name: name, path: path, kind: '${j['kind'] ?? ''}');
+    return WorkspaceShortcut(
+      name: name,
+      path: path,
+      kind: '${j['kind'] ?? ''}',
+    );
   }
 }
 
@@ -842,9 +905,18 @@ class WorkspaceDirsResult {
       parentPath: '${j['parentPath'] ?? ''}',
       canSelect: j['canSelect'] == true,
       selectReason: '${j['selectReason'] ?? ''}',
-      shortcuts: (j['shortcuts'] as List? ?? const []).map(WorkspaceShortcut.fromJson).whereType<WorkspaceShortcut>().toList(),
-      entries: (j['entries'] as List? ?? const []).map(WorkspaceDirEntry.fromJson).whereType<WorkspaceDirEntry>().toList(),
-      projects: (j['projects'] as List? ?? const []).map(ProjectOption.fromJson).whereType<ProjectOption>().toList(),
+      shortcuts: (j['shortcuts'] as List? ?? const [])
+          .map(WorkspaceShortcut.fromJson)
+          .whereType<WorkspaceShortcut>()
+          .toList(),
+      entries: (j['entries'] as List? ?? const [])
+          .map(WorkspaceDirEntry.fromJson)
+          .whereType<WorkspaceDirEntry>()
+          .toList(),
+      projects: (j['projects'] as List? ?? const [])
+          .map(ProjectOption.fromJson)
+          .whereType<ProjectOption>()
+          .toList(),
     );
   }
 }
@@ -917,7 +989,10 @@ class SessionChanges {
       project: '${j['project'] ?? ''}',
       additions: _int(j['additions']),
       deletions: _int(j['deletions']),
-      files: (j['files'] as List? ?? const []).map(ChangedFile.fromJson).whereType<ChangedFile>().toList(),
+      files: (j['files'] as List? ?? const [])
+          .map(ChangedFile.fromJson)
+          .whereType<ChangedFile>()
+          .toList(),
       truncated: j['truncated'] == true,
       reason: '${j['reason'] ?? ''}',
     );
@@ -925,7 +1000,12 @@ class SessionChanges {
 }
 
 class DeviceInfo {
-  const DeviceInfo({required this.id, this.name = '', this.createdAt = 0, this.lastSeenAt = 0});
+  const DeviceInfo({
+    required this.id,
+    this.name = '',
+    this.createdAt = 0,
+    this.lastSeenAt = 0,
+  });
   final String id;
   final String name;
   final int createdAt;
@@ -934,21 +1014,33 @@ class DeviceInfo {
   static DeviceInfo? fromJson(Object? j) {
     if (j is! Map || j['id'] is! String) return null;
     return DeviceInfo(
-        id: j['id'] as String,
-        name: '${j['name'] ?? ''}',
-        createdAt: _int(j['createdAt']),
-        lastSeenAt: _int(j['lastSeenAt']));
+      id: j['id'] as String,
+      name: '${j['name'] ?? ''}',
+      createdAt: _int(j['createdAt']),
+      lastSeenAt: _int(j['lastSeenAt']),
+    );
   }
 }
 
-/// Real-time alert emitted by the desktop by default when a connected phone is not watching that session.
+/// Real-time session or Bot alert emitted by the desktop.
 class ReminderNotice {
-  const ReminderNotice({required this.sessionId, required this.kind, this.botId = '', this.itemId = ''});
+  const ReminderNotice({
+    required this.sessionId,
+    required this.kind,
+    this.botId = '',
+    this.itemId = '',
+  });
+
+  /// May be empty for a Bot reminder; use [botId] to open the Bot instead.
   final String sessionId;
 
-  /// 'approval' | 'turnDone'
+  /// 'approval' | 'turnDone' | 'botFailure'
   final String kind;
+
+  /// Bot owning the approval or failed run, when present.
   final String botId;
+
+  /// Approval inbox item or DLQ item to locate inside the Bot.
   final String itemId;
 }
 
@@ -1019,7 +1111,8 @@ class ProjectOption {
   final String name;
   final String folder;
 
-  String get displayName => name.isNotEmpty ? name : (folder.isNotEmpty ? folder : id);
+  String get displayName =>
+      name.isNotEmpty ? name : (folder.isNotEmpty ? folder : id);
 
   static ProjectOption? fromJson(Object? j) {
     if (j is! Map || j['id'] is! String) return null;
@@ -1059,8 +1152,14 @@ class SessionRuntimes {
       projectId: '${j['projectId'] ?? ''}',
       canSwitch: j['canSwitch'] != false,
       lockReason: '${j['lockReason'] ?? ''}',
-      runtimes: (j['runtimes'] as List? ?? const []).map(RuntimeOption.fromJson).whereType<RuntimeOption>().toList(),
-      projects: (j['projects'] as List? ?? const []).map(ProjectOption.fromJson).whereType<ProjectOption>().toList(),
+      runtimes: (j['runtimes'] as List? ?? const [])
+          .map(RuntimeOption.fromJson)
+          .whereType<RuntimeOption>()
+          .toList(),
+      projects: (j['projects'] as List? ?? const [])
+          .map(ProjectOption.fromJson)
+          .whereType<ProjectOption>()
+          .toList(),
     );
   }
 }
@@ -1111,7 +1210,12 @@ class ModelOption {
     if (id.isEmpty) return null;
     final efforts = (j['efforts'] as List? ?? const [])
         .map((e) => '$e'.trim())
-        .where((e) => e.isNotEmpty && e.toLowerCase() != 'off' && e.toLowerCase() != 'none')
+        .where(
+          (e) =>
+              e.isNotEmpty &&
+              e.toLowerCase() != 'off' &&
+              e.toLowerCase() != 'none',
+        )
         .toList();
     return ModelOption(
       id: id,
@@ -1145,7 +1249,8 @@ class AccountOption {
   final bool active;
   final bool loggedIn;
 
-  String get displayLabel => label.isNotEmpty ? label : (email.isNotEmpty ? email : id);
+  String get displayLabel =>
+      label.isNotEmpty ? label : (email.isNotEmpty ? email : id);
 
   static AccountOption? fromJson(Object? j) {
     if (j is! Map || j['id'] is! String) return null;
@@ -1195,7 +1300,9 @@ class SessionModelState {
     if (modelLabel.isNotEmpty) return modelLabel;
     if (model.isNotEmpty) {
       final slash = model.indexOf('/');
-      return slash >= 0 && slash + 1 < model.length ? model.substring(slash + 1) : model;
+      return slash >= 0 && slash + 1 < model.length
+          ? model.substring(slash + 1)
+          : model;
     }
     return '';
   }
@@ -1206,13 +1313,21 @@ class SessionModelState {
       sessionId: '${j['sessionId'] ?? ''}',
       backend: '${j['backend'] ?? ''}',
       source: '${j['source'] ?? ''}',
-      availableSources: (j['availableSources'] as List? ?? const []).map((e) => '$e').where((s) => s.isNotEmpty).toList(),
+      availableSources: (j['availableSources'] as List? ?? const [])
+          .map((e) => '$e')
+          .where((s) => s.isNotEmpty)
+          .toList(),
       model: '${j['model'] ?? ''}',
       modelLabel: '${j['modelLabel'] ?? ''}',
       effort: '${j['effort'] ?? ''}',
       supportedEfforts: (j['supportedEfforts'] as List? ?? const [])
           .map((e) => '$e'.trim())
-          .where((e) => e.isNotEmpty && e.toLowerCase() != 'off' && e.toLowerCase() != 'none')
+          .where(
+            (e) =>
+                e.isNotEmpty &&
+                e.toLowerCase() != 'off' &&
+                e.toLowerCase() != 'none',
+          )
           .toList(),
       accountId: '${j['accountId'] ?? ''}',
       canSwitchModel: j['canSwitchModel'] == true,
@@ -1242,10 +1357,18 @@ class SessionModelCatalog {
     if (j is! Map) return const SessionModelCatalog();
     return SessionModelCatalog(
       state: SessionModelState.fromJson(j['state']),
-      models: (j['models'] as List? ?? const []).map(ModelOption.fromJson).whereType<ModelOption>().toList(),
+      models: (j['models'] as List? ?? const [])
+          .map(ModelOption.fromJson)
+          .whereType<ModelOption>()
+          .toList(),
       defaultModelId: '${j['defaultModelId'] ?? ''}',
-      accounts: (j['accounts'] as List? ?? const []).map(AccountOption.fromJson).whereType<AccountOption>().toList(),
-      localAuthLoggedIn: j['localAuthLoggedIn'] is bool ? j['localAuthLoggedIn'] as bool : null,
+      accounts: (j['accounts'] as List? ?? const [])
+          .map(AccountOption.fromJson)
+          .whereType<AccountOption>()
+          .toList(),
+      localAuthLoggedIn: j['localAuthLoggedIn'] is bool
+          ? j['localAuthLoggedIn'] as bool
+          : null,
       error: '${j['error'] ?? ''}',
     );
   }
@@ -1277,10 +1400,16 @@ class QuotaWindow {
         if (windowMinutes! <= 360) return zh ? '5小时' : '5h';
         if (windowMinutes! >= 7 * 24 * 60 - 120) return zh ? '每周' : 'Weekly';
       }
-      if (id.endsWith('5h') || id == 'five_hour' || id.endsWith(':primary') || id == 'primary') {
+      if (id.endsWith('5h') ||
+          id == 'five_hour' ||
+          id.endsWith(':primary') ||
+          id == 'primary') {
         return zh ? '5小时' : '5h';
       }
-      if (id.endsWith('weekly') || id == 'seven_day' || id.endsWith(':secondary') || id == 'secondary') {
+      if (id.endsWith('weekly') ||
+          id == 'seven_day' ||
+          id.endsWith(':secondary') ||
+          id == 'secondary') {
         return zh ? '每周' : 'Weekly';
       }
       return id;
@@ -1292,7 +1421,9 @@ class QuotaWindow {
     if (id == 'seven_day_opus') return zh ? 'Opus · 每周' : 'Opus · Weekly';
     if (id.startsWith('seven_day_')) {
       final pool = id.substring('seven_day_'.length);
-      final title = pool.isEmpty ? 'Claude' : '${pool[0].toUpperCase()}${pool.substring(1)}';
+      final title = pool.isEmpty
+          ? 'Claude'
+          : '${pool[0].toUpperCase()}${pool.substring(1)}';
       return '$title · ${zh ? '每周' : 'Weekly'}';
     }
     final colon = id.indexOf(':');
@@ -1315,7 +1446,9 @@ class QuotaWindow {
     final remMins = mins % 60;
     if (hours < 24) {
       return remMins > 0
-          ? (zh ? '${hours}h ${remMins}m 后重置' : 'Resets in ${hours}h ${remMins}m')
+          ? (zh
+                ? '${hours}h ${remMins}m 后重置'
+                : 'Resets in ${hours}h ${remMins}m')
           : (zh ? '${hours}h 后重置' : 'Resets in ${hours}h');
     }
     final days = hours ~/ 24;
@@ -1399,15 +1532,26 @@ QuotaEntry? _parseQuotaEntry(Object? j) {
     auth: '${j['auth'] ?? ''}',
     updatedAtMs: (j['updatedAt'] as num?)?.toDouble(),
     stale: j['stale'] == true,
-    windows: (j['windows'] as List? ?? const []).map(QuotaWindow.fromJson).whereType<QuotaWindow>().toList(),
+    windows: (j['windows'] as List? ?? const [])
+        .map(QuotaWindow.fromJson)
+        .whereType<QuotaWindow>()
+        .toList(),
   );
 }
 
 List<QuotaEntry> parseQuotaEntries(Object? raw) =>
-    (raw is List ? raw : const []).map(_parseQuotaEntry).whereType<QuotaEntry>().toList();
+    (raw is List ? raw : const [])
+        .map(_parseQuotaEntry)
+        .whereType<QuotaEntry>()
+        .toList();
 
 class QuotaToolRefresh {
-  const QuotaToolRefresh({this.state = '', this.reason = '', this.retryInSec = 0, this.stale = false});
+  const QuotaToolRefresh({
+    this.state = '',
+    this.reason = '',
+    this.retryInSec = 0,
+    this.stale = false,
+  });
   final String state;
   final String reason;
   final int retryInSec;
@@ -1463,11 +1607,15 @@ String formatTokenCount(int n) {
   if (n <= 0) return '0';
   if (n >= 1000000) {
     final v = n / 1000000.0;
-    return v >= 10 ? '${v.round()}M' : '${v.toStringAsFixed(1).replaceAll(RegExp(r'\.0$'), '')}M';
+    return v >= 10
+        ? '${v.round()}M'
+        : '${v.toStringAsFixed(1).replaceAll(RegExp(r'\.0$'), '')}M';
   }
   if (n >= 1000) {
     final v = n / 1000.0;
-    return v >= 100 ? '${v.round()}K' : '${v.toStringAsFixed(1).replaceAll(RegExp(r'\.0$'), '')}K';
+    return v >= 100
+        ? '${v.round()}K'
+        : '${v.toStringAsFixed(1).replaceAll(RegExp(r'\.0$'), '')}K';
   }
   return '$n';
 }
@@ -1476,7 +1624,9 @@ String formatContextWindow(int n) {
   if (n <= 0) return '0';
   if (n >= 1000000) {
     final v = n / 1000000.0;
-    return v == v.roundToDouble() ? '${v.round()}M' : '${v.toStringAsFixed(1).replaceAll(RegExp(r'\.0$'), '')}M';
+    return v == v.roundToDouble()
+        ? '${v.round()}M'
+        : '${v.toStringAsFixed(1).replaceAll(RegExp(r'\.0$'), '')}M';
   }
   if (n >= 1000) {
     return '${(n / 1000).round()}K';
@@ -1520,11 +1670,20 @@ class SessionContext {
   bool get isHigh => overWindow || percent >= 90;
   bool get isMid => !isHigh && percent >= 70;
 
-  static final _cjkRe = RegExp(r'[\u2e80-\u9fff\uac00-\ud7af\uff00-\uffef\u3040-\u30ff]');
-  static const _compactPrefix = 'This session is being continued from a previous conversation';
+  static final _cjkRe = RegExp(
+    r'[\u2e80-\u9fff\uac00-\ud7af\uff00-\uffef\u3040-\u30ff]',
+  );
+  static const _compactPrefix =
+      'This session is being continued from a previous conversation';
   static const _windowTiers = [128000, 200000, 256000, 400000, 1000000];
   static final _windowRules = <(RegExp, int)>[
-    (RegExp(r'\[1m\]|[-_]1m\b|gpt-4\.1|gemini|opus-5|sonnet-5', caseSensitive: false), 1000000),
+    (
+      RegExp(
+        r'\[1m\]|[-_]1m\b|gpt-4\.1|gemini|opus-5|sonnet-5',
+        caseSensitive: false,
+      ),
+      1000000,
+    ),
     (RegExp(r'claude|opus|sonnet|haiku', caseSensitive: false), 200000),
     (RegExp(r'gpt-5|codex|\bo[134]\b', caseSensitive: false), 400000),
     (RegExp(r'grok-4|grok-code|grok-3|kimi', caseSensitive: false), 256000),
@@ -1554,7 +1713,8 @@ class SessionContext {
     var start = 0;
     var compacted = false;
     for (var i = messages.length - 1; i >= 0; i--) {
-      if (messages[i].role == 'user' && messages[i].text.trimLeft().startsWith(_compactPrefix)) {
+      if (messages[i].role == 'user' &&
+          messages[i].text.trimLeft().startsWith(_compactPrefix)) {
         start = i;
         compacted = true;
         break;
@@ -1578,7 +1738,9 @@ class SessionContext {
           case 'thinking':
             thinkingTok += estimateTextTokens('${tr.detail} ${tr.output}');
           default:
-            toolsTok += estimateTextTokens('${tr.name} ${tr.title} ${tr.detail} ${tr.input} ${tr.output}');
+            toolsTok += estimateTextTokens(
+              '${tr.name} ${tr.title} ${tr.detail} ${tr.input} ${tr.output}',
+            );
         }
       }
     }
@@ -1607,12 +1769,16 @@ class SessionContext {
       }
       win = next > 0 ? next : ((used + 99999) ~/ 100000) * 100000;
     }
-    final pct = (active.isEmpty && used == 0) || win <= 0 ? 0 : ((used / win) * 100).round().clamp(0, 100);
+    final pct = (active.isEmpty && used == 0) || win <= 0
+        ? 0
+        : ((used / win) * 100).round().clamp(0, 100);
     final cats = <ContextCategory>[
       if (userTok > 0) ContextCategory(key: 'user', tokens: userTok),
-      if (assistantTok > 0) ContextCategory(key: 'assistant', tokens: assistantTok),
+      if (assistantTok > 0)
+        ContextCategory(key: 'assistant', tokens: assistantTok),
       if (toolsTok > 0) ContextCategory(key: 'tools', tokens: toolsTok),
-      if (thinkingTok > 0) ContextCategory(key: 'thinking', tokens: thinkingTok),
+      if (thinkingTok > 0)
+        ContextCategory(key: 'thinking', tokens: thinkingTok),
     ];
 
     return SessionContext(

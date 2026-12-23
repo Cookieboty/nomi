@@ -209,3 +209,72 @@ func TestCPUSince(t *testing.T) {
 		t.Fatalf("CPUSince over 50ms = %v, want 0", got)
 	}
 }
+
+func TestParsePs7ColumnsWithPgid(t *testing.T) {
+	out := "  300   100   300  2048   0:01.50 /opt/homebrew/bi /opt/homebrew/bin/node cli.js\n" +
+		"  301     1   300  4096 1-02:03:04 node worker.js\n"
+	got := ParsePs(out)
+	want := []RawProc{
+		{Pid: 300, Ppid: 100, Pgid: 300, RSS: 2048 * 1024, CPU: 1.5, Name: "bi", Cmd: "/opt/homebrew/bin/node cli.js"},
+		{Pid: 301, Ppid: 1, Pgid: 300, RSS: 4096 * 1024, CPU: 86400 + 2*3600 + 3*60 + 4, Name: "node", Cmd: "worker.js"},
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("ParsePs(7 cols) =\n%+v\nwant\n%+v", got, want)
+	}
+}
+
+func TestParseWinJsonUsesMaxWorkingSetAndPagefile(t *testing.T) {
+	got := ParseWinJson(`[{"ProcessId":20,"ParentProcessId":10,"WorkingSetSize":1048576,"PageFileUsage":20480,"Name":"node.exe","CommandLine":"node vitest"},` +
+		`{"ProcessId":21,"ParentProcessId":10,"WorkingSetSize":5000000,"PageFileUsage":1024,"Name":"go.exe","CommandLine":"go test"}]`)
+	want := []RawProc{
+		{Pid: 20, Ppid: 10, RSS: 20480 * 1024, Name: "node", Cmd: "node vitest"},
+		{Pid: 21, Ppid: 10, RSS: 5000000, Name: "go", Cmd: "go test"},
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("ParseWinJson(pagefile) =\n%+v\nwant\n%+v", got, want)
+	}
+}
+
+func TestParseLinuxProcStatAndStatus(t *testing.T) {
+	stat := "456 (node ) worker) S 123 456 456 0 -1 4194304 0 0 0 0 150 50 0 0 20 0 1 0 98765 0 0"
+	st := parseLinuxProcStat(stat)
+	if !st.OK || st.Ppid != 123 || st.Pgid != 456 || st.StartTime != 98765 || st.CPU != 2.0 {
+		t.Fatalf("parseLinuxProcStat = %+v", st)
+	}
+	status := "Name:\tnode\nVmSize:\t123456 kB\nVmRSS:\t1000 kB\nVmSwap:\t2048 kB\nThreads:\t8\n"
+	if got, want := parseLinuxProcStatusBytes(status), float64(3048*1024); got != want {
+		t.Fatalf("parseLinuxProcStatusBytes = %v, want %v", got, want)
+	}
+}
+
+func TestProcTableGroupSubtreeCatchesReparentedOrphan(t *testing.T) {
+	const mb = 1024 * 1024
+	tb := NewProcTable([]RawProc{
+		{Pid: 1, Ppid: 0, Pgid: 1, RSS: 10 * mb, Name: "launchd"},
+		// 独立进程组首进程 500（Detached/Setsid）
+		{Pid: 500, Ppid: 100, Pgid: 500, RSS: 60 * mb, Name: "codex"},
+		{Pid: 501, Ppid: 500, Pgid: 500, RSS: 40 * mb, Name: "pnpm"},
+		// 中间 shell 退出后被 PID 1 收养但仍在 PGID 500 的孤儿孙进程
+		{Pid: 502, Ppid: 1, Pgid: 500, RSS: 900 * mb, Name: "node"},
+		{Pid: 503, Ppid: 502, Pgid: 500, RSS: 100 * mb, Name: "esbuild"},
+		// 非组首进程 600（与 601 共享 pgid 6000），不应拉入 601
+		{Pid: 600, Ppid: 100, Pgid: 6000, RSS: 30 * mb, Name: "cli"},
+		{Pid: 601, Ppid: 100, Pgid: 6000, RSS: 700 * mb, Name: "unrelated"},
+	})
+	got := tb.GroupSubtree(500, nil)
+	want := []float64{500, 501, 502, 503}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("GroupSubtree(500) = %v, want %v", got, want)
+	}
+	if rss, wantRSS := tb.GroupTreeRSS(500, nil), float64(1100*mb); rss != wantRSS {
+		t.Fatalf("GroupTreeRSS(500) = %v, want %v", rss, wantRSS)
+	}
+	// 非独立进程组首进程只算自身子树，不误拉入同组无关兄弟
+	if got600 := tb.GroupSubtree(600, nil); !reflect.DeepEqual(got600, []float64{600}) {
+		t.Fatalf("GroupSubtree(600) = %v, want [600]", got600)
+	}
+	// root 已退出但仍有同 pgid 成员残留时依然可捕获
+	if gotDead := tb.GroupSubtree(999, []int{502}); !reflect.DeepEqual(gotDead, []float64{502, 503}) {
+		t.Fatalf("GroupSubtree(999, [502]) = %v, want [502 503]", gotDead)
+	}
+}
