@@ -129,8 +129,8 @@
         "@id": "https://withnomi.app/#website"
       },
       "articleSection": "角色包与接入",
-      "dateModified": "2026-11-11",
-      "wordCount": 1095
+      "dateModified": "2026-12-23",
+      "wordCount": 1096
     }
   ]
 }</script>
@@ -199,6 +199,13 @@
   },
   &quot;key&quot;: &quot;sk-…&quot;, // 必填
   &quot;models&quot;: [&quot;claude-sonnet-5-5&quot;, &quot;gpt-5&quot;], // 可选：预填的模型
+  &quot;balance&quot;: {
+    // 可选：纯声明式余额接口（url 须为公网 https 且与 urls 同源）
+    &quot;url&quot;: &quot;https://api.example.com/v1/balance&quot;,
+    &quot;mode&quot;: &quot;field&quot;,
+    &quot;valuePath&quot;: &quot;data.balance&quot;,
+    &quot;currency&quot;: &quot;USD&quot;,
+  },
 }</code></pre></div>
 <p>兼容 Cherry Studio 的扁平写法：<code>{ &quot;name&quot;, &quot;baseUrl&quot;, &quot;apiKey&quot;, &quot;type&quot;? }</code>。<code>type</code> 为 <code>anthropic</code> 时 <code>baseUrl</code> 当作 <code>messages</code>，<code>gemini</code> 当作 <code>gemini</code>，其余当作 <code>chat</code>。</p>
 <p>中转站模板示例（New API 等「聊天链接」里填）：</p>
@@ -210,6 +217,12 @@
   &quot;homepage&quot;: &quot;https://example.com&quot;,
   &quot;urls&quot;: { &quot;chat&quot;: &quot;https://api.example.com/v1&quot;, &quot;messages&quot;: &quot;https://api.example.com&quot; },
   &quot;models&quot;: [&quot;…&quot;], // 可选
+  &quot;balance&quot;: {
+    &quot;url&quot;: &quot;https://api.example.com/v1/balance&quot;,
+    &quot;mode&quot;: &quot;field&quot;,
+    &quot;valuePath&quot;: &quot;data.balance&quot;,
+    &quot;currency&quot;: &quot;USD&quot;,
+  }, // 可选，须与 issuer 或 urls 同源
   &quot;authorization_endpoint&quot;: &quot;https://example.com/nomi/authorize&quot;,
   &quot;token_endpoint&quot;: &quot;https://example.com/api/nomi/token&quot;,
 }</code></pre></div>
@@ -220,7 +233,7 @@
 <h2 id="nomi-的处理规则"><a class="anchor" href="#nomi-的处理规则" aria-hidden="true" tabindex="-1">#</a>Nomi 的处理规则</h2>
 <ul><li><strong>一律先确认</strong>：确认框显示名称、来源（A：「链接」，无法验证来源网站；B：issuer 域名）、各协议地址、打码后的 Key、模型数量；B 的第一步（打开浏览器去授权）也要确认。</li><li><strong>地址</strong>：只接受 <code>https</code>、不带用户名密码、不指向本机 / 局域网的地址（要接本机服务请在设置里手动添加）。</li><li><strong>授权网站的解析</strong>：与网关连上游同一套规则：解析到本机 / 局域网的拒绝（错误码 <code>private_host</code>），代理软件的 fake-ip（198.18.0.0/15）对域名放行；解析失败报 <code>network</code>。</li><li><strong>来源只写能核实的</strong>：方式 A 只说「网页链接，无法确认来自哪个网站」，不显示链接自带的网站名 / 主页；方式 B 写 issuer 域名（Nomi 自己连过它）。</li><li><strong>添加后补模型</strong>：链接没带模型时，保存后用刚存的 Key 检测一次，按添加时的规则启用对话模型。</li><li><strong>已存在就更新</strong>：已有第三方供应商的某个地址与链接里的相同（忽略末尾 <code>/</code>），就更新那一个：补上新 Key（已有同样的 Key 不重复加），补上没填过的协议地址和模型；否则新建。链接里的地址必须都与那个供应商已有的地址同源（协议 + 主机 + 端口）：带了别的域名就新建，只放链接里的新 Key——不然它已有的 Key 也会被发到链接新加的域名（#249）。</li><li><strong>限额</strong>：整条链接 ≤ 16 KB；名称 ≤ 64 字；Key 8–512 个可见字符；模型最多 200 个；同时等待确认的最多 5 条，10 分钟过期，同样的内容只留一条。</li><li><strong>不留痕</strong>：链接里有 Key，日志里只记链接类型，不记原文；Key 只在内核里，视图只拿到打码后的样子。</li><li><strong>冷启动</strong>：应用没开时被链接拉起，内核先把它存着，对话窗口挂载后拉取（<code>providerLink.list</code>），已开着的窗口经 <code>providerLink.changed</code> 收到。</li></ul>
 <h2 id="实现位置"><a class="anchor" href="#实现位置" aria-hidden="true" tabindex="-1">#</a>实现位置</h2>
-<ul><li>解析、校验、PKCE：<code>apps/desktop-go/internal/core/providerlink/link.go</code>；流程与状态（等待确认的链接、授权会话、读清单、换 Key）：同目录 <code>service.go</code>。宿主只把收到的 <code>nomi://</code> 链接交给它（冷启动时先存着）。</li><li>契约：<code>providerLink.list / accept / reject / connect</code>，事件 <code>providerLink.changed</code>（<code>packages/contract/src/app/shell.ts</code>），处理函数在 <code>apps/desktop-go/internal/core/shellhandlers/providerlink.go</code>。</li><li>视图：<code>packages/ai-chat/src/components/ProviderLink</code>。</li></ul>
+<ul><li>解析、校验、PKCE：<code>apps/desktop-go/internal/core/provider/providerlink/link.go</code>；流程与状态（等待确认的链接、授权会话、读清单、换 Key）：同目录 <code>service.go</code>。宿主只把收到的 <code>nomi://</code> 链接交给它（冷启动时先存着）。</li><li>契约：<code>providerLink.list / accept / reject / connect</code>，事件 <code>providerLink.changed</code>（<code>packages/contract/src/app/shell.ts</code>），处理函数在 <code>apps/desktop-go/internal/core/shellhandlers/providerlink.go</code>。</li><li>视图：<code>packages/ai-chat/src/components/ProviderLink</code>。</li></ul>
         </div>
         <p class="docs-edit"><a href="https://github.com/Cookieboty/nomi/edit/main/docs/integrations/provider-link.md" rel="noopener">在 GitHub 上编辑此页</a></p>
         <nav class="docs-pager" aria-label="上一篇 / 下一篇"><a class="prev" href="character-pack-checklist.html"><small>← 上一篇</small><span>设计师交付检查表</span></a><a class="next" href="architecture.html"><small>下一篇 →</small><span>架构概览</span></a></nav>

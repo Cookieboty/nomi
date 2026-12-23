@@ -129,8 +129,8 @@
         "@id": "https://withnomi.app/#website"
       },
       "articleSection": "Nomi",
-      "dateModified": "2026-11-11",
-      "wordCount": 2418
+      "dateModified": "2026-12-23",
+      "wordCount": 2494
     }
   ]
 }</script>
@@ -196,6 +196,7 @@
 <h2 id="工具栏"><a class="anchor" href="#工具栏" aria-hidden="true" tabindex="-1">#</a>工具栏</h2>
 <p>角色旁边的竖向工具栏：AI 对话、语音（点按静音，右键语音偏好）等常用按钮，其余在「更多」里（大小、关闭诺米、关闭应用等）。空闲时淡出，光标靠近时出现；靠近屏幕边缘会自动翻到另一侧。</p>
 <p>关闭诺米后她从桌面隐藏、不再播放语音和监听唤醒词，提醒改由 <a href="dynamic-island.html">灵动岛</a> 或系统通知送达；在「设置 → 通用 → 启动与窗口」里可以重新打开。</p>
+<p>直接关掉她的窗口（例如点窗口的关闭按钮）等同于「关闭诺米」：只会收起她，应用留在托盘，正在跑的对话、agent 与<a href="https://github.com/Cookieboty/nomi/blob/main/docs/design/mobile-control-plane.md" rel="noopener">手机控制面</a>继续工作。要退出整个应用，用托盘菜单或工具栏里的「关闭应用」。</p>
 <h2 id="大小"><a class="anchor" href="#大小" aria-hidden="true" tabindex="-1">#</a>大小</h2>
 <p>默认 50%，可调 30%–150%（以 420×450 的角色框为 100%）；小屏幕上上限会按工作区自动压低。</p>
 <div class="table"><table><thead><tr><th>入口</th><th>用法</th></tr></thead><tbody><tr><td>Ctrl / ⌘ + 滚轮</td><td>光标在角色上时按住 Ctrl（macOS 为 ⌘）滚动</td></tr><tr><td>右键菜单</td><td>在角色上右键 → 放大 / 缩小</td></tr><tr><td>设置 → 通用</td><td>「启动与窗口」里的「诺米大小」滑块与重置</td></tr></tbody></table></div>
@@ -206,7 +207,7 @@
 <h2 id="新增一个动作"><a class="anchor" href="#新增一个动作" aria-hidden="true" tabindex="-1">#</a>新增一个动作</h2>
 <ol><li>在 <code>actions.ts</code> 的 <code>ACTIONS</code> 里加一项：<code>id</code>（英文小写下划线）、<code>label</code>（界面文案 key）、<code>category</code>、<code>dur</code>、<code>trigger</code> 与轨道；中文名加到 <code>packages/i18n/src/locales/zh/ui/</code> 对应的文件，英文同步加到 <code>en</code>。</li><li>只改动作与姿态参数，不改图层、锚点或布局（品牌锁）。</li><li>在本页的表里补一行，并把上面的动作数改对：<code>packages/renderer/tests/mascot/motionDocs.test.ts</code> 会检查本页列出了每个动作的 id 和中文名。</li><li>想让它自动触发：在 <code>packages/avatar-runtime/src/expressionDirector.ts</code>（事件 → 动作）或 <code>src/rig/idleBehavior.ts</code>（空闲池）接线。</li></ol>
 <h2 id="实现"><a class="anchor" href="#实现" aria-hidden="true" tabindex="-1">#</a>实现</h2>
-<ul><li>角色引擎：<code>packages/avatar-runtime</code>（动作 <code>src/rig/actions.ts</code>，分层骨架 <code>src/layeredRig.ts</code> 供 <code>sprite</code> 模式的角色包使用）；诺米窗口：<code>packages/renderer</code>。</li><li>窗口、拖动物理与大小：<code>apps/desktop-go/internal/core/mascot</code>（<code>controller.go</code>、<code>physics.go</code>、<code>mascot_size.go</code>）。</li><li>Linux 的点击穿透用窗口形状实现；Wayland 下拿不到全局光标位置。</li></ul>
+<ul><li>角色引擎：<code>packages/avatar-runtime</code>（动作 <code>src/rig/actions.ts</code>，分层骨架 <code>src/layeredRig.ts</code> 供 <code>sprite</code> 模式的角色包使用）；诺米窗口：<code>packages/renderer</code>。</li><li>窗口、拖动物理与大小：<code>apps/desktop-go/internal/core/companion/mascot</code>（<code>controller.go</code>、<code>physics.go</code>、<code>mascot_size.go</code>）。</li><li>Linux 的点击穿透用窗口形状实现；Wayland 下拿不到全局光标位置。</li></ul>
         </div>
         <p class="docs-edit"><a href="https://github.com/Cookieboty/nomi/edit/main/docs/features/mascot.md" rel="noopener">在 GitHub 上编辑此页</a></p>
         <nav class="docs-pager" aria-label="上一篇 / 下一篇"><a class="prev" href="scheduling.html"><small>← 上一篇</small><span>日程与任务</span></a><a class="next" href="voice.html"><small>下一篇 →</small><span>语音</span></a></nav>

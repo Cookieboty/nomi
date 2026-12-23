@@ -1,6 +1,6 @@
 # 本地模型
 
-入口：「设置 → 模型与 Agents → 本地模型」，快捷键 `Ctrl/⌘+Shift+J` 直达。模型下载完之后可以完全离线使用。
+入口：「设置 → 模型与供应商 → 本机模型」，快捷键 `Ctrl/⌘+Shift+J` 直达。模型下载完之后可以完全离线使用。
 
 ## 一键运行开源小模型
 
@@ -22,4 +22,4 @@
 ## 实现
 
 - 推理服务是 llama.cpp 的 `llama-server`（MIT），只监听 `127.0.0.1` 的随机端口，以 OpenAI 兼容接口提供服务。
-- 模型目录在 `apps/desktop-go/internal/core/local/llmcatalog.go`，每项都固定文件与 SHA-256；服务在 `internal/core/local/service.go`，视图在 `packages/ai-chat/src/components/LocalPanel`。
+- 模型目录在 `apps/desktop-go/internal/core/intelligence/local/llmcatalog.go`，每项都固定文件与 SHA-256；服务在 `internal/core/intelligence/local/service.go`，视图在 `packages/ai-chat/src/components/LocalPanel`。

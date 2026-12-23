@@ -129,8 +129,8 @@
         "@id": "https://withnomi.app/#website"
       },
       "articleSection": "开发",
-      "dateModified": "2026-11-11",
-      "wordCount": 965
+      "dateModified": "2026-12-23",
+      "wordCount": 1013
     }
   ]
 }</script>
@@ -194,7 +194,7 @@
 <h2 id="加一个过程"><a class="anchor" href="#加一个过程" aria-hidden="true" tabindex="-1">#</a>加一个过程</h2>
 <ol><li>在对应域的 <code>packages/contract/src/app/&lt;域&gt;.ts</code> 里加定义（input / output schema、<code>surfaces</code>、<code>dangerous</code>）。</li><li>生成 Go 侧：<div class="code" data-lang="bash"><pre><code>pnpm --filter @nomi-ai/contract build
 node scripts/go-contract/gen.mjs          # --check 只检查（CI 在 Linux 上跑）</code></pre></div>
-<p>生成物 <code>internal/contract/gen/{procedures_gen,types_gen}.go</code>、<code>contract.schema.json</code> 勿手改。</p></li><li>在 Go 里实现：按域放在 <code>internal/core/&lt;域&gt;handlers</code>（<code>shellhandlers</code>、<code>codinghandlers</code>、<code>knowledgehandlers</code>、<code>mediahandlers</code>、 <code>mascothandlers</code>），用 <code>r.Call(name, …)</code> / <code>r.Stream(name, …)</code> 注册，在组合根（<code>main.go</code> / <code>*_wiring.go</code>）里装上。没注册的过程由 <code>internal/procs</code> 补成返回 <code>UNAVAILABLE</code> 的桩，视图总能拿到明确的错误。</li><li>视图里经 <code>api.&lt;域&gt;.&lt;过程&gt;(…)</code> 调用。只有 <code>services/api.ts</code> 建客户端、选传输（eslint 拦下其余位置）；共享包（<code>@nomi-ai/ui</code>、 <code>@nomi-ai/voice</code>）需要宿主能力时走 <code>services/hostBackends/&lt;域&gt;.ts</code> 注入。</li><li>推事件：Go 侧 <code>r.Emit(event, data)</code>（所有订阅了的窗口）或 <code>r.EmitTo(event, data, surface)</code>（只推给某个界面）；事件名先在契约里声明。</li></ol>
+<p>生成物 <code>internal/contract/gen/{procedures_gen,types_gen}.go</code>、<code>contract.schema.json</code> 勿手改。</p></li><li>在 Go 里实现：按域放在 <code>internal/core/&lt;域&gt;handlers</code>（<code>shellhandlers</code>、<code>codinghandlers</code>、<code>knowledgehandlers</code>、<code>mediahandlers</code>、 <code>mascothandlers</code>），新增过程统一使用 <code>internal/contract/gen</code> 生成的 <code>Proc*</code>（<code>CallSpec</code> / <code>StreamSpec</code>）配合 <code>contract.CallTyped</code> / <code>contract.StreamTyped</code> 注册强类型处理函数（不再新增无类型的 <code>r.Call</code> / <code>r.Stream</code>，由 <code>internal/archguard</code> 的 <code>TestNoNewUntypedContractCalls</code> 与 <code>internal/procs</code> 矩阵校验），并在组合根（<code>main.go</code> / <code>*_wiring.go</code>）里装上。没注册的过程由 <code>internal/procs</code> 补成返回 <code>UNAVAILABLE</code> 的桩，视图总能拿到明确的错误。</li><li>视图里经 <code>api.&lt;域&gt;.&lt;过程&gt;(…)</code> 调用。只有 <code>services/api.ts</code> 建客户端、选传输（eslint 拦下其余位置）；共享包（<code>@nomi-ai/ui</code>、 <code>@nomi-ai/voice</code>）需要宿主能力时走 <code>services/hostBackends/&lt;域&gt;.ts</code> 注入。</li><li>推事件：Go 侧 <code>r.Emit(event, data)</code>（所有订阅了的窗口）或 <code>r.EmitTo(event, data, surface)</code>（只推给某个界面）；事件名先在契约里声明。</li></ol>
 <h2 id="测试"><a class="anchor" href="#测试" aria-hidden="true" tabindex="-1">#</a>测试</h2>
 <ul><li><code>packages/contract/tests</code>：schema、过程表快照、WebSocket 传输、线协议。</li><li>视图里用 <code>@nomi-ai/contract/testing</code> 的 in-process 传输或 <code>packages/ai-chat/tests/helpers/fakeApi.ts</code> 的假内核。</li><li>Go 里 <code>internal/contract/*_test.go</code> 测路由、守卫与 WebSocket 握手；各 handlers 包测自己的过程。</li></ul>
         </div>
