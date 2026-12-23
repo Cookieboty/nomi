@@ -480,18 +480,18 @@ func (r *Runtime) prepare(ctx context.Context, sid string, resume bool) (*worker
 }
 func (r *Runtime) Start(ctx context.Context, q cr.RuntimeRequest, accept func(cr.Event) error) cr.SubmitResult {
 	t := &turn{
-		request:       q,
-		events:        make(chan cr.Event, 256),
-		finished:      make(chan struct{}),
+		request:             q,
+		events:              make(chan cr.Event, 256),
+		finished:            make(chan struct{}),
 		approvals:           map[string]*util.Obj{},
 		approvalTools:       map[string]string{},
 		approvalOptions:     map[string][]cr.ApprovalOption{},
 		approvalSuggestions: map[string][]any{},
 		autoApproved:        map[string]bool{},
 		tools:               map[string]bool{},
-		fgBashTasks:   map[string]bool{},
-		streamWake:    make(chan struct{}, 1),
-		startedAt:     time.Now(),
+		fgBashTasks:         map[string]bool{},
+		streamWake:          make(chan struct{}, 1),
+		startedAt:           time.Now(),
 	}
 	r.mu.Lock()
 	closed := r.closed
@@ -856,7 +856,8 @@ func (r *Runtime) Approve(ctx context.Context, a cr.ApprovalDecision) error {
 	}
 	if a.Allow {
 		answer = util.NewObj("decision", "allow", "updatedInput", input)
-		if len(sugs) > 0 && (optID == "allow_suggestions" || optID == "allow_session") {
+		// 会话授权只写入 worker 的内存。CLI 建议可能包含持久化到用户设置的规则。
+		if len(sugs) > 0 && optID == "allow_suggestions" {
 			answer.Set("updatedPermissions", sugs)
 		}
 	}
@@ -938,73 +939,4 @@ func (r *Runtime) SteerWithOptions(ctx context.Context, token cr.AttemptToken, t
 		return false, errors.New(failure)
 	}
 	return true, nil
-}
-
-func (r *Runtime) close() {
-	r.titleMu.Lock()
-	r.onTitle = nil
-	r.titleMu.Unlock()
-	r.mu.Lock()
-	r.closed = true
-	w := r.worker
-	r.mu.Unlock()
-	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
-	defer cancel()
-	_ = stop(ctx, w)
-}
-func stop(ctx context.Context, w *worker) bool {
-	if w == nil {
-		return true
-	}
-	w.mu.Lock()
-	child := w.child
-	stopped := w.stopped
-	w.mu.Unlock()
-	if stopped {
-		return true
-	}
-	w.kill()
-	var pid int
-	if child != nil {
-		pid = child.Pid
-	}
-	if pid <= 0 {
-		return true
-	}
-	closedCh := w.closed
-	exited := false
-	select {
-	case <-closedCh:
-		exited = true
-		closedCh = nil
-	default:
-	}
-	if exited && groupGone(pid) {
-		w.mu.Lock()
-		w.stopped = true
-		w.mu.Unlock()
-		return true
-	}
-	timer := time.NewTimer(2 * time.Second)
-	defer timer.Stop()
-	tick := time.NewTicker(10 * time.Millisecond)
-	defer tick.Stop()
-	for {
-		select {
-		case <-closedCh:
-			exited = true
-			closedCh = nil
-		case <-ctx.Done():
-			return false
-		case <-timer.C:
-			return false
-		case <-tick.C:
-		}
-		if exited && groupGone(pid) {
-			w.mu.Lock()
-			w.stopped = true
-			w.mu.Unlock()
-			return true
-		}
-	}
 }

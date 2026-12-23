@@ -79,6 +79,7 @@ type Registry struct {
 	permModes              func(string) []string
 	steerLookup            func(string) (bool, bool)
 	bridgesLookup          func(string, string) *cr.CapabilityBridges
+	localOnly              func() bool
 	beforeTurnCapture      func(convID, turnID, cwd string)
 	liveModes              map[string][]string
 	lastActive             map[string]time.Time
@@ -849,7 +850,10 @@ func (r *Registry) Send(ctx context.Context, id string, request cr.Request, expe
 
 	r.mu.Lock()
 	captureFn := r.beforeTurnCapture
+	localOnly := r.localOnly
 	r.mu.Unlock()
+	// CLI 与外部 agent 的最终上游无法由内核验证。API 在每次请求（含回退）时按实际接收者判断。
+	request.WithholdAgentOutput = t.Identity.DriverID != "api" && localOnly != nil && localOnly()
 	if captureFn != nil && request.MessageID != "" && t.Identity.Cwd != "" {
 		st := a.session.State()
 		if st.PermissionMode != "deny" && st.PermissionMode != "plan" {
@@ -928,6 +932,14 @@ func (r *Registry) SteerWithOptions(ctx context.Context, id string, token cr.Att
 	}
 	if !a.session.State().Capabilities.Steer {
 		return false, cr.ErrPermission
+	}
+	if opts.Silent {
+		r.mu.Lock()
+		localOnly := r.localOnly
+		r.mu.Unlock()
+		if localOnly != nil && localOnly() {
+			return false, cr.ErrPermission
+		}
 	}
 	accepted, err := a.session.SteerWithOptions(ctx, token, text, opts)
 	if err != nil {

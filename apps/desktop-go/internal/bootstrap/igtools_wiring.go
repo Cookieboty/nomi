@@ -198,26 +198,8 @@ func registerIgTools(browser igtools.AgentBrowser, r tools.Registry, profile *ai
 	}
 }
 
-// externalReadTools：输出来自用户以外来源（过往对话摘要、第三方技能包）的工具。kb_search、文件 / 浏览器工具
-// 自己在工具体里标记；MCP 工具在 extensions.withConfirm 里标记。
-var externalReadTools = map[string]bool{"memory_search": true, "skill_load": true, "skill_read_file": true, "task_recall": true, "view_image": true}
-
-// markExternalReads：这些工具成功返回后把本轮标为读过外部内容（命令自动审核据此不放行中风险命令）
 func markExternalReads(defs []tools.Definition, mark func(context.Context)) []tools.Definition {
-	for i, def := range defs {
-		if !externalReadTools[def.Name] || def.Execute == nil {
-			continue
-		}
-		inner := def.Execute
-		defs[i].Execute = func(ctx context.Context, in any, ec tools.ExecContext) (any, error) {
-			out, err := inner(ctx, in, ec)
-			if err == nil {
-				mark(ctx)
-			}
-			return out, err
-		}
-	}
-	return defs
+	return igtools.MarkExternalReads(defs, mark)
 }
 
 // desktopShellEnv = cliChildEnv：工作区命令与 agent 标签同一套环境（凭据类变量同样不继承）
@@ -271,10 +253,4 @@ func imageToolDeps(gw *gwstore.Service, imagesDir string, lib *chatassets.Librar
 	}
 }
 
-func isConversationFileTool(name string) bool {
-	switch name {
-	case "fs_list", "fs_stat", "fs_search", "fs_read_text", "fs_summarize":
-		return true
-	}
-	return false
-}
+func isConversationFileTool(name string) bool { return igtools.IsConversationFileTool(name) }

@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"strings"
 	"testing"
 	"time"
 
@@ -33,7 +34,7 @@ func (cancelableHangRuntime) Capabilities() cr.Capabilities {
 func (cancelableHangRuntime) Cancel(context.Context, cr.AttemptToken) cr.CancelResult {
 	return cr.CancelResult{Kind: cr.CancelStopped, Work: cr.Activity{Known: true}}
 }
-func (hangRuntime) Approve(context.Context, cr.ApprovalDecision) error      { return nil }
+func (hangRuntime) Approve(context.Context, cr.ApprovalDecision) error { return nil }
 
 func newHandoffRegistry(t *testing.T, id string) (*Registry, *convstore.Store) {
 	t.Helper()
@@ -266,5 +267,59 @@ func TestRecordBackgroundResultQueuesWhileBusyAndFlushesOnIdle(t *testing.T) {
 	}
 	if !found {
 		t.Fatalf("expected flushed background result in ledger, got %+v", projected(t, s, "c-res-busy"))
+	}
+}
+
+type reportRuntime struct {
+	hangRuntime
+	payload string
+	steered []string
+}
+
+func (rt *reportRuntime) Capabilities() cr.Capabilities {
+	caps := rt.hangRuntime.Capabilities()
+	caps.Steer = true
+	return caps
+}
+func (rt *reportRuntime) Start(_ context.Context, q cr.RuntimeRequest, _ func(cr.Event) error) cr.SubmitResult {
+	rt.payload = q.Payload()
+	return cr.SubmitResult{Kind: cr.SubmitAccepted}
+}
+func (rt *reportRuntime) Steer(_ context.Context, _ cr.AttemptToken, text string) (bool, error) {
+	rt.steered = append(rt.steered, text)
+	return true, nil
+}
+
+func TestLocalOnlyBlocksNativeReportButNotUserSteer(t *testing.T) {
+	const id = "c-local"
+	r, _ := newHandoffRegistry(t, id)
+	rt := &reportRuntime{}
+	r.Register("claude", func(string) (cr.Target, error) {
+		return cr.Target{
+			Runtime:  rt,
+			Identity: cr.NativeIdentity{DriverID: "claude", Transport: "fake", DriverVersion: "1", ResumeProtocol: "none", Executable: "claude", Source: "local", ConfigDir: "/tmp/cfg", Cwd: "/tmp/ws", ConfigGen: 1},
+			Env:      cr.CompatibilityKey{PermissionMode: "ask"},
+		}, nil
+	})
+	if err := r.Release(id); err != nil {
+		t.Fatal(err)
+	}
+	r.SetLocalOnly(func() bool { return true })
+	if _, committed, err := r.RecordBackgroundResult(id, BackgroundResultRecord{EntryID: "delegate-t-a", TaskID: "t", Content: "private report"}, nil); err != nil || !committed {
+		t.Fatal("append", err)
+	}
+	st, err := r.State(id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	token, err := r.Send(t.Context(), id, cr.Request{MessageID: "u1", TurnID: "t1", Text: "hello"}, st.Generation)
+	if err != nil || strings.Contains(rt.payload, "private report") || !strings.Contains(rt.payload, "hello") {
+		t.Fatalf("send: %v payload=%q", err, rt.payload)
+	}
+	if ok, err := r.SteerWithOptions(t.Context(), id, token, "private report", cr.SteerOptions{Silent: true}); ok || !errors.Is(err, cr.ErrPermission) {
+		t.Fatalf("silent: %v %v", ok, err)
+	}
+	if ok, err := r.Steer(t.Context(), id, token, "user text"); !ok || err != nil || len(rt.steered) != 1 || rt.steered[0] != "user text" {
+		t.Fatalf("user steer: %v %v %v", ok, err, rt.steered)
 	}
 }

@@ -30,15 +30,15 @@ func (s *recStdin) all() string {
 
 type recChild struct{ st *recStdin }
 
-func (c recChild) PID() int                      { return 1 }
-func (c recChild) ExitCode() *int                { return nil }
-func (c recChild) Killed() bool                  { return false }
-func (c recChild) Stdin() clisdk.StdinLike       { return c.st }
-func (c recChild) OnStdout(func(string))         {}
-func (c recChild) OnStderr(func(string))         {}
-func (c recChild) OnClose(func(*int, string))    {}
-func (c recChild) OnError(func(error))           {}
-func (c recChild) Kill(string) bool              { return true }
+func (c recChild) PID() int                   { return 1 }
+func (c recChild) ExitCode() *int             { return nil }
+func (c recChild) Killed() bool               { return false }
+func (c recChild) Stdin() clisdk.StdinLike    { return c.st }
+func (c recChild) OnStdout(func(string))      {}
+func (c recChild) OnStderr(func(string))      {}
+func (c recChild) OnClose(func(*int, string)) {}
+func (c recChild) OnError(func(error))        {}
+func (c recChild) Kill(string) bool           { return true }
 
 func TestHarnessReplyPermissionOptionCodexAndClaude(t *testing.T) {
 	o := New(Deps{
@@ -98,5 +98,27 @@ func TestHarnessReplyPermissionOptionCodexAndClaude(t *testing.T) {
 	if !strings.Contains(written, `"updatedPermissions":[{"type":"addRules"}]`) ||
 		!strings.Contains(written, `"updatedInput":{"command":"git status"}`) {
 		t.Fatalf("expected updatedPermissions/updatedInput in %s", written)
+	}
+}
+
+func TestHarnessSessionPermissionStaysInMemory(t *testing.T) {
+	o := New(Deps{Root: t.TempDir(), Home: t.TempDir(), DefaultCwd: t.TempDir(), Logger: nopLogger{}, Ports: nopPorts{}})
+	defer o.Dispose()
+	st := &recStdin{}
+	live := &claudeLiveSession{child: gate(recChild{st: st}), permTools: map[string]string{"p": "Bash"},
+		permSuggestions: map[string][]any{"p": {util.NewObj("type", "addRules", "destination", "userSettings")}}}
+	o.mu.Lock()
+	o.live.claude["cc"] = live
+	o.mu.Unlock()
+	if o.AnswerPermissionOption("cc", "p", true, nil, "deny") || st.all() != "" {
+		t.Fatal("conflicting decision must not approve or consume the request")
+	}
+	ok := o.AnswerPermissionOption("cc", "p", true, nil, "allow_session")
+	o.mu.Lock()
+	allowed := live.sessionToolAllow["Bash"]
+	delete(o.live.claude, "cc")
+	o.mu.Unlock()
+	if !ok || !allowed || strings.Contains(st.all(), "updatedPermissions") {
+		t.Fatalf("session choice should authorize in memory only, got %s", st.all())
 	}
 }

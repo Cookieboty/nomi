@@ -46,7 +46,7 @@ type Deps struct {
 
 	// 内存守护（governor.go）。Pressure：系统内存压力；Freeze / Thaw：冻结 / 恢复标签的进程树（编排器，要进 GIL，
 	// 由 wiring 包好）；ReclaimIdle：立刻回收空闲标签的进程（会话留着）
-	Pressure            func() agents.MemPressure
+	Pressure               func() agents.MemPressure
 	Freeze                 func(tabID string, pids []int, by string) bool
 	Thaw                   func(tabID string) bool
 	ReclaimIdle            func() []string

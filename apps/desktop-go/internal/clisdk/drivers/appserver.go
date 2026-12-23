@@ -49,21 +49,21 @@ type appTurn struct {
 
 // AppServerDriver：Codex app-server 会话驱动（并发安全，无全局锁）。
 type AppServerDriver struct {
-	Conn          *rpc.Connection
-	o             AppServerDriverOptions
-	hub           *clisdk.EventHub
-	mu            sync.Mutex
+	Conn             *rpc.Connection
+	o                AppServerDriverOptions
+	hub              *clisdk.EventHub
+	mu               sync.Mutex
 	perms            map[string]*util.Future[Json]
 	permOrder        []string
 	sessionElicAllow map[string]bool
 	questions        map[string]*util.Future[Json]
-	questionOrder []string
-	turn          *appTurn
-	exited        bool
-	ThreadID      *string
-	SessionTitle  string
-	Totals        *CodexTokenTotals
-	Context       Json // nil = null
+	questionOrder    []string
+	turn             *appTurn
+	exited           bool
+	ThreadID         *string
+	SessionTitle     string
+	Totals           *CodexTokenTotals
+	Context          Json // nil = null
 	// 压缩完成后还没收到新占用：旧 contextTokens 已作废。结束这一轮时在 usage 里写 contextTokens = 0，
 	// 落盘的消息就带着「压缩后大小未知」的边界，视图不会回扫到压缩前的值（#217）
 	contextStale bool
@@ -556,8 +556,6 @@ func (d *AppServerDriver) finishLocked(turn *appTurn, done any) ([]*util.Future[
 	return permFutures, qFutures, r
 }
 
-var rejectRe = regexp.MustCompile(`^reject|^decline|^deny`)
-
 // errQuestionCancelled：用户取消、停止这一轮或进程退出时，request_user_input 没有「取消」结果体，
 // 用 JSON-RPC 错误告诉 Codex 这次提问被取消了（空 answers 会让模型当成没选、继续往下做）。
 var errQuestionCancelled = errors.New("cancelled")
@@ -582,24 +580,6 @@ func (d *AppServerDriver) onRequest(method string, params Json) *util.Future[any
 		return util.RejectedFuture[any](errors.New("unsupported client method " + method))
 	}
 	return d.beginPermission(method, params, false)
-}
-
-// codexElicitationKind：请求体在 params.request 上。工具审批（codex_approval_kind）走允许 / 拒绝。
-func codexElicitationKind(params Json) (mode string, approval bool) {
-	body := params
-	if req, ok := params.Get("request").(*util.Obj); ok && req != nil &&
-		(req.Has("mode") || req.Has("requestedSchema") || req.Has("message")) {
-		body = req
-	}
-	mode, _ = body.Get("mode").(string)
-	meta, _ := body.Get("_meta").(*util.Obj)
-	if meta == nil {
-		meta, _ = body.Get("meta").(*util.Obj)
-	}
-	if meta != nil && meta.Get("codex_approval_kind") == "mcp_tool_call" {
-		approval = true
-	}
-	return mode, approval
 }
 
 func (d *AppServerDriver) beginQuestion(method string, params Json) *util.Future[any] {
@@ -635,100 +615,6 @@ func (d *AppServerDriver) beginQuestion(method string, params Json) *util.Future
 	})
 }
 
-func elicitationBodyObj(params Json) *util.Obj {
-	if params == nil {
-		return nil
-	}
-	if req, ok := params.Get("request").(*util.Obj); ok && req != nil &&
-		(req.Has("mode") || req.Has("requestedSchema") || req.Has("message")) {
-		return req
-	}
-	return params
-}
-
-func elicitationPersistAllowsAlways(params Json) bool {
-	body := elicitationBodyObj(params)
-	if body == nil {
-		return false
-	}
-	meta, _ := body.Get("_meta").(*util.Obj)
-	if meta == nil {
-		meta, _ = body.Get("meta").(*util.Obj)
-	}
-	if meta == nil {
-		return false
-	}
-	switch v := meta.Get("persist").(type) {
-	case string:
-		return strings.EqualFold(strings.TrimSpace(v), "always")
-	case []any:
-		for _, item := range v {
-			if s, ok := item.(string); ok && strings.EqualFold(strings.TrimSpace(s), "always") {
-				return true
-			}
-		}
-	}
-	return false
-}
-
-func firstAllowNetworkAmendment(params Json) Json {
-	if params == nil {
-		return nil
-	}
-	list, _ := params.Get("proposedNetworkPolicyAmendments").([]any)
-	for _, raw := range list {
-		o := util.AsObj(raw)
-		if o != nil && strings.EqualFold(util.Str(o.Get("action")), "allow") {
-			return o.Clone()
-		}
-	}
-	return nil
-}
-
-func buildCodexApprovalOptions(method string, params Json, elicitation bool) []any {
-	if elicitation {
-		opts := []any{
-			O("id", "accept", "kind", "allow_once", "name", "Allow once"),
-			O("id", "accept_session", "kind", "allow_always", "name", "Allow for this session"),
-		}
-		if elicitationPersistAllowsAlways(params) {
-			opts = append(opts, O("id", "accept_always", "kind", "allow_always", "name", "Always allow"))
-		}
-		return append(opts, O("id", "decline", "kind", "reject_once", "name", "Deny"))
-	}
-	switch method {
-	case "item/commandExecution/requestApproval":
-		opts := []any{
-			O("id", "accept", "kind", "allow_once", "name", "Allow once"),
-			O("id", "acceptForSession", "kind", "allow_always", "name", "Allow for this session"),
-		}
-		if params != nil && params.Get("proposedExecpolicyAmendment") != nil {
-			opts = append(opts, O("id", "acceptWithExecpolicyAmendment", "kind", "allow_always", "name", "Always allow similar commands"))
-		}
-		if firstAllowNetworkAmendment(params) != nil {
-			opts = append(opts, O("id", "applyNetworkPolicyAmendment", "kind", "allow_always", "name", "Always allow network host"))
-		}
-		return append(opts, O("id", "decline", "kind", "reject_once", "name", "Deny"))
-	case "item/fileChange/requestApproval":
-		return []any{
-			O("id", "accept", "kind", "allow_once", "name", "Allow once"),
-			O("id", "acceptForSession", "kind", "allow_always", "name", "Allow for this session"),
-			O("id", "decline", "kind", "reject_once", "name", "Deny"),
-		}
-	case "item/permissions/requestApproval":
-		return []any{
-			O("id", "scope_turn", "kind", "allow_once", "name", "Allow for this turn"),
-			O("id", "scope_session", "kind", "allow_always", "name", "Allow for this session"),
-			O("id", "decline", "kind", "reject_once", "name", "Deny"),
-		}
-	default:
-		return []any{
-			O("id", "accept", "kind", "allow_once", "name", "Allow once"),
-			O("id", "decline", "kind", "reject_once", "name", "Deny"),
-		}
-	}
-}
-
 func (d *AppServerDriver) beginPermission(method string, params Json, elicitation bool) *util.Future[any] {
 	summary := CodexApprovalSummary(method, params)
 	serverName := ""
@@ -738,9 +624,9 @@ func (d *AppServerDriver) beginPermission(method string, params Json, elicitatio
 		if server, ok := params.Get("serverName").(string); ok {
 			serverName = clip(strings.Join(strings.Fields(server), " "), 100)
 		}
-		elicKey = serverName + "\x00" + summary
+		elicKey = elicitationScope(params)
 		d.mu.Lock()
-		remembered := d.sessionElicAllow[elicKey]
+		remembered := elicKey != "" && d.sessionElicAllow[elicKey]
 		d.mu.Unlock()
 		if remembered {
 			return util.ResolvedFuture[any](O("action", "accept", "content", nil, "_meta", O("persist", "session")))
@@ -759,7 +645,8 @@ func (d *AppServerDriver) beginPermission(method string, params Json, elicitatio
 	}
 	d.mu.Unlock()
 
-	req := O("summary", summary, "method", method, "options", buildCodexApprovalOptions(method, params, elicitation))
+	options := buildCodexApprovalOptions(method, params, elicitation)
+	req := O("summary", summary, "method", method, "options", options)
 	if elicitation && serverName != "" {
 		req.Set("serverName", serverName)
 	}
@@ -773,7 +660,10 @@ func (d *AppServerDriver) beginPermission(method string, params Json, elicitatio
 		decision := permissionDecision(answer)
 		optionID := ""
 		if answer != nil && answer.Has("optionId") {
-			optionID = util.JSString(answer.Get("optionId"))
+			optionID, _ = answer.Get("optionId").(string)
+			if decision == "accept" && !offeredAllowOption(options, optionID) {
+				decision = "decline"
+			}
 		}
 		if method == "item/permissions/requestApproval" {
 			if decision == "accept" {
@@ -803,9 +693,11 @@ func (d *AppServerDriver) beginPermission(method string, params Json, elicitatio
 				if optionID == "accept_always" {
 					persist = "always"
 				}
-				d.mu.Lock()
-				d.sessionElicAllow[elicKey] = true
-				d.mu.Unlock()
+				if elicKey != "" {
+					d.mu.Lock()
+					d.sessionElicAllow[elicKey] = true
+					d.mu.Unlock()
+				}
 				resp.Set("_meta", O("persist", persist))
 			}
 			return resp, nil
@@ -832,26 +724,6 @@ func (d *AppServerDriver) beginPermission(method string, params Json, elicitatio
 		}
 		return O("decision", decision), nil
 	})
-}
-
-func permissionDecision(answer Json) string {
-	if answer == nil {
-		return "decline"
-	}
-	if answer.Has("optionId") {
-		if rejectRe.MatchString(util.JSString(answer.Get("optionId"))) {
-			return "decline"
-		}
-		return "accept"
-	}
-	switch answer.Get("decision") {
-	case "cancel":
-		return "cancel"
-	case "allow":
-		return "accept"
-	default:
-		return "decline"
-	}
 }
 
 func (d *AppServerDriver) deletePermLocked(id string) {

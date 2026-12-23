@@ -53,10 +53,11 @@ type govState struct {
 	auto            bool
 	level           string
 	levelSince      time.Time
-	lastReclaim     time.Time
-	lastFreeze      time.Time
-	lastAbort       time.Time
-	lastThaw        time.Time
+	lastReclaim       time.Time
+	lastFreeze        time.Time
+	lastAbort         time.Time
+	lastAbortSampleAt time.Time
+	lastThaw          time.Time
 	thawedAt        map[string]time.Time
 	prevUsage       map[string]prevSample
 	overLimitStreak map[string]int
@@ -452,12 +453,30 @@ func (s *Service) abortRunaway(now time.Time, level string, emergency bool, unit
 		return false
 	}
 	hardLimit := s.extremeMemoryLimit(limit)
-	// Warn/Critical 强制穿透缓存实时重读进程表
-	if level == agents.PressureWarn || level == agents.PressureCritical {
-		s.fresh()
+	// 接近上限时轮询间隔短于共享缓存。必须拿到新的采样才能确认又一次超限。
+	s.mu.Lock()
+	near := s.gov.nearLimit
+	s.mu.Unlock()
+	force := near || level == agents.PressureWarn || level == agents.PressureCritical
+	var mark uint64
+	if force {
+		mark = s.fresh()
 	}
 	table, _ := s.sample()
-	if table == nil {
+	s.mu.Lock()
+	verified := !force || s.okSeq > mark
+	s.mu.Unlock()
+	if !verified || table == nil || table.At.IsZero() || now.Sub(table.At) >= agents.ProcessesShareTTL {
+		return false
+	}
+	// 防止无 ReadProcsFresh 路径复用相同时间戳的缓存快照，绕过单源 streak 直接触发总预算强杀。
+	s.mu.Lock()
+	staleSample := !s.gov.lastAbortSampleAt.IsZero() && !table.At.After(s.gov.lastAbortSampleAt)
+	if !staleSample {
+		s.gov.lastAbortSampleAt = table.At
+	}
+	s.mu.Unlock()
+	if staleSample {
 		return false
 	}
 
@@ -510,14 +529,17 @@ func (s *Service) abortRunaway(now time.Time, level string, emergency bool, unit
 	for _, sm := range samples {
 		key := sm.unit.key()
 		prev, hasPrev := s.gov.prevUsage[key]
-		s.gov.prevUsage[key] = prevSample{bytes: sm.bytes, at: now}
+		if hasPrev && !table.At.After(prev.at) {
+			continue
+		}
+		s.gov.prevUsage[key] = prevSample{bytes: sm.bytes, at: table.At}
 
 		var reasonCode string
 		prio := 99
 		switch {
 		case hardLimit > 0 && sm.bytes >= hardLimit:
 			reasonCode, prio = "extreme_limit", 0
-		case limit > 0 && hasPrev && now.Sub(prev.at) <= rapidSpikeMaxGap && sm.bytes >= limit*0.75 && sm.bytes-prev.bytes >= rapidSpikeBytes:
+		case limit > 0 && hasPrev && table.At.Sub(prev.at) <= rapidSpikeMaxGap && sm.bytes >= limit*0.75 && sm.bytes-prev.bytes >= rapidSpikeBytes:
 			reasonCode, prio = "rapid_spike", 1
 		case level == agents.PressureCritical && limit > 0 && sm.bytes >= limit && sm.unit.Paused != nil && sm.unit.Paused.By == PausedByMemory:
 			reasonCode, prio = "frozen_escalation", 2

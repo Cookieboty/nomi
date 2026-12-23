@@ -146,6 +146,13 @@ func (r *Registry) SetBridgesLookup(fn func(backend, convID string) *cr.Capabili
 	r.bridgesLookup = fn
 }
 
+// SetLocalOnly supplies the live privacy setting for native conversation handoffs.
+func (r *Registry) SetLocalOnly(fn func() bool) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.localOnly = fn
+}
+
 // SetBeforeTurnCapture 注册发送用户轮次前的工作区快照钩子（失败不阻断对话）。
 func (r *Registry) SetBeforeTurnCapture(fn func(convID, turnID, cwd string)) {
 	r.mu.Lock()

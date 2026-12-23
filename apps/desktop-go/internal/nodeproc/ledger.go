@@ -9,9 +9,9 @@ import (
 )
 
 const (
-	ledgerFlushDelay    = 300 * time.Millisecond
-	crashLoopWindowMs   = 10 * 60 * 1000
-	crashLoopThreshold  = 3
+	ledgerFlushDelay   = 300 * time.Millisecond
+	crashLoopWindowMs  = 10 * 60 * 1000
+	crashLoopThreshold = 3
 )
 
 // LedgerEntry 是落盘的单个活跃托管进程记录（用于重启时核对 PID 复用并清理孤儿）。
@@ -35,6 +35,7 @@ type LedgerFile struct {
 
 // LedgerRecoveryReport 是启动恢复时的检查结果。
 type LedgerRecoveryReport struct {
+	Owned             bool // 当前实例持有此数据目录的进程账本锁
 	OrphansKilled     int
 	UncleanExit       bool
 	CrashLoopDetected bool
@@ -45,7 +46,7 @@ var (
 	ledgerPath    string
 	ledgerTimer   *time.Timer
 	ledgerHistory []int64
-	ledgerClosed  bool
+	ledgerLock    *os.File
 	ledgerWriteMu sync.Mutex
 )
 
@@ -56,57 +57,82 @@ func ConfigureLedger(path string) LedgerRecoveryReport {
 	if path == "" {
 		return report
 	}
+	// Wails 在各域装配之后才检查单实例。先独占独立的锁文件，账本本身会被原子替换。
+	ledgerWriteMu.Lock()
+	defer ledgerWriteMu.Unlock()
+	if ledgerLock != nil || os.MkdirAll(filepath.Dir(path), 0o700) != nil {
+		return report
+	}
+	lock, err := os.OpenFile(path+".lock", os.O_CREATE|os.O_RDWR, 0o600)
+	if err != nil {
+		return report
+	}
+	if !tryLockLedger(lock) {
+		_ = lock.Close()
+		return report
+	}
 	nowMs := time.Now().UnixMilli()
 	var prev LedgerFile
+	var history []int64
 	if b, err := os.ReadFile(path); err == nil && json.Unmarshal(b, &prev) == nil {
-		history := pruneCrashHistory(prev.CrashHistory, nowMs)
+		history = pruneCrashHistory(prev.CrashHistory, nowMs)
 		self := os.Getpid()
-		if !prev.CleanExit && prev.HostPid != self && len(prev.Entries) > 0 {
-			report.UncleanExit = true
-			report.OrphansKilled = killLedgerOrphans(prev.Entries, self)
-			history = append(history, nowMs)
-			if len(history) >= crashLoopThreshold {
-				report.CrashLoopDetected = true
+		// 兼容未使用锁文件的旧宿主：仅当启动时间确认仍是原宿主进程时放弃所有权；
+		// 若遇到 PID 被其他用户进程复用（EPERM 且无法读出启动时间）或旧记录缺少 HostStart，
+		// 仅跳过旧孤儿清理以避免误杀，不放弃当前实例对账本和冻结保护的所有权。
+		skipOrphanKill := false
+		if !prev.CleanExit && prev.HostPid > 1 && prev.HostPid != self && hostMayBeAlive(prev.HostPid) {
+			start := procStartToken(prev.HostPid)
+			if prev.HostStart != "" && start != "" && start == prev.HostStart {
+				_ = lock.Close()
+				return report
 			}
-		} else if !prev.CleanExit && prev.HostPid != self {
+			if prev.HostStart == "" || start == "" {
+				skipOrphanKill = true
+			}
+		}
+		if !prev.CleanExit && prev.HostPid != self && len(prev.Entries) > 0 {
+			if !skipOrphanKill {
+				report.UncleanExit = true
+				report.OrphansKilled = killLedgerOrphans(prev.Entries, self)
+				history = append(history, nowMs)
+				if len(history) >= crashLoopThreshold {
+					report.CrashLoopDetected = true
+				}
+			}
+		} else if !prev.CleanExit && prev.HostPid != self && !skipOrphanKill {
 			report.UncleanExit = true
 		}
-		ledgerMu.Lock()
-		ledgerHistory = history
-		ledgerMu.Unlock()
-	} else {
-		ledgerMu.Lock()
-		ledgerHistory = nil
-		ledgerMu.Unlock()
 	}
-
 	ledgerMu.Lock()
-	if ledgerTimer != nil {
-		ledgerTimer.Stop()
-		ledgerTimer = nil
-	}
+	ledgerHistory = history
 	ledgerPath = path
-	ledgerClosed = false
+	ledgerLock = lock
+	report.Owned = true
 	ledgerMu.Unlock()
 
-	flushLedgerNow(false)
+	flushLedgerTo(path, false)
 	return report
 }
 
 // ShutdownLedger 在宿主优雅退出时调用，停止防抖定时器并写入 CleanExit=true。
 func ShutdownLedger() {
+	ledgerWriteMu.Lock()
+	defer ledgerWriteMu.Unlock()
+	if ledgerLock == nil {
+		return
+	}
 	ledgerMu.Lock()
 	path := ledgerPath
 	if ledgerTimer != nil {
 		ledgerTimer.Stop()
 		ledgerTimer = nil
 	}
-	ledgerClosed = true
+	ledgerPath = ""
 	ledgerMu.Unlock()
-	if path == "" {
-		return
-	}
 	flushLedgerTo(path, true)
+	_ = ledgerLock.Close()
+	ledgerLock = nil
 }
 
 func pruneCrashHistory(in []int64, nowMs int64) []int64 {
@@ -155,34 +181,31 @@ func killLedgerOrphans(entries []LedgerEntry, selfPid int) int {
 
 func scheduleLedgerFlush() {
 	ledgerMu.Lock()
-	if ledgerPath == "" || ledgerClosed {
+	if ledgerPath == "" {
 		ledgerMu.Unlock()
 		return
 	}
 	if ledgerTimer == nil {
-		ledgerTimer = time.AfterFunc(ledgerFlushDelay, func() {
+		var timer *time.Timer
+		timer = time.AfterFunc(ledgerFlushDelay, func() {
+			ledgerWriteMu.Lock()
+			defer ledgerWriteMu.Unlock()
 			ledgerMu.Lock()
-			ledgerTimer = nil
-			closed := ledgerClosed
-			ledgerMu.Unlock()
-			if !closed {
-				flushLedgerNow(false)
+			if ledgerTimer != timer {
+				ledgerMu.Unlock()
+				return
 			}
+			ledgerTimer = nil
+			path := ledgerPath
+			ledgerMu.Unlock()
+			flushLedgerTo(path, false)
 		})
+		ledgerTimer = timer
 	}
 	ledgerMu.Unlock()
 }
 
-func flushLedgerNow(cleanExit bool) {
-	ledgerMu.Lock()
-	path := ledgerPath
-	ledgerMu.Unlock()
-	if path == "" {
-		return
-	}
-	flushLedgerTo(path, cleanExit)
-}
-
+// 调用方持有 ledgerWriteMu 和账本文件锁。
 func flushLedgerTo(path string, cleanExit bool) {
 	var entries []LedgerEntry
 	if !cleanExit {
@@ -202,22 +225,17 @@ func flushLedgerTo(path string, cleanExit bool) {
 			})
 		}
 	}
-	ledgerMu.Lock()
-	history := append([]int64(nil), ledgerHistory...)
-	ledgerMu.Unlock()
 	data := LedgerFile{
 		HostPid:      os.Getpid(),
 		HostStart:    procStartToken(os.Getpid()),
 		CleanExit:    cleanExit,
-		CrashHistory: history,
+		CrashHistory: ledgerHistory,
 		Entries:      entries,
 	}
 	b, err := json.Marshal(data)
 	if err != nil {
 		return
 	}
-	ledgerWriteMu.Lock()
-	defer ledgerWriteMu.Unlock()
 	dir := filepath.Dir(path)
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return

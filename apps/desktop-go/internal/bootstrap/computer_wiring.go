@@ -1,14 +1,10 @@
 package bootstrap
 
 import (
-	"bytes"
 	"context"
-	"errors"
 	"log"
 	"os"
-	"os/exec"
 	"path/filepath"
-	"runtime"
 	"strings"
 	"sync"
 
@@ -296,44 +292,14 @@ func computerMcpLaunchWithPolicy(tabID, label string, readOnly bool, policy *har
 	}
 }
 
-// runWithCliPath：带登录 shell PATH 执行命令，返回合并输出与退出码
 func runWithCliPath(ctx context.Context, argv []string) (string, int, error) {
-	cmd := exec.CommandContext(ctx, argv[0], argv[1:]...)
-	// npm.cmd / 安装命令同样不弹控制台（Computer Use 页打开时会在后台 npm view）
-	computer.HideConsole(cmd)
-	cmd.Env = usage.EnvSlice(cli.WithCliPath(nil))
-	var out bytes.Buffer
-	cmd.Stdout, cmd.Stderr = &out, &out
-	err := cmd.Run()
-	var ee *exec.ExitError
-	if errors.As(err, &ee) {
-		return out.String(), ee.ExitCode(), nil
-	}
-	if err != nil {
-		return out.String(), -1, err
-	}
-	return out.String(), 0, nil
+	return computer.RunCommandWithEnv(ctx, argv, usage.EnvSlice(cli.WithCliPath(nil)))
 }
 
-// resolveAgentDesktop：NOMI_AGENT_DESKTOP → 安装包 resources/agent-desktop/ → 用户装的（npm / brew，含 GUI 进程拿不到的 shell PATH）
 func resolveAgentDesktop() string {
-	name := "agent-desktop"
-	if runtime.GOOS == "windows" {
-		name += ".exe"
-	}
-	exists := func(p string) bool {
-		fi, err := os.Stat(p)
-		return err == nil && !fi.IsDir()
-	}
-	if p := os.Getenv("NOMI_AGENT_DESKTOP"); p != "" && exists(p) {
-		return p
-	}
-	if res := os.Getenv("NOMI_RESOURCES"); res != "" {
-		if p := filepath.Join(res, "agent-desktop", name); exists(p) {
-			return p
-		}
-	}
-	return cli.FindOnPath("agent-desktop", cli.WithCliPath(nil), "", nil)
+	return computer.ResolveBinary(func(name string) string {
+		return cli.FindOnPath(name, cli.WithCliPath(nil), "", nil)
+	})
 }
 
 // 紧急停止的系统级快捷键：别的应用在前台（正被操作）时也能按

@@ -313,6 +313,20 @@ func libuvEnv(env []string) []string {
 	return out
 }
 
+func tryLockLedger(f *os.File) bool {
+	return windows.LockFileEx(windows.Handle(f.Fd()), windows.LOCKFILE_EXCLUSIVE_LOCK|windows.LOCKFILE_FAIL_IMMEDIATELY, 0, 1, 0, &windows.Overlapped{}) == nil
+}
+
+func hostMayBeAlive(pid int) bool {
+	h, err := windows.OpenProcess(windows.PROCESS_QUERY_LIMITED_INFORMATION, false, uint32(pid))
+	if err != nil {
+		return !errors.Is(err, windows.ERROR_INVALID_PARAMETER)
+	}
+	defer windows.CloseHandle(h)
+	var status uint32
+	return windows.GetExitCodeProcess(h, &status) != nil || status == 259 // STILL_ACTIVE
+}
+
 func procPGID(int) int { return 0 }
 
 func procStartToken(pid int) string {

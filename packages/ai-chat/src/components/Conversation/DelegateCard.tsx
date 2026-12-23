@@ -769,10 +769,8 @@ const DelegateCardImpl: React.FC<{ call: ToolCall }> = ({ call }) => {
     !running && open,
   );
   const backend = effectiveBackend ?? 'claude';
-  const fallbackReply = useMemo(
-    () => (!running && open && openTab ? matchChildReplyForGoal(childMessages, v.goal) : null),
-    [running, open, openTab, childMessages, v.goal],
-  );
+  const fallbackReply =
+    !running && open && openTab ? matchChildReplyForGoal(childMessages, v.goal) : null;
   const openTranscript = openTab
     ? () => (canOpenInPane ? subagentPane!.openSubagent(openTab.id) : setDrawer(true))
     : undefined;

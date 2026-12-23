@@ -7,8 +7,8 @@ import (
 	"strings"
 	"time"
 
-	tr "github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/i18n"
 	tasks "github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/foundation/taskmodel"
+	tr "github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/i18n"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/jsutil"
 )
 

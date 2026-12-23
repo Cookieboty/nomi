@@ -5,6 +5,7 @@ import (
 	"sort"
 
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/i18n"
+	util "github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/jsutil"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/nodeproc"
 )
 
@@ -61,4 +62,50 @@ func FormatAbortMessage(u ManagedUnit, r AbortReason) string {
 		return i18n.T("electron.common.cli-aborted-memory-budget", title, FormatBytes(r.TotalBytes), FormatBytes(r.BudgetBytes))
 	}
 	return i18n.T("electron.common.cli-aborted-memory-limit", title, FormatBytes(r.UsedBytes), FormatBytes(r.LimitBytes))
+}
+
+// ExternalFromAgentState 将 agent 监视状态转为外部会话列表（仅限 file 来源）。
+func ExternalFromAgentState(st *util.Obj) []ExtSession {
+	out := []ExtSession{}
+	arr, _ := st.Get("sessions").([]any)
+	for _, x := range arr {
+		v, ok := x.(*util.Obj)
+		if !ok || v.Get("source") != "file" {
+			continue
+		}
+		str := func(k string) string { s, _ := v.Get(k).(string); return s }
+		at, _ := v.Get("mtime").(float64)
+		if at == 0 {
+			at, _ = v.Get("updatedAt").(float64)
+		}
+		e := ExtSession{ID: str("id"), Kind: str("kind"), Title: str("title"), Cwd: str("cwd"), Status: str("status"),
+			Summary: str("summary"), UpdatedAt: int64(at)}
+		if b, ok := v.Get("alive").(bool); ok {
+			e.Alive = &b
+		}
+		out = append(out, e)
+	}
+	return out
+}
+
+// TabFromObj 将编排器 ListTabs 的单项转换为看板 Tab 结构。
+func TabFromObj(t *util.Obj, pids func(string) []int, perms func(string) int, extraWait func(string) int) Tab {
+	str := func(o *util.Obj, k string) string { v, _ := o.Get(k).(string); return v }
+	num := func(o *util.Obj, k string) int64 { v, _ := o.Get(k).(float64); return int64(v) }
+	id := str(t, "id")
+	wait := 0
+	if extraWait != nil {
+		wait = extraWait(id)
+	}
+	ft := Tab{ID: id, Title: str(t, "title"), Backend: str(t, "backend"), Cwd: str(t, "cwd"), Status: str(t, "status"),
+		HasSession: str(t, "cliSessionId") != "", UpdatedAt: num(t, "updatedAt"), Pids: pids(id),
+		PendingPerms: perms(id) + wait}
+	if sp, ok := t.Get("sandboxPending").([]any); ok {
+		ft.SandboxPending = len(sp)
+	}
+	if d, ok := t.Get("delegation").(*util.Obj); ok && d.Get("by") == "nomi" && d.Get("takenOver") != true {
+		ft.Delegated, ft.CallID, ft.TaskID = true, str(d, "callId"), str(d, "taskId")
+		ft.ParentTaskID = str(d, "parentTaskId")
+	}
+	return ft
 }

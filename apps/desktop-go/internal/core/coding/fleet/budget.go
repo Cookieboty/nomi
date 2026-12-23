@@ -25,7 +25,7 @@ func (u ManagedUnit) key() string {
 
 // AbortReason 描述内存守护强杀某个托管单元的原因与现场诊断摘要。
 type AbortReason struct {
-	Code        string   // "single_limit" | "extreme_limit" | "rapid_spike" | "total_budget" | "frozen_escalation"
+	Code        string // "single_limit" | "extreme_limit" | "rapid_spike" | "total_budget" | "frozen_escalation"
 	UsedBytes   float64
 	LimitBytes  float64
 	TotalBytes  float64

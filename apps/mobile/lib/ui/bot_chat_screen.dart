@@ -960,11 +960,13 @@ class _BotChatScreenState extends State<BotChatScreen> {
           const SizedBox(height: Space.x1),
           Row(
             children: [
-              Text(
-                '${run.workflowName.isNotEmpty ? '${run.workflowName} · ' : ''}${run.stepCount} steps · ${run.durationMs}ms · ${run.totalTokens} tok',
-                style: t.caption.copyWith(color: c.textTertiary),
+              Expanded(
+                child: Text(
+                  '${run.workflowName.isNotEmpty ? '${run.workflowName} · ' : ''}${run.stepCount} steps · ${run.durationMs}ms · ${run.totalTokens} tok',
+                  style: t.caption.copyWith(color: c.textTertiary),
+                ),
               ),
-              const Spacer(),
+              const SizedBox(width: Space.x2),
               GestureDetector(
                 key: Key('bot-run-detail-${run.id}'),
                 onTap: () => unawaited(

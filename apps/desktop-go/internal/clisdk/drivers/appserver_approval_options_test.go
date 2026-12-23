@@ -1,6 +1,7 @@
 package drivers
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/jsutil"
@@ -140,5 +141,50 @@ func TestAppServerApprovalOptionsAndSessionPersist(t *testing.T) {
 	}
 	if v6, err := f6.Wait(); err != nil || getp(v6, "scope") != "session" {
 		t.Fatalf("unexpected permissions resp: %s err=%v", util.Stringify(v6), err)
+	}
+}
+
+func TestAppServerApprovalFailsClosed(t *testing.T) {
+	d := NewAppServerDriver(AppServerDriverOptions{Child: newFakeChild()})
+	var id string
+	d.On(func(e SessionEvent) { id = util.Str(e.Get("id")) })
+	for _, tc := range []struct{ decision, option, want string }{
+		{"deny", "acceptForSession", "decline"},
+		{"cancel", "accept", "cancel"},
+		{"allow", "unknown", "decline"},
+		{"allow", "decline", "decline"},
+		{"allow", "scope_session", "decline"},
+		{"allow", "acceptForSession", "acceptForSession"},
+	} {
+		f := d.onRequest("item/fileChange/requestApproval", O("reason", "edit"))
+		if !d.RespondPermission(id, O("decision", tc.decision, "optionId", tc.option)) {
+			t.Fatal("missing permission")
+		}
+		v, err := f.Wait()
+		if err != nil || getp(v, "decision") != tc.want {
+			t.Errorf("%s/%s got %s (%v), want %s", tc.decision, tc.option, util.Stringify(v), err, tc.want)
+		}
+	}
+}
+
+func TestSessionApprovalUsesUnclippedRequest(t *testing.T) {
+	d := NewAppServerDriver(AppServerDriverOptions{Child: newFakeChild()})
+	var events int
+	var id string
+	d.On(func(e SessionEvent) {
+		if e.Get("kind") == "permission" {
+			events++
+			id = util.Str(e.Get("id"))
+		}
+	})
+	for i, op := range []struct{ suffix, tool string }{{"A", "first"}, {"B", "first"}, {"B", "other"}} {
+		f := d.onRequest("mcpServer/elicitation/request", O("serverName", "demo", "mode", "form",
+			"message", strings.Repeat("x", 210)+op.suffix, "_meta", O("codex_approval_kind", "mcp_tool_call", "tool", op.tool)))
+		if events != i+1 || !d.RespondPermission(id, O("decision", "allow", "optionId", "accept_session")) {
+			t.Fatal("different request reused a grant", op)
+		}
+		if _, err := f.Wait(); err != nil {
+			t.Fatal(err)
+		}
 	}
 }

@@ -12,21 +12,21 @@ import (
 
 type noopStdin struct{}
 
-func (noopStdin) Writable() bool     { return true }
-func (noopStdin) Write(string) bool  { return true }
-func (noopStdin) End()               {}
+func (noopStdin) Writable() bool    { return true }
+func (noopStdin) Write(string) bool { return true }
+func (noopStdin) End()              {}
 
 type noopChild struct{}
 
-func (c *noopChild) PID() int                      { return 1 }
-func (c *noopChild) ExitCode() *int                { return nil }
-func (c *noopChild) Killed() bool                  { return false }
-func (c *noopChild) Stdin() clisdk.StdinLike       { return noopStdin{} }
-func (c *noopChild) OnStdout(func(string))         {}
-func (c *noopChild) OnStderr(func(string))         {}
-func (c *noopChild) OnClose(func(*int, string))    {}
-func (c *noopChild) OnError(func(error))           {}
-func (c *noopChild) Kill(string) bool              { return true }
+func (c *noopChild) PID() int                   { return 1 }
+func (c *noopChild) ExitCode() *int             { return nil }
+func (c *noopChild) Killed() bool               { return false }
+func (c *noopChild) Stdin() clisdk.StdinLike    { return noopStdin{} }
+func (c *noopChild) OnStdout(func(string))      {}
+func (c *noopChild) OnStderr(func(string))      {}
+func (c *noopChild) OnClose(func(*int, string)) {}
+func (c *noopChild) OnError(func(error))        {}
+func (c *noopChild) Kill(string) bool           { return true }
 
 func TestCodexApprovalOptionsAndOptionIDForwarding(t *testing.T) {
 	drv := drivers.NewAppServerDriver(drivers.AppServerDriverOptions{Child: &noopChild{}})

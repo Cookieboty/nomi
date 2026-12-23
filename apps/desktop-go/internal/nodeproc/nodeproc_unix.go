@@ -222,6 +222,14 @@ func JobProcessIDs(rootPid int) []int {
 	return parsePGIDPids(string(out), rootPid, os.Getpid())
 }
 
+func tryLockLedger(f *os.File) bool {
+	return syscall.Flock(int(f.Fd()), syscall.LOCK_EX|syscall.LOCK_NB) == nil
+}
+
+func hostMayBeAlive(pid int) bool {
+	return !errors.Is(syscall.Kill(pid, 0), syscall.ESRCH)
+}
+
 func procPGID(pid int) int {
 	if pid <= 1 {
 		return 0

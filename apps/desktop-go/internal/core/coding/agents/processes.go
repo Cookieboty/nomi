@@ -3,9 +3,9 @@ package agents
 // processes.go：跨平台列出本机 agent 进程（只读）。
 
 import (
-	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/procbox"
 	"context"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/cliplugins/builtin"
+	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/procbox"
 	"os"
 	"os/exec"
 	"regexp"
@@ -53,16 +53,16 @@ var (
 	reClaudePkg  = ri(`@anthropic-ai[\\/]claude-code`)
 	reClaudeTok  = tok(`claude(\.exe)?`)
 	// ChatGPT 桌面版的辅助进程路径里有「Codex Framework.framework」，不是 codex CLI
-	reCodexDesk = ri(`Codex\.app|Codex Framework\.framework`)
-	reCodexN    = ri(`^codex(\.exe)?$`)
-	reCodexPkg  = ri(`@openai[\\/]codex`)
-	reCodexTok  = tok(`codex(-[a-z0-9_-]+)?(\.exe)?`)
-	reGeminiN   = ri(`^gemini(\.exe)?$`)
-	reGeminiPkg = ri(`@google[\\/]gemini-cli`)
-	reGeminiTok = tok(`gemini(\.exe)?`)
-	reDshN      = ri(`^dsh(\.exe)?$`)
-	reDshPkg    = ri(`@deepseek-ai[\\/]dsh[\\/]`)
-	reDshTok    = tok(`dsh(\.exe)?`)
+	reCodexDesk      = ri(`Codex\.app|Codex Framework\.framework`)
+	reCodexN         = ri(`^codex(\.exe)?$`)
+	reCodexPkg       = ri(`@openai[\\/]codex`)
+	reCodexTok       = tok(`codex(-[a-z0-9_-]+)?(\.exe)?`)
+	reGeminiN        = ri(`^gemini(\.exe)?$`)
+	reGeminiPkg      = ri(`@google[\\/]gemini-cli`)
+	reGeminiTok      = tok(`gemini(\.exe)?`)
+	reDshN           = ri(`^dsh(\.exe)?$`)
+	reDshPkg         = ri(`@deepseek-ai[\\/]dsh[\\/]`)
+	reDshTok         = tok(`dsh(\.exe)?`)
 	reGrokN          = ri(`^grok(\.exe)?$`)
 	reGrokPkg        = ri(`@xai-official[\\/]grok`)
 	reGrokTok        = tok(`grok(\.exe)?`)

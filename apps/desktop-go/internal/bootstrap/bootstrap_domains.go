@@ -108,11 +108,11 @@ func (a *bootstrapApp) initDomains() {
 			}, mainchathost.Deps{Gateway: a.gatewaySvc, Accounts: harnessAccounts}, prompt)
 		},
 		DefaultBotCLI: func() *gen.BotsGenerateFromPromptInputRunner { return a.ensureBotRT().DefaultCLIRunner() },
-		UserData:     a.userData,
-		Router:       a.router,
-		Secrets:      security.NewSecretBox("extensions"),
-		OpenExternal: a.ports.OpenExternal,
-		Desktop:      knowledgehandlers.DesktopAdapter{S: a.desktopSvc},
+		UserData:      a.userData,
+		Router:        a.router,
+		Secrets:       security.NewSecretBox("extensions"),
+		OpenExternal:  a.ports.OpenExternal,
+		Desktop:       knowledgehandlers.DesktopAdapter{S: a.desktopSvc},
 		LegacyReminders: func() []tasks.LegacyReminder {
 			out := []tasks.LegacyReminder{}
 			if a.desktopSvc.Reminders == nil {

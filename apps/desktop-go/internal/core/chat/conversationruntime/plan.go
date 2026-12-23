@@ -60,6 +60,8 @@ type Lineage struct {
 // Fields Handoff/RequestBody are diagnostics, NOT additional sends. Transport
 // envelopes need their own additional bound in the eventual driver adapter.
 type Plan struct {
+	withoutAgentOutput *string // 临时派生的安全版本，仅用于无状态 API 出站过滤，不修改账本。
+
 	seal            string      // detects accidental mutation between planning and acknowledgement
 	ID              string      `json:"id"`
 	Strategy        Strategy    `json:"strategy"`
@@ -77,6 +79,15 @@ type Plan struct {
 	RequestBytes    int         `json:"requestBytes"` // len(json.Marshal(RequestBody))
 	Error           string      `json:"error,omitempty"`
 	Lineage         *Lineage    `json:"-"`
+}
+
+// WithoutAgentOutput preserves the current request and ordinary history while
+// excluding selected background reports. No parsing of user-controlled text.
+func (p Plan) WithoutAgentOutput() string {
+	if p.withoutAgentOutput == nil {
+		return p.Payload
+	}
+	return *p.withoutAgentOutput
 }
 
 // Empty reports no selected history text. Markers and the request may remain.
@@ -130,7 +141,8 @@ type PlanInput struct {
 	// HoldIDs are ledger entries kept after an explicit new-native decision
 	// following RecoveryUnknown. They stay readable for Retry but are not
 	// historical handoff unless they are the current request.
-	HoldIDs map[string]bool
+	HoldIDs             map[string]bool
+	WithholdAgentOutput bool
 	// Attachments of the current request. B1 cannot hand them to a CLI, so any
 	// attachment refuses the request before execution.
 	Attachments []string

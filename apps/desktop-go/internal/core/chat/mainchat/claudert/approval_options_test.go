@@ -34,15 +34,15 @@ func (s *capStdin) all() string {
 
 type capChild struct{ stdin *capStdin }
 
-func (c *capChild) PID() int                      { return 1 }
-func (c *capChild) ExitCode() *int                { return nil }
-func (c *capChild) Killed() bool                  { return false }
-func (c *capChild) Stdin() clisdk.StdinLike       { return c.stdin }
-func (c *capChild) OnStdout(func(string))         {}
-func (c *capChild) OnStderr(func(string))         {}
-func (c *capChild) OnClose(func(*int, string))    {}
-func (c *capChild) OnError(func(error))           {}
-func (c *capChild) Kill(string) bool              { return true }
+func (c *capChild) PID() int                   { return 1 }
+func (c *capChild) ExitCode() *int             { return nil }
+func (c *capChild) Killed() bool               { return false }
+func (c *capChild) Stdin() clisdk.StdinLike    { return c.stdin }
+func (c *capChild) OnStdout(func(string))      {}
+func (c *capChild) OnStderr(func(string))      {}
+func (c *capChild) OnClose(func(*int, string)) {}
+func (c *capChild) OnError(func(error))        {}
+func (c *capChild) Kill(string) bool           { return true }
 
 func TestClaudeRuntimeApprovalOptionsAndSessionAllow(t *testing.T) {
 	st := &capStdin{}
@@ -134,5 +134,26 @@ func TestClaudeRuntimeApprovalOptionsAndSessionAllow(t *testing.T) {
 	}
 	if !strings.Contains(st.all(), `"request_id":"req-3"`) || !strings.Contains(st.all(), `"command":"whoami"`) {
 		t.Fatalf("expected auto-allow control_response for req-3, got %s", st.all())
+	}
+}
+
+func TestClaudeSessionPermissionDestination(t *testing.T) {
+	st := &capStdin{}
+	drv := drivers.NewStreamJsonDriver(drivers.StreamJsonDriverOptions{Child: &capChild{stdin: st}})
+	tok := cr.AttemptToken{ConversationID: "review", AttemptID: "a", Generation: 1}
+	tr := &turn{
+		request:             cr.RuntimeRequest{Token: tok},
+		approvals:           map[string]*util.Obj{"r": util.NewObj()},
+		approvalTools:       map[string]string{"r": "Read"},
+		approvalOptions:     map[string][]cr.ApprovalOption{"r": {{ID: "allow_session", Kind: "allow_always"}}},
+		approvalSuggestions: map[string][]any{"r": {util.NewObj("type", "addRules", "destination", "userSettings")}},
+	}
+	w := &worker{sid: "s", permissionMode: "ask", active: tr, driver: drv}
+	r := &Runtime{worker: w}
+	if err := r.Approve(context.Background(), cr.ApprovalDecision{Token: tok, NativeSessionID: "s", ApprovalID: "r", Allow: true, OptionID: "allow_session"}); err != nil {
+		t.Fatal(err)
+	}
+	if !w.sessionToolAllow["Read"] || strings.Contains(st.all(), "updatedPermissions") {
+		t.Error("session permission should stay in memory")
 	}
 }

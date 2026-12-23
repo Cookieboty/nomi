@@ -144,7 +144,7 @@ func (o *Orchestrator) collectFrozenRecordsLocked() []frozenRecord {
 }
 
 func (o *Orchestrator) writeFrozenRecords(recs []frozenRecord) {
-	if o.d.Root == "" {
+	if o.d.Root == "" || o.d.SkipFrozenRecovery {
 		return
 	}
 	o.ioMu.Lock()

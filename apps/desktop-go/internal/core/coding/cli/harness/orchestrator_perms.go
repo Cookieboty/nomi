@@ -246,6 +246,11 @@ func (o *Orchestrator) ReplyPermissionOption(tabID, requestID string, allow bool
 		permTool = l.permTools[requestID]
 		permInput = l.permInputs[requestID]
 		permSugs = l.permSuggestions[requestID]
+		if allow && optionID != "" && optionID != "allow_once" && optionID != "allow_session" &&
+			(optionID != "allow_suggestions" || len(permSugs) == 0) {
+			o.mu.Unlock()
+			return false
+		}
 		delete(l.permTools, requestID)
 		delete(l.permInputs, requestID)
 		delete(l.permSuggestions, requestID)
@@ -269,7 +274,7 @@ func (o *Orchestrator) ReplyPermissionOption(tabID, requestID string, allow bool
 		if permInput != nil {
 			resp.Set("updatedInput", permInput)
 		}
-		if len(permSugs) > 0 && (optionID == "allow_suggestions" || optionID == "allow_session") {
+		if len(permSugs) > 0 && optionID == "allow_suggestions" {
 			resp.Set("updatedPermissions", permSugs)
 		}
 	} else {

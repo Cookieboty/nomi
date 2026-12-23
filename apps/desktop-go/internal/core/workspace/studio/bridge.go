@@ -561,7 +561,9 @@ func resolveStudioImageDataURL(svc *Service, doc StudioDocument, ref string) (st
 	}
 	if strings.HasPrefix(ref, "chat-asset://images/") {
 		file := strings.TrimPrefix(ref, "chat-asset://images/")
-		if file == "" || strings.ContainsAny(file, `/\`) || imgassets.SourceOf(file) == "" {
+		// 生成素材可跨会话复用。用户原图不属于公开素材库，插件写入的引用不能授权读取。
+		source := imgassets.SourceOf(file)
+		if file == "" || strings.ContainsAny(file, `/\`) || source == "" || source == "user" {
 			return "", ErrEscape
 		}
 		referenced := false
@@ -588,6 +590,9 @@ func resolveStudioImageDataURL(svc *Service, doc StudioDocument, ref string) (st
 		target, err := resolveInsideDocDir(imagesDir, file)
 		if err != nil {
 			return "", err
+		}
+		if filepath.Base(target) != file {
+			return "", ErrEscape
 		}
 		return readImageFileAsDataURL(target)
 	}

@@ -12,6 +12,7 @@ import (
 	"testing"
 
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/ai/bundleigbase/tools"
+	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/foundation/imgassets"
 )
 
 func makeTestPNG(t *testing.T, w, h int) []byte {
@@ -48,8 +49,11 @@ func TestArtifactImportImagesTool(t *testing.T) {
 	var canvasGot []ImportedCanvasImage
 	defs := ImportToolDefinitions(ImportToolDeps{
 		Library: lib,
-		ResolveAllowedRoots: func(context.Context, tools.ExecContext) []string {
-			return []string{workspace}
+		ResolveImagePath: func(_ context.Context, _ tools.ExecContext, path string) (string, error) {
+			if !filepath.IsLocal(path) {
+				return "", imgassets.ErrLocalImageDenied
+			}
+			return filepath.Join(workspace, path), nil
 		},
 		CanvasAvailable: func() bool { return true },
 		AddToCanvas: func(_ tools.ExecContext, _, title string, items []ImportedCanvasImage) (CanvasImportResult, error) {
@@ -79,6 +83,24 @@ func TestArtifactImportImagesTool(t *testing.T) {
 		"images": []map[string]any{{"path": outsideImg}},
 	}, ec); err == nil {
 		t.Fatal("expected outside path to be rejected")
+	}
+
+	// A file that fits the library but not Studio must fail before any asset is recorded.
+	large := filepath.Join(workspace, "large.png")
+	if err := os.WriteFile(large, makeTestPNG(t, 4, 4), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Truncate(large, imgassets.CanvasMaxBytes+1); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := exec(t.Context(), map[string]any{
+		"images":      []map[string]any{{"path": "desktop-home.png"}, {"path": "large.png"}},
+		"addToCanvas": true,
+	}, ec); err == nil || changed != 0 || len(lib.List()) != 0 {
+		t.Fatal("oversized canvas import must not partially commit")
+	}
+	if _, err := readImportImage(wsImg, 1); err == nil {
+		t.Fatal("remaining batch size must be checked before reading")
 	}
 
 	// Import valid relative path with addToCanvas=true

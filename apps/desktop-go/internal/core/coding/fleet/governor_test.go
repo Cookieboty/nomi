@@ -379,9 +379,9 @@ func TestGovernorAbortsExtremeRunawayImmediately(t *testing.T) {
 	var abortedID string
 	var abortedPids []int
 	s := New(Deps{
-		SelfPid:   100,
-		TotalMem:  func() float64 { return 16 * gib },
-		Now:       func() time.Time { return h.now },
+		SelfPid:  100,
+		TotalMem: func() float64 { return 16 * gib },
+		Now:      func() time.Time { return h.now },
 		ReadProcs: func() *agents.ProcTable {
 			pt := agents.NewProcTable([]agents.RawProc{
 				{Pid: 1, Ppid: 0, RSS: 1 * mb, Name: "launchd", Cmd: "/sbin/launchd"},
@@ -654,5 +654,78 @@ func TestGovernorBootCrashLoopHold(t *testing.T) {
 	s.SetBootCrashLoopHold(false)
 	if got := s.HoldReason(); got != "" {
 		t.Fatalf("expected hold cleared, got %q", got)
+	}
+}
+
+func TestGovernorRequiresDistinctMeasurements(t *testing.T) {
+	now := time.Now()
+	table := agents.NewProcTable([]agents.RawProc{{Pid: 555, Ppid: 123, RSS: 9 << 30}})
+	table.At = now
+	aborts := 0
+	s := New(Deps{
+		SelfPid: 123, Now: func() time.Time { return now },
+		TotalMem:            func() float64 { return 64 << 30 },
+		TabMemoryLimitBytes: func() float64 { return 8 << 30 },
+		ReadProcs:           func() *agents.ProcTable { return table },
+		Tabs:                func() []Tab { return []Tab{{ID: "demo", Status: "running", Pids: []int{555}}} },
+		Pressure: func() agents.MemPressure {
+			return agents.MemPressure{Level: agents.PressureNormal, AvailablePercent: 80}
+		},
+		AbortUnit: func(_ ManagedUnit, _ []int, r AbortReason) bool { aborts++; return true },
+	})
+	s.Govern()
+	now = now.Add(s.nextGovernInterval())
+	s.Govern()
+	if aborts != 0 {
+		t.Fatal("one cached measurement counted twice")
+	}
+	now = now.Add(s.nextGovernInterval())
+	table = agents.NewProcTable([]agents.RawProc{{Pid: 555, Ppid: 123, RSS: 9 << 30}})
+	table.At = now
+	s.Govern()
+	if aborts != 1 {
+		t.Fatal("second distinct measurement should trigger abort")
+	}
+}
+
+func TestGovernorTotalBudgetRequiresDistinctSample(t *testing.T) {
+	now := time.Now()
+	table := agents.NewProcTable([]agents.RawProc{
+		{Pid: 555, Ppid: 123, RSS: 6 << 30, Name: "codex"},
+		{Pid: 556, Ppid: 123, RSS: 6 << 30, Name: "claude"},
+	})
+	table.At = now
+	aborts := 0
+	s := New(Deps{
+		SelfPid: 123, Now: func() time.Time { return now },
+		TotalMem:               func() float64 { return 16 << 30 },
+		TabMemoryLimitBytes:    func() float64 { return 8 << 30 },
+		TotalMemoryBudgetBytes: func() float64 { return 10 << 30 },
+		ReadProcs:              func() *agents.ProcTable { return table },
+		Tabs: func() []Tab {
+			return []Tab{
+				{ID: "a", Status: "running", Pids: []int{555}},
+				{ID: "b", Status: "running", Pids: []int{556}},
+			}
+		},
+		Pressure: func() agents.MemPressure {
+			return agents.MemPressure{Level: agents.PressureWarn, AvailablePercent: 15}
+		},
+		AbortUnit: func(_ ManagedUnit, _ []int, r AbortReason) bool {
+			if r.Code == "total_budget" {
+				aborts++
+			}
+			return true
+		},
+	})
+	s.Govern()
+	if aborts != 1 {
+		t.Fatalf("first fresh sample should abort once for total_budget, got %d", aborts)
+	}
+	// 时间前进但 ReadProcs 返回同一份 table.At，绝不能重复触发 total_budget 强杀
+	now = now.Add(s.nextGovernInterval())
+	s.Govern()
+	if aborts != 1 {
+		t.Fatalf("stale cached sample must not re-trigger total_budget abort, got %d", aborts)
 	}
 }

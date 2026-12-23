@@ -570,41 +570,11 @@ const MessageInputImpl: React.FC<MessageInputProps> = ({
   const openArtifactsPicker = useCallback(() => setPicker(pickerKey), [pickerKey]);
   const openCvSettings = useCallback(() => cv.setShowSettings(true), [cv]);
   const artifactOn = Boolean(artifactChat && library?.enabled);
-  const commands = useMemo(
-    () =>
-      buildAllCommands(
-        {
-          onAttach,
-          onArtifacts: artifactOn ? openArtifactsPicker : undefined,
-          onDeliveryTarget: artifactOn ? toggleDeliveryTarget : undefined,
-          onProvidersClick,
-          onDesktopClick,
-          onHubClick,
-          onExtClick,
-          onLocalClick,
-          onSettingsClick,
-          onPluginsClick,
-          toggleKb,
-          insertAt,
-        },
-        {
-          bindings,
-          kbMode,
-          kbAvailable,
-          deliveryTarget,
-          artifactDeliveryAvailable: artifactOn,
-          cwd,
-          delegate,
-          cvReady: cv.ready,
-          cvAvailable: cv.v.available,
-          onCvSettings: openCvSettings,
-        },
-      ).filter((c) => c.show),
-    [
+  const commands = buildAllCommands(
+    {
       onAttach,
-      artifactOn,
-      openArtifactsPicker,
-      toggleDeliveryTarget,
+      onArtifacts: artifactOn ? openArtifactsPicker : undefined,
+      onDeliveryTarget: artifactOn ? toggleDeliveryTarget : undefined,
       onProvidersClick,
       onDesktopClick,
       onHubClick,
@@ -614,18 +584,21 @@ const MessageInputImpl: React.FC<MessageInputProps> = ({
       onPluginsClick,
       toggleKb,
       insertAt,
+    },
+    {
       bindings,
       kbMode,
       kbAvailable,
       deliveryTarget,
+      artifactDeliveryAvailable: artifactOn,
       cwd,
       delegate,
-      cv.ready,
-      cv.v.available,
-      openCvSettings,
-    ],
-  );
-  const uiSlash = useMemo(() => commandsToSlashCommands(commands), [commands]);
+      cvReady: cv.ready,
+      cvAvailable: cv.v.available,
+      onCvSettings: openCvSettings,
+    },
+  ).filter((c) => c.show);
+  const uiSlash = commandsToSlashCommands(commands);
   const managed = useManagedRuntime();
   const managedCommands = !onSend && managed?.isManagedActive ? managed.view?.commands : undefined;
   const managedSlash = useMemo(

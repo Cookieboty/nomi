@@ -3,6 +3,7 @@
 package mainchat
 
 import (
+	"context"
 	"encoding/json"
 	"os/exec"
 	"strings"
@@ -77,5 +78,30 @@ func TestForceAbortForMemoryKillsProcessAndReleasesHooks(t *testing.T) {
 	}
 	if st := a.session.State(); strings.Contains(strings.ToLower(string(st.Phase)), "running") {
 		t.Fatalf("session must not remain running after ForceAbortForMemory: %+v", st)
+	}
+}
+
+func TestMemoryAbortAllowsSubsequentTurn(t *testing.T) {
+	const id = "conv-review"
+	r, _ := newHandoffRegistry(t, id)
+	send := func(msg string) error {
+		st, e := r.State(id)
+		if e != nil {
+			return e
+		}
+		_, e = r.Send(context.Background(), id, cr.Request{MessageID: msg, TurnID: "t" + msg, Text: msg}, st.Generation)
+		return e
+	}
+	if err := send("first"); err != nil {
+		t.Fatal(err)
+	}
+	if !r.ForceAbortForMemory(id, nil, "test limit") {
+		t.Fatal("abort failed")
+	}
+	if err := r.Resolve(id, "abandon", true, nil); err != nil {
+		t.Fatal("resolve", err)
+	}
+	if err := send("second"); err != nil {
+		t.Error("new turn after user recovery", err)
 	}
 }

@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"math/rand/v2"
 	"os"
 	"path/filepath"
@@ -18,7 +19,10 @@ import (
 	util "github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/jsutil"
 )
 
-const maxImportBatch = 40
+const (
+	maxImportBatch      = 40
+	maxImportBatchBytes = 64 << 20 // 保留整批校验后才写入，限制暂存的原图总大小。
+)
 
 // ImportedCanvasImage describes one imported image ready to be attached to a Studio canvas.
 type ImportedCanvasImage struct {
@@ -44,10 +48,10 @@ type CanvasImportResult struct {
 
 // ImportToolDeps configures the artifact_import_images tool shared by Nomi API and nomi-context MCP.
 type ImportToolDeps struct {
-	Library             *Library
-	ResolveAllowedRoots func(ctx context.Context, ec tools.ExecContext) []string
-	AddToCanvas         func(ec tools.ExecContext, docID, title string, items []ImportedCanvasImage) (CanvasImportResult, error)
-	CanvasAvailable     func() bool
+	Library          *Library
+	ResolveImagePath func(ctx context.Context, ec tools.ExecContext, path string) (string, error)
+	AddToCanvas      func(ec tools.ExecContext, docID, title string, items []ImportedCanvasImage) (CanvasImportResult, error)
+	CanvasAvailable  func() bool
 }
 
 type importImageItem struct {
@@ -106,82 +110,30 @@ func sourceForProvider(p *tools.ToolCallProvider) string {
 	return "nomi"
 }
 
-func canonicalAllowedRoots(raw []string) []string {
-	out := make([]string, 0, len(raw))
-	seen := map[string]bool{}
-	for _, dir := range raw {
-		d := strings.TrimSpace(dir)
-		if d == "" {
-			continue
-		}
-		abs, err := filepath.Abs(d)
-		if err != nil {
-			continue
-		}
-		real, err := filepath.EvalSymlinks(abs)
-		if err != nil {
-			continue
-		}
-		clean := filepath.Clean(real)
-		if !seen[clean] {
-			seen[clean] = true
-			out = append(out, clean)
-		}
+// Only open the broker-approved real path. Bound the allocation by both the
+// per-file and remaining batch limits, even if a file grows during import.
+func readImportImage(path string, limit int64) ([]byte, error) {
+	info, err := os.Lstat(path)
+	if err != nil || !info.Mode().IsRegular() {
+		return nil, imgassets.ErrLocalImageDenied
 	}
-	return out
-}
-
-func isWithinRoot(target, root string) bool {
-	if target == root {
-		return true
+	if info.Size() <= 0 || info.Size() > limit {
+		return nil, fmt.Errorf("image size %d exceeds remaining limit %d bytes", info.Size(), limit)
 	}
-	return strings.HasPrefix(target, root+string(filepath.Separator))
-}
-
-func resolveSafeImagePath(rawPath string, roots []string) (string, string, error) {
-	if len(roots) == 0 {
-		return "", "", imgassets.ErrLocalImageDenied
-	}
-	s := strings.TrimSpace(rawPath)
-	if s == "" || strings.ContainsRune(s, '\x00') {
-		return "", "", imgassets.ErrLocalImageDenied
-	}
-	candidate := s
-	if p, ok := imgassets.LocalImagePath(s); ok {
-		candidate = p
-	} else if !filepath.IsAbs(s) {
-		candidate = filepath.Join(roots[0], filepath.FromSlash(s))
-	} else {
-		candidate = filepath.Clean(s)
-	}
-	ext := strings.ToLower(filepath.Ext(candidate))
-	mime, ok := importMimeByExt[ext]
-	if !ok {
-		return "", "", fmt.Errorf("unsupported image extension %q", ext)
-	}
-	real, err := filepath.EvalSymlinks(candidate)
+	f, err := os.Open(path)
 	if err != nil {
-		return "", "", err
+		return nil, err
 	}
-	real = filepath.Clean(real)
-	allowed := false
-	for _, root := range roots {
-		if isWithinRoot(real, root) {
-			allowed = true
-			break
-		}
+	defer f.Close()
+	st, err := f.Stat()
+	if err != nil || !os.SameFile(st, info) || st.Size() != info.Size() {
+		return nil, imgassets.ErrLocalImageDenied
 	}
-	if !allowed {
-		return "", "", fmt.Errorf("%w: path is outside allowed workspace directories", imgassets.ErrLocalImageDenied)
+	data := make([]byte, st.Size())
+	if _, err := io.ReadFull(f, data); err != nil {
+		return nil, err
 	}
-	st, err := os.Stat(real)
-	if err != nil || !st.Mode().IsRegular() {
-		return "", "", imgassets.ErrLocalImageDenied
-	}
-	if st.Size() <= 0 || st.Size() > imgassets.ImportMaxBytes {
-		return "", "", fmt.Errorf("image size %d exceeds limit %d bytes", st.Size(), imgassets.ImportMaxBytes)
-	}
-	return real, mime, nil
+	return data, nil
 }
 
 func decodeImportArgs(in any) (importImagesArgs, error) {
@@ -208,13 +160,13 @@ func decodeImportArgs(in any) (importImagesArgs, error) {
 
 // ImportToolDefinitions returns the controlled artifact_import_images AI tool definition.
 func ImportToolDefinitions(deps ImportToolDeps) []tools.Definition {
-	if deps.Library == nil {
+	if deps.Library == nil || deps.ResolveImagePath == nil {
 		return nil
 	}
 	return []tools.Definition{
 		{
 			Name:           "artifact_import_images",
-			Description:    "Import generated local image files (.png/.jpg/.jpeg/.webp/.gif) from the workspace into the Nomi Artifact Library, bound to the current conversation and project. Set addToCanvas=true to also arrange them onto a Spatial Canvas (ui-canvas) for side-by-side review. Never write directly to Nomi application data directories.",
+			Description:    "Import generated local image files (.png/.jpg/.jpeg/.webp/.gif) from the workspace into the Nomi Artifact Library, bound to the current conversation and project. Limit each batch to 64 MiB total, with at most 20 MiB per file (16 MiB for canvas). Set addToCanvas=true to also arrange them onto a Spatial Canvas (ui-canvas) for side-by-side review. Never write directly to Nomi application data directories.",
 			DangerousUnset: true,
 			Input:          importSchemaObj(),
 			Execute: func(ctx context.Context, in any, ec tools.ExecContext) (any, error) {
@@ -229,15 +181,12 @@ func ImportToolDefinitions(deps ImportToolDeps) []tools.Definition {
 				if len(args.Images) == 0 || len(args.Images) > maxImportBatch {
 					return nil, fmt.Errorf("images must contain between 1 and %d entries", maxImportBatch)
 				}
-				var rawRoots []string
-				if deps.ResolveAllowedRoots != nil {
-					rawRoots = deps.ResolveAllowedRoots(ctx, ec)
+				toCanvas := args.AddToCanvas && deps.AddToCanvas != nil && (deps.CanvasAvailable == nil || deps.CanvasAvailable())
+				fileLimit := int64(imgassets.ImportMaxBytes)
+				if toCanvas {
+					fileLimit = min(fileLimit, imgassets.CanvasMaxBytes)
 				}
-				roots := canonicalAllowedRoots(rawRoots)
-				if len(roots) == 0 {
-					return nil, fmt.Errorf("%w: no authorized workspace directory found", imgassets.ErrLocalImageDenied)
-				}
-
+				remaining := int64(maxImportBatchBytes)
 				lib := deps.Library
 				if err := os.MkdirAll(lib.imagesDir(), 0o700); err != nil {
 					return nil, err
@@ -261,17 +210,26 @@ func ImportToolDefinitions(deps ImportToolDeps) []tools.Definition {
 				}
 				prepared := make([]preparedImg, 0, len(args.Images))
 				for _, item := range args.Images {
-					realPath, mime, err := resolveSafeImagePath(item.Path, roots)
+					if err := ctx.Err(); err != nil {
+						return nil, err
+					}
+					path := strings.TrimSpace(item.Path)
+					if local, ok := imgassets.LocalImagePath(path); ok {
+						path = local
+					}
+					mime, ok := importMimeByExt[strings.ToLower(filepath.Ext(path))]
+					if !ok {
+						return nil, fmt.Errorf("unsupported image extension %q", filepath.Ext(path))
+					}
+					realPath, err := deps.ResolveImagePath(ctx, ec, path)
 					if err != nil {
 						return nil, fmt.Errorf("image %q rejected: %w", item.Path, err)
 					}
-					data, err := os.ReadFile(realPath)
+					data, err := readImportImage(realPath, min(fileLimit, remaining))
 					if err != nil {
-						return nil, err
+						return nil, fmt.Errorf("image %q rejected: %w", item.Path, err)
 					}
-					if len(data) == 0 || len(data) > imgassets.ImportMaxBytes {
-						return nil, fmt.Errorf("image %q size out of bounds", item.Path)
-					}
+					remaining -= int64(len(data))
 					if !ImageMagicMatches(mime, data) {
 						return nil, fmt.Errorf("image %q content does not match %s", item.Path, mime)
 					}
@@ -307,7 +265,7 @@ func ImportToolDefinitions(deps ImportToolDeps) []tools.Definition {
 					var f *os.File
 					for range 8 {
 						file = srcPrefix + "-" + strconv.FormatInt(time.Now().UnixMilli(), 36) + "-" +
-							strconv.FormatUint(rand.Uint64(), 36)[:6] + "." + ext
+							strconv.FormatUint(rand.Uint64(), 36) + "." + ext
 						dest = filepath.Join(lib.imagesDir(), file)
 						f, err = os.OpenFile(dest, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
 						if err == nil {
@@ -368,7 +326,7 @@ func ImportToolDefinitions(deps ImportToolDeps) []tools.Definition {
 					"importedCount": len(importedSummary),
 					"images":        importedSummary,
 				}
-				if args.AddToCanvas && deps.AddToCanvas != nil && (deps.CanvasAvailable == nil || deps.CanvasAvailable()) {
+				if toCanvas {
 					cr, err := deps.AddToCanvas(ec, strings.TrimSpace(args.DocID), strings.TrimSpace(args.CanvasTitle), canvasItems)
 					if err != nil {
 						res["canvasError"] = err.Error()

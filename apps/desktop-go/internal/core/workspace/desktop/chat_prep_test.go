@@ -63,3 +63,64 @@ func TestApplyConversationWorkspaceProjectOnly(t *testing.T) {
 		t.Errorf("unknown project should drop cwd/projectId: %v", extra)
 	}
 }
+
+func TestManagedHistoryRechecksOverridesAndFallbacks(t *testing.T) {
+	prep := ChatPrep{
+		ProviderFor: func(role Role) *Provider { return &Provider{ID: role, Local: role == "chat"} },
+		ReceiverOf:  func(id, _ string) *Provider { return &Provider{ID: id, Local: id == "local"} },
+		CheckSend: func(p *Provider, _ context.Context, _ string) string {
+			if p.Local {
+				return ""
+			}
+			return "user_denied"
+		},
+	}
+	for _, tc := range []struct{ provider, model, want string }{
+		{"", "", "history and request"},
+		{"", "remote/model", "request"},
+		{"remote", "", "request"},
+		{"local", "", "history and request"},
+	} {
+		m := ManagedUserMessage("history and request", "request")
+		opts := map[string]any{"role": "chat", "provider": tc.provider, "model": tc.model, "messages": []any{m}}
+		if err := prep.PrepareChat(opts, "agentStream", nil); err != nil {
+			t.Fatal(err)
+		}
+		if m["content"] != tc.want || m["managedAgentHistory"] != nil {
+			t.Errorf("%+v got %v", tc, m)
+		}
+	}
+}
+
+func TestManagedHistoryRespectsAfterWorkspaceAndRole(t *testing.T) {
+	prep := ChatPrep{
+		ProviderFor: func(role Role) *Provider { return &Provider{ID: role, Local: role == "chat"} },
+		ReceiverOf:  func(id, _ string) *Provider { return &Provider{ID: id, Local: id == "local"} },
+		CheckSend: func(p *Provider, _ context.Context, _ string) string {
+			if p.Local {
+				return ""
+			}
+			return "local_only"
+		},
+	}
+	// agent-tools 指向远程模型而 chat 指向本地模型：必须按 agent-tools 判定为不可外发
+	m1 := ManagedUserMessage("history and request", "request")
+	if err := prep.PrepareChat(map[string]any{"role": "agent-tools", "messages": []any{m1}}, "agentStream", nil); err != nil {
+		t.Fatal(err)
+	}
+	if m1["content"] != "request" {
+		t.Fatalf("expected agent-tools remote role to withhold history, got %v", m1["content"])
+	}
+	// AfterWorkspace 把 provider 改成远程：prepareAgentHistory 必须在其后执行并拦截
+	prep.AfterWorkspace = func(opts map[string]any, _ string) error {
+		opts["provider"] = "remote"
+		return nil
+	}
+	m2 := ManagedUserMessage("history and request", "request")
+	if err := prep.PrepareChat(map[string]any{"role": "chat", "messages": []any{m2}}, "stream", nil); err != nil {
+		t.Fatal(err)
+	}
+	if m2["content"] != "request" {
+		t.Fatalf("expected AfterWorkspace provider override to withhold history, got %v", m2["content"])
+	}
+}

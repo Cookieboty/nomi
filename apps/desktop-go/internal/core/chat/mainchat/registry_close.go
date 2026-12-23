@@ -50,13 +50,16 @@ func releaseHooksParallel(id string, hooks []func(string)) {
 }
 
 func (r *Registry) Release(id string) error {
-	return r.release(id, nil, time.Time{})
+	return r.release(id, nil, time.Time{}, "")
 }
 
-func (r *Registry) release(id string, expected *actor, cutoff time.Time) error {
+func (r *Registry) release(id string, expected *actor, cutoff time.Time, reason string) error {
+	if reason == "" {
+		reason = "application owner released; no automatic replay"
+	}
 	for {
 		r.mu.Lock()
-		if expected != nil && (r.actors[id] != expected || r.lastActive[id].After(cutoff) || r.closed) {
+		if expected != nil && (r.actors[id] != expected || (!cutoff.IsZero() && r.lastActive[id].After(cutoff)) || r.closed) {
 			r.mu.Unlock()
 			return cr.ErrBusy
 		}
@@ -97,8 +100,8 @@ func (r *Registry) release(id string, expected *actor, cutoff time.Time) error {
 			lookupEntry.cancel()
 		}
 		if a != nil {
+			a.session.Interrupt(reason)
 			a.cancel()
-			a.session.Interrupt("application owner released; no automatic replay")
 			_ = a.lease.Close()
 		}
 		releaseHooksParallel(id, hooks)
@@ -169,7 +172,7 @@ func (r *Registry) ReclaimIdle(maxIdle time.Duration) []string {
 				break
 			}
 		}
-		if idle && r.release(c.id, c.actor, now.Add(-maxIdle)) == nil {
+		if idle && r.release(c.id, c.actor, now.Add(-maxIdle), "") == nil {
 			released = append(released, c.id)
 		}
 		c.actor.admission.Unlock()

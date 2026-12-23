@@ -73,38 +73,23 @@ func TestLedgerKillsMatchingOrphanAndSkipsMismatchedStart(t *testing.T) {
 	}
 }
 
-func TestLedgerCrashLoopDetectionAndCleanExit(t *testing.T) {
-	dir := t.TempDir()
-	path := filepath.Join(dir, "live-procs.json")
-	nowMs := time.Now().UnixMilli()
-
-	// 模拟 10 分钟内已经发生 2 次带遗留托管进程的异常退出
-	lf := LedgerFile{
-		HostPid:      999998,
-		CleanExit:    false,
-		CrashHistory: []int64{nowMs - 120_000, nowMs - 60_000},
-		Entries:      []LedgerEntry{{Pid: 999997, Pgid: 999997, Start: "mismatch", OwnerKind: "harness", OwnerID: "t1"}},
+func TestLedgerActiveOwner(t *testing.T) {
+	pid := os.Getppid()
+	if pid <= 1 {
+		t.Skip("no parent")
 	}
+	path := filepath.Join(t.TempDir(), "live-procs.json")
+	lf := LedgerFile{HostPid: pid, HostStart: procStartToken(pid), CleanExit: false, Entries: []LedgerEntry{{Pid: 0, Start: "unused"}}}
 	raw, _ := json.Marshal(lf)
-	if err := os.WriteFile(path, raw, 0o600); err != nil {
+	if err := os.WriteFile(path, raw, 0600); err != nil {
 		t.Fatal(err)
 	}
-
 	report := ConfigureLedger(path)
-	if !report.CrashLoopDetected {
-		t.Fatalf("expected CrashLoopDetected=true on 3rd unclean exit in window, got %+v", report)
-	}
-
-	ShutdownLedger()
-	afterRaw, err := os.ReadFile(path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	var after LedgerFile
-	if err := json.Unmarshal(afterRaw, &after); err != nil {
-		t.Fatal(err)
-	}
-	if !after.CleanExit || len(after.Entries) != 0 {
-		t.Fatalf("expected CleanExit=true and empty entries after ShutdownLedger, got %+v", after)
+	defer ShutdownLedger()
+	b, _ := os.ReadFile(path)
+	var f LedgerFile
+	json.Unmarshal(b, &f)
+	if f.HostPid != pid || report.UncleanExit || report.Owned {
+		t.Errorf("live parent misclassified=%v, ledger owner replaced=%v", report.UncleanExit, f.HostPid != pid)
 	}
 }

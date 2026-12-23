@@ -242,7 +242,7 @@ func wireCoding(router *contract.Router, userData string, conv *convstore.Store,
 			return externalGitRepoBusy(realGitRoot, callerConvID, "", parentTaskID)
 		},
 		// 内存守护正扣着新的 agent 时：同步委派等缓解（后台 Nomi 里）或改成后台委派（前台对话里）
-		MemoryCritical:           fleetHolding,
+		MemoryCritical: fleetHolding,
 		// ConvBridge：Bot 委派可见 Nomi 会话桥接
 		ConvBridge: botrt.NewConvBridge(userData, conv, router, func(convID string) bool {
 			if mc := worktreeMainchatRef.Load(); mc != nil {

@@ -16,6 +16,9 @@ import (
 // ImportMaxBytes = ASSET_IMPORT_MAX_BYTES：用户发送的原图上限（解码后）
 const ImportMaxBytes = 20 * 1024 * 1024
 
+// CanvasMaxBytes is the per-file limit shared by Studio and canvas imports.
+const CanvasMaxBytes = 16 << 20
+
 // LocalImageMaxBytes：本机图片的大小上限
 const LocalImageMaxBytes = 10 << 20
 

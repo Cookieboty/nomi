@@ -5,6 +5,10 @@ All notable changes to Nomi. Generated from [changesets](.changeset/) by
 
 ## Unreleased
 
+### Fixes
+
+- **desktop:** 区分会话授权和永久授权，尊重明确拒绝、仅本地发送和受保护目录设置。修复内存守护重复计算超限、重复启动误清理进程和任务中断后无法继续对话的问题。
+
 ### Maintenance
 
 - **release:** empty changeset after archiving 2.6.7

@@ -432,7 +432,7 @@ void main() {
         final s = S.forLocale(Locale(language));
         expect(find.text(s.liveBotFailureAlert), findsOneWidget);
         await t.tap(find.byKey(const Key('live-reminder-view')));
-        await settle(t);
+        await t.pumpAndSettle();
         expect(find.byKey(const Key('bot-dlq-screen')), findsOneWidget);
         expect(
           t.widget<BotDlqScreen>(find.byType(BotDlqScreen)).initialItemId,
@@ -469,7 +469,7 @@ void main() {
         findsOneWidget,
       );
       await t.tap(find.byKey(const Key('live-reminder-view')));
-      await settle(t);
+      await t.pumpAndSettle();
       expect(find.byKey(const Key('bot-approval-card-in2')), findsOneWidget);
       h.server.push('session.reminder', {
         'kind': 'botFailure',
@@ -479,7 +479,7 @@ void main() {
       });
       await settle(t);
       await t.tap(find.byKey(const Key('live-reminder-view')));
-      await settle(t);
+      await t.pumpAndSettle();
       expect(find.byKey(const Key('bot-chat-screen-b1')), findsOneWidget);
       expect(find.byKey(const Key('bot-dlq-screen')), findsNothing);
       expect(find.byKey(const Key('session-screen-c:b')), findsNothing);

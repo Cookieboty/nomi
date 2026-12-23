@@ -71,19 +71,26 @@ func TestResolveStudioImageDataURL(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(chatImgDir, "nomi-other.png"), pngBytes, 0o600); err != nil {
 		t.Fatal(err)
 	}
+	if err := os.WriteFile(filepath.Join(chatImgDir, "user-private.png"), pngBytes, 0o600); err != nil {
+		t.Fatal(err)
+	}
 	if _, err := resolveStudioImageDataURL(svc, doc, "chat-asset://images/nomi-other.png"); err == nil {
 		t.Fatal("expected unreferenced chat-asset rejection")
 	}
 	doc, _, err = svc.UpsertItems(UpsertItemsInput{
 		DocID: doc.ID,
 		Items: []UpsertItemSpec{{
-			Title:       "ChatImg",
-			ContentType: "image",
-			Payload:     "chat-asset://images/nomi-ref.png",
+			Title:        "ChatImg",
+			ContentType:  "image",
+			Payload:      "chat-asset://images/nomi-ref.png",
+			ThumbnailRef: "chat-asset://images/user-private.png",
 		}},
 	})
 	if err != nil {
 		t.Fatal(err)
+	}
+	if _, err := resolveStudioImageDataURL(svc, doc, "chat-asset://images/user-private.png"); err == nil {
+		t.Fatal("a document reference cannot authorize access to private uploads")
 	}
 	chatDataURL, err := resolveStudioImageDataURL(svc, doc, "chat-asset://images/nomi-ref.png")
 	if err != nil || !strings.HasPrefix(chatDataURL, "data:image/png;base64,") {

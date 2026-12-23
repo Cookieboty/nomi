@@ -1,6 +1,8 @@
 package mainchat
 
 import (
+	"time"
+
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/nodeproc"
 )
 
@@ -21,20 +23,11 @@ func (r *Registry) ForceAbortForMemory(convID string, pids []int, reason string)
 	}
 	r.mu.Lock()
 	a := r.actors[convID]
-	var hooks []func(string)
-	for _, release := range r.releases {
-		if release != nil {
-			hooks = append(hooks, release)
-		}
-	}
 	r.mu.Unlock()
-
-	if a == nil {
+	// 被取消的 actor 不能继续接收新消息。完整释放租约，下一次访问从检查点恢复。
+	if a == nil || r.release(convID, a, time.Time{}, reason) != nil {
 		return killed > 0
 	}
-	a.cancel()
-	a.session.Interrupt(reason)
-	releaseHooksParallel(convID, hooks)
 	r.changed(convID)
 	return true
 }
