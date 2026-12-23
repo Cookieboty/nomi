@@ -55,7 +55,14 @@ it.each([false, true])(
       screen.getByRole('link', { name: 'Web' }).getAttribute('data-resource-preview'),
     ).toBeNull();
     // No fork-only provenance fields or changes to the persisted upstream result protocol.
-    expect(Object.keys(saved).sort()).toEqual(['content', 'id', 'origin', 'role', 'timestamp']);
+    expect(Object.keys(saved).sort()).toEqual([
+      'content',
+      'handoffResultTaskId',
+      'id',
+      'origin',
+      'role',
+      'timestamp',
+    ]);
   },
 );
 

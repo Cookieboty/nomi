@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/foundation/outcap"
+	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/nodeproc"
 )
 
 // RunOutputCap：stdout / stderr 各自最多留多少字给模型（超出时保留开头与结尾，中间省略）。
@@ -115,6 +116,17 @@ func RunShellCommand(command string, o RunShellOpts) RunOutcome {
 		return finish(spawnErr(err, sh.File))
 	}
 	defer closeShellBox(box)
+	if cmd.Process != nil {
+		unreg := nodeproc.RegisterExternal(cmd.Process.Pid, nodeproc.ProcessMeta{
+			OwnerKind: "shell",
+			Label:     sh.File,
+			Managed:   true,
+		}, func() int {
+			killTree(box, cmd)
+			return 1
+		})
+		defer unreg()
+	}
 	done := make(chan error, 1)
 	go func() { done <- waitShellCmd(box, cmd) }()
 	var timer *time.Timer

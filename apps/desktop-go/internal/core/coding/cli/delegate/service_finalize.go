@@ -7,8 +7,8 @@ import (
 	"strings"
 	"time"
 
-	tr "github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/i18n"
 	tasks "github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/foundation/taskmodel"
+	tr "github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/i18n"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/jsutil"
 )
 
@@ -24,15 +24,67 @@ func (s *Service) announceTask(id string) {
 		return
 	}
 	attempt := rec.Attempts[len(rec.Attempts)-1]
-	if port.Announced(id, attempt.ID) {
+	announceKey := id + ":" + attempt.ID
+	if port.Announced(id, attempt.ID) || s.pendingAnnounce[announceKey] {
 		return
 	}
+	res := s.resultFromTask(rec)
+	entryID := "delegate-" + id + "-" + attempt.ID
+	res.Set("messageId", entryID)
+	status := util.Str(res.Get("status"))
+	convID := util.Str(res.Get("conversationId"))
+
+	if status != "cancelled" && convID != "" && s.d.RecordManagedResult != nil {
+		body := formatManagedResultBody(res)
+		hasImages := len(validDelegateImages(res)) > 0
+		ts := int64(s.d.Now())
+		taskID := id
+		attemptID := attempt.ID
+		handled, committedNow, err := s.d.RecordManagedResult(
+			convID,
+			entryID,
+			taskID,
+			body,
+			ts,
+			false,
+			hasImages,
+			func() {
+				s.announceMu.Lock()
+				delete(s.pendingAnnounce, announceKey)
+				port.MarkAnnounced(taskID, attemptID)
+				s.announceMu.Unlock()
+			},
+		)
+		if handled {
+			if err == nil {
+				res.Set("persisted", true)
+				if committedNow {
+					port.MarkAnnounced(id, attempt.ID)
+				} else {
+					if s.pendingAnnounce == nil {
+						s.pendingAnnounce = map[string]bool{}
+					}
+					s.pendingAnnounce[announceKey] = true
+				}
+			} else {
+				log.Printf("[delegate] warn: persist managed background result %s failed: %v", entryID, err)
+			}
+			s.mu.Lock()
+			delete(s.followUps, id)
+			s.mu.Unlock()
+			if s.d.Events != nil {
+				s.d.Events.Publish("delegate.completed", res)
+			}
+			return
+		}
+	}
+
 	port.MarkAnnounced(id, attempt.ID)
 	s.mu.Lock()
 	delete(s.followUps, id)
 	s.mu.Unlock()
 	if s.d.Events != nil {
-		s.d.Events.Publish("delegate.completed", s.resultFromTask(rec))
+		s.d.Events.Publish("delegate.completed", res)
 	}
 }
 
@@ -151,6 +203,37 @@ func (s *Service) resultFromTask(rec *tasks.Record) *util.Obj {
 	// 子任务标签：来源对话据此读它的改动（+/− 与 Diff）
 	if res0TabID != "" {
 		res.Set("tabId", res0TabID)
+	}
+	var tabObj *util.Obj
+	if res0TabID != "" {
+		tabObj = s.findTab(res0TabID)
+	}
+	resolvedModel := ""
+	if attempt != nil && attempt.Snapshot.Model != nil && trim(*attempt.Snapshot.Model) != "" {
+		resolvedModel = trim(*attempt.Snapshot.Model)
+	} else if tabObj != nil {
+		if m := trim(util.Str(tabObj.Get("lastServedRef"))); m != "" {
+			resolvedModel = m
+		} else if m := trim(util.Str(tabObj.Get("modelOverride"))); m != "" {
+			resolvedModel = m
+		}
+	}
+	if resolvedModel == "" && task.Executor.Model != nil && trim(*task.Executor.Model) != "" {
+		resolvedModel = trim(*task.Executor.Model)
+	}
+	if resolvedModel != "" {
+		res.Set("model", resolvedModel)
+	}
+	resolvedEffort := ""
+	if attempt != nil && attempt.Snapshot.ReasoningEffort != nil && trim(*attempt.Snapshot.ReasoningEffort) != "" {
+		resolvedEffort = trim(*attempt.Snapshot.ReasoningEffort)
+	} else if task.Executor.ReasoningEffort != nil && trim(*task.Executor.ReasoningEffort) != "" {
+		resolvedEffort = trim(*task.Executor.ReasoningEffort)
+	} else if tabObj != nil {
+		resolvedEffort = trim(util.Str(tabObj.Get("reasoningEffort")))
+	}
+	if resolvedEffort != "" {
+		res.Set("reasoningEffort", resolvedEffort)
 	}
 	res.Set("summary", summary)
 	if len(changed) > 0 {
@@ -324,6 +407,45 @@ func (s *Service) finalize(task *bgTask, status, text, errMsg, errCode string, u
 	}
 	// 委派标签的 id 就是任务 id：来源对话据此读它的改动（+/− 与 Diff）
 	res.Set("tabId", task.id())
+	tabObj := s.findTab(task.id())
+	var turnModel, respModel, configuredModel, configuredEffort string
+	s.mu.Lock()
+	turnModel = trim(util.Str(task.o.Get("turnModel")))
+	respModel = trim(util.Str(task.o.Get("responseModel")))
+	configuredModel = trim(util.Str(task.o.Get("model")))
+	configuredEffort = trim(util.Str(task.o.Get("reasoningEffort")))
+	s.mu.Unlock()
+	usageObj, _ := usage.(*util.Obj)
+	resolvedModel := turnModel
+	if resolvedModel == "" && usageObj != nil {
+		resolvedModel = trim(util.Str(usageObj.Get("model")))
+	}
+	if resolvedModel == "" && tabObj != nil {
+		if m := trim(util.Str(tabObj.Get("lastServedRef"))); m != "" {
+			resolvedModel = m
+		} else if m := trim(util.Str(tabObj.Get("modelOverride"))); m != "" {
+			resolvedModel = m
+		}
+	}
+	if resolvedModel == "" {
+		resolvedModel = configuredModel
+	}
+	if resolvedModel != "" {
+		res.Set("model", resolvedModel)
+	}
+	if respModel == "" && usageObj != nil {
+		respModel = trim(util.Str(usageObj.Get("responseModel")))
+	}
+	if respModel != "" {
+		res.Set("responseModel", respModel)
+	}
+	resolvedEffort := configuredEffort
+	if resolvedEffort == "" && tabObj != nil {
+		resolvedEffort = trim(util.Str(tabObj.Get("reasoningEffort")))
+	}
+	if resolvedEffort != "" {
+		res.Set("reasoningEffort", resolvedEffort)
+	}
 	if report != nil {
 		res.Set("report", report)
 	}

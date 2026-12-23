@@ -93,7 +93,12 @@ func (t *StdioTransport) Start() <-chan error {
 		args = []string{}
 	}
 	var parsed *crossParsed
-	opts := nodeproc.Options{Env: envList, Cwd: t.cfg.Cwd, RawCallbacks: true}
+	opts := nodeproc.Options{
+		Env:          envList,
+		Cwd:          t.cfg.Cwd,
+		RawCallbacks: true,
+		Meta:         nodeproc.ProcessMeta{OwnerKind: "mcp", Label: file, Managed: true},
+	}
 	if isWin {
 		cwd, _ := os.Getwd()
 		pathext, _ := processEnvLookup("PATHEXT")

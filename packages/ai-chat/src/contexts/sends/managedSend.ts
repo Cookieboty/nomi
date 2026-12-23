@@ -562,6 +562,11 @@ export async function runManagedStreamSend({
     inflight,
     signal: controller.signal,
   });
+  const curStream = activeStream.current.get(convoKey(turn.convoId));
+  if (curStream?.reqId === reqId && curStream.handoffPromise) {
+    const tid = await curStream.handoffPromise.catch(() => null);
+    if (tid) curStream.handoffDone = true;
+  }
 }
 
 /** 托管主对话编辑/重试重发 Hook */
@@ -675,11 +680,18 @@ export function useManagedResend({
       } finally {
         if (controller.signal.aborted && outcome === 'done') outcome = 'stopped';
         const key = convoKey(turn.convoId);
-        if (owned && activeStream.current.get(key)?.reqId === reqId)
-          activeStream.current.delete(key);
+        const curStream = activeStream.current.get(key);
+        const handedOff = Boolean(owned && curStream?.reqId === reqId && curStream?.handoffDone);
+        if (owned && curStream?.reqId === reqId) activeStream.current.delete(key);
         if (inflight.current.get(key)?.reqId === reqId) inflight.current.delete(key);
         dispatch({ type: 'SET_STREAMING', payload: false, convoId: turn.convoId });
-        dispatch({ type: 'SET_LOADING', payload: false, convoId: turn.convoId, outcome });
+        dispatch({
+          type: 'SET_LOADING',
+          payload: false,
+          convoId: turn.convoId,
+          outcome,
+          ...(handedOff ? { handoff: true } : {}),
+        });
       }
     },
     [stateRef, dispatch, activeStream, inflight],

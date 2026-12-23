@@ -637,5 +637,8 @@
   "electron.common.ext-agent-attach-project": "Attach a project folder before chatting through this external agent",
   "electron.common.ext-agent-missing-executable": "External agent executable not found on PATH",
   "electron.common.ext-agent-missing-endpoint": "External HTTP agent endpoint is empty",
-  "electron.common.ext-agent-unsupported-protocol": "Unknown external agent protocol"
+  "electron.common.ext-agent-unsupported-protocol": "Unknown external agent protocol",
+  "electron.common.cli-aborted-memory-limit": "Aborted \"{0}\": child process tree reached {1} (limit {2}); forcefully terminated to prevent memory exhaustion.",
+  "electron.common.cli-aborted-memory-budget": "Aborted \"{0}\": total managed memory reached {1} (budget {2}); forcefully terminated to protect system stability.",
+  "electron.common.fleet-crash-loop-hold": "Multiple abnormal exits with lingering background processes were detected; automatic background scheduling is temporarily paused."
 }

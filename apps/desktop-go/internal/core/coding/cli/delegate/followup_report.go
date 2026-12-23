@@ -1,6 +1,10 @@
 package delegate
 
-import "github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/jsutil"
+import (
+	"fmt"
+
+	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/jsutil"
+)
 
 // NomiTaskOf：标签是 Nomi 委派的就返回它的委派任务 id（tabs = harness 的 ListTabs）
 func NomiTaskOf(tabs *util.Obj, tabID string) string {
@@ -40,8 +44,10 @@ func (s *Service) ReportFollowUp(taskID, tabID string, ok bool, text string, err
 		changed = strList(report.Get("changedFiles"))
 	}
 	cwd := ""
+	var tab *util.Obj
 	if tabID != "" {
-		if tab := s.findTab(tabID); tab != nil {
+		tab = s.findTab(tabID)
+		if tab != nil {
 			cwd = util.Str(tab.Get("cwd"))
 		}
 		// 这一轮从用户那条消息算起（多留 1 秒余量）；不知道用时就不认工具事件，免得把更早的轮次算进来
@@ -49,6 +55,30 @@ func (s *Service) ReportFollowUp(taskID, tabID string, ok bool, text string, err
 			now := s.d.Now()
 			changed = mergeFiles(changed, s.edits().Since(tabID, cwd, now-durationMs-1000, now))
 		}
+	}
+	resolvedModel := ""
+	if tab != nil {
+		if m := trim(util.Str(tab.Get("lastServedRef"))); m != "" {
+			resolvedModel = m
+		} else if m := trim(util.Str(tab.Get("modelOverride"))); m != "" {
+			resolvedModel = m
+		}
+	}
+	if resolvedModel == "" {
+		resolvedModel = trim(util.Str(base.Get("model")))
+	}
+	if resolvedModel != "" {
+		res.Set("model", resolvedModel)
+	}
+	resolvedEffort := ""
+	if tab != nil {
+		resolvedEffort = trim(util.Str(tab.Get("reasoningEffort")))
+	}
+	if resolvedEffort == "" {
+		resolvedEffort = trim(util.Str(base.Get("reasoningEffort")))
+	}
+	if resolvedEffort != "" {
+		res.Set("reasoningEffort", resolvedEffort)
 	}
 	changed = head(changed, 50)
 	if report != nil {
@@ -82,6 +112,16 @@ func (s *Service) ReportFollowUp(taskID, tabID string, ok bool, text string, err
 		s.persistTasks()
 	}
 	s.mu.Unlock()
+	nowMs := int64(s.d.Now())
+	entryID := fmt.Sprintf("delegate-%s-f%d", taskID, nowMs)
+	res.Set("messageId", entryID)
+	if cid, ok := base.Get("conversationId").(string); ok && cid != "" &&
+		s.d.RecordManagedResult != nil && util.Str(res.Get("status")) != "cancelled" {
+		body := formatManagedResultBody(res)
+		if handled, _, err := s.d.RecordManagedResult(cid, entryID, taskID, body, nowMs, true, false, nil); handled && err == nil {
+			res.Set("persisted", true)
+		}
+	}
 	if s.d.Events != nil {
 		s.d.Events.Publish("delegate.completed", res)
 	}

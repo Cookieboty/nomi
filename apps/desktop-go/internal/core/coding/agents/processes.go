@@ -3,9 +3,9 @@ package agents
 // processes.go：跨平台列出本机 agent 进程（只读）。
 
 import (
-	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/procbox"
 	"context"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/cliplugins/builtin"
+	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/procbox"
 	"os"
 	"os/exec"
 	"regexp"
@@ -27,11 +27,12 @@ type AgentProc struct {
 	RSS  float64
 }
 
-// RawProc：进程列表里的一项。Ppid / RSS / CPU / StartTime 0 = 不知道；RSS 单位字节；CPU 是累计 CPU 时间（秒，
+// RawProc：进程列表里的一项。Ppid / Pgid / RSS / CPU / StartTime 0 = 不知道；RSS 单位字节；CPU 是累计 CPU 时间（秒，
 // 用户态 + 内核态），两次采样相减才是当下的占用（见 ProcTable.CPUSince）。
 type RawProc struct {
 	Pid       float64
 	Ppid      float64
+	Pgid      float64
 	RSS       float64
 	CPU       float64
 	StartTime uint64 // 系统启动标记，仅用于同平台比较进程身份
@@ -52,16 +53,16 @@ var (
 	reClaudePkg  = ri(`@anthropic-ai[\\/]claude-code`)
 	reClaudeTok  = tok(`claude(\.exe)?`)
 	// ChatGPT 桌面版的辅助进程路径里有「Codex Framework.framework」，不是 codex CLI
-	reCodexDesk = ri(`Codex\.app|Codex Framework\.framework`)
-	reCodexN    = ri(`^codex(\.exe)?$`)
-	reCodexPkg  = ri(`@openai[\\/]codex`)
-	reCodexTok  = tok(`codex(-[a-z0-9_-]+)?(\.exe)?`)
-	reGeminiN   = ri(`^gemini(\.exe)?$`)
-	reGeminiPkg = ri(`@google[\\/]gemini-cli`)
-	reGeminiTok = tok(`gemini(\.exe)?`)
-	reDshN      = ri(`^dsh(\.exe)?$`)
-	reDshPkg    = ri(`@deepseek-ai[\\/]dsh[\\/]`)
-	reDshTok    = tok(`dsh(\.exe)?`)
+	reCodexDesk      = ri(`Codex\.app|Codex Framework\.framework`)
+	reCodexN         = ri(`^codex(\.exe)?$`)
+	reCodexPkg       = ri(`@openai[\\/]codex`)
+	reCodexTok       = tok(`codex(-[a-z0-9_-]+)?(\.exe)?`)
+	reGeminiN        = ri(`^gemini(\.exe)?$`)
+	reGeminiPkg      = ri(`@google[\\/]gemini-cli`)
+	reGeminiTok      = tok(`gemini(\.exe)?`)
+	reDshN           = ri(`^dsh(\.exe)?$`)
+	reDshPkg         = ri(`@deepseek-ai[\\/]dsh[\\/]`)
+	reDshTok         = tok(`dsh(\.exe)?`)
 	reGrokN          = ri(`^grok(\.exe)?$`)
 	reGrokPkg        = ri(`@xai-official[\\/]grok`)
 	reGrokTok        = tok(`grok(\.exe)?`)
@@ -174,7 +175,7 @@ func Classify(procs []RawProc, selfPid float64) []AgentProc {
 // psArgs：ps 的列；rss 单位 KB（macOS 与 Linux 一致）；time 是累计 CPU 时间（macOS「分:秒.百分秒」，
 // Linux「[天-]时:分:秒」，只到秒）。不用 %cpu：macOS 是衰减平均、Linux 是整个生命周期的平均。
 // macOS 的 comm 不在最后一列时截到 16 个字符，所以认 agent 主要靠 args。
-var psArgs = []string{"-A", "-o", "pid=,ppid=,rss=,time=,comm=,args="}
+var psArgs = []string{"-A", "-o", "pid=,ppid=,pgid=,rss=,time=,comm=,args="}
 
 // ParseCPUTime：ps 的 time 列 → 秒（认不出 = 0）。
 func ParseCPUTime(s string) float64 {
@@ -202,13 +203,30 @@ func ParseCPUTime(s string) float64 {
 }
 
 // JS `.` 不匹配行终止符；\S = 非 JS 空白。
-var rePsLine = regexp.MustCompile(`^` + ws + `*(\d+)` + ws + `+(\d+)` + ws + `+(\d+)` + ws + `+([\d:.-]+)` + ws + `+([^` + ws[1:len(ws)-1] + `]+)` + ws + `*([^\n\r\x{2028}\x{2029}]*)$`)
+var (
+	rePsLine7 = regexp.MustCompile(`^` + ws + `*(\d+)` + ws + `+(\d+)` + ws + `+(\d+)` + ws + `+(\d+)` + ws + `+([\d:.-]+)` + ws + `+([^` + ws[1:len(ws)-1] + `]+)` + ws + `*([^\n\r\x{2028}\x{2029}]*)$`)
+	rePsLine6 = regexp.MustCompile(`^` + ws + `*(\d+)` + ws + `+(\d+)` + ws + `+(\d+)` + ws + `+([\d:.-]+)` + ws + `+([^` + ws[1:len(ws)-1] + `]+)` + ws + `*([^\n\r\x{2028}\x{2029}]*)$`)
+)
 
-// ParsePs：解析 ps 输出（psArgs 的列）。
+// ParsePs：解析 ps 输出（支持含 pgid 的 7 列格式与旧 6 列格式）。
 func ParsePs(stdout string) []RawProc {
 	out := []RawProc{}
 	for _, line := range strings.Split(stdout, "\n") {
-		m := rePsLine.FindStringSubmatch(line)
+		if m := rePsLine7.FindStringSubmatch(line); m != nil {
+			parts := strings.Split(m[6], "/")
+			name := parts[len(parts)-1]
+			pid, _ := strconv.ParseFloat(m[1], 64)
+			ppid, _ := strconv.ParseFloat(m[2], 64)
+			pgid, _ := strconv.ParseFloat(m[3], 64)
+			rssKB, _ := strconv.ParseFloat(m[4], 64)
+			cmd := m[7]
+			if cmd == "" {
+				cmd = m[6]
+			}
+			out = append(out, RawProc{Pid: pid, Ppid: ppid, Pgid: pgid, RSS: rssKB * 1024, CPU: ParseCPUTime(m[5]), Name: name, Cmd: cmd})
+			continue
+		}
+		m := rePsLine6.FindStringSubmatch(line)
 		if m == nil {
 			continue
 		}
@@ -261,6 +279,10 @@ func ParseWinJson(stdout string) []RawProc {
 		}
 		ppid, _ := o.Get("ParentProcessId").(float64)
 		rss, _ := o.Get("WorkingSetSize").(float64)
+		// Win32_Process.PageFileUsage 单位为 KB；冻结/换出后 WorkingSetSize 会骤降，取二者最大值反映真实占用
+		if pageKB, _ := o.Get("PageFileUsage").(float64); pageKB*1024 > rss {
+			rss = pageKB * 1024
+		}
 		// KernelModeTime / UserModeTime：100 纳秒为单位
 		kt, _ := o.Get("KernelModeTime").(float64)
 		ut, _ := o.Get("UserModeTime").(float64)
@@ -365,7 +387,7 @@ func readProcessesNow(platform string) []RawProc {
 	}
 	if platform == "win32" {
 		so, err := runCmd(8*time.Second, "powershell.exe", "-NoProfile", "-NonInteractive", "-Command",
-			"Get-CimInstance Win32_Process | Select-Object ProcessId,ParentProcessId,WorkingSetSize,KernelModeTime,UserModeTime,Name,CommandLine | ConvertTo-Json -Compress")
+			"Get-CimInstance Win32_Process | Select-Object ProcessId,ParentProcessId,WorkingSetSize,PageFileUsage,KernelModeTime,UserModeTime,Name,CommandLine | ConvertTo-Json -Compress")
 		if err != nil {
 			return nil
 		}
@@ -393,20 +415,7 @@ func fillLinuxStartTimes(procs []RawProc) {
 }
 
 func linuxStartTime(stat string) uint64 {
-	// comm 可含空格和右括号。最后一个右括号后从第 3 列 state 开始，第 22 列是 starttime。
-	end := strings.LastIndexByte(stat, ')')
-	if end < 0 {
-		return 0
-	}
-	fields := strings.Fields(stat[end+1:])
-	if len(fields) <= 19 {
-		return 0
-	}
-	n, err := strconv.ParseUint(fields[19], 10, 64)
-	if err != nil {
-		return 0
-	}
-	return n
+	return parseLinuxProcStat(stat).StartTime
 }
 
 // ListAgentProcesses：列出 agent 进程（nil = 整体失败/无法判断）。

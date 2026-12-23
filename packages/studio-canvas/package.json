@@ -1,6 +1,6 @@
 {
   "name": "@nomi-ai/studio-canvas",
-  "version": "1.0.2",
+  "version": "1.0.3",
   "private": true,
   "license": "MIT",
   "description": "Official Nomi spatial whiteboard & AI UI canvas studio plugin (.nomiplugin)",

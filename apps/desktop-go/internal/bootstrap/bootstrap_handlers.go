@@ -22,10 +22,10 @@ import (
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/coding/cli"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/coding/cli/accounts"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/coding/cli/harness"
-	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/coding/fleet"
-	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/coding/swarm"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/coding/extagents"
+	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/coding/fleet"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/coding/sideterminal"
+	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/coding/swarm"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/companion/character"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/companion/island"
 	islandpending "github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/companion/island/pending"
@@ -42,6 +42,7 @@ import (
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/workspace/resourcepreview"
 	gwnet "github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/gateway/net"
 	util "github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/jsutil"
+	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/nodeproc"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/procs"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/shell"
 )
@@ -153,8 +154,12 @@ func (a *bootstrapApp) initHandlers() {
 		return nil
 	}
 	a.addCleanup("preview-resources", a.previewResources.Shutdown)
+	lr := nodeproc.ConfigureLedger(filepath.Join(a.userData, "runtime", "live-procs.json"))
+	if lr.Owned {
+		a.addCleanup("nodeproc-ledger", nodeproc.ShutdownLedger)
+	}
 	cliPlugins, disposeHarness := wireHarness(a.router, a.userData, a.home, a.ports, a.gatewaySvc, a.shellP.Quality,
-		a.desktopSvc.Broker.CheckCliWorkspace, a.desktopSvc.Broker.CliEnvAllow, sandboxDeps(a.desktopSvc.Broker), projs, a.bundle.Conversations)
+		a.desktopSvc.Broker.CheckCliWorkspace, a.desktopSvc.Broker.CliEnvAllow, sandboxDeps(a.desktopSvc.Broker), projs, lr.Owned, a.bundle.Conversations)
 	if harnessAccounts != nil {
 		harnessAccounts.SetSuggestGateway(func(ctx context.Context, provider, model *string, system, userJSON string) (string, error) {
 			cf := a.chatFacadeRef.Load()
@@ -229,6 +234,7 @@ func (a *bootstrapApp) initHandlers() {
 		refreshManagedCLI("")
 		a.router.EmitTo("cli.launcherChanged", cli.LaunchersView(), "chat")
 	})
+	a.bundle.ConversationRuntime.SetLocalOnly(a.desktopSvc.Broker.LocalOnly)
 	worktreeMainchatRef.Store(a.bundle.ConversationRuntime)
 	a.bundle.ConversationRuntime.SetBeforeTurnCapture(func(convID, turnID, cwd string) {
 		captureConvCheckpoint(context.Background(), convID, turnID, cwd)
@@ -314,7 +320,7 @@ func (a *bootstrapApp) initHandlers() {
 		return resp.Content, nil
 	}))
 	a.addCleanup("agents", wireAgents(a.router, a.userData, a.desktopSvc))
-	a.addCleanup("fleet", wireFleet(a.router, a.userData, a.b8.Tasks, a.chatHandlers, a.toolRegistry, a.bootTasksReady))
+	a.addCleanup("fleet", wireFleet(a.router, a.userData, a.b8.Tasks, a.chatHandlers, a.toolRegistry, a.bootTasksReady, lr.CrashLoopDetected))
 	islHub, stopIslPending := islandpending.Wire(a.isl, islandpending.Sources{
 		Orch:      islandHarnessOf(harnessOrch),
 		Tasks:     a.b8.Tasks,

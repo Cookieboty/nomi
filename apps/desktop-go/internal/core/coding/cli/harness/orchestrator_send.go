@@ -494,6 +494,10 @@ func (o *Orchestrator) turnOk(id string, tab, current *util.Obj, backend, runCwd
 	out := result.Clone()
 	out.Set("trace", trace)
 	out.Set("durationMs", durationMs)
+	withModel(out, turnModel)
+	if rm, ok := msg.Get("responseModel").(string); ok && rm != "" {
+		out.Set("responseModel", rm)
+	}
 	if use != nil {
 		out.Set("usage", use)
 	}

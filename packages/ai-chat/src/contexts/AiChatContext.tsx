@@ -15,7 +15,11 @@ import React, {
 
 import { api, hasTransport } from '../services/api';
 import { restoreChatImages, type RestoredChatImage } from '../services/chatImages';
-import { notifyConversationsChanged, type ConversationStore } from '../services/conversationStore';
+import {
+  CONVERSATIONS_CHANGED_EVENT,
+  notifyConversationsChanged,
+  type ConversationStore,
+} from '../services/conversationStore';
 import { splitSteerContent } from '../services/history';
 import { createIPCClient } from '../services/IPCClient';
 import { scheduleManagedDefaultApply } from '../services/managedDefaultRuntime';
@@ -167,6 +171,10 @@ export function AiChatContextProvider({ children, client }: AiChatContextProvide
         action.convoId &&
         action.viewing === undefined
       ) {
+        rawDispatch({ ...action, viewing: isViewingConvo(action.convoId) });
+        return;
+      }
+      if (action.type === 'MARK_CONVO_OUTCOME' && action.convoId && action.viewing === undefined) {
         rawDispatch({ ...action, viewing: isViewingConvo(action.convoId) });
         return;
       }
@@ -396,10 +404,28 @@ export function AiChatContextProvider({ children, client }: AiChatContextProvide
       finishedAtRef.current.add(id);
       const meta = store.get(id);
       if (meta && !meta.unreadAt && !meta.tabId) {
-        try {
-          store.updateMeta(id, { unreadAt: Date.now(), updatedAt: meta.updatedAt });
-        } catch {
-          // 视图只读 / 会话已不在：不落盘也没关系，内存里照样显示
+        if (store.isManaged?.(id)) {
+          const updateMeta = (
+            api as {
+              conversations?: {
+                runtimeUpdateMeta?: (input: {
+                  id: string;
+                  unreadAt: number | null;
+                }) => Promise<unknown>;
+              };
+            }
+          ).conversations?.runtimeUpdateMeta;
+          if (typeof updateMeta === 'function') {
+            void updateMeta({ id, unreadAt: Date.now() })
+              .then(() => store.refreshManaged?.(id))
+              .catch(() => undefined);
+          }
+        } else {
+          try {
+            store.updateMeta(id, { unreadAt: Date.now(), updatedAt: meta.updatedAt });
+          } catch {
+            // 视图只读 / 会话已不在：不落盘也没关系，内存里照样显示
+          }
         }
       }
     }
@@ -434,13 +460,14 @@ export function AiChatContextProvider({ children, client }: AiChatContextProvide
     (client = stateRef.current.ipcClient) => {
       const store = client.conversationStore?.() as Partial<ConversationStore> | undefined;
       if (typeof store?.list !== 'function') return;
+      const manualSet = new Set(stateRef.current.unreadConvos ?? []);
       const entries = store
         .list()
-        .filter((c) => Boolean(c.unreadAt))
+        .filter((c) => Boolean(c.unreadAt) && (!isViewingConvo(c.id) || manualSet.has(c.id)))
         .map((c) => ({ id: c.id, kind: 'done' as const }));
       if (entries.length) dispatch({ type: 'HYDRATE_UNREAD', entries });
     },
-    [dispatch],
+    [dispatch, isViewingConvo],
   );
 
   // 加载对话历史
@@ -654,11 +681,17 @@ export function AiChatContextProvider({ children, client }: AiChatContextProvide
   // 启动时补回落盘的未读（重启后侧栏照样显示手动标未读 / 刚完成待看的会话）
   useEffect(() => {
     hydrateUnread(state.ipcClient);
+    const onLocalChanged = () => hydrateUnread();
+    window.addEventListener(CONVERSATIONS_CHANGED_EVENT, onLocalChanged);
     // 内核索引变了（别处标了未读 / 重启补齐）再补一次
     const apiOn = (api as { on?: (event: 'conversations.changed', fn: () => void) => () => void })
       .on;
-    if (typeof apiOn !== 'function') return;
-    return apiOn('conversations.changed', () => hydrateUnread());
+    const offKernel =
+      typeof apiOn === 'function' ? apiOn('conversations.changed', () => hydrateUnread()) : null;
+    return () => {
+      window.removeEventListener(CONVERSATIONS_CHANGED_EVENT, onLocalChanged);
+      offKernel?.();
+    };
   }, [state.ipcClient, hydrateUnread]);
 
   const actions = useMemo(

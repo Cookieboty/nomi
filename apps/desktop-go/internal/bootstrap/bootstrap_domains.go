@@ -108,11 +108,11 @@ func (a *bootstrapApp) initDomains() {
 			}, mainchathost.Deps{Gateway: a.gatewaySvc, Accounts: harnessAccounts}, prompt)
 		},
 		DefaultBotCLI: func() *gen.BotsGenerateFromPromptInputRunner { return a.ensureBotRT().DefaultCLIRunner() },
-		UserData:     a.userData,
-		Router:       a.router,
-		Secrets:      security.NewSecretBox("extensions"),
-		OpenExternal: a.ports.OpenExternal,
-		Desktop:      knowledgehandlers.DesktopAdapter{S: a.desktopSvc},
+		UserData:      a.userData,
+		Router:        a.router,
+		Secrets:       security.NewSecretBox("extensions"),
+		OpenExternal:  a.ports.OpenExternal,
+		Desktop:       knowledgehandlers.DesktopAdapter{S: a.desktopSvc},
 		LegacyReminders: func() []tasks.LegacyReminder {
 			out := []tasks.LegacyReminder{}
 			if a.desktopSvc.Reminders == nil {
@@ -139,6 +139,8 @@ func (a *bootstrapApp) initDomains() {
 	})
 	closeContextMcp := wireContextMcpWithStore(a.userData, a.bundle.Conversations, a.desktopSvc, a.b8.Mem, a.b8.KB, a.bundle.Conversations.Assets(), a.bundle.Studio)
 	a.addCleanup("context-mcp", closeContextMcp)
+	importToolDefs := a.artifactImportToolDefs()
+	attachScopedContextMcpTools(a.userData, a.bundle.Conversations, importToolDefs)
 	a.addCleanup("bot-cli-mcp", a.ensureBotRT().WireCliMcp())
 	// 内存 ProviderStore + ProviderService（providers.* 契约过程 + providers.changed）
 	providerBox := security.NewSecretBox("providers")
@@ -325,6 +327,9 @@ func (a *bootstrapApp) initDomains() {
 		for _, def := range studio.ToolDefinitions(a.bundle.Studio) {
 			a.toolRegistry.Register(def)
 		}
+	}
+	for _, def := range importToolDefs {
+		a.toolRegistry.Register(def)
 	}
 	mcpLog := mcpLogger{}
 	mcpSvc := mcpbridge.New(mcpbridge.Options{

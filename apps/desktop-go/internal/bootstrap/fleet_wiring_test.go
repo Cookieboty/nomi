@@ -3,6 +3,7 @@ package bootstrap
 import (
 	"testing"
 
+	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/coding/fleet"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/jsutil"
 )
 
@@ -13,7 +14,7 @@ func TestFleetExternalUsesLastActivity(t *testing.T) {
 		util.NewObj("id", "claude:s2", "source", "file", "status", "waiting", "updatedAt", float64(9_000)),
 		util.NewObj("id", "tab:x", "source", "tab", "mtime", float64(1_000)),
 	})
-	out := fleetExternal(st)
+	out := fleet.ExternalFromAgentState(st)
 	if len(out) != 2 {
 		t.Fatalf("only file sessions are external: %+v", out)
 	}

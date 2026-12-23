@@ -66,6 +66,10 @@ type claudeLiveSession struct {
 	auto             *claudeTurnWaiter
 	bgTasks          map[string]bool
 	bgOrder          []string
+	sessionToolAllow map[string]bool
+	permTools        map[string]string
+	permInputs       map[string]any
+	permSuggestions  map[string][]any
 	lastActivityAt   float64
 	recycleAfterTurn bool
 	prewarmed        bool
@@ -425,12 +429,21 @@ func (o *Orchestrator) hasManagedTask(tab *util.Obj) bool {
 }
 
 // claudeLaunchModeLocked（须持 o.mu，或传入不会并发改动的 tab 快照）：Claude 实际要下发的权限档。
-func (o *Orchestrator) claudeLaunchMode(tab *util.Obj, _ string) string {
+func (o *Orchestrator) claudeLaunchMode(tab *util.Obj, capKey string) string {
 	mode := str(tab, "permissionMode")
-	// 后台委派也必须把 Nomi 的 auto 原样交给 Claude。是否需要确认由 Claude
-	// 的 auto 语义与宿主保护共同决定，不能因为标签在后台就改成 acceptEdits。
-	tab.Delete("permissionModeCli")
-	return mode
+	eff := mode
+	// 普通交互会话始终按用户所选档位下发。只有无人值守的后台委派任务在
+	// 该「端点 + 模型」已实测无法运行 Claude 服务端 auto 分类器时，才回退到
+	// acceptEdits 避免死循环撞墙。
+	if mode == "auto" && o.isManagedDelegatedTab(tab) && capKey != "" && o.autoMode != nil && o.autoMode.Unsupported(capKey) != "" {
+		eff = "acceptEdits"
+	}
+	if eff != mode {
+		tab.Set("permissionModeCli", eff)
+	} else {
+		tab.Delete("permissionModeCli")
+	}
+	return eff
 }
 func normalizeAutoModeEndpoint(ep string) string {
 	t := strings.ToLower(strings.TrimSpace(ep))
@@ -593,7 +606,9 @@ func (o *Orchestrator) ensureClaudeLive(tab *util.Obj, spawnLaunch *tabLaunch) *
 	live := &claudeLiveSession{
 		child: child, parseLine: claude.NewParser(), cwd: tabCwd,
 		permissionMode: str(tabSnap, "permissionMode"), launchMode: launchMode, capKey: capKey, modelOverride: ov.model, reasoningEffort: ov.effort,
-		launchSig: sl.sig, modelSig: sl.modelSig, bgTasks: map[string]bool{}, lastActivityAt: nowMs(),
+		launchSig: sl.sig, modelSig: sl.modelSig, bgTasks: map[string]bool{},
+		sessionToolAllow: map[string]bool{}, permTools: map[string]string{}, permInputs: map[string]any{}, permSuggestions: map[string][]any{},
+		lastActivityAt: nowMs(),
 	}
 	o.mu.Lock()
 	o.live.setClaude(id, live)
@@ -867,8 +882,50 @@ func (o *Orchestrator) onClaudeLine(tabID string, live *claudeLiveSession, line 
 			ev.Delete("input")
 			isQuestion = false
 		}
+		var autoAllowResp *util.Obj
 		if ev.Get("type") == "permission" {
 			ev = MarkApprovePlanIfExit(ev)
+			reqID := jsStr(ev.Get("id"))
+			toolName := jsStr(ev.Get("toolName"))
+			toolInput := ev.Get("toolInput")
+			var sugs []any
+			if rawSugs, ok := ev.Get("permissionSuggestions").([]any); ok && len(rawSugs) > 0 {
+				sugs = append([]any(nil), rawSugs...)
+			}
+			if ev.Get("kind") != "approve-plan" && toolName != "" && live.sessionToolAllow[toolName] {
+				resp := util.NewObj("behavior", "allow")
+				if toolInput != nil {
+					resp.Set("updatedInput", toolInput)
+				}
+				autoAllowResp = util.NewObj("type", "control_response", "response",
+					util.NewObj("subtype", "success", "request_id", reqID, "response", resp))
+				o.mu.Unlock()
+				o.writeClaudeControl(live, autoAllowResp)
+				continue
+			}
+			if reqID != "" {
+				if live.permTools == nil {
+					live.permTools = map[string]string{}
+				}
+				if live.permInputs == nil {
+					live.permInputs = map[string]any{}
+				}
+				if live.permSuggestions == nil {
+					live.permSuggestions = map[string][]any{}
+				}
+				live.permTools[reqID] = toolName
+				if toolInput != nil {
+					live.permInputs[reqID] = toolInput
+				}
+				if len(sugs) > 0 {
+					live.permSuggestions[reqID] = sugs
+				}
+			}
+			if ev.Has("toolInput") || ev.Has("permissionSuggestions") {
+				ev = ev.Clone()
+				ev.Delete("toolInput")
+				ev.Delete("permissionSuggestions")
+			}
 		}
 		var modeCh *changedEffect
 		if ev.Get("type") == "status" && truthy(ev.Get("permissionMode")) {
@@ -1179,124 +1236,4 @@ func (o *Orchestrator) finishAutoTurnLocked(tabID string, live *claudeLiveSessio
 	}
 	fin := o.prepareFinishLocked(tab, true && e == nil, content, e, sbxStatus)
 	return &autoTurnEffect{tabID: tabID, noteFn: noteFn, postPayload: postPayload, finish: fin}
-}
-
-// interruptClaudeTurn：打断进行中的一轮。
-func (o *Orchestrator) interruptClaudeTurn(id string, live *claudeLiveSession, turn *claudeTurnWaiter) {
-	// 先拒绝还挂着的提问，Claude 才读得进随后的 interrupt
-	if o.OnQuestionsCleared != nil {
-		o.OnQuestionsCleared(id)
-	}
-	fallback := func() {
-		o.mu.Lock()
-		need := o.live.claude[id] == live && live.turn == turn && !turn.settled
-		o.mu.Unlock()
-		if need {
-			o.teardownClaudeLive(id)
-		}
-	}
-	grace := time.AfterFunc(o.graceMs(o.d.ClaudeInterruptGraceMs, claudeInterruptGraceMs), fallback)
-	ctl := o.requestClaudeControl(live, util.NewObj("subtype", "interrupt"))
-	go func() {
-		r, err := ctl.Wait()
-		if err != nil {
-			grace.Stop()
-			fallback()
-			return
-		}
-		o.mu.Lock()
-		uuid := live.turnUUID
-		same := o.live.claude[id] == live
-		o.mu.Unlock()
-		queued, _ := r.Get("still_queued").([]any)
-		hit := false
-		if uuid != nil {
-			for _, q := range queued {
-				if q == *uuid {
-					hit = true
-				}
-			}
-		}
-		if hit {
-			grace.Stop()
-			fallback()
-		} else if same {
-			o.clearPermissionTimeouts(id)
-		}
-	}()
-}
-
-// dropRecycledClaude：供应商已换且这一轮已经结束。
-func (o *Orchestrator) dropRecycledClaude(tabID string, live *claudeLiveSession) {
-	sbxStatus := o.SandboxStatus()
-	o.mu.Lock()
-	if !live.recycleAfterTurn || live.turn != nil {
-		o.mu.Unlock()
-		return
-	}
-	live.recycleAfterTurn = false
-	if o.live.claude[tabID] != live {
-		o.mu.Unlock()
-		return
-	}
-	var act teardownActions
-	o.collectTeardownClaudeLiveLocked(tabID, &act, sbxStatus)
-	if len(o.live.claude) == 0 && len(o.live.acp) == 0 && len(o.live.codex) == 0 {
-		o.stopIdleSweepLocked()
-	}
-	o.mu.Unlock()
-	act.run(o)
-}
-
-// collectTeardownClaudeLiveLocked：同时拆 ACP / Codex（须持 o.mu）。
-func (o *Orchestrator) collectTeardownClaudeLiveLocked(tabID string, act *teardownActions, sbxStatus string) {
-	if f := o.collectThawLocked(tabID); f != nil {
-		act.thaws = append(act.thaws, f)
-	}
-	o.collectTeardownAcpLiveLocked(tabID, act)
-	o.collectTeardownCodexLiveLocked(tabID, act)
-	delete(o.dormant, tabID)
-	live := o.live.claude[tabID]
-	if live == nil {
-		return
-	}
-	if live.auto != nil {
-		if ae := o.finishAutoTurnLocked(tabID, live, nil, true, sbxStatus); ae != nil {
-			act.autoEnds = append(act.autoEnds, *ae)
-		}
-	}
-	bgChanged := false
-	if len(live.bgTasks) > 0 {
-		live.bgTasks = map[string]bool{}
-		live.bgOrder = nil
-		bgChanged = true
-	}
-	if o.clearBackgroundAgentsLocked(tabID) {
-		bgChanged = true
-	}
-	if bgChanged {
-		act.mergeChanged(o.prepareChangedLocked(sbxStatus))
-	}
-	o.live.delClaude(tabID)
-	o.children.Delete(tabID)
-	o.collectClearPermissionTimeoutsLocked(tabID, act)
-	turn := live.turn
-	live.turn = nil
-	live.child.removeAllListeners()
-	if live.driver != nil {
-		act.claudeDrvs = append(act.claudeDrvs, live.driver)
-	}
-	if turn != nil && !turn.settled {
-		turn.settled = true
-		act.claudeRejectTurns = append(act.claudeRejectTurns, turn)
-	}
-}
-
-func (o *Orchestrator) teardownClaudeLive(tabID string) {
-	sbxStatus := o.SandboxStatus()
-	o.mu.Lock()
-	var act teardownActions
-	o.collectTeardownClaudeLiveLocked(tabID, &act, sbxStatus)
-	o.mu.Unlock()
-	act.run(o)
 }

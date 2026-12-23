@@ -1,11 +1,14 @@
 import { t } from '@nomi-ai/ui';
-import React from 'react';
+import React, { useSyncExternalStore } from 'react';
 import { List } from 'react-window';
 
 import type { ConvoOutcome } from '../../contexts/aiChatState';
+import { useLibraryPlugin } from '../../contexts/ArtifactLibrary';
 import type { HarnessTabMeta } from '../../services/harnessClient';
 import type { HistorySession } from '../../services/historyClient';
+import { getInstalledPlugins, getPluginStudios, subscribePlugins } from '../../services/plugins';
 import { useStudioSummary } from '../../services/studio';
+import { getWorkbenchState, subscribeWorkbench } from '../../services/workbench';
 
 import styles from './index.module.css';
 import { LocalHistorySection, SECTION_LOCAL_HISTORY } from './LocalHistorySection';
@@ -97,9 +100,28 @@ export const SidebarThreads: React.FC<SidebarThreadsProps> = ({
   onRefreshHistory,
 }) => {
   const studioSummary = useStudioSummary();
+  const { enabled: libraryEnabled, safeMode } = useLibraryPlugin();
+  const installedPlugins = useSyncExternalStore(subscribePlugins, getInstalledPlugins);
+  const wb = useSyncExternalStore(subscribeWorkbench, getWorkbenchState);
+  const hasStudioPlugins = React.useMemo(() => {
+    void installedPlugins;
+    return !safeMode && !wb.safeMode && getPluginStudios().length > 0;
+  }, [installedPlugins, safeMode, wb.safeMode]);
+  const showStudioBadges = !safeMode && !wb.safeMode && (libraryEnabled || hasStudioPlugins);
+  const emptyStudioBySession = React.useMemo<
+    Readonly<Record<string, { itemCount: number; docCount: number }>>
+  >(() => ({}), []);
   const rowsWithStudio = React.useMemo(
-    () => (rows.studioBySession ? rows : { ...rows, studioBySession: studioSummary.bySession }),
-    [rows, studioSummary.bySession],
+    () =>
+      rows.studioBySession
+        ? showStudioBadges
+          ? rows
+          : { ...rows, studioBySession: emptyStudioBySession }
+        : {
+            ...rows,
+            studioBySession: showStudioBadges ? studioSummary.bySession : emptyStudioBySession,
+          },
+    [rows, showStudioBadges, studioSummary.bySession, emptyStudioBySession],
   );
   const histOpen = !collapsedWorkspaces.includes(SECTION_LOCAL_HISTORY);
   // 顶部「已置顶」：两种布局（按项目 / 合并列表）都在最上面，按 pinnedAt 倒序集中列出
@@ -180,7 +202,7 @@ export const SidebarThreads: React.FC<SidebarThreadsProps> = ({
         flatRows.length <= 100 &&
         flatRows.map((c) => {
           const studioBucket = rowsWithStudio.studioBySession?.[c.id];
-          const studioCount = studioBucket ? studioBucket.itemCount || studioBucket.docCount : 0;
+          const studioCount = studioBucket ? studioBucket.itemCount : 0;
           return (
             <ThreadItem
               key={c.id}

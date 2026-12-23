@@ -86,6 +86,7 @@ export function useBackgroundHandoff({
           });
           const taskId = typeof task?.id === 'string' && task.id ? task.id : null;
           if (!taskId) throw new Error(t('ui.providers-schedule.task-handoff-failed-to-take-over'));
+          stream.handoffDone = true;
           // 接管成功：非托管会话立即中止本地流；托管会话已由内核原子取消并写回任务卡，仅刷新托管视图缓存
           if (isManaged) {
             if (stream.convoId) {

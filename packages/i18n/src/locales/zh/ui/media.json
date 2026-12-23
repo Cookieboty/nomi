@@ -36,6 +36,8 @@
   "ui.media.copy-image": "复制图片",
   "ui.media.copy-image-failed": "复制失败：{0}",
   "ui.media.created-at": "生成时间",
+  "ui.media.delete-artifact-body": "删除「{0}」后无法恢复。",
+  "ui.media.delete-artifact-title": "删除这项产物？",
   "ui.media.delete-image-body": "图片会移到系统废纸篓，之后还能从那里找回来。",
   "ui.media.delete-image-title": "删除这张图片？",
   "ui.media.details": "详情",
@@ -78,5 +80,10 @@
   "ui.media.vault-no-match-desc": "尝试更换搜索关键词或清除当前筛选条件。",
   "ui.media.vault-filter-updated": "有更新",
   "ui.media.vault-filter-comments": "未解决批注",
-  "ui.media.vault-count": "共 {0} 项"
+  "ui.media.vault-count": "共 {0} 项",
+  "ui.media.deliver-to-canvas": "空间画板",
+  "ui.media.deliver-images-to-vault": "套图入产物库",
+  "ui.media.deliver-cancel": "取消交付目标「{0}」",
+  "ui.media.quick-generate-images-cta": "生成页面套图到产物库",
+  "ui.media.quick-generate-images-prompt": "生成当前项目主要页面的视觉图并放入产物库"
 }

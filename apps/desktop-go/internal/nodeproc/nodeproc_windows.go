@@ -7,6 +7,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"sync"
 	"syscall"
@@ -214,6 +215,10 @@ func startChildCmd(build func() (*exec.Cmd, error)) (*exec.Cmd, *procbox.Box, er
 	return cmd, box, nil
 }
 
+func startChildCmdWithOpts(build func() (*exec.Cmd, error), _ Options) (*exec.Cmd, *procbox.Box, error) {
+	return startChildCmd(build)
+}
+
 func startSyncCmd(cmd *exec.Cmd) (*procbox.Box, error) {
 	box := procbox.New(procbox.Config{Profile: procbox.ProfileCLI, JobMemoryBytes: procbox.DefaultCLIMemoryBytes()})
 	if err := box.Start(cmd); err != nil {
@@ -306,4 +311,55 @@ func libuvEnv(env []string) []string {
 		}
 	}
 	return out
+}
+
+func tryLockLedger(f *os.File) bool {
+	return windows.LockFileEx(windows.Handle(f.Fd()), windows.LOCKFILE_EXCLUSIVE_LOCK|windows.LOCKFILE_FAIL_IMMEDIATELY, 0, 1, 0, &windows.Overlapped{}) == nil
+}
+
+func hostMayBeAlive(pid int) bool {
+	h, err := windows.OpenProcess(windows.PROCESS_QUERY_LIMITED_INFORMATION, false, uint32(pid))
+	if err != nil {
+		return !errors.Is(err, windows.ERROR_INVALID_PARAMETER)
+	}
+	defer windows.CloseHandle(h)
+	var status uint32
+	return windows.GetExitCodeProcess(h, &status) != nil || status == 259 // STILL_ACTIVE
+}
+
+func procPGID(int) int { return 0 }
+
+func procStartToken(pid int) string {
+	if pid <= 1 {
+		return ""
+	}
+	h, err := windows.OpenProcess(windows.PROCESS_QUERY_LIMITED_INFORMATION, false, uint32(pid))
+	if err != nil {
+		return ""
+	}
+	defer windows.CloseHandle(h)
+	var created, exited, kernel, user windows.Filetime
+	if windows.GetProcessTimes(h, &created, &exited, &kernel, &user) != nil {
+		return ""
+	}
+	v := uint64(created.HighDateTime)<<32 | uint64(created.LowDateTime)
+	if v == 0 {
+		return ""
+	}
+	return strconv.FormatUint(v, 10)
+}
+
+func forceKillTreeOS(pid int) int {
+	if pid <= 1 || pid == os.Getpid() {
+		return 0
+	}
+	if box := lookupWinBox(pid); box != nil {
+		if box.Terminate() == nil {
+			return 1
+		}
+	}
+	if KillPid(pid, "SIGKILL") == nil {
+		return 1
+	}
+	return 0
 }

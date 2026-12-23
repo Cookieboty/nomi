@@ -70,11 +70,13 @@ export const App: React.FC<{ bridge: CanvasHostBridge }> = ({ bridge }) => {
   const [liveOverrides, setLiveOverrides] = useState<
     Record<string, { x?: number; y?: number; w?: number; h?: number }>
   >({});
+  const [resolvedImages, setResolvedImages] = useState<Record<string, string>>({});
 
   const viewportRef = useRef<HTMLDivElement>(null);
   const dragRef = useRef<DragAction | null>(null);
   const spaceDownRef = useRef(false);
   const zoomRef = useRef(zoom);
+  const pendingImageRefs = useRef<Set<string>>(new Set());
 
   useEffect(() => {
     zoomRef.current = zoom;
@@ -187,6 +189,37 @@ export const App: React.FC<{ bridge: CanvasHostBridge }> = ({ bridge }) => {
     ];
     return new Set(prioritized.slice(0, MAX_ACTIVE_HTML_FRAMES));
   }, [visibleItems, selectedIds]);
+
+  useEffect(() => {
+    if (!docId || !bridge.readAssetDataUrl) return;
+    const readAsset = bridge.readAssetDataUrl;
+    for (const it of visibleItems) {
+      if (it.contentType !== 'image' && it.contentType !== 'svg') continue;
+      const raw = (view?.payloads?.[it.id] ?? '').trim();
+      if (
+        !raw ||
+        raw.startsWith('data:image/') ||
+        (!raw.startsWith('studio-asset://') &&
+          !raw.startsWith('chat-asset://images/') &&
+          !raw.startsWith('assets/'))
+      ) {
+        continue;
+      }
+      const key = `${docId}\0${raw}`;
+      if (resolvedImages[key] || pendingImageRefs.current.has(key)) continue;
+      pendingImageRefs.current.add(key);
+      void readAsset(docId, raw)
+        .then((dataUrl) => {
+          if (dataUrl) {
+            setResolvedImages((prev) => (prev[key] ? prev : { ...prev, [key]: dataUrl }));
+          }
+        })
+        .catch(() => undefined)
+        .finally(() => {
+          pendingImageRefs.current.delete(key);
+        });
+    }
+  }, [docId, bridge, visibleItems, view?.payloads, resolvedImages]);
 
   const toWorld = useCallback(
     (clientX: number, clientY: number) => {
@@ -828,69 +861,75 @@ export const App: React.FC<{ bridge: CanvasHostBridge }> = ({ bridge }) => {
             )}
           </svg>
 
-          {visibleItems.map((it) => (
-            <CanvasNode
-              key={it.id}
-              item={it}
-              payload={view?.payloads?.[it.id]}
-              annotations={annotations.filter((a) => a.itemId === it.id)}
-              locale={locale}
-              selected={selectedIds.has(it.id)}
-              connectSource={connectFromId === it.id}
-              zoom={zoom}
-              allowIframe={allowedHtmlIds.has(it.id)}
-              commentMode={tool === 'comment'}
-              onSelect={handleSelectItem}
-              onStartDrag={(id, e) => {
-                const target = pageById.get(id);
-                if (!target) return;
-                dragRef.current = {
-                  kind: 'move',
-                  id,
-                  startX: e.clientX,
-                  startY: e.clientY,
-                  origX: target.layout.x,
-                  origY: target.layout.y,
-                  curX: target.layout.x,
-                  curY: target.layout.y,
-                };
-              }}
-              onStartResize={(id, e) => {
-                const target = pageById.get(id);
-                if (!target) return;
-                dragRef.current = {
-                  kind: 'resize',
-                  id,
-                  startX: e.clientX,
-                  startY: e.clientY,
-                  origW: target.layout.w,
-                  origH: target.layout.h,
-                  curW: target.layout.w,
-                  curH: target.layout.h,
-                };
-              }}
-              onCommitText={(id, txt) => void handleCommitText(id, txt)}
-              onAddPinComment={(itemId, xPct, yPct) => {
-                void bridge.prompt(tr(locale, 'comments.promptAdd')).then(async (body) => {
-                  const clean = body?.trim();
-                  if (!clean) return;
-                  await bridge.addComment({
-                    docId,
-                    itemId,
-                    body: clean,
-                    anchor: { xPct, yPct },
+          {visibleItems.map((it) => {
+            const rawPayload = (view?.payloads?.[it.id] ?? '').trim();
+            const resolvedImageSrc =
+              docId && rawPayload ? resolvedImages[`${docId}\0${rawPayload}`] : undefined;
+            return (
+              <CanvasNode
+                key={it.id}
+                item={it}
+                payload={view?.payloads?.[it.id]}
+                resolvedImageSrc={resolvedImageSrc}
+                annotations={annotations.filter((a) => a.itemId === it.id)}
+                locale={locale}
+                selected={selectedIds.has(it.id)}
+                connectSource={connectFromId === it.id}
+                zoom={zoom}
+                allowIframe={allowedHtmlIds.has(it.id)}
+                commentMode={tool === 'comment'}
+                onSelect={handleSelectItem}
+                onStartDrag={(id, e) => {
+                  const target = pageById.get(id);
+                  if (!target) return;
+                  dragRef.current = {
+                    kind: 'move',
+                    id,
+                    startX: e.clientX,
+                    startY: e.clientY,
+                    origX: target.layout.x,
+                    origY: target.layout.y,
+                    curX: target.layout.x,
+                    curY: target.layout.y,
+                  };
+                }}
+                onStartResize={(id, e) => {
+                  const target = pageById.get(id);
+                  if (!target) return;
+                  dragRef.current = {
+                    kind: 'resize',
+                    id,
+                    startX: e.clientX,
+                    startY: e.clientY,
+                    origW: target.layout.w,
+                    origH: target.layout.h,
+                    curW: target.layout.w,
+                    curH: target.layout.h,
+                  };
+                }}
+                onCommitText={(id, txt) => void handleCommitText(id, txt)}
+                onAddPinComment={(itemId, xPct, yPct) => {
+                  void bridge.prompt(tr(locale, 'comments.promptAdd')).then(async (body) => {
+                    const clean = body?.trim();
+                    if (!clean) return;
+                    await bridge.addComment({
+                      docId,
+                      itemId,
+                      body: clean,
+                      anchor: { xPct, yPct },
+                    });
+                    setTool('select');
+                    setCommentsOpen(true);
+                    await refreshDoc(docId);
                   });
-                  setTool('select');
+                }}
+                onClickPin={(itemId) => {
+                  setSelectedIds(new Set([itemId]));
                   setCommentsOpen(true);
-                  await refreshDoc(docId);
-                });
-              }}
-              onClickPin={(itemId) => {
-                setSelectedIds(new Set([itemId]));
-                setCommentsOpen(true);
-              }}
-            />
-          ))}
+                }}
+              />
+            );
+          })}
         </div>
 
         {error && (

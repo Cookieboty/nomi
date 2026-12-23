@@ -58,7 +58,11 @@ func readProcessesNative() []RawProc {
 			var mc processMemoryCounters
 			mc.CB = uint32(unsafe.Sizeof(mc))
 			if r, _, _ := procK32GetProcessMemoryInfo.Call(uintptr(h), uintptr(unsafe.Pointer(&mc)), uintptr(mc.CB)); r != 0 {
-				p.RSS = float64(mc.WorkingSetSize)
+				mem := mc.WorkingSetSize
+				if mc.PagefileUsage > mem {
+					mem = mc.PagefileUsage
+				}
+				p.RSS = float64(mem)
 			}
 			var cmd string
 			cmd, buf = processCommandLine(h, buf)

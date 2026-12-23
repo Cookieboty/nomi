@@ -17,7 +17,9 @@ import {
   useSessionArtifacts,
   type ArtifactKind,
 } from '../../services/artifacts';
-import type { StudioDocIndexEntry } from '../../services/studio';
+import { requestDeliveryTargetCompose } from '../../services/deliveryTarget';
+import { deleteStudioDoc, type StudioDocIndexEntry } from '../../services/studio';
+import { confirmDialog } from '../ConfirmDialog';
 
 import { AssetMasonry } from './AssetMasonry';
 import { ASSET_CATEGORIES, CATEGORY_LABEL, formatBytes, type AssetCategory } from './categories';
@@ -151,6 +153,18 @@ export const AssetLibraryPage: React.FC<{
         .map((e) => e.image),
     [visibleEntries],
   );
+
+  const handleDeleteDoc = async (doc: StudioDocIndexEntry) => {
+    const ok = await confirmDialog({
+      title: t('ui.media.delete-artifact-title'),
+      message: t('ui.media.delete-artifact-body', doc.title),
+      danger: true,
+    });
+    if (!ok) return;
+    await deleteStudioDoc(doc.id);
+    if (preview === doc.id) setPreview(undefined);
+    reload();
+  };
 
   const activeCount = vaultKind === 'image' ? shownImages.length : visibleEntries.length;
   const hasFilters =
@@ -358,6 +372,7 @@ export const AssetLibraryPage: React.FC<{
                       }
                     : undefined
                 }
+                onDeleteDoc={(doc) => void handleDeleteDoc(doc)}
                 onOpenImage={setCurrent}
               />
             ) : rawImages !== null || vaultKind !== 'all' ? (
@@ -378,6 +393,19 @@ export const AssetLibraryPage: React.FC<{
                   hasFilters ? (
                     <Button size="sm" variant="secondary" onClick={resetFilters}>
                       {t('ui.model-quality.clear-filters')}
+                    </Button>
+                  ) : onCompose ? (
+                    <Button
+                      size="sm"
+                      variant="primary"
+                      data-testid="asset-quick-generate-images"
+                      onClick={() => {
+                        const prompt = t('ui.media.quick-generate-images-prompt');
+                        onCompose(prompt);
+                        requestDeliveryTargetCompose('images', prompt);
+                      }}
+                    >
+                      {t('ui.media.quick-generate-images-cta')}
                     </Button>
                   ) : undefined
                 }

@@ -34,6 +34,7 @@ import {
   type HarnessTabMessage,
   type HarnessTabMeta,
 } from '../../services/harnessClient';
+import { refLabel, useGatewayState } from '../../services/nomiModel';
 import { replyPermissionRequest } from '../../services/permissionReply';
 import { requestOpenTask } from '../../services/tasksClient';
 import type { ConvMessage } from '../../types/conversation';
@@ -45,7 +46,7 @@ import { ENDPOINT_NAME } from '../../utils/endpointBadge';
 import type { LiveAgent, TabLive } from '../../utils/liveState';
 import { resourceTarget, resolveDocumentHref, workspaceFileHref } from '../../utils/resourceLinks';
 import { aggregateSessionChanges } from '../../utils/sessionChanges';
-import { parseInput, type FileDiff, type ToolCall } from '../../utils/toolTrace';
+import { type FileDiff, type ToolCall } from '../../utils/toolTrace';
 import { workspaceRelPath } from '../../utils/workspacePath';
 import { AgentHoverCard } from '../AgentHoverCard';
 import { EndpointIcon } from '../EndpointIcon';
@@ -54,6 +55,14 @@ import { useDelegateResults } from '../SessionDetails/useDelegateResults';
 import { ApprovePlanCard } from './ApprovePlanCard';
 import { buildCliSlots } from './cliSlots';
 import styles from './DelegateCard.module.css';
+import {
+  balanceCutFence,
+  matchChildReplyForGoal,
+  parseDelegateInputFallback,
+  parseDelegateOutputFallback,
+  plainSummary,
+  resolveDelegateModelInfo,
+} from './delegateCardHelpers';
 import { Markdown } from './Markdown';
 import { PermissionCard } from './PermissionCard';
 import { TabSandboxRequests } from './SandboxRequests';
@@ -62,24 +71,15 @@ import { ConversationView } from './index';
 
 type Phase = 'confirming' | 'running' | 'waiting' | 'done' | 'error' | 'cancelled';
 
-/** 工具输出：`{ ok, data }` / `{ ok: false, error }`（主进程 DelegateService） */
+export { balanceCutFence, plainSummary };
+
+/** 工具输出：`{ ok, data }` / `{ ok: false, error }`（主进程 DelegateService，兼容历史截断 JSON） */
 export function parseOutput(output: string | undefined): {
   result?: DelegateResult;
   error?: { code: string; message: string };
+  partial?: boolean;
 } {
-  if (!output) return {};
-  try {
-    const o = JSON.parse(output) as {
-      ok?: boolean;
-      data?: DelegateResult;
-      error?: { code: string; message: string };
-    };
-    if (o.ok && o.data) return { result: o.data };
-    if (o.ok === false && o.error) return { error: o.error };
-  } catch {
-    /* 输出被截断等：退回工具调用本身的状态 */
-  }
-  return {};
+  return parseDelegateOutputFallback(output);
 }
 
 export interface DelegateView {
@@ -142,9 +142,9 @@ export function delegateView(
   followUp?: DelegateResult,
 ): DelegateView {
   const { result, error } = parseOutput(call.output);
-  const input = parseInput(call.input);
+  const input = parseDelegateInputFallback(call.input);
   const goal = tab?.delegation?.goal ?? (typeof input?.goal === 'string' ? input.goal : '') ?? '';
-  const backend = (tab?.backend ?? result?.cli ?? followUp?.cli ?? null) as HarnessBackend | null;
+  const backend = (tab?.backend ?? (result?.cli || followUp?.cli || null)) as HarnessBackend | null;
   const initialRunning = call.status === 'running' || result?.status === 'running';
   const tabActive = Boolean(tab && (tab.status === 'running' || tab.status === 'queued'));
   const hasFollowUp = Boolean(followUp && followUp.status !== 'running');
@@ -334,23 +334,6 @@ const Agents: React.FC<{ v: DelegateView }> = ({ v }) => {
   );
 };
 
-/** 交给模型时包的 <cli-output> 边界与说明行去掉，只留 agent 的原话 */
-export function plainSummary(s: string): string {
-  const m = /^<cli-output>\n[^\n]*\n([\s\S]*)\n<\/cli-output>$/.exec(s.trim());
-  return balanceCutFence((m ? m[1]! : s).trim());
-}
-
-/**
- * 内核只保留回复的结尾（开头换成「…」）：截断点落在代码块中间时，剩下的第一个 ``` 其实是收尾，
- * 原样渲染会把后面的正文全当成代码。在开头补回一个围栏。
- */
-export function balanceCutFence(s: string): string {
-  if (!s.startsWith('…')) return s;
-  const fences = s.split('\n').filter((l) => /^\s*(```|~~~)/.test(l)).length;
-  if (fences % 2 === 0) return s;
-  return `…\n\n\`\`\`\n${s.slice(1)}`;
-}
-
 /**
  * Agents 改过的文件。path 只是显示用的短路径（在某个目录里就收成相对路径），
  * 文件身份是 key = 所在目录 + 相对路径：两个目录里的同名文件是两个文件（#246）。
@@ -426,8 +409,11 @@ function useTabMessages(
 const Report: React.FC<{
   v: DelegateView;
   files: DelegateFile[];
+  partial?: boolean;
+  fallbackReply?: string | null;
   onOpenFile?: (key: string) => void;
-}> = ({ v, files, onOpenFile }) => {
+  onOpenTranscript?: () => void;
+}> = ({ v, files, partial, fallbackReply, onOpenFile, onOpenTranscript }) => {
   const r = v.result;
   if (v.error && !r)
     return (
@@ -435,10 +421,34 @@ const Report: React.FC<{
         {v.error.message}
       </div>
     );
-  if (!r) return null;
+  const hasReportBody = Boolean(r?.report?.done || r?.summary);
+  const showFallbackReply = Boolean(fallbackReply && (!hasReportBody || partial));
+  const hasAnything = Boolean(
+    showFallbackReply ||
+    r?.status === 'cancelled' ||
+    r?.error ||
+    hasReportBody ||
+    r?.report?.unfinished ||
+    r?.report?.needsUser ||
+    files.length > 0 ||
+    r?.conflictedFiles?.length ||
+    (r?.approvals.asked ?? 0) > 0,
+  );
+  if (!hasAnything) {
+    return (
+      <div className={styles.emptyReport} data-testid="delegate-report-empty">
+        <span>{t('ui.session-workspace.delegate-report-unavailable')}</span>
+        {onOpenTranscript && (
+          <button type="button" className={styles.linkBtn} onClick={onOpenTranscript}>
+            {t('ui.session-workspace.delegate-open-transcript')}
+          </button>
+        )}
+      </div>
+    );
+  }
   return (
     <div className={styles.report} data-testid="delegate-report">
-      {r.status === 'cancelled' && (
+      {r?.status === 'cancelled' && (
         <div className={styles.muted}>
           {r.cancelledBy === 'timeout'
             ? t('ui.session-workspace.parent-step-timed-out-so-the-subtask')
@@ -447,8 +457,12 @@ const Report: React.FC<{
               : t('ui.session-workspace.you-stopped-this-subtask')}
         </div>
       )}
-      {r.error && <div className={styles.errorText}>{r.error}</div>}
-      {r.report ? (
+      {r?.error && <div className={styles.errorText}>{r.error}</div>}
+      {showFallbackReply && fallbackReply ? (
+        <div className={styles.reportBody} data-testid="delegate-summary">
+          <Markdown text={plainSummary(fallbackReply)} settled />
+        </div>
+      ) : r?.report ? (
         <>
           <div className={styles.reportBody}>
             <Markdown text={plainSummary(r.report.done)} settled />
@@ -468,7 +482,7 @@ const Report: React.FC<{
             </div>
           )}
         </>
-      ) : r.summary ? (
+      ) : r?.summary ? (
         // agent 没按格式汇报：显示它最后的回复（去掉交给模型时加的边界说明）
         <div className={styles.reportBody} data-testid="delegate-summary">
           <Markdown text={plainSummary(r.summary)} settled />
@@ -477,7 +491,7 @@ const Report: React.FC<{
       {files.length > 0 && (
         <div className={styles.reportRow}>
           <span className={styles.reportLabel}>
-            {r.filesVerified
+            {r?.filesVerified
               ? t('ui.session-workspace.changed-files')
               : t('ui.session-workspace.changed-files-not-checked-against-git')}
           </span>
@@ -506,7 +520,7 @@ const Report: React.FC<{
           </ul>
         </div>
       )}
-      {r.conflictedFiles?.length ? (
+      {r?.conflictedFiles?.length ? (
         <div className={styles.reportRow} data-testid="delegate-conflicts">
           <span className={styles.reportLabel}>
             {t('ui.session-workspace.files-not-applied-automatically')}
@@ -525,13 +539,13 @@ const Report: React.FC<{
           </ul>
         </div>
       ) : null}
-      {r.approvals.asked > 0 && (
+      {(r?.approvals.asked ?? 0) > 0 && (
         <div className={styles.muted}>
           {t(
             'ui.session-workspace.approval-requests-denied-timed-out',
-            String(r.approvals.asked),
-            String(r.approvals.denied),
-            String(r.approvals.timedOut),
+            String(r!.approvals.asked),
+            String(r!.approvals.denied),
+            String(r!.approvals.timedOut),
           )}
         </div>
       )}
@@ -647,17 +661,19 @@ const DelegateCardImpl: React.FC<{ call: ToolCall }> = ({ call }) => {
   const tabMeta = useHarnessTabsSelector((s) => delegateTab(call, s?.tabs));
   // 只订阅自己这个标签的实时进度（别的标签每帧的输出不让这张卡片重渲染）
   const tl = useHarnessLive((l) => (tabMeta ? l[tabMeta.id] : undefined));
-  const taskId = parsed.result?.taskId ?? tabMeta?.delegation?.taskId ?? tabMeta?.id;
-  const needStatusQuery = Boolean(
+  const taskId = parsed.result?.taskId || tabMeta?.delegation?.taskId || tabMeta?.id;
+  // 历史截断数据且标签已被后续委派复用时，不要拿被复用的 tabId 查状态以免串台
+  const canQueryStatus = Boolean(
     taskId &&
+    !parsed.partial &&
     (parsed.result?.status === 'running' ||
       tabMeta ||
       parsed.result?.status === 'error' ||
       parsed.error),
   );
   const taskKey = taskId ?? '';
-  const taskIds = taskKey ? [taskKey] : [];
-  const queryKey = needStatusQuery ? taskKey : '';
+  const taskIds = taskKey && !parsed.partial ? [taskKey] : [];
+  const queryKey = canQueryStatus ? taskKey : '';
   const queryIds = queryKey ? [queryKey] : [];
   const { results, followUps } = useDelegateResults(taskIds, queryIds);
   const liveResult = taskId ? results[taskId] : undefined;
@@ -703,6 +719,24 @@ const DelegateCardImpl: React.FC<{ call: ToolCall }> = ({ call }) => {
     tab ? null : delegateOpenTab(callForView, s?.tabs, liveResult ?? followUpResult),
   );
   const openTab = tab ?? fallbackOpenTab;
+  const effectiveBackend = (v.backend ?? openTab?.backend ?? null) as HarnessBackend | null;
+  const gateway = useGatewayState();
+  const parsedInput = parseDelegateInputFallback(call.input);
+  const modelInfo = resolveDelegateModelInfo({
+    result: v.result,
+    followUp: followUpResult,
+    tab,
+    openTab,
+    input: parsedInput,
+  });
+  const cliLabel = effectiveBackend ? t(ENDPOINT_NAME[effectiveBackend]) : null;
+  const modelLabel = modelInfo.model ? refLabel(gateway, modelInfo.model) : null;
+  const usedBase = [cliLabel, modelLabel].filter(Boolean).join(' · ');
+  const usedLabel = usedBase
+    ? modelInfo.responseModel
+      ? `${usedBase} → ${modelInfo.responseModel}`
+      : usedBase
+    : '';
   const aliasId =
     openTab?.id ??
     liveResult?.tabId ??
@@ -711,13 +745,15 @@ const DelegateCardImpl: React.FC<{ call: ToolCall }> = ({ call }) => {
     taskId ??
     call.id;
   const peerName = useHarnessTabsSelector((s) =>
-    v.backend && v.backend !== 'nomi' ? delegateAlias(aliasId, { peers: s?.tabs, locale }) : '',
+    effectiveBackend && effectiveBackend !== 'nomi'
+      ? delegateAlias(aliasId, { peers: s?.tabs, locale })
+      : '',
   );
   const name =
-    v.backend && v.backend !== 'nomi'
+    effectiveBackend && effectiveBackend !== 'nomi'
       ? peerName
-      : v.backend
-        ? t(ENDPOINT_NAME[v.backend])
+      : effectiveBackend
+        ? t(ENDPOINT_NAME[effectiveBackend])
         : t('ui.providers-schedule.coding-agents');
   // 后台委派是持续任务（标签带 taskId）：停止 = 取消任务；直接停标签会让任务以为执行者崩了
   const tabTaskId = tab?.delegation?.taskId;
@@ -732,7 +768,12 @@ const DelegateCardImpl: React.FC<{ call: ToolCall }> = ({ call }) => {
     running,
     !running && open,
   );
-  const backend = v.backend ?? 'claude';
+  const backend = effectiveBackend ?? 'claude';
+  const fallbackReply =
+    !running && open && openTab ? matchChildReplyForGoal(childMessages, v.goal) : null;
+  const openTranscript = openTab
+    ? () => (canOpenInPane ? subagentPane!.openSubagent(openTab.id) : setDrawer(true))
+    : undefined;
   const childConv = (childMessages ?? []).map((m) => fromHarnessMessage(m, backend));
   const reported =
     (v.result?.report?.changedFiles?.length
@@ -824,14 +865,10 @@ const DelegateCardImpl: React.FC<{ call: ToolCall }> = ({ call }) => {
           >
             <Icon icon={open ? ChevronDown : ChevronRight} size={14} />
           </button>
-          {v.backend && <EndpointIcon backend={v.backend} size={16} decorative />}
+          {effectiveBackend && <EndpointIcon backend={effectiveBackend} size={16} decorative />}
           <AgentHoverCard
             target={openTab ? { kind: 'harness', tabId: openTab.id } : null}
-            onOpen={
-              openTab
-                ? () => (canOpenInPane ? subagentPane!.openSubagent(openTab.id) : setDrawer(true))
-                : undefined
-            }
+            onOpen={openTranscript}
             fallback={{ lastUser: v.goal }}
             className={styles.title}
           >
@@ -871,14 +908,17 @@ const DelegateCardImpl: React.FC<{ call: ToolCall }> = ({ call }) => {
               className={styles.iconBtn}
               aria-label={t('ui.session-workspace.view-subtask')}
               data-testid="delegate-view"
-              onClick={() =>
-                canOpenInPane ? subagentPane!.openSubagent(openTab.id) : setDrawer(true)
-              }
+              onClick={openTranscript}
             >
               <Icon icon={ExternalLink} size={13} />
             </button>
           )}
         </div>
+        {usedLabel && (
+          <div className={styles.metaLine} data-testid="delegate-used" title={usedLabel}>
+            {usedLabel}
+          </div>
+        )}
         {step && (
           <div
             className={styles.step}
@@ -927,14 +967,17 @@ const DelegateCardImpl: React.FC<{ call: ToolCall }> = ({ call }) => {
               <Report
                 v={v}
                 files={files}
+                partial={parsed.partial}
+                fallbackReply={fallbackReply}
                 onOpenFile={childResource && roots.length ? openFile : undefined}
+                onOpenTranscript={openTranscript}
               />
             )}
           </div>
         )}
         {drawer && (
           <DelegateDrawer
-            v={v}
+            v={effectiveBackend && !v.backend ? { ...v, backend: effectiveBackend } : v}
             name={name}
             fallbackTab={openTab}
             elapsed={elapsed}

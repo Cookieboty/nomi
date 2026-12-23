@@ -6,10 +6,12 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"os"
 	"path/filepath"
 	"slices"
 	"strings"
 
+	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/foundation/imgassets"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/foundation/pluginport"
 )
 
@@ -224,6 +226,23 @@ func RegisterBridgeMethods(
 			return nil, err
 		}
 		return map[string]any{"url": u}, nil
+	})
+
+	registerBridgeSpec(br, "studio.readAssetDataUrl", "bridge:studio.read", func(_ context.Context, call pluginport.BridgeCallContext, params map[string]any) (any, error) {
+		docID, _ := params["docId"].(string)
+		doc, err := authorizeBridgeDoc(svc, call, docID)
+		if err != nil {
+			return nil, err
+		}
+		ref := strings.TrimSpace(stringField(params, "ref"))
+		if ref == "" {
+			return nil, fmt.Errorf("%w: ref is required", ErrBadInput)
+		}
+		dataURL, err := resolveStudioImageDataURL(svc, doc, ref)
+		if err != nil {
+			return nil, err
+		}
+		return map[string]any{"dataUrl": dataURL}, nil
 	})
 
 	registerBridgeSpec(br, "studio.listPlugins", "bridge:studio.read", func(_ context.Context, _ pluginport.BridgeCallContext, _ map[string]any) (any, error) {
@@ -507,4 +526,94 @@ func handleBridgeExport(
 func stringField(m map[string]any, key string) string {
 	v, _ := m[key].(string)
 	return v
+}
+
+var bridgeImageMimeByExt = map[string]string{
+	".png":  "image/png",
+	".jpg":  "image/jpeg",
+	".jpeg": "image/jpeg",
+	".webp": "image/webp",
+	".gif":  "image/gif",
+	".avif": "image/avif",
+	".svg":  "image/svg+xml",
+}
+
+func resolveStudioImageDataURL(svc *Service, doc StudioDocument, ref string) (string, error) {
+	if strings.HasPrefix(ref, "studio-asset://") || strings.HasPrefix(ref, "assets/") {
+		relPath := ref
+		if strings.HasPrefix(ref, "studio-asset://") {
+			rest := strings.TrimPrefix(ref, "studio-asset://")
+			targetDocID, rPath, ok := strings.Cut(rest, "/")
+			if !ok || targetDocID != doc.ID {
+				return "", fmt.Errorf("%w: cross-document asset ref forbidden", ErrEscape)
+			}
+			relPath = rPath
+		}
+		docRoot, ok := svc.ResolveDocRoot(doc.ID)
+		if !ok || docRoot == "" {
+			return "", ErrNotFound
+		}
+		target, err := resolveInsideDocDir(docRoot, relPath)
+		if err != nil {
+			return "", err
+		}
+		return readImageFileAsDataURL(target)
+	}
+	if strings.HasPrefix(ref, "chat-asset://images/") {
+		file := strings.TrimPrefix(ref, "chat-asset://images/")
+		// 生成素材可跨会话复用。用户原图不属于公开素材库，插件写入的引用不能授权读取。
+		source := imgassets.SourceOf(file)
+		if file == "" || strings.ContainsAny(file, `/\`) || source == "" || source == "user" {
+			return "", ErrEscape
+		}
+		referenced := false
+		for _, item := range doc.Items {
+			if item.ThumbnailRef == ref {
+				referenced = true
+				break
+			}
+			if item.ContentType == "image" || item.ContentType == "svg" {
+				if docRoot, ok := svc.ResolveDocRoot(doc.ID); ok && strings.TrimSpace(svc.store.readItemPayload(docRoot, item.PayloadRef)) == ref {
+					referenced = true
+					break
+				}
+			}
+		}
+		if !referenced {
+			return "", fmt.Errorf("%w: chat asset not referenced by document", ErrEscape)
+		}
+		ud := strings.TrimSpace(svc.UserData())
+		if ud == "" {
+			return "", ErrNotFound
+		}
+		imagesDir := filepath.Join(ud, "chat", "images")
+		target, err := resolveInsideDocDir(imagesDir, file)
+		if err != nil {
+			return "", err
+		}
+		if filepath.Base(target) != file {
+			return "", ErrEscape
+		}
+		return readImageFileAsDataURL(target)
+	}
+	return "", fmt.Errorf("%w: unsupported asset reference", ErrBadInput)
+}
+
+func readImageFileAsDataURL(path string) (string, error) {
+	mime, ok := bridgeImageMimeByExt[strings.ToLower(filepath.Ext(path))]
+	if !ok {
+		return "", fmt.Errorf("%w: unsupported image type", ErrBadInput)
+	}
+	st, err := os.Stat(path)
+	if err != nil || st.IsDir() {
+		return "", ErrNotFound
+	}
+	if st.Size() <= 0 || st.Size() > maxAssetBytes {
+		return "", fmt.Errorf("%w: asset exceeds %d bytes", ErrBadInput, maxAssetBytes)
+	}
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return "", err
+	}
+	return "data:" + mime + ";base64," + base64.StdEncoding.EncodeToString(data), nil
 }

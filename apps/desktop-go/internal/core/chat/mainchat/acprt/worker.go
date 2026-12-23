@@ -116,6 +116,7 @@ func (r *Runtime) spawn() *worker {
 		Cwd:      cfg.Cwd,
 		Env:      env,
 		Detached: true,
+		Meta:     nodeproc.ProcessMeta{OwnerKind: "mainchat", OwnerID: convID, Label: cfg.BackendID, Managed: true},
 		Setup: func(c *nodeproc.Child) {
 			w.mu.Lock()
 			w.child = c

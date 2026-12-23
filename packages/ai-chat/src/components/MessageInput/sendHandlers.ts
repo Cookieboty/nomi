@@ -3,6 +3,10 @@ import { createLogger, t as tr } from '@nomi-ai/ui';
 import type { AiChatActionsValue } from '../../contexts/AiChatContext';
 import type { LibraryActions } from '../../contexts/ArtifactLibrary';
 import { persistComposerAttachments } from '../../services/conversationAttachments';
+import {
+  appendDeliveryTargetInstruction,
+  type DeliveryTarget,
+} from '../../services/deliveryTarget';
 import { joinFileAttachments, type FileAttachment } from '../../services/fileAttachments';
 import type { ImageAttachment } from '../../services/screenClient';
 import type { SlashCommand } from '../../slash/types';
@@ -24,6 +28,8 @@ interface SendContext {
   imageUnsupportedReason?: string;
   kbMode: boolean;
   kbAvailable: boolean;
+  deliveryTarget?: DeliveryTarget | null;
+  clearDeliveryTarget?: () => void;
   busy: boolean;
   queue?: {
     onQueue: (
@@ -114,10 +120,12 @@ export function createSendHandler(
     const sendFiles = prepared.files;
     const typed = trimmedMessage;
     const joinedText = joinFileAttachments(trimmedMessage, sendFiles);
-    trimmedMessage =
+    const withImages =
       prepared.imageNote && !joinedText.includes('[Original image attachments —')
         ? joinedText + prepared.imageNote
         : joinedText;
+    const activeDelivery = ctx.deliveryTarget ?? null;
+    trimmedMessage = appendDeliveryTargetInstruction(withImages, activeDelivery);
 
     if (ctx.busy) {
       if (images.length && ctx.imageCapability === 'none') {
@@ -144,6 +152,7 @@ export function createSendHandler(
         }
         ctx.queue.onQueue(trimmedMessage, opts);
         ctx.clearActive();
+        if (activeDelivery) ctx.clearDeliveryTarget?.();
         ctx.setImgErr('');
       }
       return;
@@ -153,6 +162,7 @@ export function createSendHandler(
 
     try {
       ctx.clearActive();
+      if (activeDelivery) ctx.clearDeliveryTarget?.();
       ctx.setImgErr('');
       if (sendImages.length && ctx.imageCapability === 'none') {
         ctx.setImgErr(

@@ -174,7 +174,7 @@ type NomiDeps struct {
 	// Steer：把一条用户消息插进正在跑的工具循环（client.chat.Steer，按 reqId）；可为空 = 不支持插话
 	// CliAvailable：本机现在有没有能委派的 agent（nil 默认 true）
 	CliAvailable func() bool
-	Steer func(reqID, text string) bool
+	Steer        func(reqID, text string) bool
 	// SkillsContext：技能目录文本（工具含 skill_load 时注入系统提示）；可为空
 	SkillsContext func() string
 	// Live：这次执行的实时事件（正文增量、思考、工具开始 / 结束、插话），子任务侧栏按它实时刷新；可为空
@@ -259,11 +259,88 @@ func shortN(s string, n int) string {
 	return string([]rune(s)[:n]) + "…"
 }
 
+func delegateBaseToolName(name string) string {
+	if i := strings.LastIndex(name, "__"); i >= 0 {
+		return name[i+2:]
+	}
+	if i := strings.LastIndex(name, ":"); i >= 0 {
+		return name[i+1:]
+	}
+	return name
+}
+
+func isStructuredDelegateTool(name string) bool {
+	base := delegateBaseToolName(name)
+	return base == "delegate_to_cli" || base == "delegate_to_nomi"
+}
+
+func clipStringField(m map[string]any, key string, limit int) {
+	if s, ok := m[key].(string); ok {
+		m[key] = shortN(s, limit)
+	}
+}
+
+func clipSliceField(m map[string]any, key string, limit int) {
+	if arr, ok := m[key].([]any); ok && len(arr) > limit {
+		m[key] = arr[:limit]
+	}
+}
+
+func compactToolInputForTrace(toolName, raw string) string {
+	if !isStructuredDelegateTool(toolName) {
+		return shortN(raw, 400)
+	}
+	var obj map[string]any
+	if err := json.Unmarshal([]byte(raw), &obj); err != nil || obj == nil {
+		return shortN(raw, 2000)
+	}
+	clipStringField(obj, "goal", 1200)
+	clipStringField(obj, "done_when", 600)
+	clipStringField(obj, "out_of_scope", 600)
+	clipStringField(obj, "context", 800)
+	b, err := json.Marshal(obj)
+	if err != nil {
+		return shortN(raw, 2000)
+	}
+	return string(b)
+}
+
+func compactToolOutputForTrace(toolName, raw string) string {
+	if !isStructuredDelegateTool(toolName) {
+		return shortN(raw, 400)
+	}
+	var obj map[string]any
+	if err := json.Unmarshal([]byte(raw), &obj); err != nil || obj == nil {
+		return shortN(raw, 4000)
+	}
+	if data, ok := obj["data"].(map[string]any); ok && data != nil {
+		clipStringField(data, "summary", 3000)
+		clipStringField(data, "isolationNote", 400)
+		clipStringField(data, "error", 800)
+		clipSliceField(data, "changedFiles", 50)
+		clipSliceField(data, "conflictedFiles", 50)
+		if rep, ok := data["report"].(map[string]any); ok && rep != nil {
+			clipStringField(rep, "done", 3000)
+			clipStringField(rep, "unfinished", 800)
+			clipStringField(rep, "needsUser", 800)
+			clipSliceField(rep, "changedFiles", 50)
+		}
+	}
+	if errObj, ok := obj["error"].(map[string]any); ok && errObj != nil {
+		clipStringField(errObj, "message", 800)
+	}
+	b, err := json.Marshal(obj)
+	if err != nil {
+		return shortN(raw, 4000)
+	}
+	return string(b)
+}
+
 var (
 	permanentRE = regexp.MustCompile(`(?i)\b(401|403)\b|unauthorized|invalid[_ -]?api[_ -]?key|authentication[_ -]?(failed|required)|auth_required|not logged in|needs sign-in|please run /login|需要登录|尚未登录|先登录|insufficient[_ -]?quota|credit balance is too low|billing|model[_ -]?not[_ -]?found|untrusted`)
 	transientRE = regexp.MustCompile(`(?i)\b(408|409|425|429|5\d\d)\b|rate.?limit|overloaded|timeout|timed? ?out|too many requests|temporarily unavailable|try again|请求超时`)
 	networkRE   = regexp.MustCompile(`(?i)ECONNRESET|ECONNREFUSED|ENOTFOUND|EAI_AGAIN|EPIPE|\bEOF\b|broken pipe|socket hang up|network|connection reset|connection refused|no such host|stream (disconnected|closed|ended)|incomplete chunked|reconnect|rpc connection closed`)
-	cliExecRE   = regexp.MustCompile(`(?i)error_during_execution|error_max_turns|process exited|进程已退出|app-server error|(codex|claude|dsh|grok)-error|(codex|claude|dsh|grok) 出错|turn\.failed|exit code|exited with code|退出码|couldn't start an acp session|无法启动.*acp 会话|acp session ended|会话已结束|internal error|empty_result|auto mode can't check actions|自动模式在这个会话里校验不了动作|auto_mode_no_check_in_session`)
+	cliExecRE   = regexp.MustCompile(`(?i)error_during_execution|error_max_turns|process exited|进程已退出|app-server error|(codex|claude|dsh|grok)-error|(codex|claude|dsh|grok) 出错|turn\.failed|exit code|exited with code|退出码|couldn't start an acp session|无法启动.*acp 会话|acp session ended|会话已结束|internal error|empty_result|auto mode can't check actions|自动模式在这个会话里校验不了动作|auto_mode_no_check_in_session|auto-mode-cannot-check-actions`)
 )
 
 // ClassifyError：上游 / 网络 / CLI 执行异常归类成可重试的码；确定性的认证 / 账单错误不重试
@@ -683,7 +760,11 @@ func (e *nomiExecutor) consume(ctx context.Context, run *nomiRun, tools []string
 							tool.Name = *c.Name
 						}
 						if c.ArgumentsJSON != nil {
-							tool.Input = shortN(*c.ArgumentsJSON, 2000)
+							limit := 2000
+							if isStructuredDelegateTool(tool.Name) {
+								limit = 16000
+							}
+							tool.Input = shortN(*c.ArgumentsJSON, limit)
 						}
 						e.mu.Lock()
 						tool.TextAt = util.UTF16Len(run.live.text.String())
@@ -691,6 +772,33 @@ func (e *nomiExecutor) consume(ctx context.Context, run *nomiRun, tools []string
 						e.mu.Unlock()
 						live(map[string]any{"type": "tool", "status": "start", "id": tool.ID, "name": tool.Name,
 							"input": tool.Input, "at": tool.At, "textAt": tool.TextAt})
+					} else if c.ArgumentsJSON != nil && *c.ArgumentsJSON != "" {
+						frag := *c.ArgumentsJSON
+						e.mu.Lock()
+						for i := range run.live.tools {
+							if run.live.tools[i].ID != *c.ID {
+								continue
+							}
+							if run.live.tools[i].Name == "" && c.Name != nil {
+								run.live.tools[i].Name = *c.Name
+							}
+							limit := 2000
+							if isStructuredDelegateTool(run.live.tools[i].Name) {
+								limit = 16000
+							}
+							cur := run.live.tools[i].Input
+							if cur == "" {
+								run.live.tools[i].Input = shortN(frag, limit)
+							} else if !json.Valid([]byte(cur)) {
+								if utf8.RuneCountInString(cur) < limit {
+									run.live.tools[i].Input = shortN(cur+frag, limit)
+								}
+							} else if json.Valid([]byte(frag)) && len(frag) > len(cur) {
+								run.live.tools[i].Input = shortN(frag, limit)
+							}
+							break
+						}
+						e.mu.Unlock()
 					}
 				}
 				rep.Heartbeat()
@@ -726,6 +834,12 @@ func (e *nomiExecutor) consume(ctx context.Context, run *nomiRun, tools []string
 					pmu.Unlock()
 				}
 				rep.Heartbeat()
+				toolName := ""
+				if c.Name != nil {
+					toolName = *c.Name
+				} else if started != nil {
+					toolName = started.Name
+				}
 				line := map[string]any{"at": e.d.Now()}
 				if c.Name != nil {
 					line["tool"] = *c.Name
@@ -737,13 +851,17 @@ func (e *nomiExecutor) consume(ctx context.Context, run *nomiRun, tools []string
 					line["startedAt"] = started.At
 					line["textAt"] = started.TextAt
 					if started.Input != "" {
-						line["input"] = shortN(started.Input, 400)
+						line["input"] = compactToolInputForTrace(toolName, started.Input)
 					}
 				}
 				if c.Error != nil {
-					line["error"] = shortN(*c.Error, 400)
+					errLimit := 400
+					if isStructuredDelegateTool(toolName) {
+						errLimit = 800
+					}
+					line["error"] = shortN(*c.Error, errLimit)
 				} else if c.Output != nil {
-					line["output"] = shortN(*c.Output, 400)
+					line["output"] = compactToolOutputForTrace(toolName, *c.Output)
 				}
 				if e.d.Trace != nil {
 					e.d.Trace(t.ID, a.ID, line)
@@ -854,83 +972,4 @@ func (e *nomiExecutor) costOf(model string, in, out int64) (float64, bool) {
 		return 0, false
 	}
 	return e.d.CostOf(model, in, out)
-}
-
-func (e *nomiExecutor) Resume(taskID string, gen int, answer Answer) {
-	e.mu.Lock()
-	defer e.mu.Unlock()
-	run := e.runs[taskID]
-	if run == nil || run.gen != gen {
-		return
-	}
-	if answer.RequestID != nil {
-		if ch, ok := run.waiting[*answer.RequestID]; ok {
-			delete(run.waiting, *answer.RequestID)
-			ch <- answer.Approve
-			return
-		}
-	}
-}
-
-func (e *nomiExecutor) Stop(taskID string, gen int, reason string) {
-	e.mu.Lock()
-	defer e.mu.Unlock()
-	delete(e.progress, taskID)
-	run := e.runs[taskID]
-	if run == nil || run.gen != gen {
-		return
-	}
-	delete(e.runs, taskID)
-	for id, ch := range run.waiting {
-		ch <- false
-		delete(run.waiting, id)
-	}
-	run.cancel()
-}
-
-// Steer：用户在子任务侧栏里插话。交给这次执行的工具循环，下一步并进上下文（和主对话的插话同一条路）；
-// 没在跑、或这一步已经不收插入消息（最后一步在写结论）时 false，由调用方改成做完后的追问。
-func (e *nomiExecutor) Steer(taskID, text string) bool {
-	body := strings.TrimSpace(text)
-	if body == "" || e.d.Steer == nil {
-		return false
-	}
-	e.mu.Lock()
-	run := e.runs[taskID]
-	var reqID, attemptID string
-	textAt := 0
-	if run != nil {
-		reqID, attemptID = run.reqID, run.ctx.Attempt.ID
-		textAt = util.UTF16Len(run.live.text.String())
-	}
-	e.mu.Unlock()
-	if run == nil || !e.d.Steer(reqID, body) {
-		return false
-	}
-	line := map[string]any{"at": e.d.Now(), "user": shortN(body, 2000), "textAt": textAt}
-	if e.d.Trace != nil {
-		e.d.Trace(taskID, attemptID, line)
-	}
-	if e.d.Live != nil {
-		e.d.Live(taskID, attemptID, map[string]any{"type": "interject", "text": line["user"], "at": line["at"], "textAt": textAt})
-	}
-	return true
-}
-
-// LiveView：正在跑的这次执行写到一半的正文、思考与进行中的工具；没在跑时 nil
-func (e *nomiExecutor) LiveView(taskID string) map[string]any {
-	e.mu.Lock()
-	defer e.mu.Unlock()
-	run := e.runs[taskID]
-	if run == nil {
-		return nil
-	}
-	tools := make([]liveTool, len(run.live.tools))
-	copy(tools, run.live.tools)
-	return map[string]any{
-		"attemptId": run.ctx.Attempt.ID,
-		"text":      run.live.text.String(),
-		"reasoning": shortN(run.live.reasoning.String(), 8000),
-		"tools":     tools,
-	}
 }

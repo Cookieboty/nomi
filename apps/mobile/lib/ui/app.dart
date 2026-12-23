@@ -89,7 +89,8 @@ class _NomiAppState extends State<NomiApp> {
       _liveActivity = LiveActivityController(
         client: widget.client,
         prefs: widget.prefs,
-        onQuickAction: (action, sid) => _handleNotificationQuickAction(action, sid),
+        onQuickAction: (action, sid) =>
+            _handleNotificationQuickAction(action, sid),
       );
       _ownsLiveActivity = true;
     }
@@ -225,7 +226,9 @@ class _NomiAppState extends State<NomiApp> {
     if (widget.client.phase == Phase.online && _pendingSessionLink != null) {
       final u = _pendingSessionLink!;
       _pendingSessionLink = null;
-      WidgetsBinding.instance.addPostFrameCallback((_) => unawaited(_runSessionUri(u)));
+      WidgetsBinding.instance.addPostFrameCallback(
+        (_) => unawaited(_runSessionUri(u)),
+      );
     }
   }
 
@@ -279,7 +282,11 @@ class _NomiAppState extends State<NomiApp> {
     final ctx = _nav.currentContext;
     if (messenger == null || ctx == null) return;
     final s = S.of(ctx);
-    final label = notice.kind == 'approval' ? s.liveApprovalAlert : s.liveTurnDoneAlert;
+    final label = switch (notice.kind) {
+      'approval' => s.liveApprovalAlert,
+      'botFailure' => s.liveBotFailureAlert,
+      _ => s.liveTurnDoneAlert,
+    };
     messenger.hideCurrentSnackBar();
     messenger.showSnackBar(
       SnackBar(
@@ -290,8 +297,18 @@ class _NomiAppState extends State<NomiApp> {
           label: s.viewAction,
           onPressed: () {
             if (notice.botId.isNotEmpty) {
-              unawaited(_openBotById(notice.botId));
-            } else {
+              unawaited(
+                _openBotById(
+                  notice.botId,
+                  initialInboxItemId: notice.kind == 'approval'
+                      ? notice.itemId
+                      : null,
+                  initialDlqItemId: notice.kind == 'botFailure'
+                      ? notice.itemId
+                      : null,
+                ),
+              );
+            } else if (notice.sessionId.isNotEmpty) {
               unawaited(_openSessionById(notice.sessionId));
             }
           },
@@ -300,41 +317,63 @@ class _NomiAppState extends State<NomiApp> {
     );
   }
 
-  Future<void> _openBotById(String botId) async {
+  Future<void> _openBotById(
+    String botId, {
+    String? initialInboxItemId,
+    String? initialDlqItemId,
+  }) async {
     final nav = _nav.currentState;
     if (nav == null || botId.isEmpty) return;
     final match = widget.client.bots.where((b) => b.id == botId).firstOrNull;
     nav.popUntil((r) => r.isFirst);
     await nav.push(
       MaterialPageRoute<void>(
-        builder: (_) => BotChatScreen(botId: botId, initialBot: match),
+        builder: (_) => BotChatScreen(
+          botId: botId,
+          initialBot: match,
+          initialInboxItemId: initialInboxItemId,
+          initialDlqItemId: initialDlqItemId,
+        ),
       ),
     );
   }
 
   Future<void> _openSessionById(String sessionId) async {
     if (sessionId.startsWith('bot:')) {
-      await _openBotById(sessionId.substring(4));
+      final route = Uri.tryParse(sessionId);
+      final kind = route?.queryParameters['kind'];
+      final itemId = route?.queryParameters['itemId'];
+      await _openBotById(
+        route?.pathSegments.join('/') ?? sessionId.substring(4),
+        initialInboxItemId: kind == 'approval' ? itemId : null,
+        initialDlqItemId: kind == 'botFailure' ? itemId : null,
+      );
       return;
     }
     final nav = _nav.currentState;
     if (nav == null) return;
-    var match = widget.client.sessions.where((s) => s.id == sessionId).firstOrNull;
+    var match = widget.client.sessions
+        .where((s) => s.id == sessionId)
+        .firstOrNull;
     if (match == null && widget.client.phase == Phase.online) {
       await widget.client.refreshSessions();
       if (!mounted) return;
-      match = widget.client.sessions.where((s) => s.id == sessionId).firstOrNull;
+      match = widget.client.sessions
+          .where((s) => s.id == sessionId)
+          .firstOrNull;
     }
     if (match == null) return;
     nav.popUntil((r) => r.isFirst);
     await nav.push(
-      MaterialPageRoute<void>(
-        builder: (_) => SessionScreen(summary: match!),
-      ),
+      MaterialPageRoute<void>(builder: (_) => SessionScreen(summary: match!)),
     );
   }
 
-  Future<void> _handleNotificationQuickAction(String action, String sessionId, {String? feedback}) async {
+  Future<void> _handleNotificationQuickAction(
+    String action,
+    String sessionId, {
+    String? feedback,
+  }) async {
     if (sessionId.isEmpty) return;
     if (widget.client.phase != Phase.online) {
       widget.client.resume();
@@ -354,12 +393,20 @@ class _NomiAppState extends State<NomiApp> {
     final s = ctx != null ? S.of(ctx) : null;
     final approve = action == 'approve';
     try {
-      final handled = await widget.client.quickAnswerSession(sessionId, approve: approve, feedback: feedback);
+      final handled = await widget.client.quickAnswerSession(
+        sessionId,
+        approve: approve,
+        feedback: feedback,
+      );
       if (!mounted) return;
       if (handled) {
         if (s != null && messenger != null) {
           messenger.hideCurrentSnackBar();
-          messenger.showSnackBar(SnackBar(content: Text(approve ? s.quickApproveDone : s.quickRejectDone)));
+          messenger.showSnackBar(
+            SnackBar(
+              content: Text(approve ? s.quickApproveDone : s.quickRejectDone),
+            ),
+          );
         }
       } else {
         if (s != null && messenger != null) {
@@ -385,7 +432,11 @@ class _NomiAppState extends State<NomiApp> {
       case 'quick-approve':
         await _handleNotificationQuickAction('approve', sessionId);
       case 'quick-reject':
-        await _handleNotificationQuickAction('reject', sessionId, feedback: uri.queryParameters['feedback']);
+        await _handleNotificationQuickAction(
+          'reject',
+          sessionId,
+          feedback: uri.queryParameters['feedback'],
+        );
     }
   }
 
@@ -433,7 +484,9 @@ class _NomiAppState extends State<NomiApp> {
     }
     if (uri != null &&
         uri.scheme == 'nomi-phone' &&
-        (uri.host == 'session' || uri.host == 'quick-approve' || uri.host == 'quick-reject')) {
+        (uri.host == 'session' ||
+            uri.host == 'quick-approve' ||
+            uri.host == 'quick-reject')) {
       widget.client.resume();
       if (widget.client.phase == Phase.online) {
         await _runSessionUri(uri);
@@ -551,9 +604,12 @@ class _NomiAppState extends State<NomiApp> {
             ? const Locale('zh')
             : const Locale('en'),
         builder: (context, child) {
-          final clampedScaler = MediaQuery.textScalerOf(context).clamp(minScaleFactor: 0.9, maxScaleFactor: 1.2);
+          final clampedScaler = MediaQuery.textScalerOf(context)
+              .clamp(minScaleFactor: 0.9, maxScaleFactor: 1.2);
           final Widget content;
-          if (_showSplash || c.phase == Phase.loading || c.phase == Phase.unpaired) {
+          if (_showSplash ||
+              c.phase == Phase.loading ||
+              c.phase == Phase.unpaired) {
             content = child ?? const SizedBox.shrink();
           } else {
             content = SignalBuilder(
@@ -571,8 +627,11 @@ class _NomiAppState extends State<NomiApp> {
                     if (showIsland)
                       LiveIslandBar(
                         controller: _liveActivity,
-                        onOpenSession: (sid) => unawaited(_openSessionById(sid)),
-                        onQuickApprove: (sid) => unawaited(_handleNotificationQuickAction('approve', sid)),
+                        onOpenSession: (sid) =>
+                            unawaited(_openSessionById(sid)),
+                        onQuickApprove: (sid) => unawaited(
+                          _handleNotificationQuickAction('approve', sid),
+                        ),
                       ),
                     Expanded(
                       child: MediaQuery.removePadding(

@@ -89,14 +89,24 @@ class _BotDetailSheetState extends State<_BotDetailSheet> {
     final t = context.type;
     final client = AppScope.of(context).client;
     final online = client.phase == Phase.online;
+    final runtime = widget.bot.runtime;
 
     return Container(
       key: const Key('bot-detail-sheet'),
-      constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(context).height * 0.85),
-      padding: const EdgeInsets.fromLTRB(Space.page, Space.x4, Space.page, Space.x6),
+      constraints: BoxConstraints(
+        maxHeight: MediaQuery.sizeOf(context).height * 0.85,
+      ),
+      padding: const EdgeInsets.fromLTRB(
+        Space.page,
+        Space.x4,
+        Space.page,
+        Space.x6,
+      ),
       decoration: BoxDecoration(
         color: c.surface,
-        borderRadius: const BorderRadius.vertical(top: Radius.circular(Radii.lg)),
+        borderRadius: const BorderRadius.vertical(
+          top: Radius.circular(Radii.lg),
+        ),
       ),
       child: SingleChildScrollView(
         child: Column(
@@ -108,7 +118,9 @@ class _BotDetailSheetState extends State<_BotDetailSheet> {
                   seed: widget.bot.id,
                   icon: widget.bot.icon,
                   size: 46,
-                  badge: _enabled ? (widget.bot.isRunning ? 'running' : 'none') : 'disabled',
+                  badge: _enabled
+                      ? (widget.bot.isRunning ? 'running' : 'none')
+                      : 'disabled',
                 ),
                 const SizedBox(width: Space.x3),
                 Expanded(
@@ -117,13 +129,22 @@ class _BotDetailSheetState extends State<_BotDetailSheet> {
                     children: [
                       Text(widget.bot.name, style: t.headline),
                       if (widget.bot.description.isNotEmpty)
-                        Text(widget.bot.description, maxLines: 2, overflow: TextOverflow.ellipsis, style: t.footnote),
+                        Text(
+                          widget.bot.description,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: t.footnote,
+                        ),
                     ],
                   ),
                 ),
                 IconButton(
                   onPressed: () => Navigator.of(context).pop(),
-                  icon: NomiIcon(NomiIconData.x, size: IconSizes.md, color: c.textSecondary),
+                  icon: NomiIcon(
+                    NomiIconData.x,
+                    size: IconSizes.md,
+                    color: c.textSecondary,
+                  ),
                 ),
               ],
             ),
@@ -141,7 +162,9 @@ class _BotDetailSheetState extends State<_BotDetailSheet> {
                   trailing: Switch(
                     key: const Key('bot-detail-enabled-switch'),
                     value: _enabled,
-                    onChanged: online && !_toggling ? (v) => unawaited(_toggle(v)) : null,
+                    onChanged: online && !_toggling
+                        ? (v) => unawaited(_toggle(v))
+                        : null,
                   ),
                 ),
                 GroupedRow(
@@ -154,11 +177,57 @@ class _BotDetailSheetState extends State<_BotDetailSheet> {
                     title: s.botsTriggersLabel,
                     icon: NomiIconData.bulb,
                     value: widget.bot.triggers
-                        .map((tr) => tr.summary.isNotEmpty ? tr.summary : s.botsTriggerSourceLabel(tr.kind))
+                        .map(
+                          (tr) => tr.summary.isNotEmpty
+                              ? tr.summary
+                              : s.botsTriggerSourceLabel(tr.kind),
+                        )
                         .join(' · '),
                   ),
               ],
             ),
+            if (runtime != null) ...[
+              const SizedBox(height: Space.x3),
+              GroupedSection(
+                key: const Key('bot-detail-runtime'),
+                header: s.botsRuntimeTitle,
+                padded: false,
+                children: [
+                  GroupedRow(
+                    title: s.runtimeSectionLabel,
+                    icon: NomiIconData.robot,
+                    value: runtime.kind == 'nomi' ? 'Nomi' : 'CLI',
+                  ),
+                  if (runtime.model.isNotEmpty)
+                    GroupedRow(
+                      title: s.botsRuntimeModelLabel,
+                      value: runtime.model,
+                    ),
+                  if (runtime.modelRef.isNotEmpty)
+                    GroupedRow(
+                      title: s.botsRuntimeModelRefLabel,
+                      value: runtime.modelRef,
+                    ),
+                  if (runtime.cli.isNotEmpty)
+                    GroupedRow(title: 'CLI', value: runtime.cli),
+                  if (runtime.source.isNotEmpty)
+                    GroupedRow(
+                      title: s.botsRuntimeSourceLabel,
+                      value: s.botsRuntimeSource(runtime.source),
+                    ),
+                  if (runtime.accountId.isNotEmpty)
+                    GroupedRow(
+                      title: s.botsRuntimeAccountLabel,
+                      value: runtime.accountId,
+                    ),
+                  if (runtime.reasoningEffort.isNotEmpty)
+                    GroupedRow(
+                      title: s.botsRuntimeEffortLabel,
+                      value: runtime.reasoningEffort,
+                    ),
+                ],
+              ),
+            ],
             if (widget.bot.workflows.isNotEmpty) ...[
               const SizedBox(height: Space.x3),
               GroupedSection(
@@ -172,13 +241,18 @@ class _BotDetailSheetState extends State<_BotDetailSheet> {
                       icon: NomiIconData.gitBranch,
                       trailing: IconButton(
                         key: Key('bot-detail-run-wf-${wf.id}'),
-                        onPressed: online && _enabled && widget.onRunWorkflow != null
+                        onPressed:
+                            online && _enabled && widget.onRunWorkflow != null
                             ? () async {
                                 Navigator.of(context).pop();
                                 await widget.onRunWorkflow!(wf.id);
                               }
                             : null,
-                        icon: NomiIcon(NomiIconData.playerPlay, size: IconSizes.sm, color: c.accentText),
+                        icon: NomiIcon(
+                          NomiIconData.playerPlay,
+                          size: IconSizes.sm,
+                          color: c.accentText,
+                        ),
                       ),
                     ),
                 ],
@@ -195,17 +269,28 @@ class _BotDetailSheetState extends State<_BotDetailSheet> {
                   value: widget.runs.isEmpty ? null : '${widget.runs.length}',
                   onTap: () {
                     Navigator.of(context).pop();
-                    push(context, BotRunsScreen(bot: widget.bot, initialRuns: widget.runs));
+                    push(
+                      context,
+                      BotRunsScreen(bot: widget.bot, initialRuns: widget.runs),
+                    );
                   },
                 ),
                 GroupedRow(
                   key: const Key('bot-detail-dlq'),
                   title: s.botsDlqTitle,
                   icon: NomiIconData.alertTriangle,
-                  value: widget.bot.openDlqCount > 0 ? '${widget.bot.openDlqCount}' : null,
+                  value: widget.bot.openDlqCount > 0
+                      ? '${widget.bot.openDlqCount}'
+                      : null,
                   onTap: () {
                     Navigator.of(context).pop();
-                    push(context, BotDlqScreen(botId: widget.bot.id, botName: widget.bot.name));
+                    push(
+                      context,
+                      BotDlqScreen(
+                        botId: widget.bot.id,
+                        botName: widget.bot.name,
+                      ),
+                    );
                   },
                 ),
                 GroupedRow(
@@ -214,13 +299,23 @@ class _BotDetailSheetState extends State<_BotDetailSheet> {
                   icon: NomiIconData.table,
                   onTap: () {
                     Navigator.of(context).pop();
-                    push(context, BotLedgerScreen(botId: widget.bot.id, botName: widget.bot.name));
+                    push(
+                      context,
+                      BotLedgerScreen(
+                        botId: widget.bot.id,
+                        botName: widget.bot.name,
+                      ),
+                    );
                   },
                 ),
               ],
             ),
             const SizedBox(height: Space.x3),
-            Text(s.botsDesktopHint, style: t.caption.copyWith(color: c.textTertiary), textAlign: TextAlign.center),
+            Text(
+              s.botsDesktopHint,
+              style: t.caption.copyWith(color: c.textTertiary),
+              textAlign: TextAlign.center,
+            ),
           ],
         ),
       ),
@@ -230,7 +325,11 @@ class _BotDetailSheetState extends State<_BotDetailSheet> {
 
 /// Run history list for a Bot.
 class BotRunsScreen extends StatefulWidget {
-  const BotRunsScreen({super.key, required this.bot, this.initialRuns = const []});
+  const BotRunsScreen({
+    super.key,
+    required this.bot,
+    this.initialRuns = const [],
+  });
   final BotSummary bot;
   final List<BotRunSummary> initialRuns;
 
@@ -302,18 +401,34 @@ class _BotRunsScreenState extends State<BotRunsScreen> {
           leading: IconButton(
             key: const Key('page-back'),
             tooltip: s.back,
-            icon: NomiIcon(NomiIconData.arrowLeft, size: IconSizes.lg, color: c.text),
+            icon: NomiIcon(
+              NomiIconData.arrowLeft,
+              size: IconSizes.lg,
+              color: c.text,
+            ),
             onPressed: () => Navigator.of(context).maybePop(),
           ),
-          title: Text('${widget.bot.name} · ${s.botsRunsHistory}', style: t.headline),
+          title: Text(
+            '${widget.bot.name} · ${s.botsRunsHistory}',
+            style: t.headline,
+          ),
         ),
         body: Column(
           children: [
             Padding(
-              padding: const EdgeInsets.fromLTRB(Space.page, Space.x1, Space.page, Space.x2),
+              padding: const EdgeInsets.fromLTRB(
+                Space.page,
+                Space.x1,
+                Space.page,
+                Space.x2,
+              ),
               child: Row(
                 children: [
-                  for (final entry in [(0, s.botsFilterAll), (1, s.botsFilterRunning), (2, s.botsFilterFailed)])
+                  for (final entry in [
+                    (0, s.botsFilterAll),
+                    (1, s.botsFilterRunning),
+                    (2, s.botsFilterFailed),
+                  ])
                     Padding(
                       padding: const EdgeInsets.only(right: Space.x2),
                       child: ChoiceChip(
@@ -332,7 +447,12 @@ class _BotRunsScreenState extends State<BotRunsScreen> {
                 child: _loading && shown.isEmpty
                     ? const Center(child: CircularProgressIndicator())
                     : ListView.builder(
-                        padding: const EdgeInsets.fromLTRB(Space.page, 0, Space.page, Space.x8),
+                        padding: const EdgeInsets.fromLTRB(
+                          Space.page,
+                          0,
+                          Space.page,
+                          Space.x8,
+                        ),
                         itemCount: shown.length,
                         itemBuilder: (_, i) {
                           final r = shown[i];
@@ -355,18 +475,27 @@ class _BotRunsScreenState extends State<BotRunsScreen> {
                                       Expanded(
                                         child: Text(
                                           '${s.botsRunStatusLabel(r.status)} · ${s.botsTriggerSourceLabel(r.triggerKind)}',
-                                          style: t.rowTitle.copyWith(fontWeight: FontWeight.w600),
+                                          style: t.rowTitle.copyWith(
+                                            fontWeight: FontWeight.w600,
+                                          ),
                                         ),
                                       ),
-                                      Text(ago(s, r.startedAt), style: t.caption),
+                                      Text(
+                                        ago(s, r.startedAt),
+                                        style: t.caption,
+                                      ),
                                     ],
                                   ),
-                                  if (r.triggerText.isNotEmpty || r.replyText.isNotEmpty || r.error.isNotEmpty) ...[
+                                  if (r.triggerText.isNotEmpty ||
+                                      r.replyText.isNotEmpty ||
+                                      r.error.isNotEmpty) ...[
                                     const SizedBox(height: Space.x1),
                                     Text(
                                       r.error.isNotEmpty
                                           ? r.error
-                                          : (r.replyText.isNotEmpty ? r.replyText : r.triggerText),
+                                          : (r.replyText.isNotEmpty
+                                                ? r.replyText
+                                                : r.triggerText),
                                       maxLines: 2,
                                       overflow: TextOverflow.ellipsis,
                                       style: t.footnote,
@@ -389,9 +518,15 @@ class _BotRunsScreenState extends State<BotRunsScreen> {
 
 /// P1: Dead Letter Queue viewer with payload override replay & dismiss.
 class BotDlqScreen extends StatefulWidget {
-  const BotDlqScreen({super.key, this.botId = '', this.botName = ''});
+  const BotDlqScreen({
+    super.key,
+    this.botId = '',
+    this.botName = '',
+    this.initialItemId,
+  });
   final String botId;
   final String botName;
+  final String? initialItemId;
 
   @override
   State<BotDlqScreen> createState() => _BotDlqScreenState();
@@ -439,7 +574,10 @@ class _BotDlqScreenState extends State<BotDlqScreen> {
       final list = await client.listBotDlq(botId: widget.botId);
       if (mounted && seq == _reqSeq) {
         setState(() {
-          _items = list;
+          _items = [
+            ...list.where((item) => item.id == widget.initialItemId),
+            ...list.where((item) => item.id != widget.initialItemId),
+          ];
           _loading = false;
         });
       }
@@ -456,12 +594,17 @@ class _BotDlqScreenState extends State<BotDlqScreen> {
       Map<String, dynamic>? payload;
       if (item.triggerPayload.trim().startsWith('{')) {
         final decoded = jsonDecode(item.triggerPayload);
-        if (decoded is Map) payload = {for (final e in decoded.entries) '${e.key}': e.value};
+        if (decoded is Map) {
+          payload = {for (final e in decoded.entries) '${e.key}': e.value};
+        }
       }
       await client.replayBotDlq(id: item.id, payload: payload);
       await _refresh();
     } on Object catch (e) {
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(S.of(context).sendError(e))));
+      if (mounted) {
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text(S.of(context).sendError(e))));
+      }
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -475,7 +618,10 @@ class _BotDlqScreenState extends State<BotDlqScreen> {
       await client.dismissBotDlq(item.id);
       await _refresh();
     } on Object catch (e) {
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(S.of(context).sendError(e))));
+      if (mounted) {
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text(S.of(context).sendError(e))));
+      }
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -494,10 +640,19 @@ class _BotDlqScreenState extends State<BotDlqScreen> {
           leading: IconButton(
             key: const Key('page-back'),
             tooltip: s.back,
-            icon: NomiIcon(NomiIconData.arrowLeft, size: IconSizes.lg, color: c.text),
+            icon: NomiIcon(
+              NomiIconData.arrowLeft,
+              size: IconSizes.lg,
+              color: c.text,
+            ),
             onPressed: () => Navigator.of(context).maybePop(),
           ),
-          title: Text(widget.botName.isEmpty ? s.botsDlqTitle : '${widget.botName} · ${s.botsDlqTitle}', style: t.headline),
+          title: Text(
+            widget.botName.isEmpty
+                ? s.botsDlqTitle
+                : '${widget.botName} · ${s.botsDlqTitle}',
+            style: t.headline,
+          ),
         ),
         body: RefreshIndicator(
           onRefresh: _refresh,
@@ -505,65 +660,88 @@ class _BotDlqScreenState extends State<BotDlqScreen> {
           child: _loading
               ? const Center(child: CircularProgressIndicator())
               : _items.isEmpty
-                  ? ListView(
-                      children: [
-                        SizedBox(
-                          height: MediaQuery.sizeOf(context).height * 0.55,
-                          child: EmptyState(icon: NomiIconData.circleCheck, title: s.botsDlqEmpty),
-                        ),
-                      ],
-                    )
-                  : ListView.builder(
-                      padding: const EdgeInsets.fromLTRB(Space.page, Space.x2, Space.page, Space.x8),
-                      itemCount: _items.length,
-                      itemBuilder: (_, i) {
-                        final item = _items[i];
-                        return Padding(
-                          padding: const EdgeInsets.only(bottom: Space.x2_5),
-                          child: AppCard(
-                            key: Key('bot-dlq-${item.id}'),
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
+              ? ListView(
+                  children: [
+                    SizedBox(
+                      height: MediaQuery.sizeOf(context).height * 0.55,
+                      child: EmptyState(
+                        icon: NomiIconData.circleCheck,
+                        title: s.botsDlqEmpty,
+                      ),
+                    ),
+                  ],
+                )
+              : ListView.builder(
+                  padding: const EdgeInsets.fromLTRB(
+                    Space.page,
+                    Space.x2,
+                    Space.page,
+                    Space.x8,
+                  ),
+                  itemCount: _items.length,
+                  itemBuilder: (_, i) {
+                    final item = _items[i];
+                    return Padding(
+                      key: ValueKey(item.id),
+                      padding: const EdgeInsets.only(bottom: Space.x2_5),
+                      child: AppCard(
+                        key: Key('bot-dlq-${item.id}'),
+                        borderColor: item.id == widget.initialItemId
+                            ? c.accent
+                            : null,
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Row(
                               children: [
-                                Row(
-                                  children: [
-                                    Expanded(
-                                      child: Text(
-                                        item.failedNodeId.isNotEmpty ? item.failedNodeId : item.runId,
-                                        style: t.rowTitle.copyWith(fontWeight: FontWeight.w600),
-                                      ),
+                                Expanded(
+                                  child: Text(
+                                    item.failedNodeId.isNotEmpty
+                                        ? item.failedNodeId
+                                        : item.runId,
+                                    style: t.rowTitle.copyWith(
+                                      fontWeight: FontWeight.w600,
                                     ),
-                                    Text(s.botsDlqRetries(item.retryCount), style: t.caption),
-                                  ],
+                                  ),
                                 ),
-                                const SizedBox(height: Space.x1_5),
-                                Notice(text: item.errorMessage, danger: true),
-                                const SizedBox(height: Space.x2_5),
-                                Row(
-                                  children: [
-                                    Expanded(
-                                      child: OutlinedButton(
-                                        key: Key('bot-dlq-dismiss-${item.id}'),
-                                        onPressed: _busy ? null : () => unawaited(_dismiss(item)),
-                                        child: Text(s.botsDlqDismiss),
-                                      ),
-                                    ),
-                                    const SizedBox(width: Space.x2),
-                                    Expanded(
-                                      child: FilledButton(
-                                        key: Key('bot-dlq-replay-${item.id}'),
-                                        onPressed: _busy ? null : () => unawaited(_replay(item)),
-                                        child: Text(s.botsDlqReplay),
-                                      ),
-                                    ),
-                                  ],
+                                Text(
+                                  s.botsDlqRetries(item.retryCount),
+                                  style: t.caption,
                                 ),
                               ],
                             ),
-                          ),
-                        );
-                      },
-                    ),
+                            const SizedBox(height: Space.x1_5),
+                            Notice(text: item.errorMessage, danger: true),
+                            const SizedBox(height: Space.x2_5),
+                            Row(
+                              children: [
+                                Expanded(
+                                  child: OutlinedButton(
+                                    key: Key('bot-dlq-dismiss-${item.id}'),
+                                    onPressed: _busy
+                                        ? null
+                                        : () => unawaited(_dismiss(item)),
+                                    child: Text(s.botsDlqDismiss),
+                                  ),
+                                ),
+                                const SizedBox(width: Space.x2),
+                                Expanded(
+                                  child: FilledButton(
+                                    key: Key('bot-dlq-replay-${item.id}'),
+                                    onPressed: _busy
+                                        ? null
+                                        : () => unawaited(_replay(item)),
+                                    child: Text(s.botsDlqReplay),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ],
+                        ),
+                      ),
+                    );
+                  },
+                ),
         ),
       ),
     );
@@ -572,7 +750,11 @@ class _BotDlqScreenState extends State<BotDlqScreen> {
 
 /// P1: Read-only Entity Ledger search screen.
 class BotLedgerScreen extends StatefulWidget {
-  const BotLedgerScreen({super.key, required this.botId, required this.botName});
+  const BotLedgerScreen({
+    super.key,
+    required this.botId,
+    required this.botName,
+  });
   final String botId;
   final String botName;
 
@@ -617,7 +799,10 @@ class _BotLedgerScreenState extends State<BotLedgerScreen> {
     }
     final seq = ++_reqSeq;
     try {
-      final list = await client.listBotLedger(botId: widget.botId, query: _searchCtrl.text.trim());
+      final list = await client.listBotLedger(
+        botId: widget.botId,
+        query: _searchCtrl.text.trim(),
+      );
       if (mounted && seq == _reqSeq) {
         setState(() {
           _records = list;
@@ -642,15 +827,27 @@ class _BotLedgerScreenState extends State<BotLedgerScreen> {
           leading: IconButton(
             key: const Key('page-back'),
             tooltip: s.back,
-            icon: NomiIcon(NomiIconData.arrowLeft, size: IconSizes.lg, color: c.text),
+            icon: NomiIcon(
+              NomiIconData.arrowLeft,
+              size: IconSizes.lg,
+              color: c.text,
+            ),
             onPressed: () => Navigator.of(context).maybePop(),
           ),
-          title: Text('${widget.botName} · ${s.botsLedgerTitle}', style: t.headline),
+          title: Text(
+            '${widget.botName} · ${s.botsLedgerTitle}',
+            style: t.headline,
+          ),
         ),
         body: Column(
           children: [
             Padding(
-              padding: const EdgeInsets.fromLTRB(Space.page, Space.x1, Space.page, Space.x2),
+              padding: const EdgeInsets.fromLTRB(
+                Space.page,
+                Space.x1,
+                Space.page,
+                Space.x2,
+              ),
               child: TextField(
                 key: const Key('bot-ledger-search'),
                 controller: _searchCtrl,
@@ -662,7 +859,11 @@ class _BotLedgerScreenState extends State<BotLedgerScreen> {
                   fillColor: c.surfaceMuted,
                   prefixIcon: Padding(
                     padding: const EdgeInsets.all(Space.x2_5),
-                    child: NomiIcon(NomiIconData.search, size: IconSizes.sm, color: c.textTertiary),
+                    child: NomiIcon(
+                      NomiIconData.search,
+                      size: IconSizes.sm,
+                      color: c.textTertiary,
+                    ),
                   ),
                   border: OutlineInputBorder(
                     borderRadius: BorderRadius.circular(Radii.pill),
@@ -675,53 +876,80 @@ class _BotLedgerScreenState extends State<BotLedgerScreen> {
               child: _loading
                   ? const Center(child: CircularProgressIndicator())
                   : _records.isEmpty
-                      ? EmptyState(icon: NomiIconData.table, title: s.botsLedgerEmpty)
-                      : ListView.builder(
-                          padding: const EdgeInsets.fromLTRB(Space.page, 0, Space.page, Space.x8),
-                          itemCount: _records.length,
-                          itemBuilder: (_, i) {
-                            final r = _records[i];
-                            return Padding(
-                              padding: const EdgeInsets.only(bottom: Space.x2),
-                              child: AppCard(
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
+                  ? EmptyState(
+                      icon: NomiIconData.table,
+                      title: s.botsLedgerEmpty,
+                    )
+                  : ListView.builder(
+                      padding: const EdgeInsets.fromLTRB(
+                        Space.page,
+                        0,
+                        Space.page,
+                        Space.x8,
+                      ),
+                      itemCount: _records.length,
+                      itemBuilder: (_, i) {
+                        final r = _records[i];
+                        return Padding(
+                          padding: const EdgeInsets.only(bottom: Space.x2),
+                          child: AppCard(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Row(
                                   children: [
-                                    Row(
-                                      children: [
-                                        Expanded(
-                                          child: Text(
-                                            r.title.isNotEmpty ? r.title : r.entityKey,
-                                            style: t.rowTitle.copyWith(fontWeight: FontWeight.w600),
-                                          ),
+                                    Expanded(
+                                      child: Text(
+                                        r.title.isNotEmpty
+                                            ? r.title
+                                            : r.entityKey,
+                                        style: t.rowTitle.copyWith(
+                                          fontWeight: FontWeight.w600,
                                         ),
-                                        Container(
-                                          padding: const EdgeInsets.symmetric(horizontal: Space.x2, vertical: 2),
-                                          decoration: BoxDecoration(
-                                            color: c.accentSoft,
-                                            borderRadius: BorderRadius.circular(Radii.pill),
-                                          ),
-                                          child: Text(r.status, style: t.caption.copyWith(color: c.accentText)),
-                                        ),
-                                      ],
-                                    ),
-                                    const SizedBox(height: 2),
-                                    Text('${r.entityKey} · v${r.version}', style: t.caption.copyWith(color: c.textSecondary)),
-                                    if (r.data.isNotEmpty) ...[
-                                      const SizedBox(height: Space.x1_5),
-                                      Text(
-                                        jsonEncode(r.data),
-                                        maxLines: 3,
-                                        overflow: TextOverflow.ellipsis,
-                                        style: t.mono,
                                       ),
-                                    ],
+                                    ),
+                                    Container(
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: Space.x2,
+                                        vertical: 2,
+                                      ),
+                                      decoration: BoxDecoration(
+                                        color: c.accentSoft,
+                                        borderRadius: BorderRadius.circular(
+                                          Radii.pill,
+                                        ),
+                                      ),
+                                      child: Text(
+                                        r.status,
+                                        style: t.caption.copyWith(
+                                          color: c.accentText,
+                                        ),
+                                      ),
+                                    ),
                                   ],
                                 ),
-                              ),
-                            );
-                          },
-                        ),
+                                const SizedBox(height: 2),
+                                Text(
+                                  '${r.entityKey} · v${r.version}',
+                                  style: t.caption.copyWith(
+                                    color: c.textSecondary,
+                                  ),
+                                ),
+                                if (r.data.isNotEmpty) ...[
+                                  const SizedBox(height: Space.x1_5),
+                                  Text(
+                                    jsonEncode(r.data),
+                                    maxLines: 3,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: t.mono,
+                                  ),
+                                ],
+                              ],
+                            ),
+                          ),
+                        );
+                      },
+                    ),
             ),
           ],
         ),
@@ -763,7 +991,8 @@ class _BlackboardsScreenState extends State<BlackboardsScreen> {
     try {
       final list = await client.listBlackboards();
       if (!mounted || seq != _reqSeq) return;
-      final nextId = (_selectedId.isNotEmpty && list.any((b) => b.id == _selectedId))
+      final nextId =
+          (_selectedId.isNotEmpty && list.any((b) => b.id == _selectedId))
           ? _selectedId
           : (list.isNotEmpty ? list.first.id : '');
       BlackboardEntriesData? detail;
@@ -810,7 +1039,11 @@ class _BlackboardsScreenState extends State<BlackboardsScreen> {
           leading: IconButton(
             key: const Key('page-back'),
             tooltip: s.back,
-            icon: NomiIcon(NomiIconData.arrowLeft, size: IconSizes.lg, color: c.text),
+            icon: NomiIcon(
+              NomiIconData.arrowLeft,
+              size: IconSizes.lg,
+              color: c.text,
+            ),
             onPressed: () => Navigator.of(context).maybePop(),
           ),
           title: Text(s.botsBlackboardsTitle, style: t.headline),
@@ -821,91 +1054,122 @@ class _BlackboardsScreenState extends State<BlackboardsScreen> {
           child: _loading
               ? const Center(child: CircularProgressIndicator())
               : _boards.isEmpty
-                  ? ListView(
-                      children: [
-                        SizedBox(
-                          height: MediaQuery.sizeOf(context).height * 0.55,
-                          child: EmptyState(icon: NomiIconData.layers, title: s.botsBlackboardsEmpty),
-                        ),
-                      ],
-                    )
-                  : ListView(
-                      padding: const EdgeInsets.fromLTRB(Space.page, Space.x1, Space.page, Space.x8),
-                      children: [
-                        SingleChildScrollView(
-                          scrollDirection: Axis.horizontal,
-                          child: Row(
-                            children: [
-                              for (final b in _boards)
-                                Padding(
-                                  padding: const EdgeInsets.only(right: Space.x2),
-                                  child: ChoiceChip(
-                                    label: Text('${b.name} (${b.entryCount})'),
-                                    selected: b.id == _selectedId,
-                                    onSelected: (_) {
-                                      setState(() => _selectedId = b.id);
-                                      unawaited(_refresh());
-                                    },
+              ? ListView(
+                  children: [
+                    SizedBox(
+                      height: MediaQuery.sizeOf(context).height * 0.55,
+                      child: EmptyState(
+                        icon: NomiIconData.layers,
+                        title: s.botsBlackboardsEmpty,
+                      ),
+                    ),
+                  ],
+                )
+              : ListView(
+                  padding: const EdgeInsets.fromLTRB(
+                    Space.page,
+                    Space.x1,
+                    Space.page,
+                    Space.x8,
+                  ),
+                  children: [
+                    SingleChildScrollView(
+                      scrollDirection: Axis.horizontal,
+                      child: Row(
+                        children: [
+                          for (final b in _boards)
+                            Padding(
+                              padding: const EdgeInsets.only(right: Space.x2),
+                              child: ChoiceChip(
+                                label: Text('${b.name} (${b.entryCount})'),
+                                selected: b.id == _selectedId,
+                                onSelected: (_) {
+                                  setState(() => _selectedId = b.id);
+                                  unawaited(_refresh());
+                                },
+                              ),
+                            ),
+                        ],
+                      ),
+                    ),
+                    if (detail != null && detail.leases.isNotEmpty) ...[
+                      const SizedBox(height: Space.x3),
+                      SectionHeader(title: s.botsLeasesTitle),
+                      for (final lease in detail.leases)
+                        Padding(
+                          padding: const EdgeInsets.only(bottom: Space.x2),
+                          child: AppCard(
+                            child: Row(
+                              children: [
+                                Expanded(
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      Text(
+                                        lease.key,
+                                        style: t.rowTitle.copyWith(
+                                          fontWeight: FontWeight.w600,
+                                        ),
+                                      ),
+                                      Text(
+                                        'Bot: ${lease.botId}',
+                                        style: t.caption,
+                                      ),
+                                    ],
                                   ),
                                 ),
-                            ],
+                                OutlinedButton(
+                                  key: Key('bb-release-${lease.key}'),
+                                  onPressed: () =>
+                                      unawaited(_releaseLease(lease)),
+                                  child: Text(s.botsReleaseLease),
+                                ),
+                              ],
+                            ),
                           ),
                         ),
-                        if (detail != null && detail.leases.isNotEmpty) ...[
-                          const SizedBox(height: Space.x3),
-                          SectionHeader(title: s.botsLeasesTitle),
-                          for (final lease in detail.leases)
-                            Padding(
-                              padding: const EdgeInsets.only(bottom: Space.x2),
-                              child: AppCard(
-                                child: Row(
+                    ],
+                    if (detail != null) ...[
+                      const SizedBox(height: Space.x3),
+                      SectionHeader(title: s.botsEntriesTitle),
+                      for (final entry in detail.entries)
+                        Padding(
+                          padding: const EdgeInsets.only(bottom: Space.x2),
+                          child: AppCard(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Row(
                                   children: [
                                     Expanded(
-                                      child: Column(
-                                        crossAxisAlignment: CrossAxisAlignment.start,
-                                        children: [
-                                          Text(lease.key, style: t.rowTitle.copyWith(fontWeight: FontWeight.w600)),
-                                          Text('Bot: ${lease.botId}', style: t.caption),
-                                        ],
+                                      child: Text(
+                                        entry.key,
+                                        style: t.rowTitle.copyWith(
+                                          fontWeight: FontWeight.w600,
+                                        ),
                                       ),
                                     ),
-                                    OutlinedButton(
-                                      key: Key('bb-release-${lease.key}'),
-                                      onPressed: () => unawaited(_releaseLease(lease)),
-                                      child: Text(s.botsReleaseLease),
+                                    Text(
+                                      'v${entry.version} · hop ${entry.hopCount}',
+                                      style: t.caption,
                                     ),
                                   ],
                                 ),
-                              ),
-                            ),
-                        ],
-                        if (detail != null) ...[
-                          const SizedBox(height: Space.x3),
-                          SectionHeader(title: s.botsEntriesTitle),
-                          for (final entry in detail.entries)
-                            Padding(
-                              padding: const EdgeInsets.only(bottom: Space.x2),
-                              child: AppCard(
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    Row(
-                                      children: [
-                                        Expanded(
-                                          child: Text(entry.key, style: t.rowTitle.copyWith(fontWeight: FontWeight.w600)),
-                                        ),
-                                        Text('v${entry.version} · hop ${entry.hopCount}', style: t.caption),
-                                      ],
-                                    ),
-                                    const SizedBox(height: Space.x1),
-                                    Text(entry.value, maxLines: 4, overflow: TextOverflow.ellipsis, style: t.mono),
-                                  ],
+                                const SizedBox(height: Space.x1),
+                                Text(
+                                  entry.value,
+                                  maxLines: 4,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: t.mono,
                                 ),
-                              ),
+                              ],
                             ),
-                        ],
-                      ],
-                    ),
+                          ),
+                        ),
+                    ],
+                  ],
+                ),
         ),
       ),
     );

@@ -320,14 +320,14 @@ func usageOf(in Input, pids []float64) *Usage {
 	return u
 }
 
-// treeUsage：一组根进程的整棵树（去重）的占用；seen 记下用过的进程，避免与 Nomi 本体重复计算
+// treeUsage：一组根进程的整棵树（含同 pgid 孤儿孙进程，去重）的占用；seen 记下用过的进程，避免与 Nomi 本体重复计算
 func treeUsage(in Input, roots []float64, seen map[float64]bool) *Usage {
 	if in.Procs == nil || len(roots) == 0 {
 		return nil
 	}
 	pids := []float64{}
 	for _, r := range roots {
-		for _, p := range in.Procs.Subtree(r) {
+		for _, p := range in.Procs.GroupSubtree(r, nil) {
 			if !seen[p] {
 				seen[p] = true
 				pids = append(pids, p)

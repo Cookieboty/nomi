@@ -7,7 +7,17 @@ All notable changes to Nomi. Generated from [changesets](.changeset/) by
 
 ### Maintenance
 
-- **release:** empty changeset after archiving 2.6.7
+- **release:** empty changeset after archiving 2.6.8
+
+## 2.6.8 — 2026-12-23
+
+### Features
+
+- **desktop:** 升级跨平台 CLI 内存治理（三平台真实物理/交换内存采集、进程组孤儿捕获、Linux 独立 scope 隔离、全路径托管与双预算熔断、崩溃防孤儿账本与循环保护），新增工作区素材批量导入空间画板与委派后台结果移交，完善 CLI 分级授权选项与移动端 Bot 交互。 (`@nomi-ai/i18n` patch, `@nomi-ai/studio-canvas` patch)
+
+### Fixes
+
+- **desktop:** 区分会话授权和永久授权，尊重明确拒绝、仅本地发送和受保护目录设置。修复内存守护重复计算超限、重复启动误清理进程和任务中断后无法继续对话的问题。
 
 ## 2.6.7 — 2026-12-22
 

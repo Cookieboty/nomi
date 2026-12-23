@@ -17,25 +17,25 @@ func TestAntigravityPrewarmCacheBackfillAndErrorRetention(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		t.Skip("POSIX shell mock required")
 	}
-	node, err := exec.LookPath("node")
-	if err != nil {
+	if _, err := exec.LookPath("node"); err != nil {
 		t.Skip("node required on PATH")
 	}
-	if r, err := filepath.EvalSymlinks(node); err == nil {
-		node = r
-	}
 
+	// 只预热本测试的模拟 CLI，避免真实 CLI 在测试结束后仍向临时 HOME 写文件。
 	tmp := evalTempDir(t)
-	binDir := filepath.Join(tmp, ".local", "bin")
-	_ = os.MkdirAll(binDir, 0o755)
+	t.Chdir(tmp)
+	binDir := filepath.Join(tmp, "scripts", "mock-cli")
+	if err := os.MkdirAll(binDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
 
 	spawnLog := filepath.Join(tmp, "agy-spawn.log")
 	modeFile := filepath.Join(tmp, "agy-mode.txt")
 	_ = os.WriteFile(modeFile, []byte("ok"), 0o600)
 
-	mockAgyJS := filepath.Join(tmp, "mock-agy.js")
+	mockAgyJS := filepath.Join(binDir, "mock-antigravity.mjs")
 	agySrc := `'use strict';
-const fs = require('fs');
+import fs from 'node:fs';
 const args = process.argv.slice(2);
 if (process.env.MOCK_AGY_SPAWN_LOG) {
   fs.appendFileSync(process.env.MOCK_AGY_SPAWN_LOG, JSON.stringify(args) + '\n', 'utf8');
@@ -72,15 +72,10 @@ process.exit(1);
 	if err := os.WriteFile(mockAgyJS, []byte(agySrc), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(filepath.Join(binDir, "agy"), []byte("#!/bin/sh\nexec \""+node+"\" \""+mockAgyJS+"\" \"$@\"\n"), 0o755); err != nil {
-		t.Fatal(err)
-	}
-
-	t.Setenv("NOMI_USE_MOCK_CLI", "")
+	t.Setenv("NOMI_USE_MOCK_CLI", "1")
 	t.Setenv("HOME", tmp)
 	t.Setenv("MOCK_AGY_SPAWN_LOG", spawnLog)
 	t.Setenv("MOCK_AGY_MODE_FILE", modeFile)
-	t.Setenv("PATH", binDir+string(os.PathListSeparator)+os.Getenv("PATH"))
 	cli.ResetCliBinCache()
 	cli.ClearLocalAuthCache("")
 	t.Cleanup(func() {

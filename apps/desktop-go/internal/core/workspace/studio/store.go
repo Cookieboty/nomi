@@ -9,11 +9,13 @@ import (
 	"sort"
 	"strings"
 	"unicode/utf8"
+
+	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/foundation/imgassets"
 )
 
 const (
-	maxPayloadBytes = 4 << 20  // 4 MiB per item payload
-	maxAssetBytes   = 16 << 20 // 16 MiB per binary asset
+	maxPayloadBytes = 4 << 20 // 4 MiB per item payload
+	maxAssetBytes   = imgassets.CanvasMaxBytes
 )
 
 type indexRecord struct {
@@ -195,7 +197,7 @@ func extForContentType(contentType string) string {
 	case "markdown", "md":
 		return ".md"
 	case "image":
-		return ".png"
+		return ".txt"
 	case "slide-json", "custom-json", "json":
 		return ".json"
 	default:

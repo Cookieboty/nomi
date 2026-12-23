@@ -58,7 +58,34 @@ func (r *Runtime) Approve(ctx context.Context, a cr.ApprovalDecision) error {
 	if a.Allow {
 		dec = "allow"
 	}
-	if drv.RespondPermission(a.ApprovalID, util.NewObj("decision", dec)) {
+	ans := util.NewObj("decision", dec)
+	if optID := strings.TrimSpace(a.OptionID); optID != "" {
+		matched := false
+		kindMatches := false
+		if rawOpts, ok := reqObj.Get("options").([]any); ok {
+			for _, rawOpt := range rawOpts {
+				o := util.AsObj(rawOpt)
+				if o == nil || strings.TrimSpace(util.Str(o.Get("id"))) != optID {
+					continue
+				}
+				matched = true
+				kind := strings.ToLower(strings.TrimSpace(util.Str(o.Get("kind"))))
+				isReject := strings.Contains(kind, "reject") || strings.Contains(kind, "deny")
+				kindMatches = (isReject == !a.Allow)
+				break
+			}
+		}
+		if !matched || !kindMatches {
+			w.mu.Lock()
+			if w.active == t {
+				t.approvals[a.ApprovalID] = reqObj
+			}
+			w.mu.Unlock()
+			return cr.ErrStaleEvent
+		}
+		ans.Set("optionId", optID)
+	}
+	if drv.RespondPermission(a.ApprovalID, ans) {
 		return nil
 	}
 	w.mu.Lock()

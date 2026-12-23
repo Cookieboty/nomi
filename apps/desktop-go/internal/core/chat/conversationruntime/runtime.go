@@ -425,6 +425,9 @@ const (
 )
 
 type Request struct {
+	// Transient host policy. Never restore this from client input or a checkpoint.
+	WithholdAgentOutput bool `json:"-"`
+
 	MessageID string `json:"messageId"`
 	TurnID    string `json:"turnId"`
 	Text      string `json:"text"`

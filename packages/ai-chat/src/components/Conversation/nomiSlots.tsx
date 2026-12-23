@@ -3,8 +3,10 @@
  * 这些是 Nomi 独有的数据（ChatMessage.raw），视图本身只认统一的 ConvMessage。
  */
 import { Disclosure, t } from '@nomi-ai/ui';
-import React, { useEffect, useState } from 'react';
+import React, { useContext, useEffect, useState, useSyncExternalStore } from 'react';
 
+import { AiChatStoreContext } from '../../contexts/aiChatStore';
+import { plainSummary } from '../../services/delegateMessage';
 import type { KbSource } from '../../services/kbClient';
 import { requestOpenTask, tasksApi, tasksAvailable, type Task } from '../../services/tasksClient';
 import type { ChatMessage } from '../../types/chat';
@@ -69,9 +71,31 @@ const handoffStatusDesc = (status?: Task['status']): string => {
   }
 };
 
+const noopSubscribe = () => () => undefined;
+
+function useHasVisibleTaskResult(taskId: string): boolean {
+  const ctx = useContext(AiChatStoreContext);
+  const store = ctx?.store;
+  return useSyncExternalStore(
+    store ? store.subscribe : noopSubscribe,
+    () => {
+      if (!store) return false;
+      const prefix = `delegate-${taskId}-`;
+      return store
+        .get()
+        .messages.some(
+          (m) => !m.hidden && (m.handoffResultTaskId === taskId || m.id.startsWith(prefix)),
+        );
+    },
+    () => false,
+  );
+}
+
 /** 对话里由「转后台」或 `/bg` 产生的任务状态摘要卡：实时跟进任务看板状态并可一键直达 */
 const HandoffTaskCard: React.FC<{ taskId: string }> = ({ taskId }) => {
   const [task, setTask] = useState<Task | null>(null);
+  const [summary, setSummary] = useState<string>('');
+  const hasVisibleResult = useHasVisibleTaskResult(taskId);
 
   useEffect(() => {
     if (!tasksAvailable()) return;
@@ -80,7 +104,21 @@ const HandoffTaskCard: React.FC<{ taskId: string }> = ({ taskId }) => {
       void tasksApi
         .get(taskId)
         .then((next) => {
-          if (alive && next?.task) setTask(next.task);
+          if (!alive || !next) return;
+          if (next.task) setTask(next.task);
+          const attempts = next.attempts ?? [];
+          let latestSummary = '';
+          for (let i = attempts.length - 1; i >= 0; i--) {
+            const rawSum = attempts[i]?.result?.summary;
+            if (rawSum) {
+              const cleaned = plainSummary(rawSum);
+              if (cleaned) {
+                latestSummary = cleaned;
+                break;
+              }
+            }
+          }
+          setSummary(latestSummary);
         })
         .catch(() => undefined);
     };
@@ -95,22 +133,31 @@ const HandoffTaskCard: React.FC<{ taskId: string }> = ({ taskId }) => {
   }, [taskId]);
 
   const status = task?.status ?? 'running';
+  const showFallbackSummary =
+    (status === 'done' || status === 'awaiting_accept') && Boolean(summary) && !hasVisibleResult;
   return (
     <div className={styles.handoffCard} data-testid="handoff-task-card" data-status={status}>
-      <div className={styles.handoffCardMain}>
-        <span className={styles.handoffCardTitle}>
-          {t('ui.providers-schedule.task-handoff-card-title')}
-        </span>
-        <span className={styles.handoffCardDesc}>{handoffStatusDesc(task?.status)}</span>
+      <div className={styles.handoffCardHead}>
+        <div className={styles.handoffCardMain}>
+          <span className={styles.handoffCardTitle}>
+            {t('ui.providers-schedule.task-handoff-card-title')}
+          </span>
+          <span className={styles.handoffCardDesc}>{handoffStatusDesc(task?.status)}</span>
+        </div>
+        <button
+          type="button"
+          className={styles.handoffCardBtn}
+          onClick={() => requestOpenTask(taskId)}
+          data-testid="handoff-open-task"
+        >
+          {t('ui.providers-schedule.task-view-in-board')}
+        </button>
       </div>
-      <button
-        type="button"
-        className={styles.handoffCardBtn}
-        onClick={() => requestOpenTask(taskId)}
-        data-testid="handoff-open-task"
-      >
-        {t('ui.providers-schedule.task-view-in-board')}
-      </button>
+      {showFallbackSummary && (
+        <div className={styles.handoffCardSummary} data-testid="handoff-task-summary">
+          <Markdown text={summary} settled />
+        </div>
+      )}
     </div>
   );
 };

@@ -359,22 +359,373 @@ func TestGovernorAbortsRunawayTabOverMemoryLimit(t *testing.T) {
 		SettingsPath:        filepath.Join(t.TempDir(), "fleet.json"),
 	})
 
-	// Non-emergency critical (5%) must NOT abort even when RSS > limit
+	// Critical 下超限标签（>= limit）一律直接强杀释放内存，绝不 SIGSTOP 冻结；先杀已内存冻结的，再按内存降序
 	h.step(s, FreezeEvery+time.Second)
+	if len(h.frozen) != 0 {
+		t.Fatalf("critical runaway tabs must never be frozen: %v", h.frozen)
+	}
+	if len(aborted) != 2 || aborted[0] != "w" || aborted[1] != "a" {
+		t.Fatalf("expected runaway tabs [w a] to be aborted immediately in Critical, got %v", aborted)
+	}
+}
+
+func TestGovernorAbortsExtremeRunawayImmediately(t *testing.T) {
+	const gib = 1024.0 * 1024 * 1024
+	in := baseInput()
+	h := &govHarness{now: time.UnixMilli(in.Now), pressure: agents.PressureWarn}
+	h.tabs = []Tab{
+		{ID: "a", Backend: "codex", Status: "running", HasSession: true, UpdatedAt: in.Now, Pids: []int{120}},
+	}
+	var abortedID string
+	var abortedPids []int
+	s := New(Deps{
+		SelfPid:  100,
+		TotalMem: func() float64 { return 16 * gib },
+		Now:      func() time.Time { return h.now },
+		ReadProcs: func() *agents.ProcTable {
+			pt := agents.NewProcTable([]agents.RawProc{
+				{Pid: 1, Ppid: 0, RSS: 1 * mb, Name: "launchd", Cmd: "/sbin/launchd"},
+				{Pid: 100, Ppid: 1, RSS: 300 * mb, Name: "Nomi", Cmd: "Nomi"},
+				{Pid: 120, Ppid: 100, RSS: 1 * gib, Name: "codex", Cmd: "codex app-server"},
+				{Pid: 121, Ppid: 120, RSS: 17 * gib, Name: "node", Cmd: "node vitest"},
+			})
+			pt.At = h.now
+			return pt
+		},
+		Tabs:     func() []Tab { return append([]Tab(nil), h.tabs...) },
+		Pressure: func() agents.MemPressure { return agents.MemPressure{Level: h.pressure, AvailablePercent: 20} },
+		Freeze: func(id string, pids []int, by string) bool {
+			h.frozen = append(h.frozen, id)
+			return true
+		},
+		AbortTabWithPids: func(id string, pids []int) bool {
+			abortedID = id
+			abortedPids = append([]int(nil), pids...)
+			h.tab(id).Status = "idle"
+			h.tab(id).Pids = nil
+			return true
+		},
+		TabMemoryLimitBytes: func() float64 { return 8 * gib },
+		ReclaimIdle:         func() []string { return nil },
+		SettingsPath:        filepath.Join(t.TempDir(), "fleet.json"),
+	})
+
+	h.step(s, time.Second)
+	if len(h.frozen) != 0 {
+		t.Fatalf("extreme runaway must never be frozen: frozen=%v", h.frozen)
+	}
+	if abortedID != "a" {
+		t.Fatalf("expected extreme runaway tab a to be aborted immediately under Warn, got %q", abortedID)
+	}
+	if len(abortedPids) != 2 || abortedPids[0] != 120 || abortedPids[1] != 121 {
+		t.Fatalf("expected full subtree pids [120 121], got %v", abortedPids)
+	}
+}
+
+func TestGovernorEscalatesFrozenRunawayInNonEmergencyCritical(t *testing.T) {
+	const gib = 1024.0 * 1024 * 1024
+	in := baseInput()
+	h := &govHarness{now: time.UnixMilli(in.Now), pressure: agents.PressureCritical}
+	h.tabs = []Tab{
+		{ID: "a", Backend: "codex", Status: "running", HasSession: true, UpdatedAt: in.Now, Pids: []int{120}},
+	}
+	var aborted []string
+	s := New(Deps{
+		SelfPid:  100,
+		TotalMem: func() float64 { return 16 * gib },
+		Now:      func() time.Time { return h.now },
+		ReadProcs: func() *agents.ProcTable {
+			pt := agents.NewProcTable([]agents.RawProc{
+				{Pid: 1, Ppid: 0, RSS: 1 * mb, Name: "launchd", Cmd: "/sbin/launchd"},
+				{Pid: 100, Ppid: 1, RSS: 300 * mb, Name: "Nomi", Cmd: "Nomi"},
+				{Pid: 120, Ppid: 100, RSS: 2 * gib, Name: "codex", Cmd: "codex app-server"},
+				{Pid: 121, Ppid: 120, RSS: 8 * gib, Name: "node", Cmd: "node vitest"},
+			})
+			pt.At = h.now
+			return pt
+		},
+		Tabs:     func() []Tab { return append([]Tab(nil), h.tabs...) },
+		Pressure: func() agents.MemPressure { return agents.MemPressure{Level: h.pressure, AvailablePercent: 5} },
+		Freeze: func(id string, pids []int, by string) bool {
+			h.tab(id).Paused = &Paused{By: by, At: h.now.UnixMilli()}
+			h.frozen = append(h.frozen, id)
+			return true
+		},
+		AbortTabWithPids: func(id string, pids []int) bool {
+			aborted = append(aborted, id)
+			h.tab(id).Status = "idle"
+			h.tab(id).Paused = nil
+			h.tab(id).Pids = nil
+			return true
+		},
+		TabMemoryLimitBytes: func() float64 { return 8 * gib },
+		ReclaimIdle:         func() []string { return nil },
+		SettingsPath:        filepath.Join(t.TempDir(), "fleet.json"),
+	})
+
+	// 预置为已被内存守护冻结且仍超过 limit -> Critical 下立即升级强杀，绝不继续冻结
+	h.tabs[0].Paused = &Paused{By: PausedByMemory, At: h.now.Add(-FreezeEvery - time.Second).UnixMilli()}
+	h.step(s, FreezeEvery)
+	if len(h.frozen) != 0 || len(aborted) != 1 || aborted[0] != "a" {
+		t.Fatalf("want immediate escalation abort of frozen runaway a, got frozen=%v aborted=%v", h.frozen, aborted)
+	}
+}
+
+func TestGovernorAbortsRunawayInNormalPressure(t *testing.T) {
+	const gib = 1024.0 * 1024 * 1024
+	in := baseInput()
+	h := &govHarness{now: time.UnixMilli(in.Now), pressure: agents.PressureNormal}
+	h.tabs = []Tab{
+		{ID: "a", Backend: "codex", Status: "running", HasSession: true, UpdatedAt: in.Now, Pids: []int{120}},
+	}
+	childMem := 9 * gib
+	var aborted []AbortReason
+	s := New(Deps{
+		SelfPid:  100,
+		TotalMem: func() float64 { return 64 * gib },
+		Now:      func() time.Time { return h.now },
+		ReadProcs: func() *agents.ProcTable {
+			pt := agents.NewProcTable([]agents.RawProc{
+				{Pid: 100, Ppid: 1, RSS: 200 * mb, Name: "Nomi"},
+				{Pid: 120, Ppid: 100, RSS: childMem, Name: "node"},
+			})
+			pt.At = h.now
+			return pt
+		},
+		Tabs:     func() []Tab { return append([]Tab(nil), h.tabs...) },
+		Pressure: func() agents.MemPressure { return agents.MemPressure{Level: h.pressure, AvailablePercent: 75} },
+		AbortUnit: func(u ManagedUnit, pids []int, reason AbortReason) bool {
+			aborted = append(aborted, reason)
+			h.tab(u.ID).Pids = nil
+			return true
+		},
+		TabMemoryLimitBytes: func() float64 { return 8 * gib },
+		SettingsPath:        filepath.Join(t.TempDir(), "fleet.json"),
+	})
+
+	// 第一次超限只计数不杀（防瞬间抖动误杀）
+	h.step(s, time.Second)
 	if len(aborted) != 0 {
-		t.Fatalf("non-emergency critical should not abort runaway tab: %v", aborted)
+		t.Fatalf("first normal sample should only increment streak, got %+v", aborted)
 	}
-
-	// Emergency (<3%) aborts the memory-paused runaway tab (or largest RSS)
-	availPct = 2.0
-	h.step(s, FreezeEvery+time.Second)
-	if len(aborted) != 1 || aborted[0] != "a" {
-		t.Fatalf("expected memory-paused runaway tab a to be aborted first, got %v", aborted)
+	// 第二次连续超限 -> Normal 态下也强制熔断
+	h.step(s, 3*time.Second)
+	if len(aborted) != 1 || aborted[0].Code != "single_limit" {
+		t.Fatalf("second consecutive over-limit sample in Normal must abort, got %+v", aborted)
 	}
+}
 
-	// Next step aborts remaining runaway tab w (> limit)
+func TestGovernorAbortsMainchatManagedUnit(t *testing.T) {
+	const gib = 1024.0 * 1024 * 1024
+	in := baseInput()
+	h := &govHarness{now: time.UnixMilli(in.Now), pressure: agents.PressureWarn}
+	var gotUnit ManagedUnit
+	var gotPids []int
+	var gotReason AbortReason
+	s := New(Deps{
+		SelfPid:  100,
+		TotalMem: func() float64 { return 16 * gib },
+		Now:      func() time.Time { return h.now },
+		ReadProcs: func() *agents.ProcTable {
+			pt := agents.NewProcTable([]agents.RawProc{
+				{Pid: 100, Ppid: 1, Pgid: 100, RSS: 200 * mb, Name: "Nomi"},
+				{Pid: 300, Ppid: 100, Pgid: 300, RSS: 100 * mb, Name: "codex"},
+				// 孤儿孙进程：Ppid=1 但仍在 PGID 300
+				{Pid: 301, Ppid: 1, Pgid: 300, RSS: 18 * gib, Name: "vitest"},
+			})
+			pt.At = h.now
+			return pt
+		},
+		ManagedUnits: func() []ManagedUnit {
+			return []ManagedUnit{{Kind: "mainchat", ID: "conv-1", Title: "codex", RootPids: []int{300}, Origin: "chat"}}
+		},
+		Pressure: func() agents.MemPressure { return agents.MemPressure{Level: h.pressure, AvailablePercent: 10} },
+		AbortUnit: func(u ManagedUnit, pids []int, reason AbortReason) bool {
+			gotUnit, gotPids, gotReason = u, pids, reason
+			return true
+		},
+		TabMemoryLimitBytes: func() float64 { return 8 * gib },
+		SettingsPath:        filepath.Join(t.TempDir(), "fleet.json"),
+	})
+
+	h.step(s, time.Second)
+	if gotUnit.Kind != "mainchat" || gotUnit.ID != "conv-1" || gotReason.Code != "extreme_limit" {
+		t.Fatalf("expected mainchat conv-1 extreme_limit abort, got unit=%+v reason=%+v", gotUnit, gotReason)
+	}
+	if len(gotPids) != 2 || gotPids[0] != 300 || gotPids[1] != 301 {
+		t.Fatalf("expected reparented orphan pid 301 included via GroupSubtree, got %v", gotPids)
+	}
+}
+
+func TestGovernorEnforcesTotalManagedMemoryBudget(t *testing.T) {
+	const gib = 1024.0 * 1024 * 1024
+	in := baseInput()
+	h := &govHarness{now: time.UnixMilli(in.Now), pressure: agents.PressureWarn}
+	h.tabs = []Tab{
+		{ID: "fg", Backend: "claude", Status: "running", HasSession: true, UpdatedAt: in.Now, Pids: []int{200}},
+		{ID: "bg1", Backend: "codex", Status: "running", HasSession: true, UpdatedAt: in.Now, Delegated: true, CallID: "c1", Pids: []int{210}},
+		{ID: "bg2", Backend: "codex", Status: "running", HasSession: true, UpdatedAt: in.Now, Delegated: true, CallID: "c2", Pids: []int{220}},
+	}
+	var aborted []string
+	s := New(Deps{
+		SelfPid:  100,
+		TotalMem: func() float64 { return 16 * gib },
+		Now:      func() time.Time { return h.now },
+		ReadProcs: func() *agents.ProcTable {
+			// 每个均低于单源 8 GiB 上限，但合计 11 GiB > 总预算 10 GiB
+			pt := agents.NewProcTable([]agents.RawProc{
+				{Pid: 100, Ppid: 1, RSS: 200 * mb, Name: "Nomi"},
+				{Pid: 200, Ppid: 100, RSS: 4 * gib, Name: "claude"},
+				{Pid: 210, Ppid: 100, RSS: 3 * gib, Name: "codex"},
+				{Pid: 220, Ppid: 100, RSS: 4 * gib, Name: "codex"},
+			})
+			pt.At = h.now
+			return pt
+		},
+		Tabs:       func() []Tab { return append([]Tab(nil), h.tabs...) },
+		Foreground: func() string { return "fg" },
+		Pressure:   func() agents.MemPressure { return agents.MemPressure{Level: h.pressure, AvailablePercent: 15} },
+		AbortUnit: func(u ManagedUnit, pids []int, reason AbortReason) bool {
+			if reason.Code != "total_budget" {
+				t.Errorf("expected total_budget, got %+v", reason)
+			}
+			aborted = append(aborted, u.ID)
+			return true
+		},
+		TabMemoryLimitBytes:    func() float64 { return 8 * gib },
+		TotalMemoryBudgetBytes: func() float64 { return 10 * gib },
+		SettingsPath:           filepath.Join(t.TempDir(), "fleet.json"),
+	})
+
+	h.step(s, time.Second)
+	// 非前台且内存更大的 bg2 必须先被中止
+	if len(aborted) != 1 || aborted[0] != "bg2" {
+		t.Fatalf("expected non-foreground largest bg2 aborted for total_budget, got %v", aborted)
+	}
+}
+
+func TestGovernorNeverFreezesHighMemoryTab(t *testing.T) {
+	const gib = 1024.0 * 1024 * 1024
+	in := baseInput()
+	h := &govHarness{now: time.UnixMilli(in.Now), pressure: agents.PressureCritical}
+	h.tabs = []Tab{
+		{ID: "heavy", Backend: "codex", Status: "running", HasSession: true, UpdatedAt: in.Now, Pids: []int{210}},
+	}
+	s := New(Deps{
+		SelfPid:  100,
+		TotalMem: func() float64 { return 16 * gib },
+		Now:      func() time.Time { return h.now },
+		ReadProcs: func() *agents.ProcTable {
+			// 5 GiB >= 8 GiB * 50% (4 GiB)：即使未达强杀线，也绝不可 SIGSTOP 冻结
+			pt := agents.NewProcTable([]agents.RawProc{
+				{Pid: 100, Ppid: 1, RSS: 200 * mb, Name: "Nomi"},
+				{Pid: 210, Ppid: 100, RSS: 5 * gib, Name: "codex"},
+			})
+			pt.At = h.now
+			return pt
+		},
+		Tabs:     func() []Tab { return append([]Tab(nil), h.tabs...) },
+		Pressure: func() agents.MemPressure { return agents.MemPressure{Level: h.pressure, AvailablePercent: 6} },
+		Freeze: func(id string, pids []int, by string) bool {
+			h.frozen = append(h.frozen, id)
+			return true
+		},
+		TabMemoryLimitBytes: func() float64 { return 8 * gib },
+		SettingsPath:        filepath.Join(t.TempDir(), "fleet.json"),
+	})
+
 	h.step(s, FreezeEvery+time.Second)
-	if len(aborted) != 2 || aborted[1] != "w" {
-		t.Fatalf("expected runaway tab w to be aborted next, got %v", aborted)
+	if len(h.frozen) != 0 {
+		t.Fatalf("high-memory tab (>=50%% limit) must never be frozen: %v", h.frozen)
+	}
+}
+
+func TestGovernorBootCrashLoopHold(t *testing.T) {
+	in := baseInput()
+	h := &govHarness{now: time.UnixMilli(in.Now), pressure: agents.PressureNormal}
+	s := New(Deps{
+		Now:      func() time.Time { return h.now },
+		Pressure: func() agents.MemPressure { return agents.MemPressure{Level: h.pressure, AvailablePercent: 80} },
+	})
+	s.SetBootCrashLoopHold(true)
+	if got := s.HoldReason(); got != QueueMemory {
+		t.Fatalf("expected boot crash-loop hold QueueMemory, got %q", got)
+	}
+	s.SetBootCrashLoopHold(false)
+	if got := s.HoldReason(); got != "" {
+		t.Fatalf("expected hold cleared, got %q", got)
+	}
+}
+
+func TestGovernorRequiresDistinctMeasurements(t *testing.T) {
+	now := time.Now()
+	table := agents.NewProcTable([]agents.RawProc{{Pid: 555, Ppid: 123, RSS: 9 << 30}})
+	table.At = now
+	aborts := 0
+	s := New(Deps{
+		SelfPid: 123, Now: func() time.Time { return now },
+		TotalMem:            func() float64 { return 64 << 30 },
+		TabMemoryLimitBytes: func() float64 { return 8 << 30 },
+		ReadProcs:           func() *agents.ProcTable { return table },
+		Tabs:                func() []Tab { return []Tab{{ID: "demo", Status: "running", Pids: []int{555}}} },
+		Pressure: func() agents.MemPressure {
+			return agents.MemPressure{Level: agents.PressureNormal, AvailablePercent: 80}
+		},
+		AbortUnit: func(_ ManagedUnit, _ []int, r AbortReason) bool { aborts++; return true },
+	})
+	s.Govern()
+	now = now.Add(s.nextGovernInterval())
+	s.Govern()
+	if aborts != 0 {
+		t.Fatal("one cached measurement counted twice")
+	}
+	now = now.Add(s.nextGovernInterval())
+	table = agents.NewProcTable([]agents.RawProc{{Pid: 555, Ppid: 123, RSS: 9 << 30}})
+	table.At = now
+	s.Govern()
+	if aborts != 1 {
+		t.Fatal("second distinct measurement should trigger abort")
+	}
+}
+
+func TestGovernorTotalBudgetRequiresDistinctSample(t *testing.T) {
+	now := time.Now()
+	table := agents.NewProcTable([]agents.RawProc{
+		{Pid: 555, Ppid: 123, RSS: 6 << 30, Name: "codex"},
+		{Pid: 556, Ppid: 123, RSS: 6 << 30, Name: "claude"},
+	})
+	table.At = now
+	aborts := 0
+	s := New(Deps{
+		SelfPid: 123, Now: func() time.Time { return now },
+		TotalMem:               func() float64 { return 16 << 30 },
+		TabMemoryLimitBytes:    func() float64 { return 8 << 30 },
+		TotalMemoryBudgetBytes: func() float64 { return 10 << 30 },
+		ReadProcs:              func() *agents.ProcTable { return table },
+		Tabs: func() []Tab {
+			return []Tab{
+				{ID: "a", Status: "running", Pids: []int{555}},
+				{ID: "b", Status: "running", Pids: []int{556}},
+			}
+		},
+		Pressure: func() agents.MemPressure {
+			return agents.MemPressure{Level: agents.PressureWarn, AvailablePercent: 15}
+		},
+		AbortUnit: func(_ ManagedUnit, _ []int, r AbortReason) bool {
+			if r.Code == "total_budget" {
+				aborts++
+			}
+			return true
+		},
+	})
+	s.Govern()
+	if aborts != 1 {
+		t.Fatalf("first fresh sample should abort once for total_budget, got %d", aborts)
+	}
+	// 时间前进但 ReadProcs 返回同一份 table.At，绝不能重复触发 total_budget 强杀
+	now = now.Add(s.nextGovernInterval())
+	s.Govern()
+	if aborts != 1 {
+		t.Fatalf("stale cached sample must not re-trigger total_budget abort, got %d", aborts)
 	}
 }

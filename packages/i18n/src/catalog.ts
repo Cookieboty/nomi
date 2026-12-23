@@ -3919,6 +3919,8 @@ export type TranslationKey =
   | 'ui.media.copy-image'
   | 'ui.media.copy-image-failed'
   | 'ui.media.created-at'
+  | 'ui.media.delete-artifact-body'
+  | 'ui.media.delete-artifact-title'
   | 'ui.media.delete-image-body'
   | 'ui.media.delete-image-title'
   | 'ui.media.details'

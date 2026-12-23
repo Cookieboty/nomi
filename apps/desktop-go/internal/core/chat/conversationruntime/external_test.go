@@ -186,3 +186,27 @@ func TestActiveHandoffSnapshotAndCancelForHandoff(t *testing.T) {
 		t.Fatalf("unexpected zero-output handoff entry: %+v", last2)
 	}
 }
+
+func TestAgentReportWithheldUntilAuthorized(t *testing.T) {
+	cli := newFakeRuntime("claude")
+	c := testSession(t, cli, []Entry{
+		{ID: "first", TurnID: "t1", Role: "user", Text: "ordinary history"},
+		{ID: "delegate-report", TurnID: "bg_res_1", Role: "assistant", Origin: "background-task", Text: "private report"},
+		{ID: "second", TurnID: "t2", Role: "user", Text: "later history"},
+	})
+	if _, err := c.Start(t.Context(), Request{MessageID: "u3", TurnID: "t3", Text: "next", WithholdAgentOutput: true}); err != nil {
+		t.Fatal(err)
+	}
+	first := cli.call(t, 0)
+	text := first.request.Payload()
+	if strings.Contains(text, "private report") || !strings.Contains(text, "ordinary history") || !strings.Contains(text, "later history") {
+		t.Fatalf("unexpected filtered payload %q", text)
+	}
+	first.complete(t, "reply", Activity{Known: true})
+	sendFake(t, c, "u4")
+	second := cli.call(t, 1)
+	if !strings.Contains(second.request.Payload(), "private report") || strings.Contains(second.request.Plan.WithoutAgentOutput(), "private report") {
+		t.Fatal("previously withheld report must remain available for authorized handoff")
+	}
+	second.complete(t, "reply", Activity{Known: true})
+}

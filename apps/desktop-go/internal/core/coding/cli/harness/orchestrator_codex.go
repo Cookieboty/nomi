@@ -55,7 +55,7 @@ type codexLiveSession struct {
 	// sandboxed：进程包在 Nomi 的沙箱里（Codex 自己的沙箱要关掉，策略用 dangerFullAccess）
 	sandboxed        bool
 	turn             *codexTurn
-	perms            map[string]func(*bool)
+	perms            map[string]func(*bool, string)
 	permOrder        []string
 	questions        map[string]func(*util.Obj, bool)
 	lastActivityAt   float64
@@ -64,7 +64,7 @@ type codexLiveSession struct {
 	used             bool
 }
 
-func (l *codexLiveSession) setPermLocked(id string, f func(*bool)) {
+func (l *codexLiveSession) setPermLocked(id string, f func(*bool, string)) {
 	if _, ok := l.perms[id]; !ok {
 		l.permOrder = append(l.permOrder, id)
 	}
@@ -79,7 +79,7 @@ func (l *codexLiveSession) takePermsLocked() []func() {
 	for _, id := range append([]string{}, l.permOrder...) {
 		if f := l.perms[id]; f != nil {
 			fn := f
-			out = append(out, func() { fn(nil) })
+			out = append(out, func() { fn(nil, "") })
 		}
 	}
 	return out
@@ -218,7 +218,7 @@ func (o *Orchestrator) ensureCodexLive(tab *util.Obj, signal *util.AbortSignal) 
 		readyFuture := util.NewFuture[struct{}]()
 		live := &codexLiveSession{
 			child: child, driver: driver, cwd: tabCwd, launchSig: spawnLaunch.sig, sandboxed: sandboxed,
-			perms: map[string]func(*bool){}, questions: map[string]func(*util.Obj, bool){},
+			perms: map[string]func(*bool, string){}, questions: map[string]func(*util.Obj, bool){},
 			lastActivityAt: nowMs(), ready: readyFuture,
 		}
 		driver.On(func(e clisdk.SessionEvent) {
@@ -265,7 +265,7 @@ func (o *Orchestrator) ensureCodexLive(tab *util.Obj, signal *util.AbortSignal) 
 			}
 			pid := jsStr(e.Get("id"))
 			o.mu.Lock()
-			live.setPermLocked(pid, func(allow *bool) {
+			live.setPermLocked(pid, func(allow *bool, optionID string) {
 				o.mu.Lock()
 				live.delPermLocked(pid)
 				o.mu.Unlock()
@@ -276,15 +276,24 @@ func (o *Orchestrator) ensureCodexLive(tab *util.Obj, signal *util.AbortSignal) 
 						dec = "allow"
 					}
 				}
-				driver.RespondPermission(pid, util.NewObj("decision", dec))
+				ans := util.NewObj("decision", dec)
+				if allow != nil && strings.TrimSpace(optionID) != "" {
+					ans.Set("optionId", strings.TrimSpace(optionID))
+				}
+				driver.RespondPermission(pid, ans)
 			})
 			o.mu.Unlock()
-			var summary any
+			var summary, opts any
 			if req := util.AsObj(e.Get("request")); req != nil {
 				summary = req.Get("summary")
+				opts = req.Get("options")
+			}
+			pev := util.NewObj("type", "permission", "id", pid, "summary", summary)
+			if opts != nil {
+				pev.Set("options", opts)
 			}
 			o.onCodexEvents(id, live, []*util.Obj{
-				WithPermissionExpiry(util.NewObj("type", "permission", "id", pid, "summary", summary), o.PermissionTimeoutMs(id)),
+				WithPermissionExpiry(pev, o.PermissionTimeoutMs(id)),
 			})
 		})
 		child.OnClose(func(*int, string) {

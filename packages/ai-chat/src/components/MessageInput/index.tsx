@@ -95,6 +95,7 @@ import type { MessageInputProps } from './types';
 import { useAutoHeight } from './useAutoHeight';
 import { useCompactComposerLayout } from './useCompactComposerLayout';
 import { useComposing } from './useComposing';
+import { useDeliveryTarget } from './useDeliveryTarget';
 import { useDragDrop } from './useDragDrop';
 import { useFilePathDrop } from './useFilePathDrop';
 import { useKnowledgeMode } from './useKnowledgeMode';
@@ -189,6 +190,11 @@ const MessageInputImpl: React.FC<MessageInputProps> = ({
   const [atScope, setAtScope] = useState<AtPathScope>('all');
   const [dismissedGhost, setDismissedGhost] = useState<string | null>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
+  const { deliveryTarget, toggleDeliveryTarget, clearDeliveryTarget } = useDeliveryTarget(
+    activeDraftKey,
+    Boolean(artifactChat && library?.enabled),
+    textareaRef,
+  );
   const fileInputId = useId();
   const composerDropTargetId = useId();
   const containerRef = useRef<HTMLDivElement>(null);
@@ -397,6 +403,8 @@ const MessageInputImpl: React.FC<MessageInputProps> = ({
       imageUnsupportedReason,
       kbMode,
       kbAvailable,
+      deliveryTarget,
+      clearDeliveryTarget,
       busy: busyOverride ?? isLoading,
       queue,
       slash,
@@ -561,38 +569,12 @@ const MessageInputImpl: React.FC<MessageInputProps> = ({
   }, [fileInputId]);
   const openArtifactsPicker = useCallback(() => setPicker(pickerKey), [pickerKey]);
   const openCvSettings = useCallback(() => cv.setShowSettings(true), [cv]);
-  const commands = useMemo(
-    () =>
-      buildAllCommands(
-        {
-          onAttach,
-          onArtifacts: artifactChat && library?.enabled ? openArtifactsPicker : undefined,
-          onProvidersClick,
-          onDesktopClick,
-          onHubClick,
-          onExtClick,
-          onLocalClick,
-          onSettingsClick,
-          onPluginsClick,
-          toggleKb,
-          insertAt,
-        },
-        {
-          bindings,
-          kbMode,
-          kbAvailable,
-          cwd,
-          delegate,
-          cvReady: cv.ready,
-          cvAvailable: cv.v.available,
-          onCvSettings: openCvSettings,
-        },
-      ).filter((c) => c.show),
-    [
+  const artifactOn = Boolean(artifactChat && library?.enabled);
+  const commands = buildAllCommands(
+    {
       onAttach,
-      artifactChat,
-      library?.enabled,
-      openArtifactsPicker,
+      onArtifacts: artifactOn ? openArtifactsPicker : undefined,
+      onDeliveryTarget: artifactOn ? toggleDeliveryTarget : undefined,
       onProvidersClick,
       onDesktopClick,
       onHubClick,
@@ -602,17 +584,21 @@ const MessageInputImpl: React.FC<MessageInputProps> = ({
       onPluginsClick,
       toggleKb,
       insertAt,
+    },
+    {
       bindings,
       kbMode,
       kbAvailable,
+      deliveryTarget,
+      artifactDeliveryAvailable: artifactOn,
       cwd,
       delegate,
-      cv.ready,
-      cv.v.available,
-      openCvSettings,
-    ],
-  );
-  const uiSlash = useMemo(() => commandsToSlashCommands(commands), [commands]);
+      cvReady: cv.ready,
+      cvAvailable: cv.v.available,
+      onCvSettings: openCvSettings,
+    },
+  ).filter((c) => c.show);
+  const uiSlash = commandsToSlashCommands(commands);
   const managed = useManagedRuntime();
   const managedCommands = !onSend && managed?.isManagedActive ? managed.view?.commands : undefined;
   const managedSlash = useMemo(
@@ -1132,6 +1118,8 @@ const MessageInputImpl: React.FC<MessageInputProps> = ({
           kbMode={kbMode}
           kbAvailable={kbAvailable}
           toggleKb={toggleKb}
+          deliveryTarget={deliveryTarget}
+          onClearDeliveryTarget={clearDeliveryTarget}
           nextDelegate={nextDelegate}
           onClearDelegate={onComposerClearDelegate}
           showTopologyToggle={Boolean(delegate && delegateClient.available())}

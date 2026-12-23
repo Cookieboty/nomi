@@ -509,7 +509,7 @@ export const VirtualRow = ({
 }: RowComponentProps<VirtualProps>) => {
   const c = items[index]!;
   const studioBucket = studioBySession?.[c.id];
-  const studioCount = studioBucket ? studioBucket.itemCount || studioBucket.docCount : 0;
+  const studioCount = studioBucket ? studioBucket.itemCount : 0;
   return (
     <div style={style} {...ariaAttributes}>
       <ThreadItem

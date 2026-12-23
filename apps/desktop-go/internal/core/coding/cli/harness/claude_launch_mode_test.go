@@ -247,3 +247,33 @@ func TestSetTabBackendRecomputesAutoForEachCli(t *testing.T) {
 		t.Fatalf("Kimi auto = %q degraded=%v, want native auto without degradation", got, res.Get("degraded"))
 	}
 }
+
+func TestManagedDelegatedClaudeFallsBackAfterAutoModeUnsupported(t *testing.T) {
+	o := &Orchestrator{autoMode: cli.NewAutoModeTable(t.TempDir(), nil)}
+	key := cli.AutoModeKey("nomi-gateway", "claude-opus-4-6")
+
+	delegated := util.NewObj("backend", "claude", "permissionMode", "auto",
+		"delegation", util.NewObj("by", "nomi", "taskId", "t-auto"))
+	if got := o.claudeLaunchMode(delegated, key); got != "auto" {
+		t.Fatalf("before learning unsupported, delegated Claude should launch in auto, got %q", got)
+	}
+
+	o.autoMode.NoteUnsupported(key, "auto_mode_no_check_in_session")
+	if got := o.claudeLaunchMode(delegated, key); got != "acceptEdits" {
+		t.Fatalf("after learning unsupported, delegated Claude should fall back to acceptEdits, got %q", got)
+	}
+	if delegated.Get("permissionModeCli") != "acceptEdits" {
+		t.Fatalf("expected permissionModeCli=acceptEdits, got %v", delegated.Get("permissionModeCli"))
+	}
+
+	// 普通交互标签或用户接管后仍保持 auto
+	plain := util.NewObj("backend", "claude", "permissionMode", "auto")
+	if got := o.claudeLaunchMode(plain, key); got != "auto" {
+		t.Fatalf("plain interactive tab must keep auto, got %q", got)
+	}
+	taken := util.NewObj("backend", "claude", "permissionMode", "auto",
+		"delegation", util.NewObj("by", "nomi", "taskId", "t-auto", "takenOver", true))
+	if got := o.claudeLaunchMode(taken, key); got != "auto" {
+		t.Fatalf("takenOver tab must keep auto, got %q", got)
+	}
+}

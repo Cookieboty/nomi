@@ -6,6 +6,12 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ConversationView } from '../src/components/Conversation';
 import { nomiSlots } from '../src/components/Conversation/nomiSlots';
 import { HandoffTriggerButton } from '../src/components/Conversation/StatusLine';
+import type { AiChatState } from '../src/contexts/AiChatContext';
+import {
+  AiChatStoreContext,
+  createAiChatStore,
+  type AiChatStoreContextValue,
+} from '../src/contexts/aiChatStore';
 import type { HarnessTraceEvent } from '../src/services/harnessClient';
 import { OPEN_TASK_EVENT, type Task } from '../src/services/tasksClient';
 import { executeSlash } from '../src/slash/registry';
@@ -122,6 +128,66 @@ describe('Phase 3 前台转后台与 /bg 命令', () => {
     fireEvent.click(screen.getByTestId('handoff-open-task'));
     expect(onOpen).toHaveBeenCalledWith('t_handoff_1');
     window.removeEventListener(OPEN_TASK_EVENT, listener);
+  });
+
+  it('HandoffTaskCard：旧会话无可见结果消息时兜底展示最新完成摘要；已有结果消息时不重复展示', async () => {
+    installFakeApi({
+      'tasks.get': () => ({
+        task: { ...baseTask, status: 'done' as Task['status'] },
+        attempts: [
+          {
+            id: 'att_1',
+            gen: 1,
+            cause: { kind: 'handoff' },
+            status: 'done',
+            startedAt: 1,
+            endedAt: 2,
+            usage: { inputTokens: 0, outputTokens: 0, costKnown: true },
+            result: { summary: '<cli-output>\n已完成\n历史总结正文\n</cli-output>', artifacts: [] },
+          },
+        ],
+      }),
+    });
+    const conv = fromChatMessage({
+      id: 'm_handoff_old',
+      role: 'assistant',
+      content: '已转入后台处理',
+      timestamp: 1000,
+      handoffTaskId: 't_handoff_1',
+    })!;
+
+    const emptyStore = createAiChatStore({ messages: [] } as unknown as AiChatState);
+    const providerVal = {
+      store: emptyStore,
+      actions: {},
+      dispatch: vi.fn(),
+    } as unknown as AiChatStoreContextValue;
+    const { rerender } = render(
+      <AiChatStoreContext.Provider value={providerVal}>
+        {nomiSlots.after!(conv)}
+      </AiChatStoreContext.Provider>,
+    );
+    expect((await screen.findByTestId('handoff-task-summary')).textContent).toContain(
+      '历史总结正文',
+    );
+
+    const storeWithResult = createAiChatStore({
+      messages: [
+        {
+          id: 'delegate-t_handoff_1-att_1',
+          role: 'assistant',
+          content: '已落盘的总结',
+          timestamp: 2000,
+          handoffResultTaskId: 't_handoff_1',
+        },
+      ],
+    } as unknown as AiChatState);
+    rerender(
+      <AiChatStoreContext.Provider value={{ ...providerVal, store: storeWithResult }}>
+        {nomiSlots.after!(conv)}
+      </AiChatStoreContext.Provider>,
+    );
+    expect(screen.queryByTestId('handoff-task-summary')).toBeNull();
   });
 
   it('/bg 命令：空参数返回用法卡片；带内容调用 sendBackgroundNomi', async () => {

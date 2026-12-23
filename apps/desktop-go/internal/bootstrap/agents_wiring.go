@@ -38,57 +38,9 @@ func fireOnAgentsChanged() {
 	}
 }
 
-type agentsEventQ struct {
-	ch       chan func()
-	done     chan struct{}
-	stopOnce sync.Once
-	wg       sync.WaitGroup
-}
+type agentsEventQ = agents.EventQueue
 
-func newAgentsEventQ(buf int) *agentsEventQ {
-	q := &agentsEventQ{
-		ch:   make(chan func(), buf),
-		done: make(chan struct{}),
-	}
-	q.wg.Add(1)
-	go func() {
-		defer q.wg.Done()
-		for {
-			select {
-			case <-q.done:
-				return
-			case fn := <-q.ch:
-				if fn != nil {
-					fn()
-				}
-			}
-		}
-	}()
-	return q
-}
-
-func (q *agentsEventQ) post(fn func()) {
-	if fn == nil {
-		return
-	}
-	select {
-	case <-q.done:
-		return
-	default:
-	}
-	select {
-	case q.ch <- fn:
-	case <-q.done:
-	default:
-	}
-}
-
-func (q *agentsEventQ) stop() {
-	q.stopOnce.Do(func() {
-		close(q.done)
-		q.wg.Wait()
-	})
-}
+func newAgentsEventQ(buf int) *agentsEventQ { return agents.NewEventQueue(buf) }
 
 // wireAgents：构造 AgentProgressService 并接到编排器（attachHarness）。
 // usageOf / taskCost 来自 UsageService（usage_wiring.go）。
@@ -134,7 +86,7 @@ func wireAgents(router *contract.Router, userData string, d *desktop.Service) fu
 				return out
 			},
 			OnTabs: func(fn func()) {
-				ev.On("tabs", func(any) { q.post(fn) })
+				ev.On("tabs", func(any) { q.Post(fn) })
 			},
 			OnFinished: func(fn func(agents.EndpointFinished)) {
 				ev.On("tab-finished", func(v any) {
@@ -146,7 +98,7 @@ func wireAgents(router *contract.Router, userData string, d *desktop.Service) fu
 					if e.Error != nil {
 						f.Error = *e.Error
 					}
-					q.post(func() { fn(f) })
+					q.Post(func() { fn(f) })
 				})
 			},
 			OnPermission: func(fn func(agents.EndpointPermissionNeeded)) {
@@ -160,7 +112,7 @@ func wireAgents(router *contract.Router, userData string, d *desktop.Service) fu
 						Summary:    str("summary"),
 						Background: e.Get("background") == true,
 					}
-					q.post(func() { fn(evPerm) })
+					q.Post(func() { fn(evPerm) })
 				})
 			},
 		})
@@ -172,7 +124,7 @@ func wireAgents(router *contract.Router, userData string, d *desktop.Service) fu
 	codinghandlers.RegisterAgents(router, func() codinghandlers.Agents { return s })
 	return func() {
 		if q != nil {
-			q.stop()
+			q.Stop()
 		}
 		s.Stop()
 		agentsSvc.CompareAndSwap(s, nil)

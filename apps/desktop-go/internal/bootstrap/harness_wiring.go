@@ -77,7 +77,7 @@ var harnessAccounts *accounts.AccountService
 // gateway = harnessGateway(gateway)（harness_gateway.go）。
 // cwdCheck / envAllow：agent 的工作目录策略与放行的环境变量（desktop.PermissionBroker）
 func wireHarness(router *contract.Router, userData, home string, hp hostPorts, gw *gwstore.Service, q *quality.Service,
-	cwdCheck func(dir string) string, envAllow func() []string, sbx *harness.SandboxDeps, projs *projects.Store, sharedConv ...*convstore.Store) (*cli.CliPluginHost, func()) {
+	cwdCheck func(dir string) string, envAllow func() []string, sbx *harness.SandboxDeps, projs *projects.Store, ownsLedger bool, sharedConv ...*convstore.Store) (*cli.CliPluginHost, func()) {
 	docs := hostports.Documents()
 	var o *harness.Orchestrator
 	// agent 插件宿主（CliPluginHost）
@@ -188,6 +188,7 @@ func wireHarness(router *contract.Router, userData, home string, hp hostPorts, g
 		journal = convstore.New(userData)
 	}
 	o = harness.New(harness.Deps{
+		SkipFrozenRecovery: !ownsLedger,
 		BeginConversationJournal: func(tabID string, messages []*util.Obj, complete bool) error {
 			rows := make([]json.RawMessage, 0, len(messages))
 			for _, m := range messages {

@@ -36,6 +36,8 @@
   "ui.media.copy-image": "Copy image",
   "ui.media.copy-image-failed": "Couldn't copy: {0}",
   "ui.media.created-at": "Created",
+  "ui.media.delete-artifact-body": "Deleting \"{0}\" cannot be undone.",
+  "ui.media.delete-artifact-title": "Delete this artifact?",
   "ui.media.delete-image-body": "The image moves to the system Trash, so you can still get it back from there.",
   "ui.media.delete-image-title": "Delete this image?",
   "ui.media.details": "Details",
@@ -78,5 +80,10 @@
   "ui.media.vault-no-match-desc": "Try another search term or clear the active filters.",
   "ui.media.vault-filter-updated": "Updated",
   "ui.media.vault-filter-comments": "Open comments",
-  "ui.media.vault-count": "{0} items"
+  "ui.media.vault-count": "{0} items",
+  "ui.media.deliver-to-canvas": "Spatial Canvas",
+  "ui.media.deliver-images-to-vault": "Images to Vault",
+  "ui.media.deliver-cancel": "Clear delivery target “{0}”",
+  "ui.media.quick-generate-images-cta": "Generate page images to vault",
+  "ui.media.quick-generate-images-prompt": "Generate visual screenshots of the main pages in this project and add them to the Artifact Library"
 }

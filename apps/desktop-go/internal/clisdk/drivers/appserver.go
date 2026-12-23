@@ -49,20 +49,21 @@ type appTurn struct {
 
 // AppServerDriver：Codex app-server 会话驱动（并发安全，无全局锁）。
 type AppServerDriver struct {
-	Conn          *rpc.Connection
-	o             AppServerDriverOptions
-	hub           *clisdk.EventHub
-	mu            sync.Mutex
-	perms         map[string]*util.Future[Json]
-	permOrder     []string
-	questions     map[string]*util.Future[Json]
-	questionOrder []string
-	turn          *appTurn
-	exited        bool
-	ThreadID      *string
-	SessionTitle  string
-	Totals        *CodexTokenTotals
-	Context       Json // nil = null
+	Conn             *rpc.Connection
+	o                AppServerDriverOptions
+	hub              *clisdk.EventHub
+	mu               sync.Mutex
+	perms            map[string]*util.Future[Json]
+	permOrder        []string
+	sessionElicAllow map[string]bool
+	questions        map[string]*util.Future[Json]
+	questionOrder    []string
+	turn             *appTurn
+	exited           bool
+	ThreadID         *string
+	SessionTitle     string
+	Totals           *CodexTokenTotals
+	Context          Json // nil = null
 	// 压缩完成后还没收到新占用：旧 contextTokens 已作废。结束这一轮时在 usage 里写 contextTokens = 0，
 	// 落盘的消息就带着「压缩后大小未知」的边界，视图不会回扫到压缩前的值（#217）
 	contextStale bool
@@ -74,7 +75,7 @@ type AppServerDriver struct {
 func NewAppServerDriver(o AppServerDriverOptions) *AppServerDriver {
 	d := &AppServerDriver{
 		o: o, hub: clisdk.NewEventHub(),
-		perms: map[string]*util.Future[Json]{}, questions: map[string]*util.Future[Json]{},
+		perms: map[string]*util.Future[Json]{}, sessionElicAllow: map[string]bool{}, questions: map[string]*util.Future[Json]{},
 	}
 	d.Conn = rpc.NewConnection(o.Child, rpc.Handlers{OnNotification: d.onNotification, OnRequest: d.onRequest}, o.RPC)
 	o.Child.OnClose(func(code *int, _ string) {
@@ -555,8 +556,6 @@ func (d *AppServerDriver) finishLocked(turn *appTurn, done any) ([]*util.Future[
 	return permFutures, qFutures, r
 }
 
-var rejectRe = regexp.MustCompile(`^reject|^decline|^deny`)
-
 // errQuestionCancelled：用户取消、停止这一轮或进程退出时，request_user_input 没有「取消」结果体，
 // 用 JSON-RPC 错误告诉 Codex 这次提问被取消了（空 answers 会让模型当成没选、继续往下做）。
 var errQuestionCancelled = errors.New("cancelled")
@@ -581,24 +580,6 @@ func (d *AppServerDriver) onRequest(method string, params Json) *util.Future[any
 		return util.RejectedFuture[any](errors.New("unsupported client method " + method))
 	}
 	return d.beginPermission(method, params, false)
-}
-
-// codexElicitationKind：请求体在 params.request 上。工具审批（codex_approval_kind）走允许 / 拒绝。
-func codexElicitationKind(params Json) (mode string, approval bool) {
-	body := params
-	if req, ok := params.Get("request").(*util.Obj); ok && req != nil &&
-		(req.Has("mode") || req.Has("requestedSchema") || req.Has("message")) {
-		body = req
-	}
-	mode, _ = body.Get("mode").(string)
-	meta, _ := body.Get("_meta").(*util.Obj)
-	if meta == nil {
-		meta, _ = body.Get("meta").(*util.Obj)
-	}
-	if meta != nil && meta.Get("codex_approval_kind") == "mcp_tool_call" {
-		approval = true
-	}
-	return mode, approval
 }
 
 func (d *AppServerDriver) beginQuestion(method string, params Json) *util.Future[any] {
@@ -635,6 +616,23 @@ func (d *AppServerDriver) beginQuestion(method string, params Json) *util.Future
 }
 
 func (d *AppServerDriver) beginPermission(method string, params Json, elicitation bool) *util.Future[any] {
+	summary := CodexApprovalSummary(method, params)
+	serverName := ""
+	elicKey := ""
+	if elicitation {
+		// Keep the registration name separate from the server-provided prompt.
+		if server, ok := params.Get("serverName").(string); ok {
+			serverName = clip(strings.Join(strings.Fields(server), " "), 100)
+		}
+		elicKey = elicitationScope(params)
+		d.mu.Lock()
+		remembered := elicKey != "" && d.sessionElicAllow[elicKey]
+		d.mu.Unlock()
+		if remembered {
+			return util.ResolvedFuture[any](O("action", "accept", "content", nil, "_meta", O("persist", "session")))
+		}
+	}
+
 	id := strOr(d.o.PermissionIDPrefix, "codex-perm-") + pick(d.o.NewID)()
 	ap := util.NewFuture[Json]()
 
@@ -647,12 +645,10 @@ func (d *AppServerDriver) beginPermission(method string, params Json, elicitatio
 	}
 	d.mu.Unlock()
 
-	req := O("summary", CodexApprovalSummary(method, params), "method", method)
-	if elicitation {
-		// Keep the registration name separate from the server-provided prompt.
-		if server, ok := params.Get("serverName").(string); ok {
-			req.Set("serverName", clip(strings.Join(strings.Fields(server), " "), 100))
-		}
+	options := buildCodexApprovalOptions(method, params, elicitation)
+	req := O("summary", summary, "method", method, "options", options)
+	if elicitation && serverName != "" {
+		req.Set("serverName", serverName)
 	}
 	e := O("kind", "permission", "id", id, "request", req)
 	if turnID != "" {
@@ -662,13 +658,24 @@ func (d *AppServerDriver) beginPermission(method string, params Json, elicitatio
 	return util.AsyncFuture(func() (any, error) {
 		answer, _ := ap.Wait()
 		decision := permissionDecision(answer)
+		optionID := ""
+		if answer != nil && answer.Has("optionId") {
+			optionID, _ = answer.Get("optionId").(string)
+			if decision == "accept" && !offeredAllowOption(options, optionID) {
+				decision = "decline"
+			}
+		}
 		if method == "item/permissions/requestApproval" {
 			if decision == "accept" {
 				granted := O()
 				if p, ok := params.Get("permissions").(*util.Obj); ok && p != nil {
 					granted = p.Clone()
 				}
-				return O("permissions", granted, "scope", "turn"), nil
+				scope := "turn"
+				if optionID == "scope_session" {
+					scope = "session"
+				}
+				return O("permissions", granted, "scope", scope), nil
 			}
 			return O("permissions", O()), nil
 		}
@@ -680,30 +687,43 @@ func (d *AppServerDriver) beginPermission(method string, params Json, elicitatio
 			case "cancel":
 				action = "cancel"
 			}
-			return O("action", action, "content", nil), nil
+			resp := O("action", action, "content", nil)
+			if action == "accept" && (optionID == "accept_session" || optionID == "accept_always") {
+				persist := "session"
+				if optionID == "accept_always" {
+					persist = "always"
+				}
+				if elicKey != "" {
+					d.mu.Lock()
+					d.sessionElicAllow[elicKey] = true
+					d.mu.Unlock()
+				}
+				resp.Set("_meta", O("persist", persist))
+			}
+			return resp, nil
+		}
+		if decision == "accept" {
+			switch optionID {
+			case "acceptForSession":
+				if method == "item/commandExecution/requestApproval" || method == "item/fileChange/requestApproval" {
+					return O("decision", "acceptForSession"), nil
+				}
+			case "acceptWithExecpolicyAmendment":
+				if method == "item/commandExecution/requestApproval" {
+					if raw := params.Get("proposedExecpolicyAmendment"); raw != nil {
+						return O("decision", O("acceptWithExecpolicyAmendment", O("execpolicy_amendment", raw))), nil
+					}
+				}
+			case "applyNetworkPolicyAmendment":
+				if method == "item/commandExecution/requestApproval" {
+					if amend := firstAllowNetworkAmendment(params); amend != nil {
+						return O("decision", O("applyNetworkPolicyAmendment", O("network_policy_amendment", amend))), nil
+					}
+				}
+			}
 		}
 		return O("decision", decision), nil
 	})
-}
-
-func permissionDecision(answer Json) string {
-	if answer == nil {
-		return "decline"
-	}
-	if answer.Has("optionId") {
-		if rejectRe.MatchString(util.JSString(answer.Get("optionId"))) {
-			return "decline"
-		}
-		return "accept"
-	}
-	switch answer.Get("decision") {
-	case "cancel":
-		return "cancel"
-	case "allow":
-		return "accept"
-	default:
-		return "decline"
-	}
 }
 
 func (d *AppServerDriver) deletePermLocked(id string) {

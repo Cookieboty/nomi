@@ -86,6 +86,8 @@ export interface ChatMessage {
   steer?: boolean;
   /** 后台长程交接任务 id：用户在流式期间主动「转后台」或 `/bg` 直接建后台任务时关联展示状态卡片 */
   handoffTaskId?: string;
+  /** 后台委派 / 转后台任务结果消息对应的 taskId（用于去重与避免卡片重复展示摘要） */
+  handoffResultTaskId?: string;
 }
 
 /** 对话所属后端：与 harness 后端一致；侧栏列表按此后端隔离 */

@@ -205,6 +205,28 @@ func extractRunReplyAndStats(svc *bots.Service, run bots.BotRun, withDetail bool
 	return reply, steps, durationMs
 }
 
+func toBotRuntimeSummaryView(runtime *bots.BotRuntimeSpec) *mobilecp.BotRuntimeSummaryView {
+	if runtime == nil || (runtime.Kind != "nomi" && runtime.Kind != "cli") {
+		return nil
+	}
+	truncate := func(value string, max int) string {
+		if len([]rune(value)) <= max {
+			return value
+		}
+		// Reserve one rune for truncateRunes' ellipsis.
+		return truncateRunes(value, max-1)
+	}
+	return &mobilecp.BotRuntimeSummaryView{
+		Kind:            runtime.Kind,
+		ModelRef:        truncate(runtime.ModelRef, 300),
+		Cli:             truncate(runtime.Cli, 64),
+		Source:          truncate(runtime.Source, 64),
+		AccountID:       truncate(runtime.AccountID, 256),
+		Model:           truncate(runtime.Model, 300),
+		ReasoningEffort: truncate(runtime.ReasoningEffort, 32),
+	}
+}
+
 func toBotSummaryView(bot bots.BotSpec, pendingInbox, openDLQ, running int, lastPreview string, lastActivity int64) mobilecp.BotSummaryView {
 	triggers := make([]mobilecp.BotTriggerSummary, 0, len(bot.Triggers))
 	for _, tr := range bot.Triggers {
@@ -234,6 +256,7 @@ func toBotSummaryView(bot bots.BotSpec, pendingInbox, openDLQ, running int, last
 		Enabled:           bot.Enabled,
 		ScheduleMode:      bot.SchedulePolicy.Mode,
 		Routing:           botNeedsRouting(bot),
+		Runtime:           toBotRuntimeSummaryView(bot.Runtime),
 		Triggers:          triggers,
 		Workflows:         workflows,
 		PendingInboxCount: pendingInbox,

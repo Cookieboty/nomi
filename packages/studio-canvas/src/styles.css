@@ -346,6 +346,16 @@ body,
   pointer-events: none;
 }
 
+.node-frame-image {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  display: block;
+  background: #fff;
+  user-select: none;
+  pointer-events: none;
+}
+
 .node-frame-pre {
   margin: 0;
   padding: 10px;

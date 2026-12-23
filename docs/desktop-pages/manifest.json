@@ -1,0 +1,133 @@
+{
+  "title": "Nomi Desktop 全页面截图",
+  "version": "2.6.7",
+  "viewport": { "width": 1600, "height": 1000, "deviceScaleFactor": 1 },
+  "capturedAt": "2026-12-23T07:20:00Z",
+  "studioDocId": "doc_97895022fa4ee596",
+  "studioDocTitle": "Nomi Desktop 全页面截图 · 视觉审查",
+  "count": 21,
+  "appendedVisualDrafts": [
+    {
+      "title": "附 · 视觉稿 A｜Quiet Atelier",
+      "file": "../visual-drafts/png/draft-01-atelier-desktop.png"
+    },
+    {
+      "title": "附 · 视觉稿 B｜Orbit Glass",
+      "file": "../visual-drafts/png/draft-02-orbit-desktop.png"
+    },
+    {
+      "title": "附 · 视觉稿 C｜Editorial Grid",
+      "file": "../visual-drafts/png/draft-03-editorial-desktop.png"
+    },
+    {
+      "title": "附 · 视觉稿 D｜Soft Spatial",
+      "file": "../visual-drafts/png/draft-04-spatial-desktop.png"
+    }
+  ],
+  "pages": [
+    {
+      "order": 1,
+      "group": "首次引导",
+      "title": "首次引导 · 语言与外观",
+      "file": "png/00-onboarding.png"
+    },
+    {
+      "order": 2,
+      "group": "首次引导",
+      "title": "首次引导 · Agents 与模型",
+      "file": "png/01-onboarding-agents.png"
+    },
+    {
+      "order": 3,
+      "group": "首次引导",
+      "title": "首次引导 · 个性化",
+      "file": "png/02-onboarding-persona.png"
+    },
+    { "order": 4, "group": "对话与弹层", "title": "对话首页", "file": "png/03-home-first-run.png" },
+    { "order": 5, "group": "对话与弹层", "title": "创建项目", "file": "png/05-create-project.png" },
+    {
+      "order": 6,
+      "group": "对话与弹层",
+      "title": "创建 Bot（Bot 编排）",
+      "file": "png/06-create-bot.png"
+    },
+    {
+      "order": 7,
+      "group": "对话与弹层",
+      "title": "输入框 · 更多功能",
+      "file": "png/07-more-actions.png"
+    },
+    {
+      "order": 8,
+      "group": "对话与弹层",
+      "title": "模型选择（底座）",
+      "file": "png/08-model-picker.png"
+    },
+    {
+      "order": 9,
+      "group": "对话与弹层",
+      "title": "权限模式",
+      "file": "png/09-permission-modes.png"
+    },
+    { "order": 10, "group": "对话与弹层", "title": "协作模式", "file": "png/10-collab-modes.png" },
+    { "order": 11, "group": "设置", "title": "设置 · 通用", "file": "png/20-settings-general.png" },
+    {
+      "order": 12,
+      "group": "设置",
+      "title": "设置 · 工作台定制",
+      "file": "png/21-settings-workbench.png"
+    },
+    { "order": 13, "group": "设置", "title": "设置 · Nomi", "file": "png/22-settings-nomi.png" },
+    {
+      "order": 14,
+      "group": "设置",
+      "title": "设置 · 模型与 Agents",
+      "file": "png/23-settings-models-agents.png"
+    },
+    {
+      "order": 15,
+      "group": "设置",
+      "title": "设置 · 知识与记忆",
+      "file": "png/24-settings-knowledge.png"
+    },
+    {
+      "order": 16,
+      "group": "设置",
+      "title": "设置 · 扩展 / MCP",
+      "file": "png/26-settings-extensions.png"
+    },
+    {
+      "order": 17,
+      "group": "设置",
+      "title": "设置 · 插件市场",
+      "file": "png/27-settings-plugins.png"
+    },
+    {
+      "order": 18,
+      "group": "设置",
+      "title": "设置 · 应用与账号",
+      "file": "png/28-settings-accounts.png"
+    },
+    {
+      "order": 19,
+      "group": "设置",
+      "title": "设置 · 隐私与权限",
+      "file": "png/30-settings-privacy.png"
+    },
+    {
+      "order": 20,
+      "group": "设置",
+      "title": "设置 · 实验性功能",
+      "file": "png/31-settings-experimental.png"
+    },
+    { "order": 21, "group": "设置", "title": "设置 · 关于", "file": "png/32-settings-about.png" }
+  ],
+  "excluded": [
+    {
+      "title": "设置 · Computer Use",
+      "reason": "隔离构建渲染空白（computer.state 契约校验报错），待修复后补拍"
+    },
+    { "title": "设置 · 用量与分析", "reason": "含本机真实用量金额与订阅额度，出于隐私未收入" },
+    { "title": "Agent 看板", "reason": "会展示本机真实进程与其它会话内容，出于隐私未收入" }
+  ]
+}

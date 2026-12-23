@@ -358,6 +358,12 @@ func (s *Service) delegate(in *util.Obj, c *execCtx, t0 float64, dispatchOv *dis
 	}
 	o := util.NewObj("taskId", tabID, "cli", cli, "goal", goal, "cwd", cwd, "sourceCwd", sourceCwd,
 		"isolation", iso.Obj(), "startedAt", t0, "before", beforeV, "status", "running")
+	if finalModel != "" {
+		o.Set("model", finalModel)
+	}
+	if e, ok := ov.Get("reasoningEffort").(string); ok && e != "" {
+		o.Set("reasoningEffort", e)
+	}
 	if p := optStr(in, "priority"); p != "" {
 		o.Set("priority", p)
 	}
@@ -455,7 +461,7 @@ var (
 	permanentErrRE = regexp.MustCompile(`(?i)\b(401|403)\b|unauthorized|invalid[_ -]?api[_ -]?key|authentication[_ -]?(failed|required)|auth_required|not logged in|needs sign-in|please run /login|需要登录|尚未登录|先登录|insufficient[_ -]?quota|credit balance is too low|billing|model[_ -]?not[_ -]?found|untrusted`)
 	transientErrRE = regexp.MustCompile(`(?i)\b(408|409|425|429|5\d\d)\b|rate.?limit|overloaded|timeout|timed? ?out|too many requests|temporarily unavailable|try again|请求超时`)
 	networkErrRE   = regexp.MustCompile(`(?i)ECONNRESET|ECONNREFUSED|ENOTFOUND|EAI_AGAIN|EPIPE|\bEOF\b|broken pipe|socket hang up|network|connection reset|connection refused|no such host|stream (disconnected|closed|ended)|incomplete chunked|reconnect|rpc connection closed`)
-	cliExecErrRE   = regexp.MustCompile(`(?i)error_during_execution|error_max_turns|process exited|进程已退出|app-server error|(codex|claude|dsh|grok)-error|(codex|claude|dsh|grok) 出错|turn\.failed|exit code|exited with code|退出码|couldn't start an acp session|无法启动.*acp 会话|acp session ended|会话已结束|internal error|empty_result|auto mode can't check actions|自动模式在这个会话里校验不了动作|auto_mode_no_check_in_session`)
+	cliExecErrRE   = regexp.MustCompile(`(?i)error_during_execution|error_max_turns|process exited|进程已退出|app-server error|(codex|claude|dsh|grok)-error|(codex|claude|dsh|grok) 出错|turn\.failed|exit code|exited with code|退出码|couldn't start an acp session|无法启动.*acp 会话|acp session ended|会话已结束|internal error|empty_result|auto mode can't check actions|自动模式在这个会话里校验不了动作|auto_mode_no_check_in_session|auto-mode-cannot-check-actions`)
 )
 
 // classifyRunError：agent 这一轮出错的错误码（upstream_transient / network / executor_crashed / executor_failed）
@@ -571,6 +577,14 @@ func (s *Service) runChild(task *bgTask, prompt string, linkAbort bool, sig cont
 			if r != nil {
 				text = util.Str(r.Get("text"))
 				usage = r.Get("usage")
+				s.mu.Lock()
+				if m := trim(util.Str(r.Get("model"))); m != "" {
+					task.o.Set("turnModel", m)
+				}
+				if rm := trim(util.Str(r.Get("responseModel"))); rm != "" {
+					task.o.Set("responseModel", rm)
+				}
+				s.mu.Unlock()
 			}
 			break
 		}

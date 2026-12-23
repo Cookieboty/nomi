@@ -3,6 +3,8 @@ import {
   IconArrowUp as ArrowUp,
   IconCornerDownRight as CornerDownRight,
   IconBook2 as BookOpen,
+  IconLayoutBoard as LayoutBoard,
+  IconPhoto as Photo,
   IconPlaylistAdd as ListPlus,
   IconSquare as Square,
   IconX as X,
@@ -15,6 +17,7 @@ import {
   type NextDelegateMeta,
   type NextDelegatePin,
 } from '../../services/delegateClient';
+import { deliveryTargetLabelKey, type DeliveryTarget } from '../../services/deliveryTarget';
 import type { HarnessTabMeta } from '../../services/harnessClient';
 import type { ConvMessage } from '../../types/conversation';
 import { ENDPOINT_NAME } from '../../utils/endpointBadge';
@@ -38,6 +41,8 @@ interface ComposerBarProps {
   kbMode: boolean;
   kbAvailable: boolean;
   toggleKb: () => void;
+  deliveryTarget?: DeliveryTarget | null;
+  onClearDeliveryTarget?: () => void;
   nextDelegate: NextDelegatePin | null;
   onClearDelegate: () => void;
   showTopologyToggle?: boolean;
@@ -82,6 +87,8 @@ const ComposerBarImpl: React.FC<ComposerBarProps> = ({
   kbMode,
   kbAvailable,
   toggleKb,
+  deliveryTarget,
+  onClearDeliveryTarget,
   nextDelegate,
   onClearDelegate,
   showTopologyToggle = false,
@@ -126,6 +133,24 @@ const ComposerBarImpl: React.FC<ComposerBarProps> = ({
           {tr('ui.foundation.knowledge-base')}
         </button>
       )}
+      {deliveryTarget &&
+        onClearDeliveryTarget &&
+        (() => {
+          const label = tr(deliveryTargetLabelKey(deliveryTarget));
+          return (
+            <button
+              type="button"
+              className={styles.chip}
+              onClick={onClearDeliveryTarget}
+              aria-label={tr('ui.media.deliver-cancel', label)}
+              data-testid={`delivery-target-chip-${deliveryTarget}`}
+            >
+              <Icon icon={deliveryTarget === 'canvas' ? LayoutBoard : Photo} size={14} />
+              <span className={styles.chipText}>{label}</span>
+              <Icon icon={X} size={12} />
+            </button>
+          );
+        })()}
       {nextDelegate &&
         (() => {
           const delegateLabel = isPresetPin(nextDelegate)

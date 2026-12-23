@@ -66,3 +66,25 @@ func TestFullSpeedHoldsOnResources(t *testing.T) {
 		t.Fatalf("max holds on memory warn even with auto-pause off: %q", s.HoldReason())
 	}
 }
+
+func TestPoliciesScaleWithTotalMemory(t *testing.T) {
+	const gib = 1024.0 * 1024 * 1024
+	if p := PolicyForMem("balanced", 16*gib); p.MaxParallel != 3 {
+		t.Fatalf("16 GiB balanced want 3, got %+v", p)
+	}
+	if p := PolicyForMem("saver", 16*gib); p.MaxParallel != 2 {
+		t.Fatalf("16 GiB saver want 2, got %+v", p)
+	}
+	if p := PolicyForMem("balanced", 32*gib); p.MaxParallel != 5 {
+		t.Fatalf("32 GiB balanced want 5, got %+v", p)
+	}
+	if p := PolicyForMem("balanced", 64*gib); p.MaxParallel != 8 {
+		t.Fatalf("64 GiB balanced want 8, got %+v", p)
+	}
+	if p := PolicyForMem("max", 16*gib); p.MaxParallel != 0 {
+		t.Fatalf("16 GiB max want 0, got %+v", p)
+	}
+	if p := PolicyForMem("balanced", 0); p.MaxParallel != 10 {
+		t.Fatalf("0 mem fallback balanced want 10, got %+v", p)
+	}
+}

@@ -489,6 +489,9 @@ func (d *StreamJsonDriver) RespondPermission(id string, answer *util.Obj) bool {
 		if answer.Has("updatedInput") {
 			response.Set("updatedInput", answer.Get("updatedInput"))
 		}
+		if answer.Has("updatedPermissions") {
+			response.Set("updatedPermissions", answer.Get("updatedPermissions"))
+		}
 	} else {
 		response = O("behavior", "deny", "message", strOr(d.o.DenyMessage, "The user did not allow this call"))
 	}

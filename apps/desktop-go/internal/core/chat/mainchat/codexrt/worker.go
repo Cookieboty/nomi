@@ -169,11 +169,15 @@ func (r *Runtime) spawn() *worker {
 		closed:         make(chan struct{}),
 		onTitle:        r.emitTitle,
 	}
+	r.mu.Lock()
+	convID := r.token.ConversationID
+	r.mu.Unlock()
 	exe := cli.UnwrapWindowsCodexBin(cfg.Executable, runtime.GOARCH)
 	nodeproc.Spawn(exe, args, nodeproc.Options{
 		Cwd:      cfg.Cwd,
 		Env:      env,
 		Detached: true,
+		Meta:     nodeproc.ProcessMeta{OwnerKind: "mainchat", OwnerID: convID, Label: "codex", Managed: true},
 		Setup: func(c *nodeproc.Child) {
 			w.mu.Lock()
 			w.child = c
@@ -335,6 +339,24 @@ func (w *worker) onPermissionLocked(se clisdk.SessionEvent) string {
 		summary = "tool action"
 	}
 	toolName := codexApprovalToolName(method, summary)
+	var opts []cr.ApprovalOption
+	if rawOpts, ok := req.Get("options").([]any); ok {
+		for _, rawOpt := range rawOpts {
+			o := util.AsObj(rawOpt)
+			if o == nil {
+				continue
+			}
+			oid := strings.TrimSpace(util.Str(o.Get("id")))
+			if oid == "" {
+				continue
+			}
+			opts = append(opts, cr.ApprovalOption{
+				ID:   oid,
+				Kind: strings.TrimSpace(util.Str(o.Get("kind"))),
+				Name: strings.TrimSpace(util.Str(o.Get("name"))),
+			})
+		}
+	}
 	t.approvals[id] = req
 	e := event(t, cr.EventApproval)
 	e.ApprovalID = id
@@ -342,6 +364,7 @@ func (w *worker) onPermissionLocked(se clisdk.SessionEvent) string {
 		ID:      id,
 		Tool:    toolName,
 		Summary: summary,
+		Options: opts,
 	}
 	if method == "mcpServer/elicitation/request" {
 		// An elicitation is a request for consent, not a risk assessment.

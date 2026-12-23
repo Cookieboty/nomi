@@ -515,3 +515,50 @@ func TestFailedStudioRevisionWriteLeavesHeadRetryable(t *testing.T) {
 		t.Fatalf("unexpected committed history: %+v, %v", revisions, err)
 	}
 }
+
+func TestEmptyShellDocExcludedFromSummary(t *testing.T) {
+	userData := t.TempDir()
+	projRoot := t.TempDir()
+	svc := New(Options{
+		UserData: userData,
+		ResolveProjectRoot: func(pid string) string {
+			if pid == "proj_empty" {
+				return projRoot
+			}
+			return ""
+		},
+	})
+	doc, err := svc.CreateDoc(CreateDocInput{
+		StudioType: "ui-canvas",
+		Title:      "Empty Canvas",
+		ProjectID:  "proj_empty",
+		SessionID:  "nomi:sess_empty",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if sum := svc.Summary(); sum.TotalDocs != 0 || sum.ByProject["proj_empty"].DocCount != 0 || sum.BySession["sess_empty"].DocCount != 0 {
+		t.Fatalf("expected empty shell doc excluded from summary, got %+v", sum)
+	}
+	// ListDocs still returns it so users can find and delete it.
+	if docs := svc.ListDocs(ListFilter{}); len(docs) != 1 || docs[0].ID != doc.ID {
+		t.Fatalf("expected ListDocs to retain empty shell doc, got %+v", docs)
+	}
+	if _, _, err := svc.UpsertItems(UpsertItemsInput{
+		DocID:  doc.ID,
+		Author: "user",
+		Items:  []UpsertItemSpec{{ID: "i1", Title: "Card", ContentType: "html", Payload: "<div/>"}},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	sum := svc.Summary()
+	if sum.TotalDocs != 1 || sum.ByProject["proj_empty"].ItemCount != 1 || sum.BySession["sess_empty"].ItemCount != 1 {
+		t.Fatalf("expected populated doc in summary, got %+v", sum)
+	}
+	if err := svc.DeleteDoc(doc.ID); err != nil {
+		t.Fatal(err)
+	}
+	if sum := svc.Summary(); sum.TotalDocs != 0 || len(sum.ByProject) != 0 || len(sum.BySession) != 0 {
+		t.Fatalf("expected summary cleared after delete, got %+v", sum)
+	}
+}

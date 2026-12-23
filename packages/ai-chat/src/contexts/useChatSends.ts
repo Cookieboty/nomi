@@ -218,11 +218,18 @@ export function useChatSends(options: SendsOptions) {
         if (!managed) void clearTurnPin(reqId);
         if (controller.signal.aborted && outcome === 'done') outcome = 'stopped';
         const key = convoKey(turn.convoId);
-        if (owned && activeStream.current.get(key)?.reqId === reqId)
-          activeStream.current.delete(key);
+        const curStream = activeStream.current.get(key);
+        const handedOff = Boolean(owned && curStream?.reqId === reqId && curStream?.handoffDone);
+        if (owned && curStream?.reqId === reqId) activeStream.current.delete(key);
         if (inflight.current.get(key)?.reqId === reqId) inflight.current.delete(key);
         dispatch({ type: 'SET_STREAMING', payload: false, convoId: turn.convoId });
-        dispatch({ type: 'SET_LOADING', payload: false, convoId: turn.convoId, outcome });
+        dispatch({
+          type: 'SET_LOADING',
+          payload: false,
+          convoId: turn.convoId,
+          outcome,
+          ...(handedOff ? { handoff: true } : {}),
+        });
         void fireTurnFinishedHook({
           outcome,
           conversationId: turn.convoId ?? '',
@@ -307,11 +314,18 @@ export function useChatSends(options: SendsOptions) {
         void clearTurnPin(reqId);
         if (controller.signal.aborted && outcome === 'done') outcome = 'stopped';
         const key = convoKey(turn.convoId);
-        if (owned && activeStream.current.get(key)?.reqId === reqId)
-          activeStream.current.delete(key);
+        const curStream = activeStream.current.get(key);
+        const handedOff = Boolean(owned && curStream?.reqId === reqId && curStream?.handoffDone);
+        if (owned && curStream?.reqId === reqId) activeStream.current.delete(key);
         if (inflight.current.get(key)?.reqId === reqId) inflight.current.delete(key);
         dispatch({ type: 'SET_STREAMING', payload: false, convoId: turn.convoId });
-        dispatch({ type: 'SET_LOADING', payload: false, convoId: turn.convoId, outcome });
+        dispatch({
+          type: 'SET_LOADING',
+          payload: false,
+          convoId: turn.convoId,
+          outcome,
+          ...(handedOff ? { handoff: true } : {}),
+        });
       }
     },
     [stateRef, dispatch, activeStream, inflight, maybeIngest, notifyToolStart, steering],

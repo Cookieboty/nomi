@@ -13,14 +13,17 @@ import {
   IconPlus as Plus,
   IconEdit as SquarePen,
 } from '@tabler/icons-react';
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 
+import { useLibraryPlugin } from '../../contexts/ArtifactLibrary';
 import { useSubagentPane } from '../../contexts/SubagentPaneContext';
 import { useNewChatMenuPrefs } from '../../hooks/useNewChatMenuPrefs';
 import { hasTransport } from '../../services/api';
 import { useDelegatePresets, type RunnerPreset } from '../../services/delegateClient';
 import { useGatewayState } from '../../services/nomiModel';
+import { getInstalledPlugins, getPluginStudios, subscribePlugins } from '../../services/plugins';
 import { findPluginForStudioType, useStudioSummary } from '../../services/studio';
+import { getWorkbenchState, subscribeWorkbench } from '../../services/workbench';
 import { CONVERSATION_BACKENDS, type ConversationBackend } from '../../types/chat';
 import { projectColorVar } from '../../utils/projectColors';
 import { NewChatMenu } from '../NewChatMenu';
@@ -58,7 +61,7 @@ export const Rows: React.FC<{
     <>
       {items.map((c) => {
         const studioBucket = studioBySession?.[c.id];
-        const studioCount = studioBucket ? studioBucket.itemCount || studioBucket.docCount : 0;
+        const studioCount = studioBucket ? studioBucket.itemCount : 0;
         return (
           <ThreadItem
             key={c.id}
@@ -230,9 +233,28 @@ export const ProjectGroups: React.FC<{
   const presets = useDelegatePresets(!!newMenuP.value);
   const gateway = useGatewayState();
   const studioSummary = useStudioSummary();
+  const { enabled: libraryEnabled, safeMode } = useLibraryPlugin();
+  const installedPlugins = useSyncExternalStore(subscribePlugins, getInstalledPlugins);
+  const wb = useSyncExternalStore(subscribeWorkbench, getWorkbenchState);
+  const hasStudioPlugins = React.useMemo(() => {
+    void installedPlugins;
+    return !safeMode && !wb.safeMode && getPluginStudios().length > 0;
+  }, [installedPlugins, safeMode, wb.safeMode]);
+  const showStudioBadges = !safeMode && !wb.safeMode && (libraryEnabled || hasStudioPlugins);
+  const emptyStudioBySession = React.useMemo<
+    Readonly<Record<string, { itemCount: number; docCount: number }>>
+  >(() => ({}), []);
   const rowsWithStudio = React.useMemo(
-    () => (rows.studioBySession ? rows : { ...rows, studioBySession: studioSummary.bySession }),
-    [rows, studioSummary.bySession],
+    () =>
+      rows.studioBySession
+        ? showStudioBadges
+          ? rows
+          : { ...rows, studioBySession: emptyStudioBySession }
+        : {
+            ...rows,
+            studioBySession: showStudioBadges ? studioSummary.bySession : emptyStudioBySession,
+          },
+    [rows, showStudioBadges, studioSummary.bySession, emptyStudioBySession],
   );
   const pane = useSubagentPane();
   const menuPrefs = useNewChatMenuPrefs();
@@ -284,8 +306,8 @@ export const ProjectGroups: React.FC<{
           const newLabel = t('ui.cli-monitor.new-chat-in-project', name);
           const editLabel = t('ui.cli-monitor.project-edit', name);
           const menuOpenHere = canPickBackend && newFor?.group.key === g.key;
-          const studioBucket = studioSummary.byProject[g.key];
-          const studioCount = studioBucket ? studioBucket.itemCount || studioBucket.docCount : 0;
+          const studioBucket = showStudioBadges ? studioSummary.byProject[g.key] : undefined;
+          const studioCount = studioBucket ? studioBucket.itemCount : 0;
           const studioAttention = studioBucket
             ? studioBucket.openComments + studioBucket.changedCount
             : 0;
@@ -342,21 +364,22 @@ export const ProjectGroups: React.FC<{
                     aria-label={t('ui.session-workspace.studio-sidebar-badge', studioCount)}
                     data-testid="project-studio-badge"
                     onClick={() => {
-                      if (
-                        !studioBucket?.latestDocId ||
-                        !studioBucket.latestStudioType ||
-                        !pane?.openPluginStudio
-                      ) {
+                      if (!studioBucket?.latestDocId || !studioBucket.latestStudioType) {
                         return;
                       }
                       const plugin = findPluginForStudioType(studioBucket.latestStudioType);
-                      if (!plugin) return;
-                      pane.openPluginStudio({
-                        pluginId: plugin.pluginId,
-                        studioType: studioBucket.latestStudioType,
-                        docId: studioBucket.latestDocId,
-                        title: studioBucket.latestTitle,
-                      });
+                      if (plugin && pane?.openPluginStudio) {
+                        pane.openPluginStudio({
+                          pluginId: plugin.pluginId,
+                          studioType: studioBucket.latestStudioType,
+                          docId: studioBucket.latestDocId,
+                          title: studioBucket.latestTitle,
+                        });
+                        return;
+                      }
+                      if (libraryEnabled && pane?.openArtifacts) {
+                        pane.openArtifacts({ docId: studioBucket.latestDocId });
+                      }
                     }}
                   >
                     <Icon icon={LayoutBoard} size={12} />

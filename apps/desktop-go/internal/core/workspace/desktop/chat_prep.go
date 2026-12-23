@@ -8,6 +8,7 @@ import (
 
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/chat/sidechat"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/foundation/prompts"
+	tr "github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/i18n"
 )
 
 // 对话请求发出前的准备：prepareChat + applyConversationWorkspace + receiversFor/checkSendAll
@@ -161,6 +162,7 @@ func jsString(v any) string {
 type ChatPrep struct {
 	Broker      WorkspaceBroker
 	ProviderFor func(Role) *Provider
+	ReceiverOf  func(id, baseURL string) *Provider
 	CheckSend   func(*Provider, context.Context, string) string
 	// AfterWorkspace：会话工作区之后、外发检查之前的就地改写（main.go 在这里追加派出去的判断规则）
 	AfterWorkspace func(options map[string]any, method string) error
@@ -173,7 +175,61 @@ func (s *Service) ChatPrep() ChatPrep {
 			ProjectName: func(id string) string { return s.Broker.ProjectName(id) },
 			AutoApprove: func() bool { return s.Broker.AutoApprove() }},
 		ProviderFor: s.ProviderFor,
+		ReceiverOf:  s.ReceiverOf,
 		CheckSend:   s.Broker.CheckSend,
+	}
+}
+
+// Managed API history shares one message with the current request. Default to
+// the filtered text until the actual receiver is approved. The private value
+// cannot be supplied by a JSON client or serialized to the provider.
+type managedAgentHistory struct{ full string }
+
+func ManagedUserMessage(payload, safe string) map[string]any {
+	msg := map[string]any{"role": "user", "content": safe}
+	if safe != payload {
+		msg["managedAgentHistory"] = managedAgentHistory{full: payload}
+	}
+	return msg
+}
+
+func resolveOutboundRole(options map[string]any, method string) Role {
+	fallback := "chat"
+	if strings.HasPrefix(method, "agent") {
+		fallback = "agent-tools"
+	}
+	if r, ok := options["role"].(string); ok && sidechat.KnownRole(r) {
+		return r
+	}
+	return fallback
+}
+
+func (c ChatPrep) prepareAgentHistory(ctx context.Context, options map[string]any, method string) {
+	messages, _ := options["messages"].([]any)
+	for _, raw := range messages {
+		m, _ := raw.(map[string]any)
+		history, ok := m["managedAgentHistory"].(managedAgentHistory)
+		if !ok {
+			continue
+		}
+		delete(m, "managedAgentHistory")
+		var receiver *Provider
+		if id, _ := options["provider"].(string); id != "" {
+			if c.ReceiverOf != nil {
+				receiver = c.ReceiverOf(id, "")
+			}
+		} else if c.ProviderFor != nil {
+			role := resolveOutboundRole(options, method)
+			if model, _ := options["model"].(string); model != "" {
+				if ref, ok := sidechat.ModelRef(sidechat.ModelRolePrefix + model); ok {
+					role = sidechat.ModelRolePrefix + ref
+				}
+			}
+			receiver = c.ProviderFor(role)
+		}
+		if receiver != nil && c.CheckSend != nil && c.CheckSend(receiver, ctx, tr.T("electron.common.coding-assistant-output")) == "" {
+			m["content"] = history.full
+		}
 	}
 }
 
@@ -189,15 +245,9 @@ func (c ChatPrep) PrepareChat(options map[string]any, method string, signal <-ch
 	}
 	ctx, cancel := chanContext(signal)
 	defer cancel()
+	c.prepareAgentHistory(ctx, options, method)
+	role := resolveOutboundRole(options, method)
 	return GuardOutboundMessages(options["messages"], func(what string) SendVerdict {
-		fallback := "chat"
-		if strings.HasPrefix(method, "agent") {
-			fallback = "agent-tools"
-		}
-		role := fallback
-		if r, ok := options["role"].(string); ok && sidechat.KnownRole(r) {
-			role = r
-		}
 		return CheckSendAll(ReceiversFor(nil, []Role{role}, c.ProviderFor), ctx, what, c.CheckSend)
 	})
 }

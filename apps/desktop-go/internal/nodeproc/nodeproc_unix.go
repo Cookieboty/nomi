@@ -9,6 +9,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"syscall"
 	"time"
@@ -139,6 +140,21 @@ func startChildCmd(build func() (*exec.Cmd, error)) (*exec.Cmd, *procbox.Box, er
 	return cmd, nil, nil
 }
 
+func startChildCmdWithOpts(build func() (*exec.Cmd, error), o Options) (*exec.Cmd, *procbox.Box, error) {
+	// Linux 下为托管子进程挂接独立 systemd-run scope（OOMPolicy=continue + MemoryMax/SwapMax/TasksMax）；
+	// macOS 无 cgroup，保持直通零额外启动开销。
+	if runtime.GOOS == "linux" && o.Meta.Managed {
+		box := procbox.New(procbox.Config{Profile: procbox.ProfileCLI, JobMemoryBytes: procbox.DefaultCLIMemoryBytes()})
+		cmd, err := box.StartFactory(build)
+		if err != nil {
+			_ = box.Close()
+			return nil, nil, err
+		}
+		return cmd, box, nil
+	}
+	return startChildCmd(build)
+}
+
 func startSyncCmd(cmd *exec.Cmd) (*procbox.Box, error) {
 	return nil, cmd.Start()
 }
@@ -204,4 +220,85 @@ func JobProcessIDs(rootPid int) []int {
 		return nil
 	}
 	return parsePGIDPids(string(out), rootPid, os.Getpid())
+}
+
+func tryLockLedger(f *os.File) bool {
+	return syscall.Flock(int(f.Fd()), syscall.LOCK_EX|syscall.LOCK_NB) == nil
+}
+
+func hostMayBeAlive(pid int) bool {
+	return !errors.Is(syscall.Kill(pid, 0), syscall.ESRCH)
+}
+
+func procPGID(pid int) int {
+	if pid <= 1 {
+		return 0
+	}
+	pgid, err := syscall.Getpgid(pid)
+	if err != nil || pgid <= 0 {
+		return 0
+	}
+	return pgid
+}
+
+func procStartToken(pid int) string {
+	if pid <= 1 {
+		return ""
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 1000*time.Millisecond)
+	defer cancel()
+	out, err := exec.CommandContext(ctx, "ps", "-o", "lstart=", "-p", strings.TrimSpace(strconvItoa(pid))).Output()
+	if err != nil {
+		return ""
+	}
+	return strings.TrimSpace(string(out))
+}
+
+func strconvItoa(n int) string {
+	if n == 0 {
+		return "0"
+	}
+	neg := n < 0
+	if neg {
+		n = -n
+	}
+	var buf [20]byte
+	i := len(buf)
+	for n > 0 {
+		i--
+		buf[i] = byte('0' + n%10)
+		n /= 10
+	}
+	if neg {
+		i--
+		buf[i] = '-'
+	}
+	return string(buf[i:])
+}
+
+func forceKillTreeOS(pid int) int {
+	if pid <= 1 || pid == os.Getpid() {
+		return 0
+	}
+	killed := 0
+	seen := map[int]bool{}
+	self := os.Getpid()
+	pgid := procPGID(pid)
+	if pgid == pid && pgid > 1 {
+		for _, member := range JobProcessIDs(pgid) {
+			if member > 1 && member != self && member != pid && !seen[member] {
+				seen[member] = true
+				if syscall.Kill(member, syscall.SIGKILL) == nil {
+					killed++
+				}
+			}
+		}
+		if syscall.Kill(-pgid, syscall.SIGKILL) == nil {
+			killed++
+		}
+	}
+	if !seen[pid] && syscall.Kill(pid, syscall.SIGKILL) == nil {
+		killed++
+	}
+	return killed
 }

@@ -199,7 +199,8 @@ func (m *managedAgent) Start(ctx context.Context, r cr.RuntimeRequest, accept fu
 		if liveCfg.ContextTokens != nil && *liveCfg.ContextTokens > 0 {
 			extra["contextTokens"] = *liveCfg.ContextTokens
 		}
-		userMsg := map[string]any{"role": "user", "content": r.Plan.Payload}
+		safe := r.Plan.WithoutAgentOutput()
+		userMsg := desktop.ManagedUserMessage(r.Plan.Payload, safe)
 		imgs := decodeManagedImages(r.Images)
 		if m.h.o.ActiveImages != nil {
 			active, err := m.h.o.ActiveImages(m.convID)

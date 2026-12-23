@@ -1,7 +1,13 @@
 import { t as tr } from '@nomi-ai/ui';
+import { IconLayoutBoard, IconPhoto } from '@tabler/icons-react';
 import React from 'react';
 
 import { delegateClient } from '../../services/delegateClient';
+import type { DeliveryTarget } from '../../services/deliveryTarget';
+import {
+  appendDeliveryTargetInstruction,
+  deliveryTargetLabelKey,
+} from '../../services/deliveryTarget';
 import { extClient } from '../../services/extClient';
 import { memClient } from '../../services/memClient';
 import { schedClient } from '../../services/schedClient';
@@ -18,6 +24,7 @@ export interface SlashCommandItem {
   hint?: string;
   testId: string;
   run: () => void;
+  runWithArgs?: (args: string) => { type: 'send'; text: string } | { type: 'noop' };
   show: boolean;
   active?: boolean;
   menu?: boolean;
@@ -27,6 +34,7 @@ export interface SlashCommandItem {
 interface CommandCallbacks {
   onAttach: () => void;
   onArtifacts?: () => void;
+  onDeliveryTarget?: (target: DeliveryTarget) => void;
   onProvidersClick?: () => void;
   onDesktopClick?: () => void;
   onHubClick?: () => void;
@@ -42,6 +50,8 @@ interface CommandOptions {
   bindings: Record<ShortcutId, string>;
   kbMode: boolean;
   kbAvailable: boolean;
+  deliveryTarget?: DeliveryTarget | null;
+  artifactDeliveryAvailable?: boolean;
   cwd: string | null | undefined;
   delegate: boolean | undefined;
   cvReady: boolean;
@@ -56,6 +66,7 @@ export function buildAllCommands(
   const {
     onAttach,
     onArtifacts,
+    onDeliveryTarget,
     onProvidersClick,
     onDesktopClick,
     onHubClick,
@@ -66,8 +77,18 @@ export function buildAllCommands(
     toggleKb,
     insertAt,
   } = callbacks;
-  const { bindings, kbMode, kbAvailable, cwd, delegate, cvReady, cvAvailable, onCvSettings } =
-    options;
+  const {
+    bindings,
+    kbMode,
+    kbAvailable,
+    deliveryTarget,
+    artifactDeliveryAvailable,
+    cwd,
+    delegate,
+    cvReady,
+    cvAvailable,
+    onCvSettings,
+  } = options;
 
   return [
     {
@@ -87,6 +108,44 @@ export function buildAllCommands(
       menu: true,
       run: () => onArtifacts?.(),
       show: !!onArtifacts,
+    },
+    {
+      id: 'canvas',
+      icon: <AppIcon icon={IconLayoutBoard} />,
+      label: tr(deliveryTargetLabelKey('canvas')),
+      hint: '/canvas',
+      testId: 'composer-deliver-canvas',
+      menu: true,
+      active: deliveryTarget === 'canvas',
+      run: () => onDeliveryTarget?.('canvas'),
+      runWithArgs: (args) => {
+        const clean = args.trim();
+        if (!clean) {
+          onDeliveryTarget?.('canvas');
+          return { type: 'noop' };
+        }
+        return { type: 'send', text: appendDeliveryTargetInstruction(clean, 'canvas') };
+      },
+      show: Boolean(artifactDeliveryAvailable && onDeliveryTarget),
+    },
+    {
+      id: 'images',
+      icon: <AppIcon icon={IconPhoto} />,
+      label: tr(deliveryTargetLabelKey('images')),
+      hint: '/images',
+      testId: 'composer-deliver-images',
+      menu: true,
+      active: deliveryTarget === 'images',
+      run: () => onDeliveryTarget?.('images'),
+      runWithArgs: (args) => {
+        const clean = args.trim();
+        if (!clean) {
+          onDeliveryTarget?.('images');
+          return { type: 'noop' };
+        }
+        return { type: 'send', text: appendDeliveryTargetInstruction(clean, 'images') };
+      },
+      show: Boolean(artifactDeliveryAvailable && onDeliveryTarget),
     },
     {
       id: 'mention',
@@ -208,7 +267,8 @@ export function commandsToSlashCommands(commands: SlashCommandItem[]): SlashComm
       description: tr(c.label),
       source: 'ui' as const,
       kind: 'ui' as const,
-      run: () => {
+      run: (args) => {
+        if (c.runWithArgs) return c.runWithArgs(args);
         c.run();
         return { type: 'noop' as const };
       },

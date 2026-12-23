@@ -15,6 +15,7 @@ type ProcTable struct {
 	At       time.Time
 	procs    map[float64]RawProc
 	children map[float64][]float64
+	byPgid   map[float64][]float64
 	// 整机累计 CPU 时间（SystemCPU）；sysOK = false 表示读不到
 	sysBusy, sysTotal float64
 	sysOK             bool
@@ -22,7 +23,11 @@ type ProcTable struct {
 
 // NewProcTable：从进程列表建表（重复的 pid 以后出现的为准）。
 func NewProcTable(procs []RawProc) *ProcTable {
-	t := &ProcTable{procs: make(map[float64]RawProc, len(procs)), children: map[float64][]float64{}}
+	t := &ProcTable{
+		procs:    make(map[float64]RawProc, len(procs)),
+		children: map[float64][]float64{},
+		byPgid:   map[float64][]float64{},
+	}
 	for _, p := range procs {
 		t.procs[p.Pid] = p
 	}
@@ -30,9 +35,15 @@ func NewProcTable(procs []RawProc) *ProcTable {
 		if p.Ppid != pid {
 			t.children[p.Ppid] = append(t.children[p.Ppid], pid)
 		}
+		if p.Pgid > 1 {
+			t.byPgid[p.Pgid] = append(t.byPgid[p.Pgid], pid)
+		}
 	}
 	for k := range t.children {
 		sort.Float64s(t.children[k])
+	}
+	for k := range t.byPgid {
+		sort.Float64s(t.byPgid[k])
 	}
 	return t
 }
@@ -146,6 +157,50 @@ func (t *ProcTable) Subtree(root float64) []float64 {
 func (t *ProcTable) TreeRSS(root float64) float64 {
 	sum := 0.0
 	for _, pid := range t.Subtree(root) {
+		sum += t.procs[pid].RSS
+	}
+	return sum
+}
+
+// GroupSubtree 合并 root 的父子子树、独立进程组（pgid == root，含父退出后被 PID 1 收养的孤儿孙进程）
+// 与外部作业成员（extraPids，如 Windows Job Object），去重后返回。
+func (t *ProcTable) GroupSubtree(root float64, extraPids []int) []float64 {
+	var out []float64
+	seen := map[float64]bool{}
+	addTree := func(pid float64) {
+		if pid <= 1 {
+			return
+		}
+		if sub := t.Subtree(pid); len(sub) > 0 {
+			for _, p := range sub {
+				if !seen[p] {
+					seen[p] = true
+					out = append(out, p)
+				}
+			}
+		}
+	}
+	rp, alive := t.procs[root]
+	if alive {
+		addTree(root)
+	}
+	// 仅当 root 本身是进程组首进程（Detached/Setsid），或 root 已退出但仍有同 pgid 残留进程时才按 pgid 归并，
+	// 避免普通非组首进程误拉入同终端下无关兄弟进程。
+	if root > 1 && (!alive || rp.Pgid == rp.Pid) {
+		for _, member := range t.byPgid[root] {
+			addTree(member)
+		}
+	}
+	for _, ep := range extraPids {
+		addTree(float64(ep))
+	}
+	return out
+}
+
+// GroupTreeRSS 汇总 GroupSubtree 中所有进程的物理/提交内存之和（字节）。
+func (t *ProcTable) GroupTreeRSS(root float64, extraPids []int) float64 {
+	sum := 0.0
+	for _, pid := range t.GroupSubtree(root, extraPids) {
 		sum += t.procs[pid].RSS
 	}
 	return sum

@@ -4,7 +4,10 @@ int? _bIntOpt(Object? v) => v is int ? v : (v is num ? v.toInt() : null);
 
 List<String> _bStrList(Object? raw) {
   if (raw is! List) return const [];
-  return [for (final item in raw) if (item != null) '$item'];
+  return [
+    for (final item in raw)
+      if (item != null) '$item',
+  ];
 }
 
 Map<String, dynamic> _bMap(Object? raw) {
@@ -36,10 +39,10 @@ class BotTriggerSummary {
   }
 
   Map<String, Object?> toJson() => {
-        'kind': kind,
-        'enabled': enabled,
-        if (summary.isNotEmpty) 'summary': summary,
-      };
+    'kind': kind,
+    'enabled': enabled,
+    if (summary.isNotEmpty) 'summary': summary,
+  };
 }
 
 class BotWorkflowSummary {
@@ -63,10 +66,55 @@ class BotWorkflowSummary {
   }
 
   Map<String, Object?> toJson() => {
-        'id': id,
-        'name': name,
-        if (description.isNotEmpty) 'description': description,
-      };
+    'id': id,
+    'name': name,
+    if (description.isNotEmpty) 'description': description,
+  };
+}
+
+/// Read-only runtime projection. Credentials are never part of this model.
+class BotRuntimeSummary {
+  const BotRuntimeSummary({
+    required this.kind,
+    this.modelRef = '',
+    this.cli = '',
+    this.source = '',
+    this.accountId = '',
+    this.model = '',
+    this.reasoningEffort = '',
+  });
+
+  final String kind;
+  final String modelRef;
+  final String cli;
+  final String source;
+  final String accountId;
+  final String model;
+  final String reasoningEffort;
+
+  static BotRuntimeSummary? fromJson(Object? j) {
+    if (j is! Map || (j['kind'] != 'nomi' && j['kind'] != 'cli')) return null;
+    String field(String name) => j[name] is String ? j[name] as String : '';
+    return BotRuntimeSummary(
+      kind: j['kind'] as String,
+      modelRef: field('modelRef'),
+      cli: field('cli'),
+      source: field('source'),
+      accountId: field('accountId'),
+      model: field('model'),
+      reasoningEffort: field('reasoningEffort'),
+    );
+  }
+
+  Map<String, Object?> toJson() => {
+    'kind': kind,
+    if (modelRef.isNotEmpty) 'modelRef': modelRef,
+    if (cli.isNotEmpty) 'cli': cli,
+    if (source.isNotEmpty) 'source': source,
+    if (accountId.isNotEmpty) 'accountId': accountId,
+    if (model.isNotEmpty) 'model': model,
+    if (reasoningEffort.isNotEmpty) 'reasoningEffort': reasoningEffort,
+  };
 }
 
 class BotSummary {
@@ -78,6 +126,7 @@ class BotSummary {
     this.enabled = true,
     this.scheduleMode = 'serial',
     this.routing = false,
+    this.runtime,
     this.triggers = const [],
     this.workflows = const [],
     this.pendingInboxCount = 0,
@@ -94,6 +143,7 @@ class BotSummary {
   final bool enabled;
   final String scheduleMode;
   final bool routing;
+  final BotRuntimeSummary? runtime;
   final List<BotTriggerSummary> triggers;
   final List<BotWorkflowSummary> workflows;
   final int pendingInboxCount;
@@ -115,6 +165,7 @@ class BotSummary {
       enabled: j['enabled'] != false,
       scheduleMode: '${j['scheduleMode'] ?? 'serial'}',
       routing: j['routing'] == true,
+      runtime: BotRuntimeSummary.fromJson(j['runtime']),
       triggers: (j['triggers'] as List? ?? const [])
           .map(BotTriggerSummary.fromJson)
           .whereType<BotTriggerSummary>()
@@ -132,21 +183,22 @@ class BotSummary {
   }
 
   Map<String, Object?> toJson() => {
-        'id': id,
-        'name': name,
-        if (description.isNotEmpty) 'description': description,
-        if (icon.isNotEmpty) 'icon': icon,
-        'enabled': enabled,
-        'scheduleMode': scheduleMode,
-        'routing': routing,
-        'triggers': triggers.map((t) => t.toJson()).toList(),
-        'workflows': workflows.map((w) => w.toJson()).toList(),
-        'pendingInboxCount': pendingInboxCount,
-        'openDlqCount': openDlqCount,
-        'runningCount': runningCount,
-        if (lastPreview.isNotEmpty) 'lastPreview': lastPreview,
-        'updatedAt': updatedAt,
-      };
+    'id': id,
+    'name': name,
+    if (description.isNotEmpty) 'description': description,
+    if (icon.isNotEmpty) 'icon': icon,
+    'enabled': enabled,
+    'scheduleMode': scheduleMode,
+    'routing': routing,
+    if (runtime != null) 'runtime': runtime!.toJson(),
+    'triggers': triggers.map((t) => t.toJson()).toList(),
+    'workflows': workflows.map((w) => w.toJson()).toList(),
+    'pendingInboxCount': pendingInboxCount,
+    'openDlqCount': openDlqCount,
+    'runningCount': runningCount,
+    if (lastPreview.isNotEmpty) 'lastPreview': lastPreview,
+    'updatedAt': updatedAt,
+  };
 }
 
 class BotsListData {
@@ -200,12 +252,12 @@ class BotDialogueTurn {
   }
 
   Map<String, Object?> toJson() => {
-        'id': id,
-        'message': message,
-        'reply': reply,
-        if (workflowId.isNotEmpty) 'workflowId': workflowId,
-        'createdAt': createdAt,
-      };
+    'id': id,
+    'message': message,
+    'reply': reply,
+    if (workflowId.isNotEmpty) 'workflowId': workflowId,
+    'createdAt': createdAt,
+  };
 }
 
 class BotRunSummary {
@@ -245,7 +297,8 @@ class BotRunSummary {
 
   bool get isActive => status == 'queued' || status == 'running';
   bool get isWaiting => status == 'waiting_approval';
-  bool get isFailed => status == 'failed' || status == 'cancelled' || status == 'dead_lettered';
+  bool get isFailed =>
+      status == 'failed' || status == 'cancelled' || status == 'dead_lettered';
 
   static BotRunSummary? fromJson(Object? j) {
     if (j is! Map || j['id'] is! String) return null;
@@ -269,22 +322,22 @@ class BotRunSummary {
   }
 
   Map<String, Object?> toJson() => {
-        'id': id,
-        'botId': botId,
-        if (workflowId.isNotEmpty) 'workflowId': workflowId,
-        if (workflowName.isNotEmpty) 'workflowName': workflowName,
-        'status': status,
-        'triggerKind': triggerKind,
-        if (triggerText.isNotEmpty) 'triggerText': triggerText,
-        if (taintedFromExternal) 'taintedFromExternal': true,
-        if (replyText.isNotEmpty) 'replyText': replyText,
-        'stepCount': stepCount,
-        'durationMs': durationMs,
-        'totalTokens': totalTokens,
-        'startedAt': startedAt,
-        if (finishedAt != null) 'finishedAt': finishedAt,
-        if (error.isNotEmpty) 'error': error,
-      };
+    'id': id,
+    'botId': botId,
+    if (workflowId.isNotEmpty) 'workflowId': workflowId,
+    if (workflowName.isNotEmpty) 'workflowName': workflowName,
+    'status': status,
+    'triggerKind': triggerKind,
+    if (triggerText.isNotEmpty) 'triggerText': triggerText,
+    if (taintedFromExternal) 'taintedFromExternal': true,
+    if (replyText.isNotEmpty) 'replyText': replyText,
+    'stepCount': stepCount,
+    'durationMs': durationMs,
+    'totalTokens': totalTokens,
+    'startedAt': startedAt,
+    if (finishedAt != null) 'finishedAt': finishedAt,
+    if (error.isNotEmpty) 'error': error,
+  };
 }
 
 class BotStepCheckpoint {
@@ -375,7 +428,13 @@ class BotInboxItem {
     this.summary = '',
     this.tainted = false,
     this.impactDiff = const {},
-    this.allowedActions = const ['approve', 'edit_payload', 'reject_with_feedback', 'abort'],
+    this.impactDiffClipped = false,
+    this.allowedActions = const [
+      'approve',
+      'edit_payload',
+      'reject_with_feedback',
+      'abort',
+    ],
     this.createdAt = 0,
   });
 
@@ -392,6 +451,9 @@ class BotInboxItem {
   final String summary;
   final bool tainted;
   final Map<String, dynamic> impactDiff;
+
+  /// A clipped projection must never be submitted as editable action parameters.
+  final bool impactDiffClipped;
   final List<String> allowedActions;
   final int createdAt;
 
@@ -412,6 +474,7 @@ class BotInboxItem {
       summary: '${j['summary'] ?? ''}',
       tainted: j['tainted'] == true,
       impactDiff: _bMap(j['impactDiff']),
+      impactDiffClipped: j['impactDiffClipped'] == true,
       allowedActions: allowed.isEmpty
           ? const ['approve', 'edit_payload', 'reject_with_feedback', 'abort']
           : allowed,
@@ -420,22 +483,23 @@ class BotInboxItem {
   }
 
   Map<String, Object?> toJson() => {
-        'id': id,
-        'botId': botId,
-        if (botName.isNotEmpty) 'botName': botName,
-        'runId': runId,
-        if (nodeId.isNotEmpty) 'nodeId': nodeId,
-        if (title.isNotEmpty) 'title': title,
-        if (targetAction.isNotEmpty) 'targetAction': targetAction,
-        'status': status,
-        'triggerKind': triggerKind,
-        if (causationId.isNotEmpty) 'causationId': causationId,
-        if (summary.isNotEmpty) 'summary': summary,
-        if (tainted) 'tainted': true,
-        if (impactDiff.isNotEmpty) 'impactDiff': impactDiff,
-        'allowedActions': allowedActions,
-        'createdAt': createdAt,
-      };
+    'id': id,
+    'botId': botId,
+    if (botName.isNotEmpty) 'botName': botName,
+    'runId': runId,
+    if (nodeId.isNotEmpty) 'nodeId': nodeId,
+    if (title.isNotEmpty) 'title': title,
+    if (targetAction.isNotEmpty) 'targetAction': targetAction,
+    'status': status,
+    'triggerKind': triggerKind,
+    if (causationId.isNotEmpty) 'causationId': causationId,
+    if (summary.isNotEmpty) 'summary': summary,
+    if (tainted) 'tainted': true,
+    if (impactDiff.isNotEmpty) 'impactDiff': impactDiff,
+    if (impactDiffClipped) 'impactDiffClipped': true,
+    'allowedActions': allowedActions,
+    'createdAt': createdAt,
+  };
 }
 
 class BotTimeline {
@@ -476,12 +540,12 @@ class BotTimeline {
   }
 
   Map<String, Object?> toJson() => {
-        'bot': bot.toJson(),
-        'routing': routing,
-        'dialogue': dialogue.map((d) => d.toJson()).toList(),
-        'runs': runs.map((r) => r.toJson()).toList(),
-        'inbox': inbox.map((i) => i.toJson()).toList(),
-      };
+    'bot': bot.toJson(),
+    'routing': routing,
+    'dialogue': dialogue.map((d) => d.toJson()).toList(),
+    'runs': runs.map((r) => r.toJson()).toList(),
+    'inbox': inbox.map((i) => i.toJson()).toList(),
+  };
 }
 
 class BotTriggerResult {
@@ -532,7 +596,11 @@ class BotDraft {
 }
 
 class BotDraftChatResult {
-  const BotDraftChatResult({required this.reply, this.ready = false, this.draft});
+  const BotDraftChatResult({
+    required this.reply,
+    this.ready = false,
+    this.draft,
+  });
   final String reply;
   final bool ready;
   final BotDraft? draft;

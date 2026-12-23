@@ -21,6 +21,7 @@ import (
 	cr "github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/chat/conversationruntime"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/coding/cli"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/coding/extagents"
+	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/nodeproc"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/procbox"
 	"github.com/google/uuid"
 )
@@ -330,6 +331,19 @@ func (r *runtime) runExec(ctx context.Context, prompt string, emit func(string))
 	})
 	if err != nil {
 		return fmt.Errorf("external exec agent failed to start: %w", err)
+	}
+	if runCmd != nil && runCmd.Process != nil {
+		unreg := nodeproc.RegisterExternal(runCmd.Process.Pid, nodeproc.ProcessMeta{
+			OwnerKind: "mainchat",
+			OwnerID:   r.convID,
+			Label:     backendPrefix + r.f.driver.ID,
+			Managed:   true,
+		}, func() int {
+			cli.KillProcessTree(osTreeChild{proc: runCmd.Process})
+			_ = box.Terminate()
+			return 1
+		})
+		defer unreg()
 	}
 
 	done := make(chan struct{})

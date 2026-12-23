@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/services.dart';
@@ -20,9 +21,9 @@ class BackgroundKeepAliveController {
     this.androidIdleGraceDuration,
     bool? isAndroidOverride,
     bool? isIOSOverride,
-  })  : _channel = channel ?? const MethodChannel('nomi/background'),
-        _isAndroid = isAndroidOverride ?? Platform.isAndroid,
-        _isIOS = isIOSOverride ?? Platform.isIOS {
+  }) : _channel = channel ?? const MethodChannel('nomi/background'),
+       _isAndroid = isAndroidOverride ?? Platform.isAndroid,
+       _isIOS = isIOSOverride ?? Platform.isIOS {
     _channel.setMethodCallHandler(_handlePlatformCall);
     _snapshotSessionStates();
     client.changed.listen(_onClientChanged);
@@ -61,11 +62,16 @@ class BackgroundKeepAliveController {
   bool get androidForegroundActive => _androidFgRunning;
 
   bool get _hasActiveSession => client.sessions.any(
-        (s) => s.status == SessionStatus.running || s.status == SessionStatus.waitingApproval || s.needsYou,
-      );
+    (s) =>
+        s.status == SessionStatus.running ||
+        s.status == SessionStatus.waitingApproval ||
+        s.needsYou,
+  );
 
   bool get _canKeepAlive =>
-      client.conn != null && client.phase != Phase.unpaired && !client.isSuspended;
+      client.conn != null &&
+      client.phase != Phase.unpaired &&
+      !client.isSuspended;
 
   Map<String, Object?> _currentForegroundArgs() {
     if (_hasActiveSession) {
@@ -106,7 +112,10 @@ class BackgroundKeepAliveController {
     };
   }
 
-  static bool _shallowMapEquals(Map<String, Object?>? a, Map<String, Object?> b) {
+  static bool _shallowMapEquals(
+    Map<String, Object?>? a,
+    Map<String, Object?> b,
+  ) {
     if (a == null || a.length != b.length) return false;
     for (final e in b.entries) {
       if (!a.containsKey(e.key) || a[e.key] != e.value) return false;
@@ -164,7 +173,9 @@ class BackgroundKeepAliveController {
       if (!_androidFgRunning) {
         final requested = await _startAndroidForegroundService();
         if (_disposed || !_inBackground) {
-          if (requested || _androidFgRunning) unawaited(_stopAndroidForegroundService());
+          if (requested || _androidFgRunning) {
+            unawaited(_stopAndroidForegroundService());
+          }
           return;
         }
         if (requested) {
@@ -173,7 +184,8 @@ class BackgroundKeepAliveController {
       }
       // Refresh battery bit in the background; re-evaluate grace when it arrives.
       unawaited(_refreshBatteryAndReconcileGrace());
-      if (_androidFgRunning && (_hasActiveSession || _shouldPersistAndroidIdleKeepAlive)) {
+      if (_androidFgRunning &&
+          (_hasActiveSession || _shouldPersistAndroidIdleKeepAlive)) {
         _graceTimer?.cancel();
         _graceTimer = null;
         return;
@@ -201,7 +213,8 @@ class BackgroundKeepAliveController {
     if (_disposed || !_inBackground || !_isAndroid) return;
     // Only cancel grace when an actual FGS is holding the process.
     // Active sessions without FGS still need the short grace → pause fallback.
-    if (_androidFgRunning && (_hasActiveSession || _shouldPersistAndroidIdleKeepAlive)) {
+    if (_androidFgRunning &&
+        (_hasActiveSession || _shouldPersistAndroidIdleKeepAlive)) {
       _graceTimer?.cancel();
       _graceTimer = null;
       return;
@@ -235,7 +248,9 @@ class BackgroundKeepAliveController {
   /// When battery optimization is ignored, keep the Android FGS up while idle
   /// (unless an explicit [androidIdleGraceDuration] cap was provided).
   bool get _shouldPersistAndroidIdleKeepAlive =>
-      _isAndroid && liveActivity.ignoringBatteryOptimizations && androidIdleGraceDuration == null;
+      _isAndroid &&
+      liveActivity.ignoringBatteryOptimizations &&
+      androidIdleGraceDuration == null;
 
   Duration _effectiveGraceDuration() {
     if (_isAndroid &&
@@ -295,9 +310,19 @@ class BackgroundKeepAliveController {
         final wasNeeds = prevNeeds.contains(s.id);
         final prevStatus = prevStatuses[s.id];
         if (s.needsYou && !wasNeeds) {
-          _notifyReminder(sessionId: s.id, kind: 'approval', sessionTitle: s.title);
-        } else if (prevStatus == SessionStatus.running && s.status == SessionStatus.idle && !s.needsYou) {
-          _notifyReminder(sessionId: s.id, kind: 'turnDone', sessionTitle: s.title);
+          _notifyReminder(
+            sessionId: s.id,
+            kind: 'approval',
+            sessionTitle: s.title,
+          );
+        } else if (prevStatus == SessionStatus.running &&
+            s.status == SessionStatus.idle &&
+            !s.needsYou) {
+          _notifyReminder(
+            sessionId: s.id,
+            kind: 'turnDone',
+            sessionTitle: s.title,
+          );
         }
       }
     }
@@ -341,18 +366,45 @@ class BackgroundKeepAliveController {
         break;
       }
     }
-    _notifyReminder(sessionId: notice.sessionId, kind: notice.kind, sessionTitle: title);
+    if (notice.botId.isNotEmpty) {
+      for (final bot in client.bots) {
+        if (bot.id == notice.botId) {
+          title = bot.name;
+          break;
+        }
+      }
+    }
+    _notifyReminder(
+      sessionId: notice.sessionId,
+      kind: notice.kind,
+      botId: notice.botId,
+      itemId: notice.itemId,
+      sessionTitle: title,
+    );
   }
 
-  void _notifyReminder({required String sessionId, required String kind, String sessionTitle = ''}) {
-    if (sessionId.isEmpty || (kind != 'approval' && kind != 'turnDone')) return;
-    final key = '$sessionId:$kind';
+  void _notifyReminder({
+    required String sessionId,
+    required String kind,
+    String botId = '',
+    String itemId = '',
+    String sessionTitle = '',
+  }) {
+    if ((sessionId.isEmpty && botId.isEmpty) ||
+        (kind != 'approval' && kind != 'turnDone' && kind != 'botFailure')) {
+      return;
+    }
+    final key = jsonEncode([sessionId, kind, botId, itemId]);
     final now = DateTime.now();
     final last = _recentNotified[key];
-    if (last != null && now.difference(last) < const Duration(seconds: 5)) return;
+    if (last != null && now.difference(last) < const Duration(seconds: 5)) {
+      return;
+    }
     _recentNotified[key] = now;
     if (_recentNotified.length > 128) {
-      _recentNotified.removeWhere((_, ts) => now.difference(ts) > const Duration(minutes: 5));
+      _recentNotified.removeWhere(
+        (_, ts) => now.difference(ts) > const Duration(minutes: 5),
+      );
     }
 
     final isEn = prefs.language == 'en';
@@ -360,10 +412,15 @@ class BackgroundKeepAliveController {
     final String body;
     if (kind == 'approval') {
       if (cleanTitle.isNotEmpty) {
-        body = isEn ? '$cleanTitle · Action waiting for your approval' : '$cleanTitle · 有一个操作等你批准';
+        body = isEn
+            ? '$cleanTitle · Action waiting for your approval'
+            : '$cleanTitle · 有一个操作等你批准';
       } else {
         body = isEn ? 'Action waiting for your approval' : '有一个操作在等你批准';
       }
+    } else if (kind == 'botFailure') {
+      final alert = isEn ? 'Bot run failed. View details.' : 'Bot 执行失败，请查看详情';
+      body = cleanTitle.isEmpty ? alert : '$cleanTitle · $alert';
     } else {
       if (cleanTitle.isNotEmpty) {
         body = isEn ? '$cleanTitle · Turn finished' : '$cleanTitle · 本轮已完成';
@@ -371,17 +428,36 @@ class BackgroundKeepAliveController {
         body = isEn ? 'Turn finished' : '本轮已完成';
       }
     }
-    unawaited(_invokeBool('notifyReminder', {
-      'sessionId': sessionId,
-      'kind': kind,
-      'title': 'Nomi',
-      'body': body,
-    }));
+    // Native notifications use sessionId for both identity and click routing.
+    // Include the item and kind so parallel Bot reminders remain distinct there too.
+    final route = botId.isEmpty
+        ? sessionId
+        : Uri(
+            scheme: 'bot',
+            path: botId,
+            queryParameters: {
+              'kind': kind,
+              if (itemId.isNotEmpty) 'itemId': itemId,
+            },
+          ).toString();
+    unawaited(
+      _invokeBool('notifyReminder', {
+        'sessionId': route,
+        'kind': kind,
+        if (botId.isNotEmpty) 'botId': botId,
+        if (itemId.isNotEmpty) 'itemId': itemId,
+        'title': 'Nomi',
+        'body': body,
+      }),
+    );
   }
 
   Future<bool> _startAndroidForegroundService() async {
     _androidFgRequested = true;
-    final ok = await _invokeBool('startForegroundService', _currentForegroundArgs());
+    final ok = await _invokeBool(
+      'startForegroundService',
+      _currentForegroundArgs(),
+    );
     if (!ok) _androidFgRequested = false;
     return ok;
   }
@@ -395,7 +471,9 @@ class BackgroundKeepAliveController {
 
   /// Request FGS; on hard failure immediately (re)start grace. Do not mark running
   /// until confirmed — STARTED callback may arrive later.
-  Future<void> _requestAndroidForegroundOrGrace({bool persistIdle = false}) async {
+  Future<void> _requestAndroidForegroundOrGrace({
+    bool persistIdle = false,
+  }) async {
     if (_disposed || !_inBackground) return;
     if (_graceTimer == null) _startGraceTimer();
     final requested = await _startAndroidForegroundService();
@@ -406,7 +484,9 @@ class BackgroundKeepAliveController {
       return;
     }
     if (await _confirmAndroidForegroundRunning()) {
-      if (_hasActiveSession || persistIdle || _shouldPersistAndroidIdleKeepAlive) {
+      if (_hasActiveSession ||
+          persistIdle ||
+          _shouldPersistAndroidIdleKeepAlive) {
         _graceTimer?.cancel();
         _graceTimer = null;
       }
@@ -446,7 +526,9 @@ class BackgroundKeepAliveController {
       }
       _androidFgRunning = true;
       _androidFgRequested = false;
-      if (_inBackground && _canKeepAlive && (_hasActiveSession || _shouldPersistAndroidIdleKeepAlive)) {
+      if (_inBackground &&
+          _canKeepAlive &&
+          (_hasActiveSession || _shouldPersistAndroidIdleKeepAlive)) {
         _graceTimer?.cancel();
         _graceTimer = null;
       }

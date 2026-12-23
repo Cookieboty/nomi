@@ -8,6 +8,7 @@ import (
 
 	blm "github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/ai/bundleigbase/llm"
 	cr "github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/chat/conversationruntime"
+	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/workspace/desktop"
 	"github.com/google/uuid"
 )
 
@@ -17,7 +18,8 @@ import (
 // native approvals here until their activity/permission evidence is integrated.
 func (h *Handlers) ManagedTextTarget(id string) (cr.Target, error) {
 	runtime := &managedText{runs: map[cr.AttemptToken]*textRun{}, run: func(ctx context.Context, r cr.RuntimeRequest, emit func(string)) error {
-		options := map[string]any{"role": "chat", "reqId": r.Token.AttemptID, "messages": []map[string]any{{"role": "user", "content": r.Plan.Payload}}, "extra": map[string]any{"conversationId": id}}
+		safe := r.Plan.WithoutAgentOutput()
+		options := map[string]any{"role": "chat", "reqId": r.Token.AttemptID, "messages": []any{desktop.ManagedUserMessage(r.Plan.Payload, safe)}, "extra": map[string]any{"conversationId": id}}
 		if err := h.prepare(options, "stream", ctx.Done()); err != nil {
 			return err
 		}

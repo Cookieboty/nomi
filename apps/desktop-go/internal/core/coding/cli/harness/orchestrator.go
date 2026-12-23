@@ -53,6 +53,7 @@ type QualitySink interface{ AddCli(record *util.Obj) }
 
 // Deps = HarnessOrchestrator 构造参数 d。可选数值用指针（nil = 缺省）。
 type Deps struct {
+	SkipFrozenRecovery        bool // 另一个实例拥有进程账本时，不得动它冻结的进程
 	PrepareAttachmentPayload  func(tabID, text string) (string, error)
 	BeginConversationJournal  func(tabID string, messages []*util.Obj, complete bool) error
 	RecordConversationMessage func(tabID string, message *util.Obj) error
@@ -430,7 +431,9 @@ func New(d Deps) *Orchestrator {
 	o.load()
 	o.loadModelCatalogs()
 	// 上次崩溃 / 被强杀时还冻着的 CLI 进程：先恢复（只恢复启动时间对得上的）
-	o.recoverFrozen()
+	if !d.SkipFrozenRecovery {
+		o.recoverFrozen()
+	}
 	if b, err := os.ReadFile(o.recentPath); err == nil {
 		if v, err := util.ParseString(string(b)); err == nil {
 			if arr, ok := v.([]any); ok {

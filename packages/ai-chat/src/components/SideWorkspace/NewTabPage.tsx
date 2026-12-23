@@ -17,6 +17,7 @@ import {
 } from '@tabler/icons-react';
 import React, { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 
+import { normalizeArtifactSessionId } from '../../services/artifacts';
 import { harnessClient, type WorkspaceTreeNode } from '../../services/harnessClient';
 import { getInstalledPlugins, getPluginStudios, subscribePlugins } from '../../services/plugins';
 import {
@@ -160,7 +161,11 @@ export const NewTabPage: React.FC<{
     let cancelled = false;
     void listStudioDocs(projectId ? { projectId } : undefined)
       .then((docs) => {
-        if (!cancelled) setRecentDocs(docs.slice(0, 4));
+        if (!cancelled) {
+          setRecentDocs(
+            docs.filter((d) => d.itemCount > 0 || Boolean(d.contentVersion)).slice(0, 4),
+          );
+        }
       })
       .catch(() => {
         if (!cancelled) setRecentDocs([]);
@@ -319,11 +324,12 @@ export const NewTabPage: React.FC<{
                   description: t('ui.session-workspace.studio-new-desc'),
                   tone: 'accent' as const,
                   onClick: () => {
+                    const normSession = normalizeArtifactSessionId(sessionId);
                     void createStudioDoc({
                       studioType: s.studioType,
                       title,
                       ...(projectId ? { projectId } : {}),
-                      ...(sessionId ? { sessionId } : {}),
+                      ...(normSession ? { sessionId: normSession } : {}),
                     }).then((doc) => {
                       onOpenPluginStudio({
                         pluginId: s.pluginId,

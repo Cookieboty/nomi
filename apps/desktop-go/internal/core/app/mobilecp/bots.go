@@ -57,21 +57,32 @@ type BotWorkflowSummary struct {
 	Description string `json:"description,omitempty"`
 }
 
+type BotRuntimeSummaryView struct {
+	Kind            string `json:"kind"`
+	ModelRef        string `json:"modelRef,omitempty"`
+	Cli             string `json:"cli,omitempty"`
+	Source          string `json:"source,omitempty"`
+	AccountID       string `json:"accountId,omitempty"`
+	Model           string `json:"model,omitempty"`
+	ReasoningEffort string `json:"reasoningEffort,omitempty"`
+}
+
 type BotSummaryView struct {
-	ID                string               `json:"id"`
-	Name              string               `json:"name"`
-	Description       string               `json:"description,omitempty"`
-	Icon              string               `json:"icon,omitempty"`
-	Enabled           bool                 `json:"enabled"`
-	ScheduleMode      string               `json:"scheduleMode"`
-	Routing           bool                 `json:"routing"`
-	Triggers          []BotTriggerSummary  `json:"triggers"`
-	Workflows         []BotWorkflowSummary `json:"workflows"`
-	PendingInboxCount int                  `json:"pendingInboxCount"`
-	OpenDLQCount      int                  `json:"openDlqCount"`
-	RunningCount      int                  `json:"runningCount"`
-	LastPreview       string               `json:"lastPreview,omitempty"`
-	UpdatedAt         int64                `json:"updatedAt"`
+	ID                string                 `json:"id"`
+	Name              string                 `json:"name"`
+	Description       string                 `json:"description,omitempty"`
+	Icon              string                 `json:"icon,omitempty"`
+	Enabled           bool                   `json:"enabled"`
+	ScheduleMode      string                 `json:"scheduleMode"`
+	Routing           bool                   `json:"routing"`
+	Runtime           *BotRuntimeSummaryView `json:"runtime,omitempty"`
+	Triggers          []BotTriggerSummary    `json:"triggers"`
+	Workflows         []BotWorkflowSummary   `json:"workflows"`
+	PendingInboxCount int                    `json:"pendingInboxCount"`
+	OpenDLQCount      int                    `json:"openDlqCount"`
+	RunningCount      int                    `json:"runningCount"`
+	LastPreview       string                 `json:"lastPreview,omitempty"`
+	UpdatedAt         int64                  `json:"updatedAt"`
 }
 
 type BotsListView struct {
@@ -129,21 +140,22 @@ type BotRunDetailView struct {
 }
 
 type BotInboxItemView struct {
-	ID             string         `json:"id"`
-	BotID          string         `json:"botId"`
-	BotName        string         `json:"botName,omitempty"`
-	RunID          string         `json:"runId"`
-	NodeID         string         `json:"nodeId"`
-	Title          string         `json:"title"`
-	TargetAction   string         `json:"targetAction,omitempty"`
-	Status         string         `json:"status"`
-	TriggerKind    string         `json:"triggerKind"`
-	CausationID    string         `json:"causationId,omitempty"`
-	Summary        string         `json:"summary,omitempty"`
-	Tainted        bool           `json:"tainted,omitempty"`
-	ImpactDiff     map[string]any `json:"impactDiff,omitempty"`
-	AllowedActions []string       `json:"allowedActions"`
-	CreatedAt      int64          `json:"createdAt"`
+	ID                string         `json:"id"`
+	BotID             string         `json:"botId"`
+	BotName           string         `json:"botName,omitempty"`
+	RunID             string         `json:"runId"`
+	NodeID            string         `json:"nodeId"`
+	Title             string         `json:"title"`
+	TargetAction      string         `json:"targetAction,omitempty"`
+	Status            string         `json:"status"`
+	TriggerKind       string         `json:"triggerKind"`
+	CausationID       string         `json:"causationId,omitempty"`
+	Summary           string         `json:"summary,omitempty"`
+	Tainted           bool           `json:"tainted,omitempty"`
+	ImpactDiff        map[string]any `json:"impactDiff,omitempty"`
+	ImpactDiffClipped bool           `json:"impactDiffClipped,omitempty"`
+	AllowedActions    []string       `json:"allowedActions"`
+	CreatedAt         int64          `json:"createdAt"`
 }
 
 type BotTimelineView struct {

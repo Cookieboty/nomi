@@ -1,6 +1,7 @@
 package bootstrap
 
 import (
+	"log"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -15,6 +16,7 @@ import (
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/coding/cli/delegate"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/coding/fleet"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/codinghandlers"
+	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/i18n"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/intelligence/local"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/intelligence/tasks"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/provider/usage"
@@ -37,7 +39,7 @@ func fleetHolding() bool {
 	return s != nil && s.Holding()
 }
 
-func wireFleet(router *contract.Router, userData string, ts *tasks.Service, chats *airouter.Handlers, reg tools.Registry, bootReady func() bool) func() {
+func wireFleet(router *contract.Router, userData string, ts *tasks.Service, chats *airouter.Handlers, reg tools.Registry, bootReady func() bool, crashLoop bool) func() {
 	o := harnessOrch
 	// 调度策略：持续任务与委派的同时运行上限（装配时先设一次，之后换策略时马上再排一次队）
 	var policyLive atomic.Bool
@@ -65,10 +67,11 @@ func wireFleet(router *contract.Router, userData string, ts *tasks.Service, chat
 		},
 		SelfPid: os.Getpid(),
 		// Mock CLI（演示 / 截图 / E2E）：只看 Nomi 自己的进程，本机真实在跑的 agent 不上看板
-		OwnProcsOnly: os.Getenv("NOMI_USE_MOCK_CLI") == "1",
-		Cores:        runtime.NumCPU(),
-		TotalMem:     func() float64 { return float64(local.TotalMem()) },
-		ReadProcs:    func() *agents.ProcTable { return agents.ReadProcTable(usage.Platform()) },
+		OwnProcsOnly:   os.Getenv("NOMI_USE_MOCK_CLI") == "1",
+		Cores:          runtime.NumCPU(),
+		TotalMem:       func() float64 { return float64(local.TotalMem()) },
+		ReadProcs:      func() *agents.ProcTable { return agents.ReadProcTable(usage.Platform()) },
+		ReadProcsFresh: func() *agents.ProcTable { return agents.ReadProcTableFresh(usage.Platform()) },
 		Tabs: func() []fleet.Tab {
 			if o == nil {
 				return nil
@@ -78,7 +81,7 @@ func wireFleet(router *contract.Router, userData string, ts *tasks.Service, chat
 			arr, _ := o.ListTabs().Get("tabs").([]any)
 			for _, x := range arr {
 				if t, ok := x.(*util.Obj); ok {
-					ft := fleetTab(t, o.TabPids, o.PendingPermissions)
+					ft := fleet.TabFromObj(t, o.TabPids, o.PendingPermissions, computerWaitingOf)
 					if askBroker != nil && askBroker.WaitingTabs()[ft.ID] {
 						ft.PendingQuestions = 1
 					}
@@ -147,7 +150,7 @@ func wireFleet(router *contract.Router, userData string, ts *tasks.Service, chat
 			if ag == nil {
 				return nil, nil, nil
 			}
-			return fleetExternal(ag.State()), ag.ProcCwds(), ag.ProcSessions()
+			return fleet.ExternalFromAgentState(ag.State()), ag.ProcCwds(), ag.ProcSessions()
 		},
 		Emit: func(st fleet.State) { router.Emit("fleet.changed", st) },
 		// 只给用户手动关闭空闲的外部 agent 进程用（fleet.closeIdle）
@@ -183,14 +186,43 @@ func wireFleet(router *contract.Router, userData string, ts *tasks.Service, chat
 			}
 			return out
 		},
-		AbortTab: func(id string) bool {
-			if o == nil {
-				return false
+		ReclaimIdleAggressive: func() []string {
+			var out []string
+			if o != nil {
+				out = append(out, o.ReclaimIdleAggressive()...)
 			}
-			return o.CancelTab(id)
+			if mc := worktreeMainchatRef.Load(); mc != nil {
+				out = append(out, mc.ReclaimIdle(30*time.Second)...)
+			}
+			return out
+		},
+		JobPids:          nodeproc.JobProcessIDs,
+		ManagedUnits:     fleet.BuildExternalManagedUnits,
+		AbortTabWithPids: func(id string, pids []int) bool { return o != nil && o.ForceAbortTab(id, pids) },
+		AbortUnit: func(u fleet.ManagedUnit, pids []int, r fleet.AbortReason) bool {
+			msg := fleet.FormatAbortMessage(u, r)
+			if u.Kind == "tab" {
+				return o != nil && o.ForceAbortTabWithReason(u.ID, pids, msg)
+			}
+			if u.Kind == "mainchat" {
+				if mc := worktreeMainchatRef.Load(); mc != nil {
+					return mc.ForceAbortForMemory(u.ID, pids, msg)
+				}
+			}
+			killed := 0
+			for _, pid := range pids {
+				killed += nodeproc.ForceKillTree(pid)
+			}
+			return killed > 0
+		},
+		OnMemoryEvent: func(level, action string, detail map[string]any) {
+			log.Printf("[fleet-mem] level=%s action=%s detail=%v", level, action, detail)
 		},
 		TabMemoryLimitBytes: func() float64 {
 			return float64(procbox.ComputeCLIMemoryBytes(uint64(local.TotalMem()), os.Getenv("NOMI_CLI_MAX_MEMORY_MB")))
+		},
+		TotalMemoryBudgetBytes: func() float64 {
+			return float64(procbox.ComputeTotalCLIMemoryBytes(uint64(local.TotalMem()), os.Getenv("NOMI_CLI_TOTAL_MEMORY_MB")))
 		},
 	})
 	var offTasks func()
@@ -222,6 +254,10 @@ func wireFleet(router *contract.Router, userData string, ts *tasks.Service, chat
 			reg.Register(def)
 		}
 	}
+	if crashLoop {
+		s.SetBootCrashLoopHold(true)
+		log.Printf("[fleet-mem] %s", i18n.T("electron.common.fleet-crash-loop-hold"))
+	}
 	s.ApplyPolicy()
 	policyLive.Store(true)
 	fleetSvc.Store(s)
@@ -232,49 +268,4 @@ func wireFleet(router *contract.Router, userData string, ts *tasks.Service, chat
 		}
 		s.Close()
 	}
-}
-
-// fleetExternal：agent 监视的状态 → 外部会话（只要本机会话文件来的；Nomi 标签的会话由标签代表）
-func fleetExternal(st *util.Obj) []fleet.ExtSession {
-	out := []fleet.ExtSession{}
-	arr, _ := st.Get("sessions").([]any)
-	for _, x := range arr {
-		v, ok := x.(*util.Obj)
-		if !ok || v.Get("source") != "file" {
-			continue
-		}
-		str := func(k string) string { s, _ := v.Get(k).(string); return s }
-		// mtime = 会话最后一次有动静（文件修改时间与会话里最后一条的时间取晚的）；updatedAt 是监视这次轮询的时间，
-		// 每轮都是「现在」，拿它当动静时间会让做完的外部会话一直显示「现在有动静」、2 小时后也不自动收起、归档了又冒出来
-		at, _ := v.Get("mtime").(float64)
-		if at == 0 {
-			at, _ = v.Get("updatedAt").(float64)
-		}
-		e := fleet.ExtSession{ID: str("id"), Kind: str("kind"), Title: str("title"), Cwd: str("cwd"), Status: str("status"),
-			Summary: str("summary"), UpdatedAt: int64(at)}
-		if b, ok := v.Get("alive").(bool); ok {
-			e.Alive = &b
-		}
-		out = append(out, e)
-	}
-	return out
-}
-
-// fleetTab：ListTabs 的一项 → 看板的标签信息
-func fleetTab(t *util.Obj, pids func(string) []int, perms func(string) int) fleet.Tab {
-	str := func(o *util.Obj, k string) string { v, _ := o.Get(k).(string); return v }
-	num := func(o *util.Obj, k string) int64 { v, _ := o.Get(k).(float64); return int64(v) }
-	id := str(t, "id")
-	ft := fleet.Tab{ID: id, Title: str(t, "title"), Backend: str(t, "backend"), Cwd: str(t, "cwd"), Status: str(t, "status"),
-		HasSession: str(t, "cliSessionId") != "", UpdatedAt: num(t, "updatedAt"), Pids: pids(id),
-		// 经 MCP 的桌面操作在等确认也算「等你处理」
-		PendingPerms: perms(id) + computerWaitingOf(id)}
-	if sp, ok := t.Get("sandboxPending").([]any); ok {
-		ft.SandboxPending = len(sp)
-	}
-	if d, ok := t.Get("delegation").(*util.Obj); ok && d.Get("by") == "nomi" && d.Get("takenOver") != true {
-		ft.Delegated, ft.CallID, ft.TaskID = true, str(d, "callId"), str(d, "taskId")
-		ft.ParentTaskID = str(d, "parentTaskId")
-	}
-	return ft
 }

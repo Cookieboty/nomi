@@ -23,6 +23,7 @@ import { detachedWindows } from '../../services/detachedWindows';
 import { persistWorkspaceTreeOpen, readWorkspaceTreeOpen } from '../../services/filesRailPrefs';
 import { isMac } from '../../services/shortcuts';
 import { exportSideChat, forgetSideChat, sideChatState } from '../../services/sideChat';
+import { deleteStudioDoc, getStudioDoc } from '../../services/studio';
 import type { ConvMessage } from '../../types/conversation';
 import {
   canDetachTarget,
@@ -221,6 +222,29 @@ export function useSideWorkspace(files: SideFiles) {
       }
       if (item.kind === 'terminal') {
         void pane.requestCloseTerminal(item.key);
+        return;
+      }
+      if (item.kind === 'plugin-studio' && item.page?.kind === 'plugin-studio') {
+        const docId = item.page.docId;
+        pane.closeTab(item.key);
+        if (docId) {
+          void getStudioDoc(docId, false)
+            .then((view) => {
+              const doc = view?.document;
+              if (
+                doc &&
+                doc.studioType !== 'markdown' &&
+                Object.keys(doc.items ?? {}).length === 0 &&
+                (doc.edges?.length ?? 0) === 0 &&
+                (doc.annotations?.length ?? 0) === 0 &&
+                !doc.contentVersion &&
+                doc.headRevision <= 1
+              ) {
+                void deleteStudioDoc(docId).catch(() => undefined);
+              }
+            })
+            .catch(() => undefined);
+        }
         return;
       }
       pane.closeTab(item.key);

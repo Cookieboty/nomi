@@ -20,6 +20,11 @@ import {
   DISPLAY_SETTLED_TRACE_EVENTS,
   slimTraceForDisplay,
 } from '../../services/conversationStore/displayBounds';
+import {
+  appendDeliveryTargetInstruction,
+  deliveryTargetLabelKey,
+  stripDeliveryTargetInstruction,
+} from '../../services/deliveryTarget';
 import { joinFileAttachments, splitFileAttachments } from '../../services/fileAttachments';
 import { refLabel, useGatewayState } from '../../services/nomiModel';
 import type { ConvMessage } from '../../types/conversation';
@@ -385,17 +390,20 @@ export const UserMessage = memo(function UserMessage({
 }) {
   // 语言切换时重渲染：memo 挡住了根组件的更新，这里自己订阅（#140）
   useLocale();
-  // 文件附件块从正文里拆出来画成卡片；编辑只改文字，重发时附件原样带上
-  const { text: bodyText, files } = useMemo(
-    () =>
-      splitFileAttachments(
-        message.text.replace(
-          /\n*\[Original image attachments — use view_image with attachment_id: [^\]]*\]/g,
-          '',
-        ),
-      ),
-    [message.text],
-  );
+  // 文件附件块从正文里拆出来画成卡片；编辑只改文字，重发时附件与交付目标原样带上
+  const {
+    text: bodyText,
+    files,
+    deliveryTarget,
+  } = useMemo(() => {
+    const withoutImages = message.text.replace(
+      /\n*\[Original image attachments — use view_image with attachment_id: [^\]]*\]/g,
+      '',
+    );
+    const stripped = stripDeliveryTargetInstruction(withoutImages);
+    const split = splitFileAttachments(stripped.text);
+    return { ...split, deliveryTarget: stripped.target };
+  }, [message.text]);
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState(bodyText);
   const full = formatFullTime(message.at);
@@ -403,7 +411,8 @@ export const UserMessage = memo(function UserMessage({
     const text = draft.trim();
     if (!text) return;
     setEditing(false);
-    onEdit?.(message.id, joinFileAttachments(text, files));
+    const next = appendDeliveryTargetInstruction(joinFileAttachments(text, files), deliveryTarget);
+    onEdit?.(message.id, next);
   };
   return (
     <div
@@ -462,6 +471,11 @@ export const UserMessage = memo(function UserMessage({
         <>
           {slots?.before?.(message)}
           {files.length > 0 && <FileChipRow files={files} />}
+          {deliveryTarget && (
+            <span className={styles.permSource} data-testid={`msg-delivery-${deliveryTarget}`}>
+              {t(deliveryTargetLabelKey(deliveryTarget))}
+            </span>
+          )}
           {bodyText && (
             <div className={styles.userBubble} data-nomi-part="user-bubble" title={full}>
               <UserMessageLinks text={bodyText} />

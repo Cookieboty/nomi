@@ -432,6 +432,8 @@
   "ui.session-workspace.unstaged": "未暂存",
   "ui.session-workspace.untracked": "未跟踪",
   "ui.session-workspace.upstream": "上游分支：{0}",
+  "ui.session-workspace.delegate-open-transcript": "查看完整对话",
+  "ui.session-workspace.delegate-report-unavailable": "未记录本次汇报，可在侧边打开查看对话记录",
   "ui.session-workspace.view-changes": "查看变更",
   "ui.session-workspace.view-subtask": "查看子任务",
   "ui.session-workspace.waiting-for-you-to-approve-the-handoff": "等待确认委派",
