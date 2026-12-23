@@ -194,7 +194,7 @@ function schemas({ lang, title, description, pageUrl, crumbs, isHome, isDownload
       applicationSubCategory: "AI Agent Workbench",
       operatingSystem: ["Windows 10", "Windows 11", "macOS 12+", "Linux x86_64", "Android", "iOS"],
       softwareVersion: version,
-      fileSize: "25MB",
+      fileSize: "30MB",
       isAccessibleForFree: true,
       license: "https://opensource.org/license/mit",
       codeRepository: "https://github.com/Cookieboty/nomi",

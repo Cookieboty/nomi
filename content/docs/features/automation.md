@@ -24,10 +24,37 @@ Nomi 可以在对话工作区里跑命令（`workspace_run`）。命令以你的
 - **提醒**：见 [日程与任务](scheduling-calendar.md)。
 - **剪贴板**：Nomi 可以读取或写入当前剪贴板（`clipboard_read` / `clipboard_write`），默认每次运行第一次用时先问你。
 
-## 受控浏览器（暂不可用）
+## 让 Bot 代办任务
 
-工具列表与「工具权限」里还能看到受控浏览器的工具（打开网页、读取页面等），但当前版本没有接上浏览器，Nomi 调用时会得到
-「当前环境没有受控浏览器」。要让 Nomi 读网页、操作网页，在「扩展 / MCP」里添加 Playwright 或 Chrome DevTools 预设（见 [MCP 与技能](mcp-skills.md)）。
+Bot 可以保存工作流、按步骤运行，并在需要你处理时暂停。**能自主完成的事情由 Bot 完成，需要你的身份、个人判断或敏感授权时，Bot 暂停。你处理完后，它接着原任务做。**
+
+### 第一次试跑
+
+1. 在工作台新建 Bot 或选模板。先发一条消息试跑，例如「整理本周的任务，按截止日期排序。需要取舍时，先给出建议让我选」。
+2. 在「Bot 设置 → 手动对话能力」共有五项开关（知识库搜索、记忆搜索、提醒、内置浏览器以及需授权项目的新建 Word/Excel/PDF），按需开启并保存后再开始任务。使用前四组能力不要求绑定项目。已有项目的 Bot 也受工具清单限制。定时、外部触发和带有外部触发数据的运行不能用这些开关获得个人工具权限。
+3. 在运行记录中查看步骤。多步骤任务可以保存计划，审批卡会显示已记录的进度。需要个人判断时，确认 Bot 的建议，或输入其他选择并点「按反馈继续」。也可以在配对手机的 Bot 列表中查看待审批、失败任务和运行结果。确认一项决定只回答这个问题，涉及网站身份或桌面权限时，仍需在桌面上处理。
+
+工作流中，触发节点决定何时开始，回复节点负责整理信息，Agent 节点使用指定工具，审批节点可以固定安排人工检查。Skills 是对话能力，MCP 是连接外部工具的协议，两者都不需要迁到插件设置里。
+
+### 让 Bot 使用内置浏览器
+
+例如，开启浏览器和提醒后，把任务看板网址发给 Bot，让它找出这周到期的任务，给出提醒建议，等你选好再创建提醒。
+
+- 确认打开网站后，Bot 先在隐藏的原生 WebView 中后台操作网页，不打断或切换你当前的对话页面，仅在需要人工接管时才在侧栏打开对应标签；Bot 沿用内置浏览器的登录状态，且只能在自己打开的标签之间切换。普通对话使用浏览器工具时会直接在侧栏打开标签。
+- 遇到登录、扫码、验证码或人机验证，核对网站后**直接在网页里操作**。不要把密码或验证码发给 Bot。完成后点「已完成，继续」。页面仍需验证时，Bot 会继续等待。点「停止」可终止本次运行。
+- Bot 可以分段读长文、点击控件、填写普通输入框、按选项文字选择下拉框和提交表单。首次把网页交给模型需要确认。同一次手动步骤内，同一标签、网址和模型服务的重复读取可复用授权。切换网址、模型服务或人工接管后会重新询问。点击、填写、提交和关闭标签需要另行确认。
+- 检测到文件选择框或显式下载链接时，Bot 会定位控件，请你核对来源或接收方并亲自处理。继续后会重新读取页面，不会代选本地文件，也不能凭一次点击断定下载已完成。部分自定义控件或嵌入式登录页可能无法识别，可以要求 Bot 暂停。
+
+### 中断后如何继续
+
+人工接管时请保持标签可见。侧栏每次最多等待 5 分钟，等待期间暂停当前步骤的计时。超时后到审批收件箱继续。如果应用在等待时退出，重启后可从已保存的任务进度恢复。原标签、未提交表单和网页滚动位置不保证保留，可能需要重新打开入口或再次登录。
+
+同一运行步骤会记录已尝试的提醒和文件操作，避免按相同参数重复执行。网页操作后要重新读取页面。结果不明确时先核对，再继续或反馈。若重试耗尽，进入失败队列（DLQ）查看失败节点和原因。修正授权或参数后再重放，已解决的记录可忽略。**重放会产生新的运行**，请先确认之前的写入或提交是否已生效。已开启手机推送时，待审批和进入失败队列的任务可触发提醒，正常完成和自动重试不会触发这些提醒。
+
+### 生成文档与定时读网页
+
+- 在授权项目中开启文档生成，可新建 Word（.docx 纯文本段落）、Excel（.xlsx，每行一条记录，制表符分列，内容按文字保存）或分页 PDF。只能使用项目主目录中的新文件名，不覆盖原文件。
+- 在触发设置里填写公开 HTTPS 网页地址，再配置[定时任务](scheduling-calendar.md)。定时回复节点只读这个地址的静态正文，不使用登录状态、不运行网页脚本、不跟随跳转。地址不能包含账号、查询参数或片段。遇到登录页、重定向或无法读取时，可在审批中重试，或提供不含敏感信息的正文继续。
 
 ## 桌面操作（Computer Use）
 
@@ -58,9 +85,10 @@ Nomi 可以运行一小段 JavaScript 或 Python，每次都要在对话框里�
 
 ## 实现
 
-- 内核：`apps/desktop-go/internal/core/desktop`（授权与路径检查 `path_guard.go`、确认 `permission_broker.go` / `consent.go`、审计 `audit_log.go`、撤销 `undo_journal.go`、回收站 `app_trash.go`、命令审核 `command_review.go`），工具定义 `internal/ai/runtime/igtools`。
-- 文件解析在受限的子进程里进行（`internal/core/desktop/parse`）。读工作区与授权文件夹里的文件不算外部内容；一轮对话读过网页、命令输出、MCP 返回等外部内容后，同一轮里的写操作会再次确认，防止这些内容诱导模型改文件（可以点「始终允许」，这个对话里不再询问）。
-- 代码沙箱：`apps/desktop-go/internal/core/sandbox`。JavaScript 用本机 Node 的权限模型（`node --permission`，只能读写临时目录）；Python 优先用系统沙箱（macOS `sandbox-exec` / Linux `bwrap`），不可用或在 Windows 上时回落 `python3 -I`，结果里会标明，见 [安全边界](../development/security.md#代码执行沙箱)。
-- 桌面操作：执行器 `apps/desktop-go/internal/core/computer`（调用 agent-desktop CLI、解析 JSON 结果、ref 缓存、界面变化后按角色和名字重新定位一次、应用黑名单与敏感动作判定 `guard.go`、安装与更新检查 `install.go`、设置 `settings.go`、谁在操作与紧急停止 `activity.go`、视觉定位 `vision.go`、隔离沙箱 `sandbox.go`、契约 `computer.*` 的处理函数 `register.go`），视觉模型经网关调用 `internal/core/gwstore/vision.go`，紧急停止的装配（中止对话、撤确认卡、agent 标签下一轮才解除）`apps/desktop-go/computer_wiring.go`，系统级快捷键经外壳的 `shell.GlobalShortcuts`（Wails `GlobalShortcutManager`），工具 `internal/ai/runtime/igtools/deskcomputer.go`，装配 `apps/desktop-go/computer_wiring.go`，设置页 `packages/ai-chat/src/components/SettingsView/ComputerSection.tsx` 与 `ComputerOptions.tsx`，对话窗口的停止条 `packages/ai-chat/src/components/ComputerActivityBar`。
-- 给 agent 的 MCP：`internal/core/computer/mcpserve`。内核在 `127.0.0.1` 上开一个只接受 POST 的端点（校验 Host、拒绝带 Origin 的浏览器请求），每个 agent 标签一个随机 token，写在 `userData/harness/computer-mcp/` 下的 0600 文件里（每次启动清空，标签关闭时作废；系统沙箱只放行读这个标签自己的那一个文件，别的标签读不到）。agent 按 stdio MCP 启动 `<Nomi 可执行文件> --computer-mcp <token 文件>`，这个进程不起界面，只把 stdio 转发到端点；token 不进命令行参数和 agent 的配置。注入在 `internal/core/cli/harness/computer_mcp.go`（Claude Code `--mcp-config` 并预先放行这些工具，确认在 Nomi 里做；Codex `-c mcp_servers.nomi-computer.*`；ACP `session/new` 的 `mcpServers`），系统沙箱单独放行读 token 目录。
+- 内核：`apps/desktop-go/internal/core/workspace/desktop`（授权与路径检查 `path_guard.go`、确认 `permission_broker.go` / `consent.go`、审计 `audit_log.go`、撤销 `undo_journal.go`、回收站 `app_trash.go`、命令审核 `command_review.go`），工具定义 `internal/ai/runtime/igtools`。
+- 文件解析在受限的子进程里进行（`internal/core/workspace/desktop/parse`）。读工作区与授权文件夹里的文件不算外部内容；一轮对话读过网页、命令输出、MCP 返回等外部内容后，同一轮里的写操作会再次确认，防止这些内容诱导模型改文件（可以点「始终允许」，这个对话里不再询问）。
+- 代码沙箱：`apps/desktop-go/internal/core/workspace/codesandbox`。JavaScript 用本机 Node 的权限模型（`node --permission`，只能读写临时目录）；Python 优先用系统沙箱（macOS `sandbox-exec` / Linux `bwrap`），不可用或在 Windows 上时回落 `python3 -I`，结果里会标明，见 [安全边界](../development/security.md#代码执行沙箱)。
+- 桌面操作：执行器 `apps/desktop-go/internal/core/workspace/computer`（调用 agent-desktop CLI、解析 JSON 结果、ref 缓存、界面变化后按角色和名字重新定位一次、应用黑名单与敏感动作判定 `guard.go`、安装与更新检查 `install.go`、设置 `settings.go`、谁在操作与紧急停止 `activity.go`、视觉定位 `vision.go`、隔离沙箱 `sandbox.go`、契约 `computer.*` 的处理函数 `register.go`），视觉模型经网关调用 `internal/core/provider/gwstore/vision.go`，紧急停止的装配（中止对话、撤确认卡、agent 标签下一轮才解除）`apps/desktop-go/computer_wiring.go`，系统级快捷键经外壳的 `shell.GlobalShortcuts`（Wails `GlobalShortcutManager`），工具 `internal/ai/runtime/igtools/deskcomputer.go`，装配 `apps/desktop-go/computer_wiring.go`，设置页 `packages/ai-chat/src/components/SettingsView/ComputerSection.tsx` 与 `ComputerOptions.tsx`，对话窗口的停止条 `packages/ai-chat/src/components/ComputerActivityBar`。
+- 给 agent 的 MCP：`internal/core/workspace/computer/mcpserve`。内核在 `127.0.0.1` 上开一个只接受 POST 的端点（校验 Host、拒绝带 Origin 的浏览器请求），每个 agent 标签一个随机 token，写在 `userData/harness/computer-mcp/` 下的 0600 文件里（每次启动清空，标签关闭时作废；系统沙箱只放行读这个标签自己的那一个文件，别的标签读不到）。agent 按 stdio MCP 启动 `<Nomi 可执行文件> --computer-mcp <token 文件>`，这个进程不起界面，只把 stdio 转发到端点；token 不进命令行参数和 agent 的配置。注入在 `internal/core/coding/cli/harness/computer_mcp.go`（Claude Code `--mcp-config` 并预先放行这些工具，确认在 Nomi 里做；Codex `-c mcp_servers.nomi-computer.*`；ACP `session/new` 的 `mcpServers`），系统沙箱单独放行读 token 目录。
+- Bot 浏览器与工作流执行：`apps/desktop-go/internal/core/app/browserwindow`（原生后台会话、人工接管与重启恢复），工具实现 `internal/ai/runtime/igtools/{browser.go,browser_page.js,office.go}`，工作进度与定时公开网页 `internal/bootstrap/{bot_work.go,bot_scheduled_page.go}` 与 `internal/core/intelligence/bots/{work_progress.go,step_clock.go}`，详情见 [浏览器 Agent Runtime](../development/browser-agent-runtime.md)。
 - 数据保存在 `userData/desktop/`（设置、审计日志、操作记录、回收站、截图）。

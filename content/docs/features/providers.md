@@ -1,6 +1,6 @@
 # 第三方供应商与模型
 
-入口：「设置 → 模型与 Agents → 三方供应商」（`任务与成本路由` 在左侧第一个标签）。Nomi 对话和用三方模型的 agent 都经本机的统一网关访问供应商，协议由网关自动转换。右上角的「熔断降级」默认关闭，需要自动切换供应商时再开启。
+入口：「设置 → 模型与供应商 → 第三方供应商」。Nomi 对话和用第三方模型的 agent 都经本机的统一网关访问第三方供应商，协议由网关自动转换。
 
 ## 切换模型
 
@@ -10,11 +10,11 @@
 
 不用选协议：
 
-1. **选来源**：搜索预设（模型厂商、中转平台、本机服务，如 DeepSeek、Kimi、智谱 GLM、通义千问、MiniMax、OpenRouter、OpenCode Go、Ollama、LM Studio），或「自定义地址」。
+1. **选来源**：Nomi 内置预设仅包含官方模型厂商（如 DeepSeek、Kimi、智谱 GLM、通义千问、MiniMax、OpenAI、Anthropic、Gemini、xAI）、经审核的推荐赞助扩展位（空置时自动隐藏）、本机服务（Ollama、LM Studio），以及你从**插件市场**或**本地目录**安装的三方聚合平台扩展。也可以选择「从插件市场添加…」按需一键安装 `OpenRouter`、`SiliconFlow`、`OpenCode Go`、`Amux`、`RouterOne` 等社区插件，或直接选「自定义地址」。
 2. **填凭据**：可以一次粘贴多个 Key（每行一个，第一个是主 Key，其余按顺序作为备用）。自定义地址贴根地址、`/v1` 或完整的 `/v1/chat/completions` 都可以。服务不提供模型列表时，填一个测试用的模型。
 3. **检测并保存**：Nomi 同时检测 Anthropic Messages、OpenAI Responses、Chat Completions、Gemini 四种协议，逐条显示结果和失败原因，至少一种可用才能保存。拉到的模型默认启用预设推荐的那些，不能对话的模型（向量、语音等）列出来但不启用。
 
-本机或局域网地址（Ollama、自建服务）要先确认才会访问：本机服务预设自动确认，自定义地址会询问。
+本机或局域网地址（Ollama、自建服务）要先确认才会访问：本机服务预设自动确认，自定义地址会询问。三方作者如需发布自己的供应商扩展或申请赞助扩展位，见 [第三方供应商插件与赞助扩展位指南](../integrations/provider-plugins.md)。
 
 ## 从网页添加
 
@@ -92,5 +92,5 @@
 ## 实现
 
 - 网关：[统一网关](../development/gateway.md)，代码在 `apps/desktop-go/internal/gateway`（重试与回退 `server/retry.go`）。
-- 供应商存储：`apps/desktop-go/internal/core/gwstore`（`userData/gateway/`）；网页添加：`internal/core/providerlink`；终端启动命令：`internal/core/terminal`；用量：`internal/core/usage`。
+- 供应商存储：`apps/desktop-go/internal/core/provider/gwstore`（`userData/gateway/`）；网页添加：`internal/core/provider/providerlink`；终端启动命令：`internal/core/coding/terminal`；用量：`internal/core/provider/usage`。
 - 视图：`packages/ai-chat/src/components/ModelsPage`、`ProviderLink`、`UsagePanel`、`QualityPanel`。

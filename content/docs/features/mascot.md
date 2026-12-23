@@ -81,6 +81,8 @@
 
 关闭诺米后她从桌面隐藏、不再播放语音和监听唤醒词，提醒改由 [灵动岛](dynamic-island.md) 或系统通知送达；在「设置 → 通用 → 启动与窗口」里可以重新打开。
 
+直接关掉她的窗口（例如点窗口的关闭按钮）等同于「关闭诺米」：只会收起她，应用留在托盘，正在跑的对话、agent 与[手机控制面](../design/mobile-control-plane.md)继续工作。要退出整个应用，用托盘菜单或工具栏里的「关闭应用」。
+
 ## 大小
 
 默认 50%，可调 30%–150%（以 420×450 的角色框为 100%）；小屏幕上上限会按工作区自动压低。
@@ -116,5 +118,5 @@
 ## 实现
 
 - 角色引擎：`packages/avatar-runtime`（动作 `src/rig/actions.ts`，分层骨架 `src/layeredRig.ts` 供 `sprite` 模式的角色包使用）；诺米窗口：`packages/renderer`。
-- 窗口、拖动物理与大小：`apps/desktop-go/internal/core/mascot`（`controller.go`、`physics.go`、`mascot_size.go`）。
+- 窗口、拖动物理与大小：`apps/desktop-go/internal/core/companion/mascot`（`controller.go`、`physics.go`、`mascot_size.go`）。
 - Linux 的点击穿透用窗口形状实现；Wayland 下拿不到全局光标位置。

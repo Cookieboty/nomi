@@ -129,8 +129,8 @@
         "@id": "https://withnomi.app/#website"
       },
       "articleSection": "开发",
-      "dateModified": "2026-11-25",
-      "wordCount": 687
+      "dateModified": "2026-12-23",
+      "wordCount": 688
     }
   ]
 }</script>
@@ -186,7 +186,7 @@
 <p>稳定 key 使用三段小写 kebab-case：<code>project.module.message</code>。</p>
 <div class="table"><table><thead><tr><th>目录</th><th>用途</th></tr></thead><tbody><tr><td><code>src/locales/zh</code></td><td>基准中文词典，定义完整 key 集合</td></tr><tr><td><code>src/locales/en</code></td><td>英文词典</td></tr><tr><td><code>src/locales/&lt;language&gt;</code></td><td>后续语言，目录名使用短语言标识，例如 <code>ja</code></td></tr><tr><td><code>src/locales/&lt;language&gt;/&lt;project&gt;</code></td><td>项目边界，例如 <code>ui</code>、<code>electron</code>（主进程文案，名字沿用旧版）、<code>ai-runtime</code></td></tr><tr><td><code>*.json</code></td><td>模块词典，例如 <code>chat-settings.json</code>、<code>common.json</code></td></tr></tbody></table></div>
 <p>同一个 key 必须出现在 <code>zh</code> 和所有已接入语言中。占位符也必须一致，例如 <code>{0}</code>、<code>{name}</code>。同一项目内不能让两条 key 共用同一段基准文案，避免后续维护和翻译检查产生歧义。</p>
-<p>词典只放界面文案。发给模型的提示词不进词典，放在 Go 内核的 <code>internal/core/prompts/text</code>（见 <code>apps/desktop-go/README.md</code>）。</p>
+<p>词典只放界面文案。发给模型的提示词不进词典，放在 Go 内核的 <code>internal/core/foundation/prompts/text</code>（见 <code>apps/desktop-go/README.md</code>）。</p>
 <p>业务代码统一调用稳定 key：</p>
 <div class="code" data-lang="ts"><pre><code>t('ui.chat-settings.new-chat');
 t('electron.common.read-failed', fileName);</code></pre></div>

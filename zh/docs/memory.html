@@ -129,8 +129,8 @@
         "@id": "https://withnomi.app/#website"
       },
       "articleSection": "Nomi",
-      "dateModified": "2026-11-11",
-      "wordCount": 734
+      "dateModified": "2026-12-23",
+      "wordCount": 735
     }
   ]
 }</script>
@@ -190,7 +190,7 @@
 <h2 id="管理"><a class="anchor" href="#管理" aria-hidden="true" tabindex="-1">#</a>管理</h2>
 <ul><li>搜索（按 <code>/</code> 聚焦）、编辑、置顶（召回时优先）、忘记每一条记忆；手动改过的条目不会被自动摘要覆盖。</li><li>忘记是真的忘记：删掉一段对话摘要时，从它整理出的「关于我」条目一起删掉；之后再整理这段对话只看删除之后的新消息，删掉过的条目也不会被重新整理回来。你自己再写一条同样的内容则以你为准。清空全部记忆同理。删除时正在整理的那次结果直接丢弃，不会把删除前的内容写回来。</li><li>「设置与导出」里可以关掉长期记忆或自动整理，导出为 JSON / Markdown，或清除全部记忆（包括对话记忆和「关于我」，无法撤销）。</li><li>长期记忆关闭后不再整理新对话，回答时也不参考记忆；已有记忆保留。</li></ul>
 <h2 id="实现"><a class="anchor" href="#实现" aria-hidden="true" tabindex="-1">#</a>实现</h2>
-<ul><li>数据保存在 <code>userData/memory/</code>（<code>memory.json</code>、<code>settings.json</code>、<code>persona.md</code>），不上传。</li><li>召回为 BM25 + 可选向量（复用知识库「向量与重排」的服务配置，受同样的云端同意与「仅本地」限制）。</li><li>AI 工具：<code>memory_search</code>、<code>memory_remember</code>；写入记入本地审计日志。</li><li>内核：<code>apps/desktop-go/internal/core/memory</code>；视图：<code>packages/ai-chat/src/components/MemoryPanel</code>。</li></ul>
+<ul><li>数据保存在 <code>userData/memory/</code>（<code>memory.json</code>、<code>settings.json</code>、<code>persona.md</code>），不上传。</li><li>召回为 BM25 + 可选向量（复用知识库「向量与重排」的服务配置，受同样的云端同意与「仅本地」限制）。</li><li>AI 工具：<code>memory_search</code>、<code>memory_remember</code>；写入记入本地审计日志。</li><li>内核：<code>apps/desktop-go/internal/core/intelligence/memory</code>；视图：<code>packages/ai-chat/src/components/MemoryPanel</code>。</li></ul>
         </div>
         <p class="docs-edit"><a href="https://github.com/Cookieboty/nomi/edit/main/docs/features/memory.md" rel="noopener">在 GitHub 上编辑此页</a></p>
         <nav class="docs-pager" aria-label="上一篇 / 下一篇"><a class="prev" href="knowledge-base.html"><small>← 上一篇</small><span>知识库</span></a><a class="next" href="scheduling.html"><small>下一篇 →</small><span>日程与任务</span></a></nav>

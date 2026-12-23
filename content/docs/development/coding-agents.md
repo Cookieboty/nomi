@@ -4,7 +4,7 @@ Nomi 把 Claude Code、Codex、Gemini CLI、Grok、dsh 当作子进程驱动，�
 [features/coding-agents.md](../features/coding-agents.md)；本页讲实现。
 
 ```
-视图（ai-chat 标签页）──契约 harness.* / cli.*──▶ 编排器（internal/core/cli/harness）
+视图（ai-chat 标签页）──契约 harness.* / cli.*──▶ 编排器（internal/core/coding/cli/harness）
                                                    │  启动参数、环境、权限档位 ← 插件（internal/cliplugins/<cli>）
                                                    ▼
                                            会话驱动（internal/clisdk/drivers）──stdio──▶ CLI 子进程
@@ -15,18 +15,18 @@ Nomi 把 Claude Code、Codex、Gemini CLI、Grok、dsh 当作子进程驱动，�
 
 ## 组成
 
-| 位置                                           | 作用                                                                                                        |
-| ---------------------------------------------- | ----------------------------------------------------------------------------------------------------------- |
-| `packages/cli-catalog`                         | 每个内置 CLI 的清单（id、能力位、会话传输、权限档位映射）与界面信息，纯数据；视图与内核都用                 |
-| `apps/desktop-go/internal/clisdk`              | 插件契约（清单校验、能力接口、多选项权限回答）、外部 ACP 插件、子进程启动（`launch/`）与 JSON-RPC（`rpc/`） |
-| `apps/desktop-go/internal/clisdk/drivers`      | 四种会话驱动：`acp`、`streamjson`、`appserver`、`exec`                                                      |
-| `apps/desktop-go/internal/cliplugins/<cli>`    | 内置插件：启动注入、权限档位、官方账号目录、历史转录解析、模型目录、斜杠命令；共用部分在 `shared/`          |
-| `apps/desktop-go/internal/core/cli/sandbox`    | 系统级沙箱（macOS Seatbelt）：按标签生成配置、违规日志监听与分类，见 security.md「Agents」                  |
-| `apps/desktop-go/internal/core/cli/harness`    | 编排器：标签、持久化、来源（官方 / 第三方）、权限队列、插话（steer）、空闲回收、升级重启                    |
-| `apps/desktop-go/internal/core/cli/accounts`   | 官方账号：识别终端里登录的账号、导入、登录、切换（各 CLI 自己的 HOME / 钥匙串）                             |
-| `apps/desktop-go/internal/core/cli/delegate`   | Nomi 把任务交给 agent（`delegate_to_cli`）：直接改 + 按文件裁决，别的分支做基线时用 worktree，复用会话      |
-| `apps/desktop-go/internal/core/cli`（其余）    | CLI 探测与版本、安装 / 更新、历史会话、git 操作（变更面板）、斜杠命令发现、工作区文件                       |
-| `apps/desktop-go/internal/core/codinghandlers` | agent 相关的契约过程                                                                                        |
+| 位置                                                | 作用                                                                                                        |
+| --------------------------------------------------- | ----------------------------------------------------------------------------------------------------------- |
+| `packages/cli-catalog`                              | 每个内置 CLI 的清单（id、能力位、会话传输、权限档位映射）与界面信息，纯数据；视图与内核都用                 |
+| `apps/desktop-go/internal/clisdk`                   | 插件契约（清单校验、能力接口、多选项权限回答）、外部 ACP 插件、子进程启动（`launch/`）与 JSON-RPC（`rpc/`） |
+| `apps/desktop-go/internal/clisdk/drivers`           | 四种会话驱动：`acp`、`streamjson`、`appserver`、`exec`                                                      |
+| `apps/desktop-go/internal/cliplugins/<cli>`         | 内置插件：启动注入、权限档位、官方账号目录、历史转录解析、模型目录、斜杠命令；共用部分在 `shared/`          |
+| `apps/desktop-go/internal/core/coding/cli/sandbox`  | 系统级沙箱（macOS Seatbelt）：按标签生成配置、违规日志监听与分类，见 security.md「Agents」                  |
+| `apps/desktop-go/internal/core/coding/cli/harness`  | 编排器：标签、持久化、来源（官方 / 第三方）、权限队列、插话（steer）、空闲回收、升级重启                    |
+| `apps/desktop-go/internal/core/coding/cli/accounts` | 官方账号：识别终端里登录的账号、导入、登录、切换（各 CLI 自己的 HOME / 钥匙串）                             |
+| `apps/desktop-go/internal/core/coding/cli/delegate` | Nomi 把任务交给 agent（`delegate_to_cli`）：直接改 + 按文件裁决，别的分支做基线时用 worktree，复用会话      |
+| `apps/desktop-go/internal/core/coding/cli`（其余）  | CLI 探测与版本、安装 / 更新、历史会话、git 操作（变更面板）、斜杠命令发现、工作区文件                       |
+| `apps/desktop-go/internal/core/codinghandlers`      | agent 相关的契约过程                                                                                        |
 
 标签的消息存在 `harness/tabs/<标签>.json`（最多 300 条，写盘有 200 ms 防抖）。内核内存里只留最近读过的 6 个标签
 （`MaxCachedTabMessages`），多出来的在当前同步操作结束后回收；在跑 / 排队的、还有没写盘的、当前标签不回收，再读时从文件加载。
@@ -75,7 +75,7 @@ npm 包、权限档位 → 原生模式、显示名与完整名称（`fullName`�
 | 按能力筛的名单                                | `builtin.Where(builtin.WithAccounts / WithHistory / WithQuota / WithThirdParty / LocalOnly / All)` |
 
 视图侧用 `@nomi-ai/cli-catalog` 的 `BUILTIN_CLI_ORDER`、`cliCapability`、`cliName`、`cliFullName`、`cliConfigPath`、`byCli`。
-ACP agent的权限能力由清单推出（`shared.AcpPermissions`），不在 Go 里再写映射。两个守卫测试拦下写死的名单（同一行或分行写的
+ACP 助手的权限能力由清单推出（`shared.AcpPermissions`），不在 Go 里再写映射。两个守卫测试拦下写死的名单（同一行或分行写的
 3 个及以上内置 id）：Go 侧 `internal/cliplugins/builtin/hardcoded_test.go`，视图侧
 `packages/cli-catalog/tests/no-hardcoded-lists.test.ts`；确实只属于某几个 CLI 的实现（额度查询、用量日志解析、品牌图标、
 网关客户端条目）登记在测试里的白名单并写明原因。`builtin_test.go` 检查代码条目与清单一一对应、清单的 `history` 与实现一致。
@@ -106,7 +106,7 @@ ACP agent的权限能力由清单推出（`shared.AcpPermissions`），不在 Go
   文件工具每次调用按 `ExecContext.ProjectID` 重新取（`PermissionBroker.WorkspaceOf`），守卫的作用域是全部文件夹（`Workspace.Scopes`）。
 - **Agents**：工作目录是主文件夹（委派的 worktree 标签例外），其余文件夹每次启动时由 `Orchestrator.extraDirs` 取：Claude Code `--add-dir`、
   Codex app-server 每轮 `sandboxPolicy.writableRoots`（exec 回退用 `-c sandbox_workspace_write.writable_roots`）、Gemini `--include-directories`、
-  其余 ACP agent声明 `sessionCapabilities.additionalDirectories` 时在 `session/new` / `session/load` 里带上；Nomi 的系统沙箱也把它们加进可写目录。
+  其余 ACP 助手声明 `sessionCapabilities.additionalDirectories` 时在 `session/new` / `session/load` 里带上；Nomi 的系统沙箱也把它们加进可写目录。
   项目改了（`Store.OnChange` → `Orchestrator.ProjectChanged`）：空闲标签断开常驻进程，下一轮按新的文件夹重启接着原会话；主文件夹换了的换工作目录、带上前文。
 - **右栏**：视图把项目的全部文件夹（工作目录在前）传给 `SessionChangesPanel` / 中栏 Diff / 全屏审查 / `@` 路径补全，每个文件夹照常调
   `harness.workspaceList` / `harness.gitDiff`（内核按项目文件夹认目录）。「改动」每个文件夹挂一个 `RepoGitSection`，按 `gitDiff` 返回的
@@ -127,7 +127,14 @@ ACP agent的权限能力由清单推出（`shared.AcpPermissions`），不在 Go
 自己的启动参数或会话模式（ACP 的 `session/set_mode`）。需要确认的工具调用进编排器的权限队列（`permissionqueue.go`），
 视图里回答；回答可以是多选项（允许一次 / 本会话 / 拒绝）。
 
-结构化提问不进权限队列，走 `internal/core/askuser` 的问题卡（对话输入栏上方，10 分钟超时）：Claude Code 的
+### 后台委派的自动档
+
+- `delegate_to_cli` 创建的后台 CLI 任务统一以 Nomi 的 `auto` 为源档位，不读取 Nomi 当前标签的手动档位，也不因为任务没有前台用户而改成 `acceptEdits` 或 `bypass`。
+- 委派入口调用 `EffectiveMode(cli, "auto")`，把源档位映射成目标 CLI 的有效档位。Claude 保持 `auto` 并下发 `--permission-mode auto`，Codex 使用 `workspace-write`、`on-request` 与 `auto_review`，ACP 和其他 CLI 使用各自清单声明的原生自动模式。没有独立 `auto` 的 CLI 只能使用清单声明的降级档位，例如 Gemini / dsh 的 `acceptEdits` 和 MiniMax 的 `plan`。
+- 任务获准后，普通工具调用不应等待用户逐项审批。系统沙箱、工作区守卫、凭据隔离以及破坏性或对外动作的宿主保护继续生效，必要时可以暂停任务请求处理。自动档位的语义不等于 `bypass`。
+- CLI 原生自动档不可用时，编排器必须使用清单声明的有效映射或明确失败，不能静默改成手动确认档位。
+
+结构化提问不进权限队列，走 `internal/core/chat/askuser` 的问题卡（对话输入栏上方，10 分钟超时）：Claude Code 的
 `AskUserQuestion`、Codex app-server 的 `item/tool/requestUserInput`、Codex 的表单式 `mcpServer/elicitation/request`，
 以及 ACP 的 `elicitation/create`（握手时广告 `elicitation.form`）。回答、跳过、取消、超时按各协议的结果写回。
 Codex 把 MCP 工具审批包成 elicitation 时（`codex_approval_kind: mcp_tool_call`）仍走允许 / 拒绝；URL elicitation 直接取消。
@@ -152,6 +159,8 @@ Codex 的 exec 回退没有来回通道。Nomi 自己连上的 MCP 不广告 eli
 - 接手：只有委派正在跑时用户发消息才算接手（打断 Nomi 的这一轮，`delegation.takenOver`）；空闲时发消息就是接着对话，不标接手。
 - 回报：`TabFinished.Origin` 记这一轮是谁发起的（`user` / `sandbox` / 程序）。用户自己发的、沙箱授权后续跑的轮次，
   `coding_wiring.go` 交给 `delegate.ReportFollowUp`，经 `delegate.completed`（`followUp: true`）回到来源对话；委派自己的轮次由 `finalize` 回报。
+- **上下文 MCP 桥接（`--context-mcp` / `nomi-context`）**：独立于桌面操作桥之外，为非独占交互的 CLI 标签与托管主对话按独立端口 token 注入 `nomi-context` MCP 服务器，公开 `memory_search`、`memory_remember`（内置秘密模式拦截）与 `kb_search`（经桌面外发策略审校与外部内容读标记）。在 `memory` / `knowledge` 面板可独立开关 CLI 共享；只读 / `plan` / `deny` 模式下动态隐藏写操作 `memory_remember` 且不改变进程启动配置指纹。
+- **自适应 CoW Worktree 与非侵入检查点**：单一写入者在原仓原地执行并通过 `InPlaceTracker` 原子锁防竞争；检测到其他 CLI 标签、活跃写入中的托管主对话或运行中的 CLI 后台任务（排除调用方自身）并发写同一仓库时自动升级为独立 worktree 并按平台零拷贝克隆 gitignored 依赖目录。用户轮次发送前（非只读模式）经 `internal/core/coding/shadowgit` 在独立 `GIT_DIR` 记录工作区检查点，对话消息操作栏支持预览差异并经确认回滚（保留 `.gitignore` 私有文件且校验防符号链接逃逸）。
 
 ## 本机保护
 
@@ -160,5 +169,5 @@ Codex 的 exec 回退没有来回通道。Nomi 自己连上的 MCP 不广告 eli
 ## 测试
 
 - 假 CLI 在仓库根 `scripts/mock-cli/mock-<cli>.mjs`。`NOMI_USE_MOCK_CLI=1` 时 `cli.MockCliBin` 从当前目录往上找 `scripts/mock-cli`（`pnpm dev` 的工作目录是 `apps/desktop-go` 也能找到），用它代替真实 CLI。文件不在就当没安装。
-- 编排器、驱动、插件的单测都在各自包里（`go test ./internal/core/cli/... ./internal/clisdk/... ./internal/cliplugins/...`）。
+- 编排器、驱动、插件的单测都在各自包里（`go test ./internal/core/coding/cli/... ./internal/clisdk/... ./internal/cliplugins/...`）。
   起子进程的用例按条件等（带说明的超时），不数轮询次数。

@@ -129,8 +129,8 @@
         "@id": "https://withnomi.app/#website"
       },
       "articleSection": "Nomi",
-      "dateModified": "2026-11-25",
-      "wordCount": 598
+      "dateModified": "2026-12-23",
+      "wordCount": 602
     }
   ]
 }</script>
@@ -188,11 +188,11 @@
 <p>开启「知识库问答」后，Nomi 先检索相关片段，再让当前模型基于它们回答，用你提问的语言回答。正文里的 <code>[1]</code>、<code>[2]</code> 是可点击的引用：可以预览片段、打开文件或在文件夹中显示。「每次引用片段数」决定附给模型多少段，越多越全面，也越占上下文。</p>
 <p>「检索测试」标签里可以输入问题，看看能检索到哪些片段。</p>
 <h2 id="检索效果"><a class="anchor" href="#检索效果" aria-hidden="true" tabindex="-1">#</a>检索效果</h2>
-<ul><li>默认用完全本地的关键词检索（BM25），对中文也有不错的效果，不需要额外配置。</li><li>「向量与重排」里可以接入向量模型（推荐本机 Ollama 的 <code>nomic-embed-text</code> 或 <code>bge-m3</code>）和支持 <code>/rerank</code> 接口的重排服务，进一步提高相关性。服务从「设置 → 模型与 Agents」里已添加的供应商中选。</li><li>使用云端向量 / 重排服务前要单独同意发送文件片段；开启「仅本地模型可读文件」时一律不发送。</li></ul>
+<ul><li>默认用完全本地的关键词检索（BM25），对中文也有不错的效果，不需要额外配置。</li><li>「向量与重排」里可以接入向量模型（推荐本机 Ollama 的 <code>nomic-embed-text</code> 或 <code>bge-m3</code>）和支持 <code>/rerank</code> 接口的重排服务，进一步提高相关性。服务从「设置 → 模型与供应商」里已添加的供应商中选。</li><li>使用云端向量 / 重排服务前要单独同意发送文件片段；开启「仅本地模型可读文件」时一律不发送。</li></ul>
 <h2 id="更新索引"><a class="anchor" href="#更新索引" aria-hidden="true" tabindex="-1">#</a>更新索引</h2>
 <p>增量更新：启动后约 20 秒以及之后每 30 分钟自动检查一次，也可以随时点「更新索引」或「全部重建」。</p>
 <h2 id="实现"><a class="anchor" href="#实现" aria-hidden="true" tabindex="-1">#</a>实现</h2>
-<ul><li>内核：<code>apps/desktop-go/internal/core/knowledge</code>（检索为 BM25 + 可选向量的融合排序），文件解析 <code>internal/core/desktop/parse</code>；数据保存在 <code>userData/knowledge</code>。</li><li>AI 工具 <code>kb_search</code> 可以在对话中只读检索知识库。</li><li>视图：<code>packages/ai-chat/src/components/KnowledgePanel</code>。</li></ul>
+<ul><li>内核：<code>apps/desktop-go/internal/core/intelligence/knowledge</code>（检索为 BM25 + 可选向量的融合排序），文件解析 <code>internal/core/workspace/desktop/parse</code>；数据保存在 <code>userData/knowledge</code>。</li><li>AI 工具 <code>kb_search</code> 可以在对话中只读检索知识库。</li><li>视图：<code>packages/ai-chat/src/components/KnowledgePanel</code>。</li></ul>
         </div>
         <p class="docs-edit"><a href="https://github.com/Cookieboty/nomi/edit/main/docs/features/knowledge-base.md" rel="noopener">在 GitHub 上编辑此页</a></p>
         <nav class="docs-pager" aria-label="上一篇 / 下一篇"><a class="prev" href="chat.html"><small>← 上一篇</small><span>AI 对话</span></a><a class="next" href="memory.html"><small>下一篇 →</small><span>长期记忆</span></a></nav>

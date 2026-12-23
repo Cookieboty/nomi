@@ -18,7 +18,7 @@
 ## 检索效果
 
 - 默认用完全本地的关键词检索（BM25），对中文也有不错的效果，不需要额外配置。
-- 「向量与重排」里可以接入向量模型（推荐本机 Ollama 的 `nomic-embed-text` 或 `bge-m3`）和支持 `/rerank` 接口的重排服务，进一步提高相关性。服务从「设置 → 模型与 Agents」里已添加的供应商中选。
+- 「向量与重排」里可以接入向量模型（推荐本机 Ollama 的 `nomic-embed-text` 或 `bge-m3`）和支持 `/rerank` 接口的重排服务，进一步提高相关性。服务从「设置 → 模型与供应商」里已添加的供应商中选。
 - 使用云端向量 / 重排服务前要单独同意发送文件片段；开启「仅本地模型可读文件」时一律不发送。
 
 ## 更新索引
@@ -27,6 +27,6 @@
 
 ## 实现
 
-- 内核：`apps/desktop-go/internal/core/knowledge`（检索为 BM25 + 可选向量的融合排序），文件解析 `internal/core/desktop/parse`；数据保存在 `userData/knowledge`。
+- 内核：`apps/desktop-go/internal/core/intelligence/knowledge`（检索为 BM25 + 可选向量的融合排序），文件解析 `internal/core/workspace/desktop/parse`；数据保存在 `userData/knowledge`。
 - AI 工具 `kb_search` 可以在对话中只读检索知识库。
 - 视图：`packages/ai-chat/src/components/KnowledgePanel`。
