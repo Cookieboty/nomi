@@ -13,7 +13,7 @@ Every AI capability, working for you.
 通过本地网关接入官方、第三方或本地模型。无需注册 Nomi 账号，保留 CLI 原有的全局配置。
 
 macOS · Windows · Linux · iOS / Android 手机端\
-Go + Wails · macOS Apple 芯片安装包约 25 MB · MIT · [源代码](https://github.com/Cookieboty/nomi)
+Go + Wails · macOS Apple 芯片安装包约 30 MB · MIT · [源代码](https://github.com/Cookieboty/nomi)
 
 [![GitHub stars](https://img.shields.io/github/stars/Cookieboty/nomi?style=flat&logo=github)](https://github.com/Cookieboty/nomi/stargazers)
 [![下载次数](https://img.shields.io/endpoint?url=https%3A%2F%2Fraw.githubusercontent.com%2FCookieboty%2Fnomi%2Fbadges%2Fdownloads.json&style=flat)](https://github.com/Cookieboty/nomi/releases)
