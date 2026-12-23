@@ -13,7 +13,7 @@ Let agents in a **swarm** work in isolated Git worktrees and review each other's
 Connect official, third-party, or local models through one gateway. No Nomi account or global CLI configuration changes required.
 
 macOS · Windows · Linux · iOS / Android companion\
-Go + Wails · ~25 MB macOS installer for Apple silicon · MIT · [Source](https://github.com/Cookieboty/nomi)
+Go + Wails · ~30 MB macOS installer for Apple silicon · MIT · [Source](https://github.com/Cookieboty/nomi)
 
 [![GitHub stars](https://img.shields.io/github/stars/Cookieboty/nomi?style=flat&logo=github)](https://github.com/Cookieboty/nomi/stargazers)
 [![Downloads](https://img.shields.io/endpoint?url=https%3A%2F%2Fraw.githubusercontent.com%2FCookieboty%2Fnomi%2Fbadges%2Fdownloads.json&style=flat)](https://github.com/Cookieboty/nomi/releases)
