@@ -333,6 +333,40 @@ func dashscopeParseAsyncImages(body any, i GenInput) Parse {
 	return Parse{Kind: "images", Images: []Image{}}
 }
 
+// dashscopeWan26ImageTextOnly：wan2.6-image 且没有参考图。
+// 官方：enable_interleave 默认 false 是图像编辑模式，必须给 1～4 张输入图；纯文生图要 enable_interleave=true。
+// 同步接口在 enable_interleave=true 时只支持流式（X-DashScope-Sse + parameters.stream），异步接口不需要流式。
+func dashscopeWan26ImageTextOnly(i GenInput) bool {
+	b := strings.ToLower(strings.TrimSpace(i.Model))
+	b = b[strings.LastIndex(b, "/")+1:]
+	return b == "wan2.6-image" && len(i.Refs) == 0
+}
+
+// dashWan26ImageInterleaveSize：图文混排模式指定像素时总像素须在 [768*768, 1280*1280]，用官方推荐尺寸。
+var dashWan26ImageInterleaveSize = map[string]string{
+	"1:1": "1280*1280", "3:2": "1200*800", "2:3": "800*1200", "4:3": "1280*960", "3:4": "960*1280",
+	"16:9": "1280*720", "9:16": "720*1280",
+}
+
+// dashscopeWan26ImageInterleaveAsync：wan2.6-image 纯文生图走异步 image-generation，
+// enable_interleave=true、n=1（该模式下 n 必须为 1），不带 stream / SSE。
+// 结果由 /api/v1/tasks/{task_id} 轮询，成功时图片在 output.choices[].message.content[].image。
+func dashscopeWan26ImageInterleaveAsync(i GenInput) HTTPRequest {
+	params := map[string]any{"n": 1, "enable_interleave": true}
+	if s := dashWan26ImageInterleaveSize[i.Aspect]; s != "" {
+		params["size"] = s
+	}
+	return HTTPRequest{Method: "POST", URL: trimSlash(i.BaseURL) + "/api/v1/services/aigc/image-generation/generation",
+		Headers: map[string]string{"X-DashScope-Async": "enable"},
+		Body: map[string]any{
+			"model": i.Model,
+			"input": map[string]any{
+				"messages": []any{map[string]any{"role": "user", "content": dashscopeMultimodalContent(i)}},
+			},
+			"parameters": params,
+		}}
+}
+
 // DashScope：旧版异步文生图（wan2.5 及更早、无版本号的 qwen-image）
 var DashScope = &Adapter{
 	ID: "dashscope-async", Auth: AuthBearer, TimeoutMs: 180_000,
@@ -352,6 +386,9 @@ var DashScope = &Adapter{
 var DashScopeMultimodal = &Adapter{
 	ID: "dashscope-multimodal", Auth: AuthBearer, Edit: true, TimeoutMs: 180_000,
 	Build: func(i GenInput) HTTPRequest {
+		if dashscopeWan26ImageTextOnly(i) {
+			return dashscopeWan26ImageInterleaveAsync(i)
+		}
 		params := map[string]any{"n": 1}
 		if s := dashscopeMultimodalSize(i.Model, i.Aspect); s != "" {
 			params["size"] = s

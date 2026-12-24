@@ -7,6 +7,7 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+	"time"
 )
 
 const (
@@ -192,6 +193,36 @@ func serve(w http.ResponseWriter, file string, mime func(string) string) {
 // ServeChatAsset：registerChatAssetProtocol 的处理体；rawURL 为原始 chat-asset:// 地址
 func ServeChatAsset(w http.ResponseWriter, root, presetFile, rawURL string) {
 	serve(w, ResolveChatAssetURL(root, rawURL, presetFile), ChatAssetMimeFor)
+}
+
+// ServeChatAssetRequest：同 ServeChatAsset，但视频文件（.mp4/.webm/.mov）支持 HTTP Range，便于拖动进度。
+// 图片仍整读返回，行为不变。路径校验与 ServeChatAsset 相同。
+func ServeChatAssetRequest(w http.ResponseWriter, r *http.Request, root, presetFile, rawURL string) {
+	file := ResolveChatAssetURL(root, rawURL, presetFile)
+	if r == nil || file == "" {
+		serve(w, file, ChatAssetMimeFor)
+		return
+	}
+	if _, ok := videoMime[strings.ToLower(extname(file))]; !ok {
+		serve(w, file, ChatAssetMimeFor)
+		return
+	}
+	f, err := os.Open(file)
+	if err != nil {
+		serve(w, "", ChatAssetMimeFor)
+		return
+	}
+	defer f.Close()
+	st, err := f.Stat()
+	if err != nil || st.IsDir() {
+		serve(w, "", ChatAssetMimeFor)
+		return
+	}
+	h := w.Header()
+	h.Set("Content-Type", ChatAssetMimeFor(file))
+	h.Set("Access-Control-Allow-Origin", "*")
+	h.Set("Cache-Control", "no-store")
+	http.ServeContent(w, r, file, time.Time{}, f)
 }
 
 // ServeCharacterPack：registerCharacterPackProtocol 的处理体

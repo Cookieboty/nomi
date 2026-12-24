@@ -18,12 +18,23 @@ func TestDashScopeMultimodalSizeFollowsModelCapability(t *testing.T) {
 			}
 		}
 	}
-	// wan2.6-image / wan2.7-image(-pro) / qwen-image-2.x / 3.0 接受原来的尺寸
-	for _, model := range []string{"wan2.6-image", "wan2.7-image", "wan2.7-image-pro", "qwen-image-2.0", "qwen-image-3.0"} {
+	// wan2.7-image(-pro) / qwen-image-2.x / 3.0 接受原来的尺寸
+	for _, model := range []string{"wan2.7-image", "wan2.7-image-pro", "qwen-image-2.0", "qwen-image-3.0"} {
 		for aspect, w := range dashSize {
 			if s, ok := mmSize(model, aspect); !ok || s != w {
 				t.Errorf("%s %s: got %q, want %q", model, aspect, s, w)
 			}
+		}
+	}
+	// wan2.6-image 带参考图（编辑模式）仍用原来的尺寸；纯文生图（图文混排）用官方推荐尺寸
+	ref := []Ref{{Mime: "image/png", B64: "PNG"}}
+	for aspect, w := range dashSize {
+		b := DashScopeMultimodal.Build(GenInput{BaseURL: "https://dashscope.aliyuncs.com", Model: "wan2.6-image", Prompt: "edit", Aspect: aspect, Refs: ref})
+		if s := str(obj(b.Body["parameters"])["size"]); s != w {
+			t.Errorf("wan2.6-image edit %s: got %q, want %q", aspect, s, w)
+		}
+		if s, ok := mmSize("wan2.6-image", aspect); !ok || s != dashWan26ImageInterleaveSize[aspect] {
+			t.Errorf("wan2.6-image t2i %s: got %q, want %q", aspect, s, dashWan26ImageInterleaveSize[aspect])
 		}
 	}
 	// auto / 省略：不传 size

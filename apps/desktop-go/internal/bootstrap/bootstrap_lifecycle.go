@@ -103,7 +103,7 @@ func (a *bootstrapApp) runLifecycle() error {
 			if a.bundle.Conversations.Assets().ServeRequest(w, req, u) {
 				return
 			}
-			assetproto.ServeChatAsset(w, filepath.Join(a.userData, "chat"), chatBgPresetFile(), u)
+			assetproto.ServeChatAssetRequest(w, req, filepath.Join(a.userData, "chat"), chatBgPresetFile(), u)
 		},
 		// registerCharacterPackProtocol(protocol, () => this.resolved.root)
 		assetproto.CharacterPackScheme: func(w http.ResponseWriter, _ *http.Request, u string) {
