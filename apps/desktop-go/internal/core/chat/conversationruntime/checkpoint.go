@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"sort"
+	"strings"
 )
 
 const CheckpointVersion = 1
@@ -352,7 +353,11 @@ func restoreCheckpoint(in Checkpoint, restart bool) (*Session, error) {
 				cancel()
 				c.active = &activeAttempt{token: AttemptToken{ConversationID: c.id, AttemptID: "interrupted-work", Generation: cp.Generation}, ctx: ctx, cancel: cancel, gate: make(chan struct{}, 1), target: c.target, caps: c.caps.clone(), approvals: map[string]bool{}, approvalDetails: map[string]ApprovalInfo{}}
 			}
-			c.active.phase, c.active.detail = PhaseUncertain, "restart interrupted send or background work; no automatic replay"
+			keepDetail := c.active.phase == PhaseUncertain && strings.TrimSpace(c.active.detail) != ""
+			c.active.phase = PhaseUncertain
+			if !keepDetail {
+				c.active.detail = "restart interrupted send or background work; no automatic replay"
+			}
 			c.work = Activity{}
 			c.invalidateBindingLocked(c.active)
 		} else if switchInterrupted {

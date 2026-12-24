@@ -61,6 +61,7 @@ type govState struct {
 	thawedAt        map[string]time.Time
 	prevUsage       map[string]prevSample
 	overLimitStreak map[string]int
+	trimHistory     map[string][]time.Time
 	hasActiveUnits  bool
 	nearLimit       bool
 	bootCrashLoop   bool
@@ -440,6 +441,57 @@ func (s *Service) abortUnit(u ManagedUnit, pids []int, reason AbortReason) bool 
 	return false
 }
 
+func (s *Service) canTrimLocked(key string, now time.Time) bool {
+	hist := s.gov.trimHistory[key]
+	if len(hist) == 0 {
+		return true
+	}
+	cutoff := now.Add(-trimWindow)
+	kept := hist[:0]
+	for _, ts := range hist {
+		if !ts.Before(cutoff) {
+			kept = append(kept, ts)
+		}
+	}
+	if len(kept) == 0 {
+		delete(s.gov.trimHistory, key)
+		return true
+	}
+	s.gov.trimHistory[key] = kept
+	if len(kept) >= maxTrimsPerWindow {
+		return false
+	}
+	if now.Sub(kept[len(kept)-1]) < trimMinCooldown {
+		return false
+	}
+	return true
+}
+
+func (s *Service) shouldTryTrimLocked(now time.Time, sm unitSample, reason AbortReason, limit float64) bool {
+	if s.d.TrimUnit == nil {
+		return false
+	}
+	if sm.unit.Kind != "mainchat" && sm.unit.Kind != "tab" {
+		return false
+	}
+	if reason.Code == "frozen_escalation" || reason.Code == "total_budget" {
+		return false
+	}
+	if len(sm.descendantPids) == 0 {
+		return false
+	}
+	if sm.descendantBytes < sm.bytes*0.5 {
+		return false
+	}
+	if limit > 0 && sm.protectedBytes >= limit*0.75 {
+		return false
+	}
+	if limit > 0 && (sm.bytes-sm.descendantBytes) >= limit*0.85 {
+		return false
+	}
+	return s.canTrimLocked(sm.unit.key(), now)
+}
+
 func (s *Service) abortRunaway(now time.Time, level string, emergency bool, units []ManagedUnit) bool {
 	if s.d.AbortUnit == nil && s.d.AbortTab == nil && s.d.AbortTabWithPids == nil {
 		return false
@@ -498,7 +550,17 @@ func (s *Service) abortRunaway(now time.Time, level string, emergency bool, unit
 		if limit > 0 && used >= limit*0.75 {
 			nearLimit = true
 		}
-		samples = append(samples, unitSample{unit: u, pids: pids, bytes: used, topProcs: topProcs})
+		protPids, descPids, protBytes, descBytes := classifyUnitProcesses(table, u, pids, s.d.SelfPid)
+		samples = append(samples, unitSample{
+			unit:            u,
+			pids:            pids,
+			bytes:           used,
+			topProcs:        topProcs,
+			protectedPids:   protPids,
+			descendantPids:  descPids,
+			protectedBytes:  protBytes,
+			descendantBytes: descBytes,
+		})
 	}
 
 	type candidate struct {
@@ -524,6 +586,23 @@ func (s *Service) abortRunaway(now time.Time, level string, emergency bool, unit
 	for k := range s.gov.overLimitStreak {
 		if !liveKeys[k] {
 			delete(s.gov.overLimitStreak, k)
+		}
+	}
+	cutoff := now.Add(-trimWindow)
+	for k, hist := range s.gov.trimHistory {
+		if liveKeys[k] {
+			continue
+		}
+		kept := hist[:0]
+		for _, ts := range hist {
+			if !ts.Before(cutoff) {
+				kept = append(kept, ts)
+			}
+		}
+		if len(kept) == 0 {
+			delete(s.gov.trimHistory, k)
+		} else {
+			s.gov.trimHistory[k] = kept
 		}
 	}
 	for _, sm := range samples {
@@ -633,6 +712,33 @@ func (s *Service) abortRunaway(now time.Time, level string, emergency bool, unit
 	for _, c := range toAbort {
 		if abortedCount >= maxAbortsPerCycle {
 			break
+		}
+		key := c.sample.unit.key()
+		s.mu.Lock()
+		tryTrim := s.shouldTryTrimLocked(now, c.sample, c.reason, limit)
+		s.mu.Unlock()
+		if tryTrim && s.d.TrimUnit(c.sample.unit, c.sample.descendantPids, c.reason) {
+			s.mu.Lock()
+			if s.gov.trimHistory == nil {
+				s.gov.trimHistory = map[string][]time.Time{}
+			}
+			s.gov.trimHistory[key] = append(s.gov.trimHistory[key], now)
+			delete(s.gov.overLimitStreak, key)
+			delete(s.gov.prevUsage, key)
+			s.mu.Unlock()
+			s.emitMemoryEvent(level, "trim_"+c.reason.Code, map[string]any{
+				"kind":            c.sample.unit.Kind,
+				"id":              c.sample.unit.ID,
+				"title":           c.sample.unit.Title,
+				"usedBytes":       c.sample.bytes,
+				"descendantBytes": c.sample.descendantBytes,
+				"protectedBytes":  c.sample.protectedBytes,
+				"limitBytes":      limit,
+				"killedPids":      c.sample.descendantPids,
+				"topProcs":        c.sample.topProcs,
+			})
+			abortedCount++
+			continue
 		}
 		if s.abortUnit(c.sample.unit, c.sample.pids, c.reason) {
 			abortedCount++

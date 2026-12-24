@@ -54,6 +54,9 @@ type Deps struct {
 	AbortTab               func(tabID string) bool
 	AbortTabWithPids       func(tabID string, pids []int) bool
 	ManagedUnits           func() []ManagedUnit
+	// TrimUnit：第一层内存止血——仅终止超限单元的非根高内存子孙进程（保留 CLI 主进程继续完成任务）。
+	// 返回 true 表示已成功清理子进程，不再对整棵进程树执行 AbortUnit。
+	TrimUnit               func(u ManagedUnit, descendantPids []int, reason AbortReason) bool
 	AbortUnit              func(u ManagedUnit, pids []int, reason AbortReason) bool
 	TabMemoryLimitBytes    func() float64
 	TotalMemoryBudgetBytes func() float64

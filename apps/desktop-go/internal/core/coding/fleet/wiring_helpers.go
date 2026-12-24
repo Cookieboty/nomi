@@ -3,6 +3,7 @@ package fleet
 import (
 	"fmt"
 	"sort"
+	"strings"
 
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/i18n"
 	util "github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/jsutil"
@@ -62,6 +63,38 @@ func FormatAbortMessage(u ManagedUnit, r AbortReason) string {
 		return i18n.T("electron.common.cli-aborted-memory-budget", title, FormatBytes(r.TotalBytes), FormatBytes(r.BudgetBytes))
 	}
 	return i18n.T("electron.common.cli-aborted-memory-limit", title, FormatBytes(r.UsedBytes), FormatBytes(r.LimitBytes))
+}
+
+// FormatTopProcs 将 Top 进程摘要拼接为简短字符串。
+func FormatTopProcs(top []string) string {
+	if len(top) == 0 {
+		return "unknown"
+	}
+	return strings.Join(top, ", ")
+}
+
+// FormatTrimNotice 生成第一层精准清理子进程时的前端轻提示文案。
+func FormatTrimNotice(r AbortReason) string {
+	return i18n.T("electron.common.cli-trimmed-memory-notice", FormatBytes(r.UsedBytes), FormatBytes(r.LimitBytes))
+}
+
+// FormatTrimSteerMessage 生成第一层精准清理后注入给 CLI 的内存保护 steer 提示。
+func FormatTrimSteerMessage(r AbortReason) string {
+	return i18n.T("electron.common.cli-trimmed-memory-steer", FormatBytes(r.UsedBytes), FormatBytes(r.LimitBytes), FormatTopProcs(r.TopProcs))
+}
+
+// FormatMemoryContinuePrompt 生成第二层整树强杀后的自动续跑提示词。
+func FormatMemoryContinuePrompt(attempt, maxAttempts int, r AbortReason) string {
+	return i18n.T("electron.common.cli-memory-continue-prompt", attempt, maxAttempts, FormatBytes(r.UsedBytes), FormatBytes(r.LimitBytes), FormatTopProcs(r.TopProcs))
+}
+
+// FormatAbortExhaustedMessage 生成达到自动续跑上限后的强杀提示文案。
+func FormatAbortExhaustedMessage(u ManagedUnit, r AbortReason) string {
+	title := u.Title
+	if title == "" {
+		title = u.Kind
+	}
+	return i18n.T("electron.common.cli-aborted-memory-limit-exhausted", title, FormatBytes(r.UsedBytes), FormatBytes(r.LimitBytes), FormatTopProcs(r.TopProcs))
 }
 
 // ExternalFromAgentState 将 agent 监视状态转为外部会话列表（仅限 file 来源）。

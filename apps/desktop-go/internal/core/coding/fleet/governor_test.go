@@ -729,3 +729,172 @@ func TestGovernorTotalBudgetRequiresDistinctSample(t *testing.T) {
 		t.Fatalf("stale cached sample must not re-trigger total_budget abort, got %d", aborts)
 	}
 }
+
+func TestGovernorTrimsRunawayDescendantsBeforeAborting(t *testing.T) {
+	const gib = 1024.0 * 1024 * 1024
+	now := time.Now()
+	h := &govHarness{now: now, pressure: agents.PressureWarn}
+	var trimmedPids []int
+	aborts := 0
+	s := New(Deps{
+		SelfPid:  100,
+		TotalMem: func() float64 { return 16 * gib },
+		Now:      func() time.Time { return h.now },
+		ReadProcs: func() *agents.ProcTable {
+			pt := agents.NewProcTable([]agents.RawProc{
+				{Pid: 100, Ppid: 1, Pgid: 100, RSS: 200 * mb, Name: "Nomi"},
+				{Pid: 300, Ppid: 100, Pgid: 300, RSS: 100 * mb, Name: "codex"},
+				{Pid: 301, Ppid: 300, Pgid: 300, RSS: 12 * gib, Name: "vitest"},
+			})
+			pt.At = h.now
+			return pt
+		},
+		ManagedUnits: func() []ManagedUnit {
+			return []ManagedUnit{{Kind: "mainchat", ID: "conv-trim", Title: "codex", RootPids: []int{300}, Origin: "chat"}}
+		},
+		Pressure: func() agents.MemPressure { return agents.MemPressure{Level: h.pressure, AvailablePercent: 10} },
+		TrimUnit: func(u ManagedUnit, desc []int, r AbortReason) bool {
+			trimmedPids = append([]int(nil), desc...)
+			return true
+		},
+		AbortUnit: func(u ManagedUnit, pids []int, r AbortReason) bool {
+			aborts++
+			return true
+		},
+		TabMemoryLimitBytes: func() float64 { return 8 * gib },
+		SettingsPath:        filepath.Join(t.TempDir(), "fleet.json"),
+	})
+
+	h.step(s, time.Second)
+	h.step(s, 2*time.Second)
+	if aborts != 0 {
+		t.Fatalf("expected TrimUnit instead of AbortUnit, got %d aborts", aborts)
+	}
+	if len(trimmedPids) != 1 || trimmedPids[0] != 301 {
+		t.Fatalf("expected only descendant pid 301 trimmed, got %v", trimmedPids)
+	}
+}
+
+func TestGovernorEscalatesToAbortOnTrimCooldownAndQuota(t *testing.T) {
+	const gib = 1024.0 * 1024 * 1024
+	now := time.Now()
+	h := &govHarness{now: now, pressure: agents.PressureWarn}
+	trims, aborts := 0, 0
+	s := New(Deps{
+		SelfPid:  100,
+		TotalMem: func() float64 { return 16 * gib },
+		Now:      func() time.Time { return h.now },
+		ReadProcs: func() *agents.ProcTable {
+			pt := agents.NewProcTable([]agents.RawProc{
+				{Pid: 100, Ppid: 1, Pgid: 100, RSS: 200 * mb, Name: "Nomi"},
+				{Pid: 300, Ppid: 100, Pgid: 300, RSS: 100 * mb, Name: "codex"},
+				{Pid: 301, Ppid: 300, Pgid: 300, RSS: 10 * gib, Name: "vitest"},
+			})
+			pt.At = h.now
+			return pt
+		},
+		ManagedUnits: func() []ManagedUnit {
+			return []ManagedUnit{{Kind: "mainchat", ID: "conv-quota", Title: "codex", RootPids: []int{300}, Origin: "chat"}}
+		},
+		Pressure:            func() agents.MemPressure { return agents.MemPressure{Level: h.pressure, AvailablePercent: 10} },
+		TrimUnit:            func(_ ManagedUnit, _ []int, _ AbortReason) bool { trims++; return true },
+		AbortUnit:           func(_ ManagedUnit, _ []int, _ AbortReason) bool { aborts++; return true },
+		TabMemoryLimitBytes: func() float64 { return 8 * gib },
+		SettingsPath:        filepath.Join(t.TempDir(), "fleet.json"),
+	})
+
+	// 第 1 次：连续两次超限触发 trim（并清零 streak）
+	h.step(s, time.Second)
+	if trims != 0 || aborts != 0 {
+		t.Fatalf("first sample should only increment streak: trims=%d aborts=%d", trims, aborts)
+	}
+	h.step(s, 2*time.Second)
+	if trims != 1 || aborts != 0 {
+		t.Fatalf("step 1: trims=%d aborts=%d, want 1/0", trims, aborts)
+	}
+	// 冷却期（< 15s）内再次连续两次超限：升级为 abort（streak 仍保持 >= 2）
+	h.step(s, 2*time.Second)
+	h.step(s, 2*time.Second)
+	if trims != 1 || aborts != 1 {
+		t.Fatalf("within cooldown: trims=%d aborts=%d, want 1/1", trims, aborts)
+	}
+
+	// 跨过冷却期做第 2、第 3 次 trim；第 4 次超过 10 分钟窗口配额（3 次）直接升级为 abort
+	h.step(s, trimMinCooldown+time.Second)
+	if trims != 2 || aborts != 1 {
+		t.Fatalf("trim 2: trims=%d aborts=%d, want 2/1", trims, aborts)
+	}
+	h.step(s, trimMinCooldown+time.Second)
+	h.step(s, 2*time.Second)
+	if trims != 3 || aborts != 1 {
+		t.Fatalf("trim 3: trims=%d aborts=%d, want 3/1", trims, aborts)
+	}
+	h.step(s, trimMinCooldown+time.Second)
+	h.step(s, 2*time.Second)
+	if trims != 3 || aborts != 2 {
+		t.Fatalf("quota exhausted: trims=%d aborts=%d, want 3/2", trims, aborts)
+	}
+}
+
+func TestGovernorAbortsDirectlyWhenRootConsumesMemory(t *testing.T) {
+	const gib = 1024.0 * 1024 * 1024
+	now := time.Now()
+	h := &govHarness{now: now, pressure: agents.PressureWarn}
+	trims, aborts := 0, 0
+	s := New(Deps{
+		SelfPid:  100,
+		TotalMem: func() float64 { return 16 * gib },
+		Now:      func() time.Time { return h.now },
+		ReadProcs: func() *agents.ProcTable {
+			pt := agents.NewProcTable([]agents.RawProc{
+				{Pid: 100, Ppid: 1, Pgid: 100, RSS: 200 * mb, Name: "Nomi"},
+				{Pid: 300, Ppid: 100, Pgid: 300, RSS: 7 * gib, Name: "codex"},
+				{Pid: 301, Ppid: 300, Pgid: 300, RSS: 2 * gib, Name: "vitest"},
+			})
+			pt.At = h.now
+			return pt
+		},
+		ManagedUnits: func() []ManagedUnit {
+			return []ManagedUnit{{Kind: "mainchat", ID: "conv-root", Title: "codex", RootPids: []int{300}, Origin: "chat"}}
+		},
+		Pressure:            func() agents.MemPressure { return agents.MemPressure{Level: h.pressure, AvailablePercent: 10} },
+		TrimUnit:            func(_ ManagedUnit, _ []int, _ AbortReason) bool { trims++; return true },
+		AbortUnit:           func(_ ManagedUnit, _ []int, _ AbortReason) bool { aborts++; return true },
+		TabMemoryLimitBytes: func() float64 { return 8 * gib },
+		SettingsPath:        filepath.Join(t.TempDir(), "fleet.json"),
+	})
+
+	h.step(s, time.Second)
+	h.step(s, 2*time.Second)
+	if trims != 0 || aborts != 1 {
+		t.Fatalf("root consuming >=75%% limit must skip trim and abort directly: trims=%d aborts=%d", trims, aborts)
+	}
+}
+
+func TestClassifyUnitProcessesProtectsSandboxWrapperAndMcpHelper(t *testing.T) {
+	const gib = 1024.0 * 1024 * 1024
+	pt := agents.NewProcTable([]agents.RawProc{
+		{Pid: 100, Ppid: 1, Pgid: 100, RSS: 200 * mb, Name: "Nomi", Cmd: "/Applications/Nomi.app/Contents/MacOS/Nomi"},
+		{Pid: 200, Ppid: 100, Pgid: 200, RSS: 10 * mb, Name: "sandbox-exec", Cmd: "sandbox-exec -f p.sb claude"},
+		{Pid: 201, Ppid: 200, Pgid: 200, RSS: 250 * mb, Name: "claude", Cmd: "claude -p"},
+		{Pid: 202, Ppid: 201, Pgid: 200, RSS: 60 * mb, Name: "Nomi", Cmd: "/Applications/Nomi.app/Contents/MacOS/Nomi --context-mcp /tmp/x.json"},
+		{Pid: 203, Ppid: 201, Pgid: 200, RSS: 10 * mb, Name: "zsh", Cmd: "zsh -c pnpm test"},
+		{Pid: 204, Ppid: 203, Pgid: 200, RSS: 9 * gib, Name: "node", Cmd: "node vitest"},
+	})
+	u := ManagedUnit{Kind: "tab", ID: "t1", RootPids: []int{200}}
+	prot, desc, protBytes, descBytes := classifyUnitProcesses(pt, u, []int{200, 201, 202, 203, 204}, 100)
+	protSet := map[int]bool{}
+	for _, p := range prot {
+		protSet[p] = true
+	}
+	if !protSet[200] || !protSet[201] || !protSet[202] || len(prot) != 3 {
+		t.Fatalf("unexpected protected pids: %v", prot)
+	}
+	// 叶节点 204（vitest）必须排在父壳 203（zsh）之前
+	if len(desc) != 2 || desc[0] != 204 || desc[1] != 203 {
+		t.Fatalf("unexpected descendant pids order: %v", desc)
+	}
+	if protBytes != 320*mb || descBytes != 9*gib+10*mb {
+		t.Fatalf("unexpected byte split: prot=%v desc=%v", protBytes, descBytes)
+	}
+}

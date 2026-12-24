@@ -257,7 +257,8 @@ type Orchestrator struct {
 	historyClosing    map[string]*historyCloseBarrier
 	closedHistoryTabs *ordMap[*HistorySessionIdentity]
 	// frozen：被冻结（暂停）的标签（fleet.go）
-	frozen          map[string]*FrozenTab
+	frozen             map[string]*FrozenTab
+	memContinueHistory map[string][]time.Time
 	migratedImgTabs map[string]bool
 	tabBindings     map[string]*tabBinding
 	bgAgents        map[string]*orderedAgents

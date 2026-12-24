@@ -199,14 +199,51 @@ func wireFleet(router *contract.Router, userData string, ts *tasks.Service, chat
 		JobPids:          nodeproc.JobProcessIDs,
 		ManagedUnits:     fleet.BuildExternalManagedUnits,
 		AbortTabWithPids: func(id string, pids []int) bool { return o != nil && o.ForceAbortTab(id, pids) },
-		AbortUnit: func(u fleet.ManagedUnit, pids []int, r fleet.AbortReason) bool {
-			msg := fleet.FormatAbortMessage(u, r)
+		TrimUnit: func(u fleet.ManagedUnit, descendantPids []int, r fleet.AbortReason) bool {
+			steerMsg := fleet.FormatTrimSteerMessage(r)
+			noticeMsg := fleet.FormatTrimNotice(r)
 			if u.Kind == "tab" {
-				return o != nil && o.ForceAbortTabWithReason(u.ID, pids, msg)
+				return o != nil && o.TrimTab(u.ID, descendantPids, steerMsg)
 			}
 			if u.Kind == "mainchat" {
 				if mc := worktreeMainchatRef.Load(); mc != nil {
-					return mc.ForceAbortForMemory(u.ID, pids, msg)
+					return mc.TrimMemoryDescendants(u.ID, descendantPids, steerMsg, noticeMsg)
+				}
+			}
+			return false
+		},
+		AbortUnit: func(u fleet.ManagedUnit, pids []int, r fleet.AbortReason) bool {
+			if u.Kind == "tab" {
+				if o == nil {
+					return false
+				}
+				canContinue := r.Code != "total_budget" && o.CanAutoContinueMemoryTab(u.ID)
+				msg := fleet.FormatAbortMessage(u, r)
+				if !canContinue && r.Code != "total_budget" {
+					msg = fleet.FormatAbortExhaustedMessage(u, r)
+				}
+				aborted, wasRunningUserTab, abortMsgID := o.ForceAbortTabWithInfo(u.ID, pids, msg)
+				if aborted && wasRunningUserTab && canContinue {
+					o.ScheduleMemoryContinueTab(u.ID, abortMsgID, func(attempt, max int) string {
+						return fleet.FormatMemoryContinuePrompt(attempt, max, r)
+					}, fleetHolding)
+				}
+				return aborted
+			}
+			if u.Kind == "mainchat" {
+				if mc := worktreeMainchatRef.Load(); mc != nil {
+					canContinue := r.Code != "total_budget" && mc.CanAutoContinueMemory(u.ID)
+					msg := fleet.FormatAbortMessage(u, r)
+					if !canContinue && r.Code != "total_budget" {
+						msg = fleet.FormatAbortExhaustedMessage(u, r)
+					}
+					ok, snap := mc.ForceAbortForMemoryWithSnapshot(u.ID, pids, msg)
+					if ok && snap.WasActive && canContinue {
+						mc.ScheduleMemoryContinue(u.ID, snap, func(attempt, max int) string {
+							return fleet.FormatMemoryContinuePrompt(attempt, max, r)
+						}, fleetHolding)
+					}
+					return ok
 				}
 			}
 			killed := 0

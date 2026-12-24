@@ -640,5 +640,9 @@
   "electron.common.ext-agent-unsupported-protocol": "Unknown external agent protocol",
   "electron.common.cli-aborted-memory-limit": "Aborted \"{0}\": child process tree reached {1} (limit {2}); forcefully terminated to prevent memory exhaustion.",
   "electron.common.cli-aborted-memory-budget": "Aborted \"{0}\": total managed memory reached {1} (budget {2}); forcefully terminated to protect system stability.",
+  "electron.common.cli-trimmed-memory-notice": "Terminated high-memory child processes ({0} / limit {1}); continuing task",
+  "electron.common.cli-trimmed-memory-steer": "[System Memory Guard] A child process reached {0} (limit {1}; top processes: {2}) and was forcefully terminated to protect system stability. This session is still active. Do not repeat the same high-memory command; switch to a lower-memory approach (e.g. limit test workers like --maxWorkers=2, run targeted tests, or stop unused dev servers/browsers) and continue completing the remaining work.",
+  "electron.common.cli-memory-continue-prompt": "(Memory Guard Auto-Continue {0}/{1}) The previous turn was forcefully terminated because its process tree reached {2} (limit {3}; top processes: {4}). Please continue completing the remaining work based on the current workspace state, and keep memory low (e.g. cap test workers like --maxWorkers=2 or run targeted tests, and avoid running dev servers, browsers, and full test suites concurrently).",
+  "electron.common.cli-aborted-memory-limit-exhausted": "Aborted \"{0}\": child process tree reached {1} (limit {2}; top processes: {3}). Auto-continue limit reached; please reduce concurrency or stop background processes and continue manually.",
   "electron.common.fleet-crash-loop-hold": "Multiple abnormal exits with lingering background processes were detected; automatic background scheduling is temporarily paused."
 }

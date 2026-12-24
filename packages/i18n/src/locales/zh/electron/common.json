@@ -640,5 +640,9 @@
   "electron.common.ext-agent-unsupported-protocol": "未知的外部 Agent 协议",
   "electron.common.cli-aborted-memory-limit": "已中止「{0}」：子进程树内存占用达到 {1}（上限 {2}），为避免系统内存耗尽已强制清理。",
   "electron.common.cli-aborted-memory-budget": "已中止「{0}」：全部后台进程总内存达到 {1}（总预算 {2}），为保护系统稳定已强制清理该任务。",
+  "electron.common.cli-trimmed-memory-notice": "已自动清理超限子进程（{0} / 上限 {1}），任务继续执行",
+  "electron.common.cli-trimmed-memory-steer": "[系统内存保护] 刚才运行的子进程内存占用达到 {0}（上限 {1}，主要进程：{2}），已被强制终止以保护系统，当前会话仍在继续。请不要重复同样的高内存命令；改用更低内存的方式（例如限制测试并发 --maxWorkers=2、按单文件运行测试、或先关闭不需要的 dev server / 浏览器），继续完成剩余工作。",
+  "electron.common.cli-memory-continue-prompt": "（系统内存保护自动续跑 {0}/{1}）上一轮因进程树内存占用达到 {2}（上限 {3}，主要进程：{4}）被系统强制清理中止。请基于当前工作区已有进度继续完成剩余功能；务必降低内存占用（例如测试限制并发 --maxWorkers=2 或按单文件运行，不要同时在后台挂起 dev server、浏览器和全量测试）。",
+  "electron.common.cli-aborted-memory-limit-exhausted": "已中止「{0}」：子进程树内存占用达到 {1}（上限 {2}，主要进程：{3}），已达自动续跑上限，请降低并发或关闭多余后台进程后手动继续。",
   "electron.common.fleet-crash-loop-hold": "检测到应用近期多次因异常退出残留后台进程，已临时暂停后台自动调度，确认安全后可手动恢复。"
 }
