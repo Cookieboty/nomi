@@ -120,14 +120,23 @@ mkdir -p "$HOME/Library/Application Support/Nomi" && echo '{"version":1,"autoChe
 printf '%s\n' '{"defaultView":"mascot","closeMain":"hide","showMascot":true}' > "$HOME/Library/Application Support/Nomi/startup.json"
 # 启动（open = Finder 双击同路径）→ 桌面角色窗口 330x355
 
-open -a "$APP"; sleep 30
-PID=$(pgrep -x Nomi | head -1)
+open -a "$APP"
+PID=""
+WID=""
+for _ in $(seq 1 60); do
+  PID=$(pgrep -x Nomi | head -1)
+  if [ -n "${PID}" ] && WID=$(cd "$HERE/.." && swift ci/mac-window.swift id "${PID}" 330x355 2>"$OUT/windows.txt"); then
+    sleep 2
+    break
+  fi
+  sleep 1
+done
 screencapture -x "$OUT/mac-launch-fullscreen.png"
-if [ -n "${PID}" ] && WID=$(cd "$HERE/.." && swift ci/mac-window.swift id "${PID}" 330x355 2>"$OUT/windows.txt"); then
+if [ -n "${PID}" ] && [ -n "${WID}" ]; then
   screencapture -x -o -l"${WID}" "$OUT/mac-mascot.png"; (cd "$HERE/.." && swift ci/mac-window.swift alpha "$OUT/mac-mascot.png") > "$OUT/mac-mascot-alpha.txt"
   echo "启动：PID ${PID}，桌面角色窗口 ${WID} 已显示（截图 mac-mascot.png；中心像素 $(tail -1 "$OUT/mac-mascot-alpha.txt")）" >> "$R"
 else
-  echo "启动失败或未找到桌面角色窗口（pid=${PID}）" >> "$R"; cat "$OUT/windows.txt" >> "$R"; ok=0
+  echo "启动失败或未找到桌面角色窗口（pid=${PID}）" >> "$R"; [ -f "$OUT/windows.txt" ] && cat "$OUT/windows.txt" >> "$R"; ok=0
 fi
 # nomi:// 由 LaunchServices 指向本应用
 swift - >> "$R" 2>&1 <<'SW' || true

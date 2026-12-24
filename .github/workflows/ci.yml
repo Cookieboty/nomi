@@ -1,17 +1,21 @@
 name: CI
 
 # 视图与脚本的检查（Go 内核与安装包见 desktop-go.yml / desktop-go-package.yml；详见 docs/development/ci.md）：
-# - push main：三平台 quality
+# - push main：三平台 quality（忽略纯文档 / changeset 变更）
 # - push feat/**：不触发（改由 PR 触发）
 # - PR → main / feat/**：只跑快速检查（quality Linux + changeset status）；
 #   带 `ci:full` 标签时三平台 quality
 # - merge_group（若启用合并队列）/ workflow_dispatch：完整 CI
-# - PR 只改文档 / changeset（docs/**、*.md、.changeset/**）时整个 workflow 不跑；
+# - push main / PR 只改文档 / changeset（docs/**、*.md、.changeset/**）时整个 workflow 不跑；
 #   main 目前没有分支保护 / 必需检查，所以 paths-ignore 不会卡住合并。若以后加必需检查，
 #   要改成 paths-filter job（跳过的 workflow 会让必需检查一直 pending）。
 on:
   push:
     branches: [main]
+    paths-ignore:
+      - 'docs/**'
+      - '**/*.md'
+      - '.changeset/**'
   pull_request:
     branches: [main, 'feat/**']
     types: [opened, synchronize, reopened, ready_for_review, labeled]
@@ -64,26 +68,33 @@ jobs:
         run: pnpm install --frozen-lockfile
 
       - name: Licence check (deps allow-list + asset manifest)
+        if: matrix.os == 'ubuntu-latest'
         run: pnpm check:licenses
 
       - name: i18n check (every user-facing string has an English translation)
+        if: matrix.os == 'ubuntu-latest'
         run: pnpm check:i18n
 
       - name: Character name leak check (official character only in characters/nomi and brand)
+        if: matrix.os == 'ubuntu-latest'
         run: pnpm check:character-leak
 
       - name: Character pack contract (official characters/nomi)
+        if: matrix.os == 'ubuntu-latest'
         run: pnpm character:check
 
       - name: Character pack contract (test-dummy and static demo packs)
+        if: matrix.os == 'ubuntu-latest'
         run: |
           node scripts/character/check.mjs characters/test-dummy
           node scripts/character/check.mjs examples/static-demo.pack
 
       - name: Plugin catalog contract
+        if: matrix.os == 'ubuntu-latest'
         run: pnpm plugins:check
 
       - name: Frontend architecture check (file budgets and registered exceptions)
+        if: matrix.os == 'ubuntu-latest'
         run: pnpm check:frontend
 
       - name: Turbo cache
@@ -99,7 +110,10 @@ jobs:
         # 单个本地 <1s 的用例会拖到 15s 超时（scaleInput、modelsPage 轮流挂）。macOS 上限 2 个任务并行。
         # --continue=dependencies-successful：一个包失败不停掉其它包，一轮报出全部失败
         # （以前第一个失败就停，后面被挡住的测试要推好几轮才一个个暴露）；只取消依赖失败任务的下游
-        run: pnpm turbo run typecheck lint test build --cache-dir=.turbo/cache --continue=dependencies-successful --concurrency=${{ runner.os == 'macOS' && '2' || '10' }}
+        # 静态检查（typecheck / lint）与覆盖率只在 ubuntu-latest 跑一次；macOS / Windows 聚焦 test + build
+        env:
+          NOMI_DISABLE_COVERAGE: ${{ matrix.os == 'ubuntu-latest' && '0' || '1' }}
+        run: pnpm turbo run ${{ matrix.os == 'ubuntu-latest' && 'typecheck lint test build' || 'test build' }} --cache-dir=.turbo/cache --continue=dependencies-successful --concurrency=${{ runner.os == 'macOS' && '2' || '10' }}
 
       - name: Root script tests
         if: ${{ !cancelled() }} # 上一步失败也跑，同样不让失败互相遮挡

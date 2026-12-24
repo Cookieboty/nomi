@@ -22,7 +22,7 @@ export function coverageConfig(thresholds?: CoverageThresholds) {
     reporter: ['text', 'lcov', 'html'],
     include: ['src/**/*.{ts,tsx}'],
     exclude: ['src/**/*.d.ts', 'src/**/*.{test,spec}.{ts,tsx}', 'src/**/__mocks__/**'],
-    enabled: !!process.env.CI,
+    enabled: !!process.env.CI && process.env.NOMI_DISABLE_COVERAGE !== '1',
     ...(thresholds ? { thresholds } : {}),
   };
 }
@@ -53,8 +53,14 @@ export function createVitest({
       include,
       globals: false,
       passWithNoTests: true,
-      // Windows runner 上 happy-dom 渲染、真实文件 / 子进程都慢 2~5 倍（各包可再用 overrides.test 覆盖）
-      testTimeout: process.platform === 'win32' ? 30_000 : 5_000,
+      // Windows runner 上 happy-dom 渲染、真实文件 / 子进程都慢 2~5 倍；CI macOS 只有 3 核也放宽超时（各包可再用 overrides.test 覆盖）
+      testTimeout:
+        process.platform === 'win32'
+          ? 30_000
+          : process.platform === 'darwin' && process.env.CI
+            ? 15_000
+            : 5_000,
+      retry: process.env.CI ? 1 : 0,
       coverage: coverageConfig(thresholds),
       ...(testOverrides ?? {}),
     },

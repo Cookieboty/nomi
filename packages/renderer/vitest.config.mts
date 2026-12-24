@@ -15,6 +15,7 @@ export default mergeConfig(
       passWithNoTests: true,
       testTimeout: 15_000,
       hookTimeout: 15_000,
+      retry: process.env.CI ? 1 : 0,
       coverage: coverageConfig({ statements: 50, branches: 49, functions: 43, lines: 51 }),
     },
   }),

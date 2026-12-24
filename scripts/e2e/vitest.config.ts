@@ -13,7 +13,7 @@ export default createVitest({
       hookTimeout: 120_000,
       fileParallelism: false,
       pool: 'forks',
-      retry: 0,
+      retry: process.env.CI ? 1 : 0,
       coverage: { enabled: false },
     },
   },

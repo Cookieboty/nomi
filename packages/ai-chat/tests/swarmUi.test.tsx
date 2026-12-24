@@ -298,13 +298,22 @@ describe('蜂群 UI 触点', () => {
 
     fireEvent.click(r.getByTestId('swarm-pause-toggle'));
     await waitFor(() => expect(mockPauseAll).toHaveBeenCalledWith('sw-1'));
+    await waitFor(() =>
+      expect((r.getByTestId('swarm-merge-btn') as HTMLButtonElement).disabled).toBe(false),
+    );
 
     fireEvent.click(r.getByTestId('swarm-merge-btn'));
     await waitFor(() => expect(mockMerge).toHaveBeenCalledWith('sw-1'));
     expect(onToast).toHaveBeenCalled();
+    await waitFor(() =>
+      expect((r.getByTestId('swarm-stop-btn') as HTMLButtonElement).disabled).toBe(false),
+    );
 
     fireEvent.click(r.getByTestId('swarm-stop-btn'));
     await waitFor(() => expect(mockStop).toHaveBeenCalledWith('sw-1'));
+    await waitFor(() =>
+      expect((r.getByTestId('swarm-stop-btn') as HTMLButtonElement).disabled).toBe(false),
+    );
 
     // 抽屉默认即展示协作轨迹（移除冗余消息板 Tab，保留插话输入框）
     expect(r.getByTestId('swarm-trace-panel')).toBeTruthy();
@@ -455,6 +464,9 @@ describe('蜂群 UI 触点', () => {
       }),
     );
     expect(onHandle).toHaveBeenCalledWith(notes[0]);
+    await waitFor(() =>
+      expect((r.getByTestId('swarm-inbox-dismiss-n-1') as HTMLButtonElement).disabled).toBe(false),
+    );
 
     fireEvent.click(r.getByTestId('swarm-inbox-dismiss-n-1'));
     await waitFor(() =>
@@ -1061,6 +1073,11 @@ describe('蜂群 UI 触点', () => {
         joinable: true,
         rolePrompt: '专职安全与依赖审计',
       }),
+    );
+    await waitFor(() =>
+      expect((r.getByTestId('swarm-drawer-joinable-toggle') as HTMLButtonElement).disabled).toBe(
+        false,
+      ),
     );
 
     // 已开启状态下点击开关直接一键关闭，不再弹窗

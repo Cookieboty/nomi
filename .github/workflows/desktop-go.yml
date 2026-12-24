@@ -6,6 +6,16 @@ on:
   workflow_call: {}
   push:
     branches: [main]
+    paths:
+      - 'apps/desktop-go/**'
+      # 视图（packages/renderer、ai-chat）与契约内嵌进 Go 程序
+      - 'packages/**'
+      - 'scripts/go-contract/**'
+      # Go 测试用的假 CLI；build 任务构建的视图里打包了角色包
+      - 'scripts/mock-cli/**'
+      - 'scripts/e2e/**'
+      - 'characters/**'
+      - '.github/workflows/desktop-go.yml'
   pull_request:
     branches: [main]
     paths:
@@ -28,12 +38,13 @@ concurrency:
 env:
   WAIT: '45' # runner 上冷启动后等待秒数（Linux 本机实测用 120s）
 jobs:
-  # 测试与构建 / 实测分成两个并行 job：任一边失败只重跑那一边（以前一个 job 里全做，实测步骤挂了也要整个重跑 go test）
+  # 测试与构建 / 实测分成并行 job：任一边失败只重跑那一边；macOS 的 test / build 串行错峰以减少 arm64 runner 并发争抢
   test:
+    name: test (${{ matrix.os }})
     strategy:
       fail-fast: false
       matrix:
-        os: [macos-15, windows-latest, ubuntu-24.04]
+        os: [windows-latest, ubuntu-24.04]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 45
     defaults:
@@ -75,10 +86,32 @@ jobs:
         working-directory: apps/desktop-go
         run: |
           mkdir -p frontend/dist && touch frontend/dist/.keep
-          TAGS=(); [ "$RUNNER_OS" = Linux ] && TAGS=(-tags gtk3); [ "$RUNNER_OS" = macOS ] && TAGS=(-tags private_mac_apis)
+          TAGS=(); [ "$RUNNER_OS" = Linux ] && TAGS=(-tags gtk3)
           # 只 Linux：要求 bwrap 沙箱真实可用（配合上面的 sysctl），不可用就红而不是 skip
           [ "$RUNNER_OS" = Linux ] && export NOMI_REQUIRE_LINUX_SANDBOX=1
           ci/go-test.sh "${TAGS[@]}"
+
+  test-macos:
+    name: test (macos-15)
+    runs-on: macos-15
+    timeout-minutes: 45
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 24.22.0, cache: pnpm }
+      - uses: actions/setup-go@v5
+        with:
+          { go-version-file: apps/desktop-go/go.mod, cache-dependency-path: apps/desktop-go/go.sum }
+      - run: pnpm install --frozen-lockfile --ignore-scripts
+      - name: go vet + go test (failed packages retried once)
+        working-directory: apps/desktop-go
+        run: |
+          mkdir -p frontend/dist && touch frontend/dist/.keep
+          ci/go-test.sh -tags private_mac_apis
 
   # 无头 E2E：真实 Go 程序 + 视图 + 假 CLI（scripts/e2e，docs/development/testing.md）。只在 Ubuntu 上跑（xvfb）
   e2e:
@@ -105,12 +138,13 @@ jobs:
           name: e2e-artifacts
           path: apps/desktop-go/build/e2e/artifacts/
 
-  # 构建 + 体积 + macOS 透明窗口验证 + 内存实测（与 test 并行）。未签名的 CI 构建，不是安装包；内存实测只报告，不让 CI 变红
+  # 构建 + 体积 + 内存实测（Windows / Ubuntu 与 test 并行）。未签名的 CI 构建，不是安装包；内存实测只报告，不让 CI 变红
   build:
+    name: build (${{ matrix.os }})
     strategy:
       fail-fast: false
       matrix:
-        os: [macos-15, windows-latest, ubuntu-24.04]
+        os: [windows-latest, ubuntu-24.04]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 40
     defaults:
@@ -139,24 +173,6 @@ jobs:
               go build -trimpath -ldflags "-s -w -H windowsgui" -o build/bin/nomi-ci.exe .
               cp build/bin/nomi-ci.exe dist-ci/
               (cd build/bin && 7z a -tzip ../../dist-ci/nomi-ci-windows-amd64.zip nomi-ci.exe >/dev/null) ;;
-            macOS)
-              go build -tags private_mac_apis -trimpath -ldflags "-s -w" -o build/bin/nomi-ci .
-              APP="build/Nomi CI.app"; mkdir -p "$APP/Contents/MacOS"
-              cp build/bin/nomi-ci "$APP/Contents/MacOS/nomi-ci"
-              cat > "$APP/Contents/Info.plist" <<PL
-          <?xml version="1.0" encoding="UTF-8"?>
-          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
-          <plist version="1.0"><dict>
-          <key>CFBundleExecutable</key><string>nomi-ci</string>
-          <key>CFBundleIdentifier</key><string>com.cookieboty.nomi.ci</string>
-          <key>CFBundleName</key><string>Nomi CI</string>
-          <key>CFBundlePackageType</key><string>APPL</string>
-          <key>LSUIElement</key><true/>
-          <key>NSHighResolutionCapable</key><true/>
-          </dict></plist>
-          PL
-              codesign --force --deep -s - "$APP" || true
-              (cd build && ditto -c -k --keepParent "Nomi CI.app" ../dist-ci/nomi-ci-macos-arm64.zip) ;;
             Linux)
               go build -tags gtk3 -trimpath -ldflags "-s -w" -o build/bin/nomi-ci .
               tar czf dist-ci/nomi-ci-linux-amd64.tar.gz -C build/bin nomi-ci ;;
@@ -165,7 +181,6 @@ jobs:
             echo "### ${{ matrix.os }} 体积（字节）"
             echo '```'
             ls -l build/bin dist-ci
-            [ -d "build/Nomi CI.app" ] && du -sk "build/Nomi CI.app" | awk '{print ".app du -sk(KiB): "$1}'
             echo '```'
           } | tee -a "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v4
@@ -173,21 +188,7 @@ jobs:
           name: nomi-ci-${{ matrix.os }}
           path: apps/desktop-go/dist-ci/
 
-      - name: mac transparency proof
-        if: runner.os == 'macOS'
-        working-directory: apps/desktop-go
-        run: ci/mac-transparency.sh "$PWD/build/Nomi CI.app/Contents/MacOS/nomi-ci" "$PWD/shots"
-      - uses: actions/upload-artifact@v4
-        if: always() && runner.os == 'macOS'
-        with:
-          name: mac-transparency
-          path: apps/desktop-go/shots/
-
       # ---------- 内存实测 ----------
-      - name: measure (macOS)
-        if: runner.os == 'macOS'
-        working-directory: apps/desktop-go
-        run: ci/measure-mac.sh "$PWD/build/Nomi CI.app/Contents/MacOS/nomi-ci" "$PWD/mem" || true
       - name: measure (Windows)
         if: runner.os == 'Windows'
         continue-on-error: true # 实测数据只报告，不让 CI 变红
@@ -208,4 +209,86 @@ jobs:
         if: always() && runner.os != 'Linux'
         with:
           name: mem-${{ matrix.os }}
+          path: apps/desktop-go/mem/
+
+  # macOS 构建 + 透明窗口验证 + 内存实测：排在 test-macos 之后，将同 workflow 的 macOS arm64 并发压到 1
+  build-macos:
+    name: build (macos-15)
+    needs: [test-macos]
+    if: ${{ !cancelled() && (needs.test-macos.result == 'success' || needs.test-macos.result == 'failure') }}
+    runs-on: macos-15
+    timeout-minutes: 40
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 24.22.0, cache: pnpm }
+      - uses: actions/setup-go@v5
+        with:
+          { go-version-file: apps/desktop-go/go.mod, cache-dependency-path: apps/desktop-go/go.sum }
+      - run: pnpm install --frozen-lockfile --ignore-scripts
+      - name: frontend
+        run: node apps/desktop-go/frontend/build.mjs
+      - name: go build + package
+        working-directory: apps/desktop-go
+        run: |
+          mkdir -p dist-ci
+          go build -tags private_mac_apis -trimpath -ldflags "-s -w" -o build/bin/nomi-ci .
+          APP="build/Nomi CI.app"; mkdir -p "$APP/Contents/MacOS"
+          cp build/bin/nomi-ci "$APP/Contents/MacOS/nomi-ci"
+          cat > "$APP/Contents/Info.plist" <<PL
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0"><dict>
+          <key>CFBundleExecutable</key><string>nomi-ci</string>
+          <key>CFBundleIdentifier</key><string>com.cookieboty.nomi.ci</string>
+          <key>CFBundleName</key><string>Nomi CI</string>
+          <key>CFBundlePackageType</key><string>APPL</string>
+          <key>LSUIElement</key><true/>
+          <key>NSHighResolutionCapable</key><true/>
+          </dict></plist>
+          PL
+          codesign --force --deep -s - "$APP" || true
+          (cd build && ditto -c -k --keepParent "Nomi CI.app" ../dist-ci/nomi-ci-macos-arm64.zip)
+          {
+            echo "### macos-15 体积（字节）"
+            echo '```'
+            ls -l build/bin dist-ci
+            [ -d "build/Nomi CI.app" ] && du -sk "build/Nomi CI.app" | awk '{print ".app du -sk(KiB): "$1}'
+            echo '```'
+          } | tee -a "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: nomi-ci-macos-15
+          path: apps/desktop-go/dist-ci/
+
+      - name: mac transparency proof
+        working-directory: apps/desktop-go
+        run: ci/mac-transparency.sh "$PWD/build/Nomi CI.app/Contents/MacOS/nomi-ci" "$PWD/shots"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: mac-transparency
+          path: apps/desktop-go/shots/
+
+      # ---------- 内存实测 ----------
+      - name: measure (macOS)
+        working-directory: apps/desktop-go
+        run: ci/measure-mac.sh "$PWD/build/Nomi CI.app/Contents/MacOS/nomi-ci" "$PWD/mem" || true
+
+      - name: summarize
+        continue-on-error: true
+        working-directory: apps/desktop-go
+        run: |
+          { echo "### macos-15 内存（三次中位数，MiB）"; echo '| 场景 | 进程数 | 合计 | 中位那次各进程 |'; echo '|---|---|---|---|'
+            python3 ci/summarize.py mem || python ci/summarize.py mem
+            # 各启动阶段耗时（[startup] main-enter / window-create / first-paint …）；没有日志时不算失败（bash -eo pipefail）
+            echo; echo '```'; grep -h "\[startup\]" mem/*app*.log 2>/dev/null || true; echo '```'; } | tee -a "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: mem-macos-15
           path: apps/desktop-go/mem/

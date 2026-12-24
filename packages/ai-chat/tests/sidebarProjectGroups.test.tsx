@@ -295,7 +295,7 @@ describe('sidebar project groups', () => {
     setChatMode('normal');
     const r = mount();
     const app = (await r.findAllByTestId('workspace-group'))[0]!;
-    const row = app.querySelector('[data-testid="history-item"]')!;
+    const row = (await within(app).findAllByTestId('history-item'))[0]!;
     // 普通模式也一样：行首常驻 Nomi 自己的图标
     expect(row.getAttribute('data-layout')).toBe('icon');
     expect(
@@ -306,7 +306,7 @@ describe('sidebar project groups', () => {
     setChatMode('dev');
     const d = mount();
     const groups = await d.findAllByTestId('workspace-group');
-    const nomiRow = groups[0]!.querySelector('[data-testid="history-item"]')!;
+    const nomiRow = (await within(groups[0]!).findAllByTestId('history-item'))[0]!;
     expect(
       nomiRow.querySelector('[data-testid="thread-backend"] [data-testid="endpoint-icon-nomi"]'),
     ).toBeTruthy();
