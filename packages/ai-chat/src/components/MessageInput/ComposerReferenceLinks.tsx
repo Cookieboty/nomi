@@ -1,9 +1,15 @@
 import { Icon, t } from '@nomi-ai/ui';
 import { IconFolder as Folder, IconQuote as Quote, IconX as X } from '@tabler/icons-react';
-import React, { useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react';
+import React, { useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 
 import { useResourceContext } from '../../contexts/ResourceContext';
+import {
+  useStudioQuotePreviews,
+  type StudioQuotePreviewItem,
+} from '../../services/studioQuoteThumbnails';
 import { isImeComposing, moveTextareaToLineBoundary } from '../../utils/keyboard';
+import { formatStudioQuoteLabel, parseStudioQuoteRef } from '../../utils/studioQuoteRef';
+import { ImageLightbox } from '../ImageLightbox/ImageLightbox';
 
 import styles from './ComposerReferenceLinks.module.css';
 import { useAutoHeight } from './useAutoHeight';
@@ -189,17 +195,198 @@ const StreamSegmentInput: React.FC<StreamSegmentInputProps> = ({
   );
 };
 
+const MAX_VISIBLE_THUMBS = 6;
+
+function StudioQuoteChip({
+  reference,
+  studioRef,
+  disabled,
+  onRemove,
+  onPreviewImage,
+}: {
+  reference: ParsedComposerReference;
+  studioRef: NonNullable<ReturnType<typeof parseStudioQuoteRef>>;
+  disabled?: boolean;
+  onRemove: (id: string) => void;
+  onPreviewImage: (items: StudioQuotePreviewItem[], index: number) => void;
+}) {
+  const quote = reference.quote!;
+  const previews = useStudioQuotePreviews(studioRef);
+  const [failedKeys, setFailedKeys] = useState<Set<string>>(() => new Set());
+  const visiblePreviews = useMemo(
+    () => previews.filter((item) => !failedKeys.has(`${item.id}\0${item.src}`)),
+    [previews, failedKeys],
+  );
+  const markFailed = (item: StudioQuotePreviewItem) => {
+    const k = `${item.id}\0${item.src}`;
+    setFailedKeys((prev) => {
+      if (prev.has(k)) return prev;
+      const next = new Set(prev);
+      next.add(k);
+      return next;
+    });
+  };
+  const fullTooltip = quote.source ? `${quote.source}\n${quote.text}` : quote.text;
+  const commentSuffix =
+    studioRef.commentCount > 0
+      ? ` · ${t('ui.session-workspace.artifacts-comments-count', studioRef.commentCount)}`
+      : '';
+  const removeBtn = (
+    <button
+      type="button"
+      className={styles.removeBtn}
+      disabled={disabled}
+      aria-label={t('ui.session-workspace.preview-remove-reference', reference.label)}
+      onClick={() => onRemove(reference.id)}
+    >
+      <Icon icon={X} size={12} />
+    </button>
+  );
+
+  if (visiblePreviews.length === 1) {
+    const img = visiblePreviews[0]!;
+    const metaText = `${studioRef.docTitle || studioRef.docId}${commentSuffix}`;
+    return (
+      <span className={`${styles.reference} ${styles.quoteCardWrap}`}>
+        <span
+          className={`${styles.quoteCard} ${styles.quoteCardSingle}`}
+          data-testid="composer-quote-chip"
+          data-has-thumbs="true"
+        >
+          <button
+            type="button"
+            className={styles.quoteThumbBtn}
+            aria-label={`${t('ui.knowledge-local.view-image')} · ${img.title}`}
+            data-testid="composer-quote-thumb"
+            onClick={() => onPreviewImage(visiblePreviews, 0)}
+          >
+            <img
+              src={img.src}
+              alt={img.title}
+              className={styles.quoteThumbImg}
+              loading="lazy"
+              decoding="async"
+              onError={() => markFailed(img)}
+            />
+          </button>
+          <span className={styles.quoteCardInfo}>
+            <span className={styles.quoteTitle} title={img.title}>
+              {img.title}
+            </span>
+            <span className={styles.quoteMeta} title={fullTooltip}>
+              {metaText}
+            </span>
+          </span>
+          {removeBtn}
+        </span>
+      </span>
+    );
+  }
+
+  if (visiblePreviews.length > 1) {
+    const totalCount = studioRef.items.length || visiblePreviews.length;
+    const shown = visiblePreviews.slice(0, MAX_VISIBLE_THUMBS);
+    const remaining = visiblePreviews.length - shown.length;
+    const headTitle = studioRef.docTitle || formatStudioQuoteLabel(studioRef);
+    const headMeta = `${t('ui.session-workspace.artifacts-items-count', totalCount)}${commentSuffix}`;
+    return (
+      <span className={`${styles.reference} ${styles.quoteCardWrap}`}>
+        <span
+          className={`${styles.quoteCard} ${styles.quoteCardMulti}`}
+          data-testid="composer-quote-chip"
+          data-has-thumbs="true"
+        >
+          <span className={styles.quoteCardHead}>
+            <Icon icon={Quote} size={12} />
+            <span className={styles.quoteTitle} title={fullTooltip}>
+              {headTitle}
+            </span>
+            <span className={styles.quoteMeta} title={fullTooltip}>
+              {headMeta}
+            </span>
+            {removeBtn}
+          </span>
+          <span className={styles.quoteThumbs} data-testid="composer-quote-thumbs">
+            {shown.map((img, idx) => (
+              <span key={`${img.id}-${idx}`} className={styles.quoteThumbItem}>
+                <button
+                  type="button"
+                  className={styles.quoteThumbBtn}
+                  aria-label={`${t('ui.knowledge-local.view-image')} · ${img.title}`}
+                  data-testid="composer-quote-thumb"
+                  onClick={() => onPreviewImage(visiblePreviews, idx)}
+                >
+                  <img
+                    src={img.src}
+                    alt={img.title}
+                    className={styles.quoteThumbImgMulti}
+                    loading="lazy"
+                    decoding="async"
+                    onError={() => markFailed(img)}
+                  />
+                </button>
+                <span className={styles.quoteThumbCaption} title={img.title}>
+                  {img.title}
+                </span>
+              </span>
+            ))}
+            {remaining > 0 && (
+              <button
+                type="button"
+                className={styles.quoteThumbMore}
+                aria-label={`${t('ui.usage-tools.view-full-image')} (+${remaining})`}
+                data-testid="composer-quote-thumb-more"
+                onClick={() => onPreviewImage(visiblePreviews, MAX_VISIBLE_THUMBS)}
+              >
+                +{remaining}
+              </button>
+            )}
+          </span>
+        </span>
+      </span>
+    );
+  }
+
+  const label = `${formatStudioQuoteLabel(studioRef)}${commentSuffix}`;
+  return (
+    <span className={styles.reference}>
+      <span className={styles.quote} data-testid="composer-quote-chip" title={fullTooltip}>
+        <Icon icon={Quote} size={12} />
+        <span className={styles.quoteLabel}>{label}</span>
+      </span>
+      {removeBtn}
+    </span>
+  );
+}
+
 function ReferencePill({
   reference,
   disabled,
   onOpen,
   onRemove,
+  onPreviewImage,
 }: {
   reference: ParsedComposerReference;
   disabled?: boolean;
   onOpen: (href: string) => void;
   onRemove: (id: string) => void;
+  onPreviewImage: (items: StudioQuotePreviewItem[], index: number) => void;
 }) {
+  const studioRef = useMemo(
+    () => (reference.quote ? parseStudioQuoteRef(reference.quote) : null),
+    [reference.quote],
+  );
+  if (reference.quote && studioRef) {
+    return (
+      <StudioQuoteChip
+        reference={reference}
+        studioRef={studioRef}
+        disabled={disabled}
+        onRemove={onRemove}
+        onPreviewImage={onPreviewImage}
+      />
+    );
+  }
   const directory = !reference.quote && reference.href.endsWith('/');
   return (
     <span className={styles.reference} data-directory={directory || undefined}>
@@ -252,10 +439,18 @@ export function ComposerReferenceLinks({
 }: ComposerReferenceLinksProps) {
   const context = useResourceContext();
   const [editingHead, setEditingHead] = useState(false);
+  const [lightbox, setLightbox] = useState<{
+    items: StudioQuotePreviewItem[];
+    index: number;
+  } | null>(null);
 
   if (!draft.references.length) return null;
 
   const openHref = (href: string) => context?.open(href, context.scope);
+  const openPreview = (items: StudioQuotePreviewItem[], index: number) => {
+    if (items.length === 0) return;
+    setLightbox({ items, index: Math.max(0, Math.min(index, items.length - 1)) });
+  };
 
   // 仅包含文件链接且前面/中间没有任何文字段时保持紧凑行内胶囊排布
   const inlineOnly =
@@ -271,6 +466,7 @@ export function ComposerReferenceLinks({
             disabled={disabled}
             onOpen={openHref}
             onRemove={draft.remove}
+            onPreviewImage={openPreview}
           />
         ))}
       </div>
@@ -319,6 +515,7 @@ export function ComposerReferenceLinks({
                 disabled={disabled}
                 onOpen={openHref}
                 onRemove={draft.remove}
+                onPreviewImage={openPreview}
               />
             </div>
             {showComment && (
@@ -343,6 +540,17 @@ export function ComposerReferenceLinks({
           </div>
         );
       })}
+      {lightbox && lightbox.items[lightbox.index] && (
+        <ImageLightbox
+          src={lightbox.items[lightbox.index]!.src}
+          alt={lightbox.items[lightbox.index]!.title}
+          index={lightbox.index}
+          count={lightbox.items.length}
+          onIndex={(next) => setLightbox((cur) => (cur ? { ...cur, index: next } : null))}
+          onClose={() => setLightbox(null)}
+          data-testid="composer-quote-lightbox"
+        />
+      )}
     </div>
   );
 }

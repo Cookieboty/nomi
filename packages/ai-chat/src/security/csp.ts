@@ -22,6 +22,7 @@ export const APP_CSP: Record<string, string[]> = {
     'character-pack:',
     'plugin:',
     'workbench-asset:',
+    'studio-asset:',
     'https:',
   ],
   'font-src': ["'self'", 'data:', 'plugin:', 'workbench-asset:'],

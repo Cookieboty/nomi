@@ -44,6 +44,7 @@ import {
   minimalCopyText,
   splitMinimalTurnSections,
 } from '../../utils/minimalTurn';
+import { extractStudioQuoteRefs } from '../../utils/studioQuoteRef';
 import {
   entriesFromLegacyTools,
   hasRunning,
@@ -60,6 +61,7 @@ import styles from './index.module.css';
 import { Markdown } from './Markdown';
 import { MessageResourceBoundary } from './MessageResourceBoundary';
 import { MinimalSteps, type MinimalLiveStatus } from './MinimalSteps';
+import { StudioQuoteThumbs } from './StudioQuoteThumbs';
 import { FixedThoughtContext, GeneratedImageBlock, ToolTimeline } from './ToolTimeline';
 import { useTranscriptViewMode } from './transcriptViewContext';
 import { UserMessageLinks } from './UserMessageLinks';
@@ -404,6 +406,7 @@ export const UserMessage = memo(function UserMessage({
     const split = splitFileAttachments(stripped.text);
     return { ...split, deliveryTarget: stripped.target };
   }, [message.text]);
+  const studioQuoteRefs = useMemo(() => extractStudioQuoteRefs(bodyText), [bodyText]);
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState(bodyText);
   const full = formatFullTime(message.at);
@@ -471,6 +474,7 @@ export const UserMessage = memo(function UserMessage({
         <>
           {slots?.before?.(message)}
           {files.length > 0 && <FileChipRow files={files} />}
+          {studioQuoteRefs.length > 0 && <StudioQuoteThumbs refs={studioQuoteRefs} />}
           {deliveryTarget && (
             <span className={styles.permSource} data-testid={`msg-delivery-${deliveryTarget}`}>
               {t(deliveryTargetLabelKey(deliveryTarget))}
