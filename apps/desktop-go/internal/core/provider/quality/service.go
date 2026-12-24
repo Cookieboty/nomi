@@ -533,12 +533,33 @@ func (s *Service) ExportCsv(raw any) (*u.Obj, error) {
 			q = b.Clone()
 		}
 		q.Set("limit", 1000.0)
+		// 导出当前筛选范围内的全部请求：分页读完（单页最多 1000 条，列表查询的 limit 上限），
+		// 不能只导出第一页 —— 之前超过 1000 条时会悄悄少行且不提示。
 		items := []*u.Obj{}
-		if a, ok := arr(s.Requests(q).Get("items")); ok {
-			for _, x := range a {
-				if o := obj(x); o != nil {
-					items = append(items, o)
+		seen := map[string]bool{}
+		for offset := 0.0; ; {
+			q.Set("offset", offset)
+			res := s.Requests(q)
+			page, _ := arr(res.Get("items"))
+			added := 0
+			for _, x := range page {
+				o := obj(x)
+				if o == nil {
+					continue
 				}
+				if id, ok := strOf(o.Get("id")); ok {
+					if seen[id] {
+						continue
+					}
+					seen[id] = true
+				}
+				items = append(items, o)
+				added++
+			}
+			total, _ := numOf(res.Get("total"))
+			offset += float64(len(page))
+			if len(page) == 0 || added == 0 || offset >= total {
+				break
 			}
 		}
 		csv, rows = RequestsCsv(items, s.d.LabelOf), len(items)

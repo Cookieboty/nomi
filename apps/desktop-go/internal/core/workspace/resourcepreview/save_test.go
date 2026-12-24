@@ -133,3 +133,66 @@ func TestPreviewReadOnlyFileIsNotEditable(t *testing.T) {
 		t.Fatalf("read-only %+v", saved)
 	}
 }
+
+// #562：文件名末尾带空格时，预览和保存必须指向用户选中的那个文件（不能 TrimSpace 指到同名无空格文件）。
+func TestPreviewTrailingSpaceFilenameResolvesExactFile(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("Windows trims trailing spaces/dots in file names")
+	}
+	root := t.TempDir()
+	plain := filepath.Join(root, "report.txt")
+	spaced := filepath.Join(root, "report.txt ")
+	if err := os.WriteFile(plain, []byte("plain\n"), 0644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(spaced, []byte("spaced\n"), 0644); err != nil {
+		t.Fatal(err)
+	}
+	s := New()
+
+	// 相对路径也要精确保留末尾空格
+	opened := s.Open(root, "report.txt ", "/nonexistent-home", false)
+	if !opened.OK || opened.Path != spaced || opened.Content != "spaced\n" {
+		t.Fatalf("open trailing-space file: %+v", opened)
+	}
+	if !opened.Editable {
+		t.Fatalf("trailing-space file should be editable: %+v", opened)
+	}
+	saved := s.Save(opened.URL, opened.Revision, "spaced edited\n")
+	if !saved.OK {
+		t.Fatalf("save trailing-space file: %+v", saved)
+	}
+	spacedBytes, _ := os.ReadFile(spaced)
+	plainBytes, _ := os.ReadFile(plain)
+	if string(spacedBytes) != "spaced edited\n" {
+		t.Fatalf("spaced file not saved: %q", spacedBytes)
+	}
+	if string(plainBytes) != "plain\n" {
+		t.Fatalf("plain file was overwritten: %q", plainBytes)
+	}
+
+	// 只选择不带空格的文件时，仍打开无空格的那个
+	openedPlain := s.Open(root, "report.txt", "/nonexistent-home", false)
+	if !openedPlain.OK || openedPlain.Path != plain || openedPlain.Content != "plain\n" {
+		t.Fatalf("open plain file: %+v", openedPlain)
+	}
+
+	// 不存在的带空格文件名不能回落到无空格的文件（那样会指向另一个文件）
+	s2 := New()
+	stray := filepath.Join(t.TempDir(), "report.txt ")
+	if err := os.WriteFile(stray, []byte("stray\n"), 0644); err != nil {
+		t.Fatal(err)
+	}
+	missingRoot := filepath.Dir(stray)
+	onlyPlain := filepath.Join(missingRoot, "report.txt")
+	if err := os.WriteFile(onlyPlain, []byte("only\n"), 0644); err != nil {
+		t.Fatal(err)
+	}
+	// 删掉带空格文件后，请求带空格路径必须失败而不是打开无空格的同名文件
+	if err := os.Remove(stray); err != nil {
+		t.Fatal(err)
+	}
+	if r := s2.Open(missingRoot, "report.txt ", "/nonexistent-home", false); r.OK || r.Code != "missing" {
+		t.Fatalf("expected missing for absent trailing-space path, got %+v", r)
+	}
+}
