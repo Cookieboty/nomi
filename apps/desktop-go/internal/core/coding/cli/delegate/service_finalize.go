@@ -41,13 +41,7 @@ func (s *Service) announceTask(id string) {
 		taskID := id
 		attemptID := attempt.ID
 		handled, committedNow, err := s.d.RecordManagedResult(
-			convID,
-			entryID,
-			taskID,
-			body,
-			ts,
-			false,
-			hasImages,
+			managedResultFromObj(convID, entryID, taskID, body, ts, false, hasImages, res),
 			func() {
 				s.announceMu.Lock()
 				delete(s.pendingAnnounce, announceKey)
@@ -267,7 +261,31 @@ func (s *Service) resultFromTask(rec *tasks.Record) *util.Obj {
 	if attempt != nil && attempt.StartedAt > 0 {
 		res.Set("startedAt", float64(attempt.StartedAt))
 	}
-	res.Set("durationMs", math.Max(0, end-float64(task.Origin.CreatedAt)))
+	start := float64(task.Origin.CreatedAt)
+	if start <= 0 && attempt != nil && attempt.StartedAt > 0 {
+		start = float64(attempt.StartedAt)
+	}
+	if start > 0 {
+		res.Set("durationMs", math.Max(0, end-start))
+	} else {
+		res.Set("durationMs", 0.0)
+	}
+	if attempt != nil {
+		u := attempt.Usage
+		hasTokens := u.InputTokens > 0 || u.OutputTokens > 0
+		hasCost := u.CostKnown && u.CostUsd != nil
+		if hasTokens || hasCost {
+			usageObj := util.NewObj()
+			if hasTokens {
+				usageObj.Set("inputTokens", u.InputTokens)
+				usageObj.Set("outputTokens", u.OutputTokens)
+			}
+			if hasCost {
+				usageObj.Set("costUsd", *u.CostUsd)
+			}
+			res.Set("usage", usageObj)
+		}
+	}
 	switch {
 	case nomi:
 	case worktree != "":

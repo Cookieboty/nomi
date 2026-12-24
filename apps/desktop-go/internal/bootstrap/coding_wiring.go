@@ -12,6 +12,7 @@ import (
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/ai/runtime/igtools"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/cliplugins/builtin"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/contract"
+	cr "github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/chat/conversationruntime"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/chat/convstore"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/chat/mainchat"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/coding/cli"
@@ -261,18 +262,39 @@ func wireCoding(router *contract.Router, userData string, conv *convstore.Store,
 			}
 			return false
 		}),
-		RecordManagedResult: func(convID, entryID, taskID, content string, timestamp int64, followUp, hasImages bool, onCommitted func()) (bool, bool, error) {
+		RecordManagedResult: func(rec delegate.ManagedResult, onCommitted func()) (bool, bool, error) {
 			mc := worktreeMainchatRef.Load()
 			if mc == nil {
 				return false, false, nil
 			}
-			return mc.RecordBackgroundResult(convID, mainchat.BackgroundResultRecord{
-				EntryID:   entryID,
-				TaskID:    taskID,
-				Content:   content,
-				Timestamp: timestamp,
-				FollowUp:  followUp,
-				HasImages: hasImages,
+			var usage *cr.TurnUsage
+			if rec.Usage != nil {
+				usage = &cr.TurnUsage{}
+				if rec.Usage.InputTokens != nil {
+					v := *rec.Usage.InputTokens
+					usage.InputTokens = &v
+				}
+				if rec.Usage.OutputTokens != nil {
+					v := *rec.Usage.OutputTokens
+					usage.OutputTokens = &v
+				}
+				if rec.Usage.CostUsd != nil {
+					v := *rec.Usage.CostUsd
+					usage.CostUsd = &v
+				}
+			}
+			return mc.RecordBackgroundResult(rec.ConversationID, mainchat.BackgroundResultRecord{
+				EntryID:        rec.EntryID,
+				TaskID:         rec.TaskID,
+				Content:        rec.Content,
+				Timestamp:      rec.Timestamp,
+				FollowUp:       rec.FollowUp,
+				HasImages:      rec.HasImages,
+				RuntimeBackend: rec.RuntimeBackend,
+				Model:          rec.Model,
+				ResponseModel:  rec.ResponseModel,
+				DurationMs:     rec.DurationMs,
+				Usage:          usage,
 			}, onCommitted)
 		},
 		HasOfficialAccount:       hasOfficialAcc,

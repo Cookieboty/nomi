@@ -89,11 +89,50 @@ export function isSameModelForSwitch(
 }
 
 export interface SwitchTipMessage {
+  id?: string;
   role: string;
+  origin?: string;
   model?: string;
   label?: string;
   runtimeBackend?: string;
   raw?: unknown;
+}
+
+function hasExplicitBackend(m: SwitchTipMessage): boolean {
+  if (m.runtimeBackend?.trim()) return true;
+  if (m.raw && typeof m.raw === 'object') {
+    const rawBackend = (m.raw as { runtimeBackend?: unknown }).runtimeBackend;
+    if (typeof rawBackend === 'string' && rawBackend.trim()) return true;
+  }
+  return false;
+}
+
+function isSkippedSwitchBaselineMessage(m: SwitchTipMessage): boolean {
+  if (m.origin === 'background' || m.origin === 'compaction') return true;
+  if (typeof m.id === 'string' && m.id.startsWith('delegate-')) return true;
+  if (m.raw && typeof m.raw === 'object') {
+    const raw = m.raw as {
+      id?: unknown;
+      origin?: unknown;
+      handoffResultTaskId?: unknown;
+      handoffTaskId?: unknown;
+    };
+    if (raw.origin === 'background' || raw.origin === 'compaction') return true;
+    if (typeof raw.handoffResultTaskId === 'string' && raw.handoffResultTaskId.trim() !== '') {
+      return true;
+    }
+    if (typeof raw.id === 'string' && raw.id.startsWith('delegate-')) return true;
+    // 空闲直发 /bg 写入的纯后台任务占位卡（不含真实执行底座与模型）；保留进行中转后台的真实回复
+    if (
+      typeof raw.handoffTaskId === 'string' &&
+      raw.handoffTaskId.trim() !== '' &&
+      !m.model?.trim() &&
+      !hasExplicitBackend(m)
+    ) {
+      return true;
+    }
+  }
+  return false;
 }
 
 export function normalizeSwitchBackend(backend?: string): string {
@@ -156,10 +195,9 @@ export function resolveMainChatSwitchTip(input: MainChatSwitchInput): SwitchTip 
   let last: SwitchTipMessage | undefined;
   for (let i = input.messages.length - 1; i >= 0; i--) {
     const m = input.messages[i]!;
-    if (m.role === 'assistant') {
-      last = m;
-      break;
-    }
+    if (m.role !== 'assistant' || isSkippedSwitchBaselineMessage(m)) continue;
+    last = m;
+    break;
   }
   if (!last) return null;
 
@@ -230,17 +268,18 @@ export function resolveMainChatSwitchTip(input: MainChatSwitchInput): SwitchTip 
  * （切回原来的模型就不提示；旧消息没记模型时按「切过」处理）。
  */
 export function modelSwitchTipFor(
-  messages: ReadonlyArray<{ role: string; model?: string }>,
+  messages: ReadonlyArray<SwitchTipMessage>,
   target: string | undefined,
   opts?: ModelSwitchCompareOptions,
 ): string | null {
   if (target === undefined) return null;
-  let last: { model?: string } | undefined;
-  for (let i = messages.length - 1; i >= 0; i--)
-    if (messages[i]!.role === 'assistant') {
-      last = messages[i];
-      break;
-    }
+  let last: SwitchTipMessage | undefined;
+  for (let i = messages.length - 1; i >= 0; i--) {
+    const m = messages[i]!;
+    if (m.role !== 'assistant' || isSkippedSwitchBaselineMessage(m)) continue;
+    last = m;
+    break;
+  }
   if (!last) return null;
   if (last.model && target && isSameModelForSwitch(last.model, target, opts)) return null;
   return target;
@@ -251,14 +290,14 @@ export function modelSwitchTipFor(
  * 两边都知道模型时才判断；会话还没有助手回复不提示。
  */
 export function derivedSwitchTip(
-  messages: ReadonlyArray<{ role: string; model?: string }>,
+  messages: ReadonlyArray<SwitchTipMessage>,
   current: string | undefined,
   opts?: ModelSwitchCompareOptions,
 ): string | null {
   if (!current) return null;
   for (let i = messages.length - 1; i >= 0; i--) {
     const m = messages[i]!;
-    if (m.role !== 'assistant') continue;
+    if (m.role !== 'assistant' || isSkippedSwitchBaselineMessage(m)) continue;
     return m.model && !isSameModelForSwitch(m.model, current, opts) ? current : null;
   }
   return null;

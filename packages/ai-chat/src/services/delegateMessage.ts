@@ -112,6 +112,13 @@ export function delegateResultMessage(
   for (const block of [imagesBlock(r), changedFilesBlock(r, changes)]) {
     if (block) body = `${body}\n\n${block}`;
   }
+  const runtimeBackend = r.cli?.trim();
+  const modelId = r.model?.trim();
+  const responseModel = r.responseModel?.trim();
+  const durationMs =
+    typeof r.durationMs === 'number' && Number.isFinite(r.durationMs) && r.durationMs > 0
+      ? Math.round(r.durationMs)
+      : undefined;
   return {
     id:
       r.messageId ||
@@ -120,6 +127,11 @@ export function delegateResultMessage(
     content: body,
     timestamp: now,
     origin: 'background',
+    ...(runtimeBackend ? { runtimeBackend } : {}),
+    ...(modelId ? { modelId } : {}),
+    ...(responseModel ? { responseModel } : {}),
+    ...(durationMs !== undefined ? { durationMs } : {}),
+    ...(r.usage ? { usage: r.usage } : {}),
     ...(r.taskId ? { handoffResultTaskId: r.taskId } : {}),
     // 对话里用「已编辑 N 个文件」卡片列出子任务的改动，点开看每个文件的 Diff
     ...(changes?.files.length ? { delegateChanges: changes } : {}),

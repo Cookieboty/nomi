@@ -164,11 +164,23 @@ func TestRecordHandoffCreateFailureWritesNothing(t *testing.T) {
 func TestRecordBackgroundResultPersistsAndIsIdempotent(t *testing.T) {
 	r, s := newHandoffRegistry(t, "c-res")
 	var cbCalled bool
+	inTok := int64(1863537)
+	outTok := int64(19831)
+	cost := 0.2539601
 	rec := BackgroundResultRecord{
-		EntryID:   "delegate-t1-a1",
-		TaskID:    "t1",
-		Content:   "**后台的 Nomi** 完成了委派任务。\n\n结果总结",
-		Timestamp: 12345,
+		EntryID:        "delegate-t1-a1",
+		TaskID:         "t1",
+		Content:        "**后台的 Nomi** 完成了委派任务。\n\n结果总结",
+		Timestamp:      12345,
+		RuntimeBackend: "nomi",
+		Model:          "provider/deepseek-v4.1-flash",
+		ResponseModel:  "deepseek-v4.1-flash-real",
+		DurationMs:     123456,
+		Usage: &cr.TurnUsage{
+			InputTokens:  &inTok,
+			OutputTokens: &outTok,
+			CostUsd:      &cost,
+		},
 	}
 	handled, committedNow, err := r.RecordBackgroundResult("c-res", rec, func() { cbCalled = true })
 	if err != nil || !handled || !committedNow || cbCalled {
@@ -178,8 +190,43 @@ func TestRecordBackgroundResultPersistsAndIsIdempotent(t *testing.T) {
 	if len(msgs) != 1 || msgs[0]["id"] != "delegate-t1-a1" || msgs[0]["content"] != rec.Content || msgs[0]["handoffResultTaskId"] != "t1" {
 		t.Fatalf("unexpected projected messages: %+v", msgs)
 	}
+	if msgs[0]["origin"] != "background" || msgs[0]["runtimeBackend"] != "nomi" ||
+		msgs[0]["modelId"] != "provider/deepseek-v4.1-flash" ||
+		msgs[0]["responseModel"] != "deepseek-v4.1-flash-real" ||
+		msgs[0]["durationMs"] != float64(123456) {
+		t.Fatalf("expected background result metadata in projection, got %+v", msgs[0])
+	}
+	usageMap, ok := msgs[0]["usage"].(map[string]any)
+	if !ok || usageMap["inputTokens"] != float64(inTok) || usageMap["outputTokens"] != float64(outTok) || usageMap["costUsd"] != cost {
+		t.Fatalf("expected usage in projection, got %+v", msgs[0]["usage"])
+	}
 	if _, hasHidden := msgs[0]["hidden"]; hasHidden {
 		t.Fatalf("expected visible message when no delegate card exists: %+v", msgs[0])
+	}
+	// Verify underlying ledger Entry.Origin remains "background-task" for planner isolation.
+	a, err := r.get("c-res")
+	if err != nil {
+		t.Fatalf("get actor failed: %v", err)
+	}
+	entries := a.session.Messages()
+	if len(entries) != 1 || entries[0].Origin != handoffOrigin || entries[0].TurnID != "bg_res_delegate-t1-a1" {
+		t.Fatalf("expected ledger origin=%q and bg_res_ turnId, got %+v", handoffOrigin, entries)
+	}
+	// CLI backend (e.g. claude) also preserves its own runtimeBackend.
+	cliRec := BackgroundResultRecord{
+		EntryID:        "delegate-t2-a1",
+		TaskID:         "t2",
+		Content:        "Claude 完成",
+		Timestamp:      12346,
+		RuntimeBackend: "claude",
+		Model:          "anthropic/claude-sonnet-4",
+	}
+	if handled, now, err := r.RecordBackgroundResult("c-res", cliRec, nil); err != nil || !handled || !now {
+		t.Fatalf("cli commit = handled:%v now:%v err:%v", handled, now, err)
+	}
+	msgs2 := projected(t, s, "c-res")
+	if len(msgs2) != 2 || msgs2[1]["runtimeBackend"] != "claude" || msgs2[1]["modelId"] != "anthropic/claude-sonnet-4" {
+		t.Fatalf("unexpected cli projected message: %+v", msgs2)
 	}
 	metaRaw, ok, err := s.ConversationMeta("c-res")
 	if err != nil || !ok {
@@ -200,8 +247,8 @@ func TestRecordBackgroundResultPersistsAndIsIdempotent(t *testing.T) {
 	if err != nil || !handled || !committedNow {
 		t.Fatalf("idempotent retry = handled:%v now:%v err:%v", handled, committedNow, err)
 	}
-	if n := len(projected(t, s, "c-res")); n != 1 {
-		t.Fatalf("expected single message after retry, got %d", n)
+	if n := len(projected(t, s, "c-res")); n != 2 {
+		t.Fatalf("expected two messages after retry, got %d", n)
 	}
 }
 

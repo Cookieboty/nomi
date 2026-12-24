@@ -91,4 +91,76 @@ func TestFinalizeAndResultFromTaskCarryModelInfo(t *testing.T) {
 	if got := util.Str(bgFallback.Get("model")); got != "provider/Tifa-6.1-sol" {
 		t.Fatalf("resultFromTask fallback model = %q, want provider/Tifa-6.1-sol", got)
 	}
+
+	// 3. usage 仅在有 token 或 CostKnown=true 时透传；CreatedAt=0 时回退到 StartedAt 计算耗时，避免超大异常值
+	unknownCost := 9.99
+	knownCost := 0.123
+	endedAt := int64(6000)
+	recUsage := &tasks.Record{
+		Task: tasks.Task{
+			ID:       "task_u1",
+			Status:   tasks.StatusDone,
+			Goal:     "带用量检查",
+			Executor: tasks.ExecutorSpec{Kind: "nomi"},
+			Origin:   tasks.Origin{CreatedAt: 0},
+		},
+		Attempts: []tasks.Attempt{{
+			ID:        "att_1",
+			StartedAt: 1000,
+			EndedAt:   &endedAt,
+			Usage:     tasks.Usage{InputTokens: 500, OutputTokens: 100, CostUsd: &knownCost, CostKnown: true},
+			Result:    &tasks.AttemptResult{Summary: "ok"},
+		}},
+	}
+	resUsage := e.svc.resultFromTask(recUsage)
+	if resUsage.Get("durationMs") != float64(5000) {
+		t.Fatalf("durationMs with zero CreatedAt = %v, want 5000", resUsage.Get("durationMs"))
+	}
+	uObj, ok := resUsage.Get("usage").(*util.Obj)
+	if !ok || uObj == nil || uObj.Get("inputTokens") != int64(500) || uObj.Get("outputTokens") != int64(100) || uObj.Get("costUsd") != knownCost {
+		t.Fatalf("unexpected usage payload: %v", util.Stringify(resUsage.Get("usage")))
+	}
+
+	recUnknownCost := &tasks.Record{
+		Task: tasks.Task{
+			ID:       "task_u2",
+			Status:   tasks.StatusDone,
+			Goal:     "未知费用检查",
+			Executor: tasks.ExecutorSpec{Kind: "nomi"},
+			Origin:   tasks.Origin{CreatedAt: 1000},
+		},
+		Attempts: []tasks.Attempt{{
+			ID:        "att_1",
+			StartedAt: 1000,
+			EndedAt:   &endedAt,
+			Usage:     tasks.Usage{InputTokens: 0, OutputTokens: 0, CostUsd: &unknownCost, CostKnown: false},
+			Result:    &tasks.AttemptResult{Summary: "ok"},
+		}},
+	}
+	resUnknownCost := e.svc.resultFromTask(recUnknownCost)
+	if resUnknownCost.Has("usage") {
+		t.Fatalf("must not attach usage when tokens are zero and CostKnown is false: %v", util.Stringify(resUnknownCost.Get("usage")))
+	}
+
+	recNoCost := &tasks.Record{
+		Task: tasks.Task{
+			ID:       "task_u3",
+			Status:   tasks.StatusDone,
+			Goal:     "有 token 但费用未知",
+			Executor: tasks.ExecutorSpec{Kind: "nomi"},
+			Origin:   tasks.Origin{CreatedAt: 1000},
+		},
+		Attempts: []tasks.Attempt{{
+			ID:        "att_1",
+			StartedAt: 1000,
+			EndedAt:   &endedAt,
+			Usage:     tasks.Usage{InputTokens: 100, OutputTokens: 20, CostUsd: &unknownCost, CostKnown: false},
+			Result:    &tasks.AttemptResult{Summary: "ok"},
+		}},
+	}
+	resNoCost := e.svc.resultFromTask(recNoCost)
+	uNoCost, ok := resNoCost.Get("usage").(*util.Obj)
+	if !ok || uNoCost == nil || uNoCost.Has("costUsd") || uNoCost.Get("inputTokens") != int64(100) {
+		t.Fatalf("must omit costUsd when CostKnown is false: %v", util.Stringify(resNoCost.Get("usage")))
+	}
 }

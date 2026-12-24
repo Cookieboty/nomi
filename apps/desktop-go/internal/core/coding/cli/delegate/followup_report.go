@@ -118,7 +118,7 @@ func (s *Service) ReportFollowUp(taskID, tabID string, ok bool, text string, err
 	if cid, ok := base.Get("conversationId").(string); ok && cid != "" &&
 		s.d.RecordManagedResult != nil && util.Str(res.Get("status")) != "cancelled" {
 		body := formatManagedResultBody(res)
-		if handled, _, err := s.d.RecordManagedResult(cid, entryID, taskID, body, nowMs, true, false, nil); handled && err == nil {
+		if handled, _, err := s.d.RecordManagedResult(managedResultFromObj(cid, entryID, taskID, body, nowMs, true, false, res), nil); handled && err == nil {
 			res.Set("persisted", true)
 		}
 	}

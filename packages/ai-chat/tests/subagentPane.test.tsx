@@ -15,6 +15,7 @@ import type { DelegateResult } from '../src/services/delegateClient';
 import { CHANGED_FILES_SHOWN, delegateResultMessage } from '../src/services/delegateMessage';
 import type { HarnessTabMeta, HarnessTabsState } from '../src/services/harnessClient';
 import type { ConvMessage } from '../src/types/conversation';
+import { fromChatMessage } from '../src/utils/convAdapters';
 
 import { installFakeApi, resetFakeApi } from './helpers/fakeApi';
 
@@ -251,5 +252,40 @@ describe('delegateResultMessage', () => {
     expect(m.content).toContain('](chat-asset://images/gen-1.png)');
     expect(m.content).not.toContain('evil.example');
     expect(m.content).not.toContain(t('ui.session-workspace.no-report'));
+  });
+
+  it('preserves cli runtimeBackend, model, responseModel, durationMs and usage through fromChatMessage', () => {
+    const usage = { inputTokens: 1200, outputTokens: 300, costUsd: 0.25 };
+    const codexMsg = delegateResultMessage({
+      ...base,
+      cli: 'codex',
+      model: 'sub2xy/gpt-6.3-astra',
+      responseModel: 'gpt-6.3-astra-real',
+      durationMs: 12345.6,
+      usage,
+    });
+    expect(codexMsg.runtimeBackend).toBe('codex');
+    expect(codexMsg.modelId).toBe('sub2xy/gpt-6.3-astra');
+    expect(codexMsg.responseModel).toBe('gpt-6.3-astra-real');
+    expect(codexMsg.durationMs).toBe(12346);
+    expect(codexMsg.usage).toEqual(usage);
+    const codexConv = fromChatMessage(codexMsg)!;
+    expect(codexConv.label).toBe('Codex');
+    expect(codexConv.model).toBe('sub2xy/gpt-6.3-astra');
+    expect(codexConv.responseModel).toBe('gpt-6.3-astra-real');
+    expect(codexConv.durationMs).toBe(12346);
+    expect(codexConv.usage).toEqual(usage);
+
+    const claudeConv = fromChatMessage(
+      delegateResultMessage({ ...base, cli: 'claude', model: 'anthropic/claude-sonnet-4' }),
+    )!;
+    expect(claudeConv.label).toBe('Claude Code');
+    expect(claudeConv.model).toBe('anthropic/claude-sonnet-4');
+
+    const nomiConv = fromChatMessage(
+      delegateResultMessage({ ...base, cli: 'nomi', model: 'maas/deepseek-v4.1-flash' }),
+    )!;
+    expect(nomiConv.label).toBe('Nomi');
+    expect(nomiConv.model).toBe('maas/deepseek-v4.1-flash');
   });
 });

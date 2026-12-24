@@ -131,7 +131,7 @@ type Deps struct {
 	// RecordManagedResult：将后台任务 / 跟进结果幂等写入内核托管会话账本（单写者，可空）。
 	// onCommitted 仅在会话当前正忙、结果延后到空闲时异步落盘成功后回调；
 	// committedNow=true 时由调用方同步收尾（避免锁重入）。
-	RecordManagedResult func(convID, entryID, taskID, content string, timestamp int64, followUp, hasImages bool, onCommitted func()) (handled, committedNow bool, err error)
+	RecordManagedResult func(rec ManagedResult, onCommitted func()) (handled, committedNow bool, err error)
 }
 
 func (s *Service) sandboxStatus() string {

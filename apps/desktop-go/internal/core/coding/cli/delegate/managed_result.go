@@ -2,12 +2,112 @@ package delegate
 
 import (
 	"fmt"
+	"math"
 	"regexp"
 	"strings"
 
 	tr "github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/i18n"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/jsutil"
 )
+
+// ManagedResultUsage 是后台委派 / 任务回写到托管会话账本时的用量统计。
+type ManagedResultUsage struct {
+	InputTokens  *int64
+	OutputTokens *int64
+	CostUsd      *float64
+}
+
+// ManagedResult 是需要写入内核托管会话账本的后台任务 / 跟进结果。
+type ManagedResult struct {
+	ConversationID string
+	EntryID        string
+	TaskID         string
+	Content        string
+	Timestamp      int64
+	FollowUp       bool
+	HasImages      bool
+	RuntimeBackend string
+	Model          string
+	ResponseModel  string
+	DurationMs     int64
+	Usage          *ManagedResultUsage
+}
+
+func finiteFloat(v any) (float64, bool) {
+	var f float64
+	switch n := v.(type) {
+	case float64:
+		f = n
+	case float32:
+		f = float64(n)
+	case int:
+		f = float64(n)
+	case int64:
+		f = float64(n)
+	case int32:
+		f = float64(n)
+	case uint:
+		f = float64(n)
+	case uint64:
+		f = float64(n)
+	case uint32:
+		f = float64(n)
+	default:
+		return 0, false
+	}
+	if math.IsNaN(f) || math.IsInf(f, 0) {
+		return 0, false
+	}
+	return f, true
+}
+
+func nonNegInt64Ptr(v any) *int64 {
+	f, ok := finiteFloat(v)
+	if !ok || f < 0 {
+		return nil
+	}
+	n := int64(math.Round(f))
+	return &n
+}
+
+func managedResultFromObj(convID, entryID, taskID, content string, ts int64, followUp, hasImages bool, res *util.Obj) ManagedResult {
+	rec := ManagedResult{
+		ConversationID: convID,
+		EntryID:        entryID,
+		TaskID:         taskID,
+		Content:        content,
+		Timestamp:      ts,
+		FollowUp:       followUp,
+		HasImages:      hasImages,
+	}
+	if res == nil {
+		return rec
+	}
+	rec.RuntimeBackend = trim(util.Str(res.Get("cli")))
+	rec.Model = trim(util.Str(res.Get("model")))
+	rec.ResponseModel = trim(util.Str(res.Get("responseModel")))
+	if dur, ok := finiteFloat(res.Get("durationMs")); ok && dur > 0 {
+		rec.DurationMs = int64(math.Round(dur))
+	}
+	if uObj, ok := res.Get("usage").(*util.Obj); ok && uObj != nil {
+		inTok := nonNegInt64Ptr(uObj.Get("inputTokens"))
+		outTok := nonNegInt64Ptr(uObj.Get("outputTokens"))
+		var cost *float64
+		if c, ok := finiteFloat(uObj.Get("costUsd")); ok && c >= 0 {
+			cost = &c
+		}
+		hasTokens := (inTok != nil && *inTok > 0) || (outTok != nil && *outTok > 0)
+		if hasTokens || cost != nil {
+			usage := &ManagedResultUsage{CostUsd: cost}
+			if hasTokens {
+				usage.InputTokens = inTok
+				usage.OutputTokens = outTok
+			}
+			rec.Usage = usage
+		}
+	}
+	return rec
+}
 
 const managedChangedFilesShown = 20
 

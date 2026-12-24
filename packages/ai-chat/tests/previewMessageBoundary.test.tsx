@@ -57,10 +57,12 @@ it.each([false, true])(
     // No fork-only provenance fields or changes to the persisted upstream result protocol.
     expect(Object.keys(saved).sort()).toEqual([
       'content',
+      'durationMs',
       'handoffResultTaskId',
       'id',
       'origin',
       'role',
+      'runtimeBackend',
       'timestamp',
     ]);
   },
