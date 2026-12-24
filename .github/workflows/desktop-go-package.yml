@@ -51,12 +51,11 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { target: mac-arm64, os: macos-15 }
-          - { target: mac-x64, os: macos-15 }
+          - { target: mac, os: macos-15 }
           - { target: windows, os: windows-latest }
           - { target: linux, os: ubuntu-24.04 }
     runs-on: ${{ matrix.os }}
-    timeout-minutes: ${{ startsWith(matrix.target, 'mac-') && 150 || 45 }}
+    timeout-minutes: ${{ matrix.target == 'mac' && 150 || 45 }}
     defaults: { run: { shell: bash } }
     outputs:
       version: ${{ steps.ver.outputs.version }}
@@ -97,7 +96,7 @@ jobs:
       - id: ver
         run: echo "version=$(node -p "require('./package.json').version")" >> "$GITHUB_OUTPUT"
       - name: test notarization failure handling
-        if: matrix.target == 'mac-arm64'
+        if: matrix.target == 'mac'
         run: bash apps/desktop-go/ci/test-notarize.sh
       - name: mac signing and notarization keychain
         if: runner.os == 'macOS' && env.MAC_NOTARIZE == '1'
@@ -149,12 +148,18 @@ jobs:
           echo "::add-mask::$WIN_CSC_KEY_PASSWORD"
           { echo "WIN_SIGN_PFX=$PFX"; echo "WIN_SIGN_PASSWORD=$WIN_CSC_KEY_PASSWORD"; } >> "$GITHUB_ENV"
       - name: package
-        run: apps/desktop-go/packaging/package.sh ${{ matrix.target }}
+        run: |
+          if [ "${{ matrix.target }}" = "mac" ]; then
+            apps/desktop-go/packaging/package.sh mac-arm64
+            SKIP_FRONTEND=1 apps/desktop-go/packaging/package.sh mac-x64
+          else
+            apps/desktop-go/packaging/package.sh ${{ matrix.target }}
+          fi
       - name: sizes
         run: |
           { echo "### ${{ matrix.target }} 产物（字节）"; echo '```'; ls -l apps/desktop-go/dist-pkg | grep -v '^total'; echo '```'; } | tee -a "$GITHUB_STEP_SUMMARY"
       - name: codesign -dv
-        if: startsWith(matrix.target, 'mac-')
+        if: matrix.target == 'mac'
         run: |
           redact() {
             sed -E \
@@ -162,32 +167,47 @@ jobs:
               -e 's/^((Authority|origin)=Developer ID Application: )([^<].*)/\1<redacted>/' \
               -e 's/(subject\.CN\] = ")[^"]*(")/\1<redacted>\2/g'
           }
-          D=$(ls apps/desktop-go/dist-pkg/*.zip); T=$(mktemp -d)
-          trap 'rm -rf "$T"' EXIT
-          ditto -x -k "$D" "$T"
-          INFO=$(codesign -dv --verbose=4 "$T/Nomi.app" 2>&1)
-          if [ "$MAC_NOTARIZE" = 1 ]; then
-            printf '%s\n' "$INFO" | grep -qx "TeamIdentifier=$MAC_TEAM_ID" || { echo "::error::Nomi.app TeamIdentifier 不等于 $MAC_TEAM_ID"; exit 1; }
-            xcrun stapler validate "$T/Nomi.app"
-            spctl --assess --type execute --verbose=4 "$T/Nomi.app" 2>&1 | redact
-          fi
-          {
-            echo '```'
-            printf '%s\n' "$INFO" | grep -v 'Hash' | redact
-            codesign -d -r- "$T/Nomi.app" 2>&1 | redact
-            lipo -archs "$T/Nomi.app/Contents/MacOS/Nomi"
-            echo '```'
-          } | tee -a "$GITHUB_STEP_SUMMARY"
+          V="${{ steps.ver.outputs.version }}"
+          for D in "apps/desktop-go/dist-pkg/Nomi-$V-arm64-mac.zip" "apps/desktop-go/dist-pkg/Nomi-$V-mac.zip"; do
+            [ -f "$D" ] || { echo "::error::missing $D"; exit 1; }
+            (
+              T=$(mktemp -d)
+              trap 'rm -rf "$T"' EXIT
+              ditto -x -k "$D" "$T"
+              INFO=$(codesign -dv --verbose=4 "$T/Nomi.app" 2>&1)
+              if [ "$MAC_NOTARIZE" = 1 ]; then
+                printf '%s\n' "$INFO" | grep -qx "TeamIdentifier=$MAC_TEAM_ID" || { echo "::error::Nomi.app TeamIdentifier 不等于 $MAC_TEAM_ID ($D)"; exit 1; }
+                xcrun stapler validate "$T/Nomi.app"
+                spctl --assess --type execute --verbose=4 "$T/Nomi.app" 2>&1 | redact
+              fi
+              {
+                echo "#### $(basename "$D")"
+                echo '```'
+                printf '%s\n' "$INFO" | grep -v 'Hash' | redact
+                codesign -d -r- "$T/Nomi.app" 2>&1 | redact
+                lipo -archs "$T/Nomi.app/Contents/MacOS/Nomi"
+                echo '```'
+              } | tee -a "$GITHUB_STEP_SUMMARY"
+            )
+          done
       # 应用内更新用的就是这个 zip：用 updates 包的真实代码解压、校验签名 / Bundle ID / Team ID 并替换一次
       - name: in-place update check (mac)
-        if: startsWith(matrix.target, 'mac-')
+        if: matrix.target == 'mac'
         working-directory: apps/desktop-go
         run: |
-          Z=$(ls "$PWD"/dist-pkg/*-mac.zip); T=$(mktemp -d); ditto -x -k "$Z" "$T"
+          V="${{ steps.ver.outputs.version }}"
           mkdir -p frontend/dist && touch frontend/dist/.keep
-          NOMI_TEST_MAC_APP="$T/Nomi.app" NOMI_TEST_MAC_ZIP="$Z" CGO_ENABLED=0 \
-            go test -count=1 -v -run '^TestVerifyMacAppReal$' ./internal/core/app/updates/ 2>&1 | tee swap-check.log
-          grep -q -- '--- PASS: TestVerifyMacAppReal' swap-check.log
+          for Z in "$PWD/dist-pkg/Nomi-$V-arm64-mac.zip" "$PWD/dist-pkg/Nomi-$V-mac.zip"; do
+            [ -f "$Z" ] || { echo "::error::missing $Z"; exit 1; }
+            (
+              T=$(mktemp -d)
+              trap 'rm -rf "$T"' EXIT
+              ditto -x -k "$Z" "$T"
+              NOMI_TEST_MAC_APP="$T/Nomi.app" NOMI_TEST_MAC_ZIP="$Z" CGO_ENABLED=0 \
+                go test -count=1 -v -run '^TestVerifyMacAppReal$' ./internal/core/app/updates/ 2>&1 | tee "$T/swap-check.log"
+              grep -q -- '--- PASS: TestVerifyMacAppReal' "$T/swap-check.log"
+            )
+          done
       - name: cleanup keychain
         if: always() && runner.os == 'macOS' && env.MAC_NOTARIZE == '1'
         run: |
@@ -228,7 +248,7 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { target: mac-arm64, os: macos-15 }
+          - { target: mac, os: macos-15 }
           - { target: windows, os: windows-latest }
           - { target: linux, os: ubuntu-24.04 }
     runs-on: ${{ matrix.os }}
@@ -242,14 +262,11 @@ jobs:
         with: { sparse-checkout: apps/desktop-go/ci }
       - uses: actions/download-artifact@v4
         with: { name: 'nomi-go-${{ matrix.target }}', path: pkg }
-      - uses: actions/download-artifact@v4
-        if: matrix.target == 'mac-arm64'
-        with: { name: 'nomi-go-mac-x64', path: pkg-x64 }
       - name: verify mac
         if: runner.os == 'macOS'
         run: |
           apps/desktop-go/ci/verify-mac.sh "pkg/Nomi-$V-arm64.dmg" shots
-          apps/desktop-go/ci/verify-mac.sh --static-only "pkg-x64/Nomi-$V.dmg" shots
+          apps/desktop-go/ci/verify-mac.sh --static-only "pkg/Nomi-$V.dmg" shots
       - name: verify windows
         if: runner.os == 'Windows'
         shell: pwsh

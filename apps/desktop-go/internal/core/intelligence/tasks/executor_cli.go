@@ -842,7 +842,15 @@ func (e *cliExecutor) Resume(taskID string, gen int, answer Answer) {
 	}
 	delete(run.pending, *answer.RequestID)
 	e.mu.Unlock()
-	if !e.d.Harness.ReplyPermission(run.tabID, *answer.RequestID, answer.Approve) {
+	var replied bool
+	if opt, ok := e.d.Harness.(interface {
+		ReplyPermissionOption(tabID, requestID string, allow bool, optionID string) bool
+	}); ok && answer.OptionID != nil && *answer.OptionID != "" {
+		replied = opt.ReplyPermissionOption(run.tabID, *answer.RequestID, answer.Approve, *answer.OptionID)
+	} else {
+		replied = e.d.Harness.ReplyPermission(run.tabID, *answer.RequestID, answer.Approve)
+	}
+	if !replied {
 		run.ctx.Report.Failed(TaskError{Code: "executor_crashed", Message: "permission_expired"})
 	}
 }

@@ -336,6 +336,61 @@ describe('diffsOf / lineDiff', () => {
     expect(diffsOf(patch)[0]!.diff).toMatchObject({ added: 1, removed: 1 });
   });
 
+  it('fs_edit replaceAll counts every replacement from the tool output (#572)', () => {
+    const c = call(
+      'fs_edit',
+      { path: '/w/a.txt', edits: [{ oldText: 'red', newText: 'blue', replaceAll: true }] },
+      { output: JSON.stringify({ path: '/w/a.txt', replacements: 3, undoId: 'u1' }) },
+    );
+    const [d] = diffsOf(c);
+    expect(d!.diff).toMatchObject({ added: 3, removed: 3 });
+    expect(d!.diff.lines.filter((l) => l.type === 'del').map((l) => l.text)).toEqual([
+      'red',
+      'red',
+      'red',
+    ]);
+    expect(d!.diff.lines.filter((l) => l.type === 'add').map((l) => l.text)).toEqual([
+      'blue',
+      'blue',
+      'blue',
+    ]);
+    expect(d!.statsApproximate).toBe(true); // 单行 token：同一行可能多处匹配，次数≠行数
+    expect(d!.statsIncomplete).toBeUndefined(); // 仍保留启发式 +3 −3，不把统计藏掉
+    expect(diffStats(c)).toEqual({ added: 3, removed: 3, files: 1 });
+
+    // 单次替换（replacements=1）与普通编辑一致
+    const once = call(
+      'fs_edit',
+      { path: '/w/a.txt', edits: [{ oldText: 'red', newText: 'blue', replaceAll: true }] },
+      { output: JSON.stringify({ path: '/w/a.txt', replacements: 1, undoId: 'u1' }) },
+    );
+    expect(diffsOf(once)[0]!.diff).toMatchObject({ added: 1, removed: 1 });
+    expect(diffsOf(once)[0]!.statsIncomplete).toBeUndefined();
+
+    // 一次替换多行时按替换次数放大（不是把次数当行数：一次替换改 2 行）
+    const multi = call(
+      'fs_edit',
+      {
+        path: '/w/a.txt',
+        edits: [{ oldText: 'a\nb', newText: 'x\ny\nz', replaceAll: true }],
+      },
+      { output: JSON.stringify({ path: '/w/a.txt', replacements: 2, undoId: 'u2' }) },
+    );
+    expect(diffsOf(multi)[0]!.diff).toMatchObject({ added: 6, removed: 4 });
+    expect(diffsOf(multi)[0]!.statsIncomplete).toBeUndefined(); // 含换行的 old/new：次数×行差即真实行数
+
+    // 拿不到替换次数（工具返回值里没有 replacements）：只算一次，并标记统计不完整
+    const unknown = call('Edit', {
+      file_path: '/w/a.txt',
+      old_string: 'red',
+      new_string: 'blue',
+      replace_all: true,
+    });
+    const [u] = diffsOf(unknown);
+    expect(u!.diff).toMatchObject({ added: 1, removed: 1 });
+    expect(u!.statsIncomplete).toBe(true);
+  });
+
   it('codex file_change without content is a summary-only entry; non-edit tools have no diff', () => {
     const c = call('file_change', {
       changes: [

@@ -1,5 +1,5 @@
 # 手机端 App（apps/mobile，Flutter）：分析 / 测试 + Android APK 构建 + iOS 无签名 IPA 构建。
-# - push main / release/** 或 PR → main / release/**（改动 apps/mobile / 图标脚本 / 本文件时触发）；
+# - push main 或 PR → main / release/**（改动 apps/mobile / 图标脚本 / 本文件时触发）；
 # - push tag mobile-v* 或 workflow_dispatch 手动触发全量测试与双平台构建；
 # - desktop-go-package 发布 v* 后调用，或手动正式发布 GitHub Release 后：再跑一遍测试与双平台构建，并把 APK / 无签名 IPA
 #   附加到同一个 Release（桌面安装包仍由 desktop-go-package 负责）。
@@ -15,7 +15,7 @@ on:
   release:
     types: [published]
   push:
-    branches: [main, 'release/**']
+    branches: [main]
     tags: ['mobile-v*']
     paths:
       - 'apps/mobile/**'

@@ -156,11 +156,17 @@ func (o *Orchestrator) stopTaskSendLocked(id string) (bool, *taskStopEffect) {
 // or its timeout. The original SendTaskTab still owns the final outcome; a late
 // inbox reply must neither start another turn nor mark that live run crashed.
 func (o *Orchestrator) ReplyTaskPermission(id, requestID string, allow bool) bool {
+	return o.ReplyTaskPermissionOption(id, requestID, allow, "")
+}
+
+// ReplyTaskPermissionOption forwards an optional permission optionId while keeping
+// ReplyTaskPermission's idempotent acknowledgement semantics for already-consumed requests.
+func (o *Orchestrator) ReplyTaskPermissionOption(id, requestID string, allow bool, optionID string) bool {
 	o.mu.Lock()
 	missing := o.pendingPerms.Get(id)[requestID] == nil
 	o.mu.Unlock()
 	if missing {
 		return true
 	}
-	return o.ReplyPermission(id, requestID, allow, "", "")
+	return o.ReplyPermissionOption(id, requestID, allow, "", "", optionID)
 }

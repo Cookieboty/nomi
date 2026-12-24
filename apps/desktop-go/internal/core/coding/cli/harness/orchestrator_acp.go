@@ -710,20 +710,22 @@ func (o *Orchestrator) onAcpEvents(tabID string, live *acpLiveSession, evs []*ut
 			o.flushChanged(*chEff)
 		}
 
-		o.emitEvent(tabID, ev)
-		if ev.Get("type") == "permission" {
-			reqID := jsStr(ev.Get("id"))
+		var reqID, active string
+		var tabSnap *util.Obj
+		var bypass, delegated bool
+		isPerm := ev.Get("type") == "permission"
+		if isPerm {
+			reqID = jsStr(ev.Get("id"))
 			o.mu.Lock()
 			o.armPermissionTimeoutLocked(tabID, reqID)
-			tab := o.tabLocked(tabID)
-			var tabSnap *util.Obj
-			if tab != nil {
+			if tab := o.tabLocked(tabID); tab != nil {
 				tabSnap = tab.Clone()
 			}
-			active := o.activeTabID
-			bypass := o.bypassInEffectLocked(tabID)
-			hasTask := o.hasManagedTask(tabSnap)
+			active, bypass, delegated = o.activeTabID, o.bypassInEffectLocked(tabID), o.isManagedDelegatedTab(tabSnap)
 			o.mu.Unlock()
+		}
+		o.emitEvent(tabID, ev)
+		if isPerm {
 			pev := ev
 			notify := func() {
 				title := any(acpDisplayName(live.backend))
@@ -736,7 +738,7 @@ func (o *Orchestrator) onAcpEvents(tabID string, live *acpLiveSession, evs []*ut
 			}
 			if pev.Get("kind") == "approve-plan" {
 				notify()
-			} else if !bypass && hasTask {
+			} else if !bypass && delegated {
 				time.AfterFunc(120*time.Millisecond, func() {
 					o.mu.Lock()
 					m := o.pendingPerms.Get(tabID)

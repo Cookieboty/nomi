@@ -836,6 +836,11 @@
   font-size: var(--cd-font-size-sm);
   color: var(--cd-color-text-muted, #888);
 }
+.turnStatsIncomplete {
+  font-size: var(--cd-font-size-sm);
+  color: var(--cd-color-text-muted, #888);
+  flex-shrink: 0;
+}
 
 /* 自定义背景图：摘要卡 / 行级 Diff 与文件预览同底（半透明表面 + 描边） */
 :global(html[data-chat-bg]) .turnCardIcon,

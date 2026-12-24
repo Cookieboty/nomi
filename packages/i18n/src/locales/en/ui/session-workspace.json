@@ -341,6 +341,7 @@
   "ui.session-workspace.staged": "Staged",
   "ui.session-workspace.staged-parens": " (staged)",
   "ui.session-workspace.stages-and-commits-the-n-listed-files": "Stages and commits the {0} listed files",
+  "ui.session-workspace.stats-incomplete": "Stats incomplete",
   "ui.session-workspace.stop-all": "Stop all",
   "ui.session-workspace.stop-and-send-now": "Stop & send",
   "ui.session-workspace.stop-this-subtask": "Stop this subtask",

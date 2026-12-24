@@ -536,6 +536,7 @@ func (s *Service) runChild(task *bgTask, prompt string, linkAbort bool, sig cont
 		s.d.Claims.Register(task.id(), task.iso.GitRoot, util.Str(task.o.Get("cwd")), util.Str(task.o.Get("priority")),
 			"Nomi · "+slice(trim(util.Str(task.o.Get("goal"))), 30))
 	}
+	defer s.watchSyncPermissions(tabID, sig)()
 	var cancelBy string
 	var cmu sync.Mutex
 	done := make(chan struct{})

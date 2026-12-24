@@ -44,6 +44,15 @@ func dayStart(key string) float64 {
 	return localDate(y, time.Month(m), d, 0)
 }
 
+// shiftDayKey：本地日期 key 往前 days 个日历日（按日历日算，不受夏令时 23 / 25 小时日影响）。
+// 用中午 12 点构造，避免某些时区午夜不存在的边界；time.Date 会自动归一化跨月 / 跨年。
+func shiftDayKey(key string, days int) string {
+	var y, m, d int
+	fmt.Sscanf(key, "%d-%d-%d", &y, &m, &d)
+	t := time.Date(y, time.Month(m), d-days, 12, 0, 0, 0, time.Local)
+	return fmt.Sprintf("%d-%02d-%02d", t.Year(), int(t.Month()), t.Day())
+}
+
 // LedgerDeps = QualityLedgerDeps
 type LedgerDeps struct {
 	Dir    string
@@ -103,7 +112,8 @@ func (l *Ledger) Append(rec *u.Obj) {
 }
 
 func (l *Ledger) isRecent(key string) bool {
-	return dayStart(key) >= dayStart(DayKey(l.now()))-float64((cacheDays-1)*dayMs)
+	// 按本地日历日比较：跨夏令时结束时当天不是 24 小时，按毫秒减会多排除一天
+	return key >= shiftDayKey(DayKey(l.now()), cacheDays-1)
 }
 
 func (l *Ledger) schedule() {
@@ -274,10 +284,12 @@ func (l *Ledger) Prune(retentionDays float64) int {
 	if retentionDays < 1 {
 		retentionDays = 1
 	}
-	keep := dayStart(DayKey(l.now())) - float64((retentionDays-1)*dayMs)
+	// 保留含当天在内的 retentionDays 个本地日历日：按日历日倒推，不能按固定 24 小时 * (n-1) 减
+	// （夏令时结束时那一天是 25 小时，门槛会落到前一天的 01:00，把应该保留的那天也删掉）
+	keep := shiftDayKey(DayKey(l.now()), int(retentionDays)-1)
 	removed := 0
 	for _, key := range l.DayKeys() {
-		if dayStart(key) >= keep {
+		if key >= keep {
 			continue
 		}
 		if err := os.Remove(l.file(key)); err != nil && !os.IsNotExist(err) {

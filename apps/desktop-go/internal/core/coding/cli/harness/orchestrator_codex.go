@@ -567,18 +567,25 @@ func (o *Orchestrator) onCodexEvents(tabID string, live *codexLiveSession, evs [
 		}
 		o.mu.Unlock()
 
-		o.emitEvent(tabID, ev)
-		if ev.Get("type") == "permission" {
-			reqID := jsStr(ev.Get("id"))
+		var reqID, active string
+		var title any = "Codex"
+		var bypass, delegated bool
+		isPerm := ev.Get("type") == "permission"
+		if isPerm {
+			reqID = jsStr(ev.Get("id"))
 			o.mu.Lock()
 			o.armPermissionTimeoutLocked(tabID, reqID)
 			tab := o.tabLocked(tabID)
-			var title any = "Codex"
 			if tab != nil && tab.Get("title") != nil {
 				title = tab.Get("title")
 			}
-			active := o.activeTabID
+			active = o.activeTabID
+			bypass = o.bypassInEffectLocked(tabID)
+			delegated = o.isManagedDelegatedTab(tab)
 			o.mu.Unlock()
+		}
+		o.emitEvent(tabID, ev)
+		if isPerm {
 			pev := ev
 			notify := func() {
 				o.events.Emit("permission-needed", util.NewObj(
@@ -587,6 +594,16 @@ func (o *Orchestrator) onCodexEvents(tabID string, live *codexLiveSession, evs [
 			}
 			if pev.Get("kind") == "approve-plan" {
 				notify()
+			} else if !bypass && delegated {
+				time.AfterFunc(120*time.Millisecond, func() {
+					o.mu.Lock()
+					m := o.pendingPerms.Get(tabID)
+					has := !o.disposed && m != nil && m[reqID] != nil
+					o.mu.Unlock()
+					if has {
+						notify()
+					}
+				})
 			} else {
 				o.allowIfBypass(tabID, reqID, notify)
 			}

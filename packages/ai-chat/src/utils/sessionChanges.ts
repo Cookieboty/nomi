@@ -1,7 +1,8 @@
 /** 从会话 tool trace 聚合本会话改过的文件（Changes 面板） */
 import type { ConvMessage } from '../types/conversation';
 
-import { diffsOf, reduceTrace, type FileDiff, type ToolCall } from './toolTrace';
+import { parseJsonObject } from './focusSummary';
+import { baseToolName, diffsOf, reduceTrace, type FileDiff, type ToolCall } from './toolTrace';
 import { rootOf, workspaceRelPath } from './workspacePath';
 
 export interface ChangeEntry {
@@ -10,6 +11,8 @@ export interface ChangeEntry {
   removed: number;
   /** 是否拿到了确切的增删行数统计（缺省为 true；二进制或无法读取 diff 时为 false，界面不渲染 +0 −0） */
   statsKnown?: boolean;
+  /** 增删数是启发式（单行 replaceAll 可能同一行多处匹配）：仍显示增删数，并提示统计不完整 */
+  statsApproximate?: boolean;
   changeKind?: string;
   status: 'modified' | 'added' | 'deleted' | 'unknown';
   /** 展示用单字母，贴近 Codex M/A/D */
@@ -48,6 +51,26 @@ function toolCallsOf(m: ConvMessage): ToolCall[] {
     .filter((e): e is Extract<typeof e, { type: 'tool' }> => e.type === 'tool')
     .map((e) => e.call);
 }
+
+/**
+ * 只把真正写盘成功的文件调用计入「已更改」：
+ * - 失败的调用（status === 'error'，如 fs_edit no_match）没有写入；
+ * - 仅预览（dryRun）不落盘；
+ * - 非文件工具（clipboard_write 等）不产生文件改动，也不该覆盖同名路径之前的有效 Diff。
+ */
+export function isAppliedFileChange(call: ToolCall): boolean {
+  if (call.status === 'error') return false;
+  const o = parseJsonObject(call.input);
+  if (o?.dryRun === true) return false;
+  const out = parseJsonObject(call.output);
+  if (out?.dryRun === true) return false;
+  if (NON_FILE_TOOLS.has(baseToolName(call.name)) || NON_FILE_TOOLS.has(call.name.toLowerCase()))
+    return false;
+  return true;
+}
+
+/** 写类工具里不产生文件改动的名字 */
+const NON_FILE_TOOLS = new Set<string>(['clipboard_write']);
 
 /** 非助手消息的固定空结果，保持引用稳定 */
 const NO_CHANGES: ChangeEntry[] = [];
@@ -110,6 +133,7 @@ export function aggregateTurnChanges(message: ConvMessage): ChangeEntry[] {
   if (hit && hit.trace === message.trace) return hit.entries;
   const map = new Map<string, ChangeEntry>();
   for (const call of toolCallsOf(message)) {
+    if (!isAppliedFileChange(call)) continue;
     for (const d of diffsOf(call)) {
       const file = d.file || '(unnamed)';
       const added = d.diff.added;
@@ -119,6 +143,8 @@ export function aggregateTurnChanges(message: ConvMessage): ChangeEntry[] {
         file,
         added,
         removed,
+        ...(d.statsIncomplete ? { statsKnown: false } : {}),
+        ...(d.statsApproximate ? { statsApproximate: true } : {}),
         changeKind: d.changeKind,
         status,
         letter: letterOf(status),

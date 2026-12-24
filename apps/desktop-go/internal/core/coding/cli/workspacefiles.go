@@ -168,14 +168,28 @@ func WriteWorkspaceFile(cwd, filePath string, content any) *util.Obj {
 	if st, err := os.Stat(r.abs); err == nil && st.IsDir() {
 		return prepend(util.NewObj("ok", false), wsAt(r, "error", "is a directory", "code", "is-dir"))
 	}
+	// 覆盖已有文件时沿用它的权限位（可执行脚本撤销 / 保存后不能变成 0644）；
+	// 新文件沿用原来的 0666 & umask。
+	perm := os.FileMode(0o666)
+	if prev, err := os.Stat(r.abs); err == nil && prev.Mode().IsRegular() {
+		perm = prev.Mode().Perm()
+	}
 	if err := os.MkdirAll(filepath.Dir(r.abs), 0o777); err != nil {
 		return wsIO(r, err, "mkdir", filepath.Dir(r.abs))
 	}
 	tmp := r.abs + ".nomi-tmp-" + strconv.Itoa(os.Getpid())
-	if err := os.WriteFile(tmp, []byte(c), 0o666); err != nil {
+	if err := os.WriteFile(tmp, []byte(c), perm); err != nil {
 		return wsIO(r, err, "open", tmp)
 	}
+	// WriteFile 只按 umask 生效（0666 & ^umask），已有文件的执行位等要显式 chmod 回去
+	if perm != 0o666 {
+		if err := os.Chmod(tmp, perm); err != nil {
+			_ = os.Remove(tmp)
+			return wsIO(r, err, "chmod", tmp)
+		}
+	}
 	if err := os.Rename(tmp, r.abs); err != nil {
+		_ = os.Remove(tmp)
 		return wsIO(r, err, "rename", tmp, r.abs)
 	}
 	st, err := os.Stat(r.abs)

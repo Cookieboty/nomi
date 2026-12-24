@@ -26,6 +26,33 @@ describe('compactTranscript', () => {
     expect(out.map((m) => m.content)).toEqual(['hi', 'hello', '[工具调用已省略]']);
   });
 
+  it('keeps interjected user messages from the reply trace in forked copies (#565)', () => {
+    const out = compactTranscript([
+      msg('1', 'user', '请做销售汇总'),
+      msg('2', 'assistant', '按照要求完成了汇总。', {
+        trace: [
+          { type: 'tool', name: 'Edit', status: 'done', input: '{}' },
+          { type: 'interject', text: '只统计第四季度', at: 5, textAt: 2 },
+        ],
+      }),
+    ]);
+    expect(out.map((m) => m.content)).toEqual(['请做销售汇总', '按照要求完成了汇总。']);
+    expect(out[1]!.trace).toEqual([
+      { type: 'interject', text: '只统计第四季度', at: 5, textAt: 2 },
+    ]);
+    expect(out[0]!.trace).toBeUndefined();
+  });
+
+  it('maxTurns Infinity / 0 keeps every turn (no hidden 40-turn cap) (#570)', () => {
+    const many = Array.from({ length: 45 }, (_, i) => [
+      msg(String(i * 2 + 1), 'user', `q${i}`),
+      msg(String(i * 2 + 2), 'assistant', `a${i}`),
+    ]).flat();
+    expect(compactTranscript(many, { maxTurns: Number.POSITIVE_INFINITY })).toHaveLength(90);
+    expect(compactTranscript(many, { maxTurns: 0 })).toHaveLength(90);
+    expect(compactTranscript(many)).toHaveLength(80);
+  });
+
   it('builds a CLI preface that does not claim resume', () => {
     const text = buildCliContextPreface(
       [msg('1', 'user', 'q'), msg('2', 'assistant', 'a')],

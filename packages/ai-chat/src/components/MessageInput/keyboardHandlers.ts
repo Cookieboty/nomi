@@ -1,10 +1,24 @@
 import type { KeyboardEvent } from 'react';
 
+import { splitRecalledMessage } from '../../services/fileAttachments';
 import type { AgentOption } from '../../slash/agentComplete';
 import type { AtPathOption } from '../../slash/atPathComplete';
 import type { ModelArgOption, SlashCommand } from '../../slash/types';
 import { isImeComposing, moveTextareaToLineBoundary } from '../../utils/keyboard';
 import { CYCLE_PERMISSION_EVENT, type CyclePermissionDetail } from '../../utils/permissionModes';
+
+/** 找回上一条提问时要读的字段（消息里的图片附件也一起还给输入框） */
+export interface RecallableChatMessage {
+  role: string;
+  content: string;
+  images?: ReadonlyArray<{
+    thumb: string;
+    width: number;
+    height: number;
+    source?: string;
+    url?: string;
+  }>;
+}
 
 interface KeyboardHandlerContext {
   /** Legacy test/caller compatibility. New callers use event-time DOM state. */
@@ -43,7 +57,9 @@ interface KeyboardHandlerContext {
   busy: boolean;
   handleSend: (mode?: 'steer' | 'queue') => void | Promise<void>;
   /** 按键时再读最新的消息（渲染期的快照可能还没有刚发出的那条） */
-  getChatMessages: () => ReadonlyArray<{ role: string; content: string }>;
+  getChatMessages: () => ReadonlyArray<RecallableChatMessage>;
+  /** ↑ 找回上一条用户提问：由输入框把正文与附件拆开（附件回到附件列表，正文不含内部标记） */
+  recallLastMessage?: (message: RecallableChatMessage) => void;
   ghostCompletion?: { fullText: string } | null;
   acceptGhostCompletion?: () => void;
   dismissGhostCompletion?: () => void;
@@ -225,7 +241,13 @@ export function createKeyDownHandler(ctx: KeyboardHandlerContext) {
       const last = [...ctx.getChatMessages()].reverse().find((m) => m.role === 'user');
       if (last) {
         e.preventDefault();
-        ctx.setMessage(last.content);
+        // 附件（<attached-file> 块 / 原图说明）拆出来还给输入框的附件列表：正文里不能出现内部标记，
+        // 重发时原图说明按实际附件（可能是换过图的新编号）重新生成（#571）
+        if (ctx.recallLastMessage) {
+          ctx.recallLastMessage(last);
+        } else {
+          ctx.setMessage(splitRecalledMessage(last.content).text);
+        }
       }
       return;
     }

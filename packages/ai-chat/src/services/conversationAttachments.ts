@@ -205,3 +205,12 @@ export async function persistComposerAttachments(
       : '',
   };
 }
+
+/** 原图查阅说明（按附件编号 view_image）：发送时拼在正文末尾，显示 / 找回时要从正文里拆出去 */
+export const IMAGE_ATTACHMENT_NOTE_RE =
+  /\n*\[Original image attachments — use view_image with attachment_id: [^\]]*\]/g;
+
+/** 去掉正文末尾的原图查阅说明（用户正文 / 输入框里不应出现这段内部标记） */
+export function stripImageAttachmentNote(text: string): string {
+  return text.replace(IMAGE_ATTACHMENT_NOTE_RE, '');
+}

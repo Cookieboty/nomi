@@ -203,6 +203,7 @@ type Answer struct {
 	RequestID *string `json:"requestId,omitempty"`
 	Approve   bool    `json:"approve"`
 	Input     *string `json:"input,omitempty"`
+	OptionID  *string `json:"optionId,omitempty"`
 }
 
 type PendingRun struct {
@@ -305,6 +306,7 @@ type Command struct {
 	RequestID *string  `json:"requestId,omitempty"`
 	Approve   bool     `json:"approve,omitempty"`
 	Input     *string  `json:"input,omitempty"`
+	OptionID  *string  `json:"optionId,omitempty"`
 	Feedback  string   `json:"feedback,omitempty"`
 	Images    []string `json:"images,omitempty"`
 	Outcome   string   `json:"outcome,omitempty"`

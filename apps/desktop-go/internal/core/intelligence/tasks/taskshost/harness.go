@@ -189,6 +189,14 @@ func (h CliHarness) ReplyPermission(tabID, requestID string, allow bool) bool {
 	return o.ReplyTaskPermission(tabID, requestID, allow)
 }
 
+func (h CliHarness) ReplyPermissionOption(tabID, requestID string, allow bool, optionID string) bool {
+	o := h.orch()
+	if o == nil {
+		return false
+	}
+	return o.ReplyTaskPermissionOption(tabID, requestID, allow, optionID)
+}
+
 func (h CliHarness) SyncTabConfig(id, source, accountID, model, effort string) error {
 	o := h.orch()
 	if o == nil {

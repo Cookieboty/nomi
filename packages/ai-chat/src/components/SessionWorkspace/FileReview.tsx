@@ -19,7 +19,12 @@ import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useSta
 
 import { harnessClient } from '../../services/harnessClient';
 import { clearFilePathDrag, resolveDragPath, startFilePathDrag } from '../../utils/filePathDrag';
-import { parseGitStatus, splitUnifiedDiff } from '../../utils/gitStatusParse';
+import {
+  gitRepoPathPrefix,
+  parseGitStatus,
+  repoRootRelativePath,
+  splitUnifiedDiff,
+} from '../../utils/gitStatusParse';
 import { shouldIgnoreEscape } from '../../utils/keyboard';
 import { diffAllAdded, parsePatch } from '../../utils/lineDiff';
 import type { ChangeEntry } from '../../utils/sessionChanges';
@@ -31,6 +36,7 @@ import { DiffView } from '../Conversation/DiffView';
 import { PreviewFind, type PreviewFindHandle } from '../ResourcePreview/PreviewFind';
 
 import {
+  isReviewDirty,
   rememberReviewMode,
   reviewDraftStore,
   saveReviewDraft,
@@ -200,7 +206,7 @@ export const FileReview: React.FC<{
       prev.selStart = taRef.current.selectionStart;
       prev.selEnd = taRef.current.selectionEnd;
       prev.draft = taRef.current.value;
-      prev.dirty = taRef.current.value !== (prev.baseline ?? disk);
+      prev.dirty = isReviewDirty(taRef.current.value, prev.baseline ?? disk);
       commitMeta(active.key, prev.draft, prev.dirty);
     } else if (bodyRef.current) {
       prev.scrollTop = bodyRef.current.scrollTop;
@@ -468,6 +474,9 @@ export const FileReview: React.FC<{
           const rel = workspaceRelPath(diffCwd, active.path)
             .replace(/\\/g, '/')
             .replace(/^\.\//, '');
+          // 子目录打开仓库时：diff 路径相对仓库根（service/settings.txt），激活文件路径相对 cwd
+          const repoPrefix = gitRepoPathPrefix(g.gitRoot, diffCwd);
+          const repoRel = repoRootRelativePath(repoPrefix, rel);
           const isStagedKey = /(?:^|:|\|)s:/.test(active.key);
           const isUnstagedKey = /(?:^|:|\|)u:/.test(active.key);
           const rawDiff = isStagedKey
@@ -475,7 +484,9 @@ export const FileReview: React.FC<{
             : isUnstagedKey
               ? (g.unstaged ?? g.diff ?? '')
               : (g.diff ?? '');
-          const matched = splitUnifiedDiff(rawDiff).find((d) => d.file === rel);
+          const matched = splitUnifiedDiff(rawDiff).find(
+            (d) => d.file === rel || d.file === repoRel,
+          );
           if (matched) {
             setLiveDiff({
               key: active.key,
@@ -484,7 +495,9 @@ export const FileReview: React.FC<{
               diff: { file: matched.file, diff: parsePatch(matched.body) },
             });
           } else {
-            const entry = parseGitStatus(g.status ?? '').find((item) => item.path === rel);
+            const entry = parseGitStatus(g.status ?? '').find(
+              (item) => item.path === rel || item.path === repoRel,
+            );
             if (
               !isStagedKey &&
               entry?.untracked &&
@@ -532,7 +545,7 @@ export const FileReview: React.FC<{
         selEnd,
       };
       st.draft = nextText;
-      st.dirty = nextText !== (st.baseline ?? disk);
+      st.dirty = isReviewDirty(nextText, st.baseline ?? disk);
       st.selStart = selStart;
       st.selEnd = selEnd;
       viewState.current.set(active.key, st);
@@ -885,7 +898,7 @@ export const FileReview: React.FC<{
                     selEnd: 0,
                   };
                   st.draft = e.target.value;
-                  st.dirty = e.target.value !== (st.baseline ?? disk);
+                  st.dirty = isReviewDirty(e.target.value, st.baseline ?? disk);
                   viewState.current.set(active.key, st);
                   commitMeta(active.key, st.draft, !!st.dirty);
                   setEditorRevision((v) => v + 1);

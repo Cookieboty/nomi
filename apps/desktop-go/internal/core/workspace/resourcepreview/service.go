@@ -124,7 +124,7 @@ func stripLeadingRootName(cwd, rel string) (string, bool) {
 	if base == "" || base == "." || base == string(filepath.Separator) {
 		return "", false
 	}
-	clean := filepath.ToSlash(strings.ReplaceAll(strings.TrimSpace(rel), "\\", "/"))
+	clean := filepath.ToSlash(strings.ReplaceAll(rel, "\\", "/"))
 	clean = strings.TrimPrefix(clean, "./")
 	if clean == "" || clean == "." || strings.HasPrefix(clean, "/") || clean == ".." || strings.HasPrefix(clean, "../") {
 		return "", false
@@ -194,8 +194,10 @@ func resolveExistingPath(candidate string) (string, string, bool) {
 
 // Explicit consent grants desktop access without registering a project.
 func (s *Service) Open(cwd, input, home string, allowOutside bool, source ...bool) Result {
-	p := strings.TrimSpace(input)
-	if strings.ContainsRune(p, 0) || p == "" {
+	// 路径必须原样使用：文件名末尾的空格是真实字符，`report.txt ` 和 `report.txt` 是两个文件。
+	// 这里不做 TrimSpace（否则会悄悄指向另一个文件），只拒绝空路径与 NUL。
+	p := input
+	if strings.ContainsRune(p, 0) || strings.TrimSpace(p) == "" {
 		return fail("invalid")
 	}
 	p = normalizeWindowsDrivePath(p)
@@ -404,7 +406,7 @@ func skipSuffixDir(name string) bool {
 }
 
 func uniqueSuffix(root, suffix string) (string, error) {
-	norm := strings.ReplaceAll(strings.TrimSpace(suffix), "\\", "/")
+	norm := strings.ReplaceAll(suffix, "\\", "/")
 	norm = strings.TrimPrefix(filepath.ToSlash(norm), "./")
 	if root == "" || norm == "" || norm == "." || strings.Contains(norm, "..") || strings.HasPrefix(norm, "/") {
 		return "", errSuffixMissing

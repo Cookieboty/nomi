@@ -953,22 +953,27 @@ func (o *Orchestrator) onClaudeLine(tabID string, live *claudeLiveSession, line 
 			o.QuestionHook(tabID, ev)
 			continue
 		}
+		var reqID string
+		var tabSnap *util.Obj
+		var active string
+		var bypass, delegated bool
+		isPerm := ev.Get("type") == "permission"
+		if isPerm {
+			reqID = jsStr(ev.Get("id"))
+			o.mu.Lock()
+			o.armPermissionTimeoutLocked(tabID, reqID)
+			if tab := o.tabLocked(tabID); tab != nil {
+				tabSnap = tab.Clone()
+			}
+			active = o.activeTabID
+			bypass = o.bypassInEffectLocked(tabID)
+			delegated = o.isManagedDelegatedTab(tabSnap)
+			o.mu.Unlock()
+		}
 		if liveEmit {
 			o.emitEvent(tabID, ev)
 		}
-		if ev.Get("type") == "permission" {
-			reqID := jsStr(ev.Get("id"))
-			o.mu.Lock()
-			o.armPermissionTimeoutLocked(tabID, reqID)
-			tab := o.tabLocked(tabID)
-			var tabSnap *util.Obj
-			if tab != nil {
-				tabSnap = tab.Clone()
-			}
-			active := o.activeTabID
-			bypass := o.bypassInEffectLocked(tabID)
-			hasTask := o.hasManagedTask(tabSnap)
-			o.mu.Unlock()
+		if isPerm {
 			pev := ev
 			notify := func() {
 				title := any("Claude Code")
@@ -989,7 +994,7 @@ func (o *Orchestrator) onClaudeLine(tabID string, live *claudeLiveSession, line 
 			}
 			if pev.Get("kind") == "approve-plan" {
 				notify()
-			} else if !bypass && hasTask {
+			} else if !bypass && delegated {
 				time.AfterFunc(120*time.Millisecond, func() {
 					o.mu.Lock()
 					m := o.pendingPerms.Get(tabID)

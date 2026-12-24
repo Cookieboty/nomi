@@ -11,7 +11,7 @@
   flex-wrap: nowrap;
   align-items: stretch;
   gap: var(--cd-space-1-5);
-  max-height: 180px;
+  max-height: 240px;
   overflow-y: auto;
   padding-right: var(--cd-space-0-5);
 }
@@ -109,6 +109,147 @@
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+
+.quoteCardWrap {
+  width: 100%;
+  max-width: 100%;
+}
+.quoteCard {
+  display: flex;
+  min-width: 0;
+  max-width: 100%;
+  border: 1px solid var(--cd-color-border);
+  border-radius: var(--cd-radius-md);
+  background: var(--cd-color-bg-subtle);
+  padding: var(--cd-space-1-5);
+  box-sizing: border-box;
+}
+.quoteCardSingle {
+  align-items: center;
+  gap: var(--cd-space-2);
+  width: fit-content;
+}
+.quoteCardMulti {
+  flex-direction: column;
+  gap: var(--cd-space-1-5);
+  width: fit-content;
+}
+.quoteCardHead {
+  display: flex;
+  align-items: center;
+  gap: var(--cd-space-1-5);
+  min-width: 0;
+  color: var(--cd-color-text-muted);
+}
+.quoteCardHead svg {
+  flex: none;
+}
+.quoteCardInfo {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+  max-width: 280px;
+}
+.quoteTitle {
+  min-width: 0;
+  font-size: var(--cd-font-size-sm);
+  font-weight: var(--cd-font-weight-medium);
+  line-height: var(--cd-line-height-sm);
+  color: var(--cd-color-text);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.quoteMeta {
+  min-width: 0;
+  font-size: var(--cd-font-size-xs);
+  line-height: var(--cd-line-height-xs);
+  color: var(--cd-color-text-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.quoteThumbs {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: var(--cd-space-1-5);
+  min-width: 0;
+}
+.quoteThumbItem {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  width: 64px;
+  min-width: 0;
+}
+.quoteCard .quoteThumbBtn {
+  display: block;
+  width: auto;
+  height: auto;
+  flex: none;
+  padding: 0;
+  border: 1px solid var(--cd-color-border);
+  border-radius: var(--cd-radius-sm);
+  background: var(--cd-color-surface-sunken);
+  overflow: hidden;
+  cursor: zoom-in;
+  line-height: 0;
+}
+.quoteCard .quoteThumbBtn:hover {
+  background: var(--cd-color-surface-sunken);
+  border-color: var(--cd-color-border-strong);
+}
+.quoteCard .quoteThumbBtn:focus-visible {
+  outline: 2px solid var(--cd-color-accent-strong);
+}
+.quoteThumbImg {
+  display: block;
+  width: 68px;
+  height: 44px;
+  object-fit: cover;
+}
+.quoteThumbImgMulti {
+  display: block;
+  width: 64px;
+  height: 42px;
+  object-fit: cover;
+}
+.quoteThumbCaption {
+  font-size: var(--cd-font-size-xs);
+  line-height: var(--cd-line-height-xs);
+  color: var(--cd-color-text-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.quoteCard .quoteThumbMore {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 48px;
+  height: 44px;
+  flex: none;
+  padding: 0;
+  border: 1px solid var(--cd-color-border);
+  border-radius: var(--cd-radius-sm);
+  background: var(--cd-color-surface-sunken);
+  color: var(--cd-color-text-muted);
+  font-size: var(--cd-font-size-xs);
+  font-weight: var(--cd-font-weight-medium);
+  cursor: zoom-in;
+}
+.quoteCard .quoteThumbMore:hover {
+  background: var(--cd-color-hover);
+  border-color: var(--cd-color-border-strong);
+}
+.quoteCard .quoteThumbMore:focus-visible {
+  outline: 2px solid var(--cd-color-accent-strong);
+}
+.removeBtn {
+  margin-left: auto;
 }
 
 .commentWrap {

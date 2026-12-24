@@ -286,6 +286,48 @@ describe('exportConversation service', () => {
     expect(callInput.content).toContain('你好！有什么可以帮你的？');
   });
 
+  it('exports the full history via loadMessagesForSend even before earlier pages are loaded (#561)', async () => {
+    // 90 条消息的会话：display 首屏只加载了最后 40 条，导出仍要拿到全部 90 条
+    const all: ChatMessage[] = Array.from({ length: 90 }, (_, i) => ({
+      id: `m${i}`,
+      role: i % 2 === 0 ? 'user' : 'assistant',
+      content: `msg-${i}`,
+      timestamp: i + 1,
+    }));
+    const displayed = all.slice(-40);
+    const loadMessages = vi.fn(async () => displayed);
+    const loadMessagesForSend = vi.fn(async () => all);
+    const store = {
+      get: (id: string) =>
+        id === 'nomi-full'
+          ? { id, name: '长会话', backend: 'nomi', createdAt: 1, updatedAt: 2 }
+          : undefined,
+      loadMessages,
+      loadMessagesForSend,
+    } as unknown as ConversationStore;
+    const fake = installFakeApi({
+      'conversations.exportFile': (input: { defaultName: string; content: string }) => ({
+        ok: true,
+        path: `/tmp/${input.defaultName}`,
+      }),
+    });
+    const md = await exportConversation(store, 'nomi-full', { format: 'md' });
+    expect(md.ok).toBe(true);
+    const mdCall = fake.inputs('conversations.exportFile')[0] as { content: string };
+    expect(mdCall.content).toContain('msg-0');
+    expect(mdCall.content).toContain('msg-89');
+    expect(loadMessages).not.toHaveBeenCalled();
+
+    const json = await exportConversation(store, 'nomi-full', { format: 'json' });
+    expect(json.ok).toBe(true);
+    const jsonCall = fake.inputs('conversations.exportFile')[1] as { content: string };
+    const parsed = JSON.parse(jsonCall.content) as { messages: Array<{ content: string }> };
+    expect(parsed.messages).toHaveLength(90);
+    expect(parsed.messages[0]!.content).toBe('msg-0');
+    expect(parsed.messages[89]!.content).toBe('msg-89');
+    expect(loadMessagesForSend).toHaveBeenCalledTimes(2);
+  });
+
   it('handles user cancellation from native save dialog', async () => {
     installFakeApi({
       'conversations.exportFile': () => ({ ok: false }),

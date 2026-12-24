@@ -580,11 +580,16 @@ const DelegateDrawer: React.FC<{
   const slots = useMemo(() => buildCliSlots({ cwd }), [cwd]);
   const drawerTaskId = v.tab?.delegation?.taskId;
   const onPermission = useCallback(
-    (id: string, allow: boolean, opts?: { approvePlan?: 'acceptEdits' | 'manual' | 'deny' }) => {
+    (
+      id: string,
+      allow: boolean,
+      opts?: { approvePlan?: 'acceptEdits' | 'manual' | 'deny'; optionId?: string },
+    ) => {
       if (!tabId) return;
       // 后台委派是持续任务：先经任务回应；任务已结束 / 请求已失效时退回直接回标签
       void replyPermissionRequest(tabId, id, allow, {
         ...(opts?.approvePlan ? { approvePlan: opts.approvePlan } : {}),
+        ...(opts?.optionId ? { optionId: opts.optionId } : {}),
         ...(drawerTaskId ? { taskId: drawerTaskId } : {}),
       }).catch(() => false);
     },
@@ -832,13 +837,14 @@ const DelegateCardImpl: React.FC<{ call: ToolCall }> = ({ call }) => {
   const reply = async (
     requestId: string,
     allow: boolean,
-    approvePlan?: 'acceptEdits' | 'manual' | 'deny',
+    opts?: { approvePlan?: 'acceptEdits' | 'manual' | 'deny'; optionId?: string },
   ) => {
     if (!tab) return false;
     setReplyError(false);
     try {
       const ok = await replyPermissionRequest(tab.id, requestId, allow, {
-        ...(approvePlan ? { approvePlan } : {}),
+        ...(opts?.approvePlan ? { approvePlan: opts.approvePlan } : {}),
+        ...(opts?.optionId ? { optionId: opts.optionId } : {}),
         ...(tabTaskId && !v.isFollowUpRunning ? { taskId: tabTaskId } : {}),
       });
       if (!ok) setDead((d) => (d.includes(requestId) ? d : [...d, requestId]));
@@ -945,7 +951,9 @@ const DelegateCardImpl: React.FC<{ call: ToolCall }> = ({ call }) => {
                       agent={p.agent}
                       expiresAt={p.expiresAt}
                       executePlan={p.toolName === 'execute_plan'}
-                      onChoice={(choice) => void reply(p.id, choice !== 'deny', choice)}
+                      onChoice={(choice) =>
+                        void reply(p.id, choice !== 'deny', { approvePlan: choice })
+                      }
                     />
                   ) : (
                     <PermissionCard
@@ -953,7 +961,10 @@ const DelegateCardImpl: React.FC<{ call: ToolCall }> = ({ call }) => {
                       summary={p.summary}
                       agent={p.agent}
                       expiresAt={p.expiresAt}
-                      onReply={(allow) => void reply(p.id, allow)}
+                      options={p.options}
+                      onReply={(allow, optionId) =>
+                        void reply(p.id, allow, optionId ? { optionId } : undefined)
+                      }
                     />
                   ),
                 )}

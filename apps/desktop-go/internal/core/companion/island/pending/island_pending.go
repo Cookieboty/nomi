@@ -38,6 +38,13 @@ func islandBackendName(b string) string {
 	return b
 }
 
+// PermOption mirrors harness.PermOption so island/pending stays decoupled from coding/cli/harness.
+type PermOption struct {
+	ID   string
+	Kind string
+	Name string
+}
+
 // PendingPerm mirrors harness.PendingPerm so island/pending stays decoupled from coding/cli/harness.
 type PendingPerm struct {
 	TabID   string
@@ -46,6 +53,7 @@ type PendingPerm struct {
 	Summary string
 	Agent   string
 	At      float64
+	Options []PermOption
 }
 
 // HarnessSource is the narrow port island/pending needs from the CLI tab orchestrator.
@@ -55,6 +63,7 @@ type HarnessSource interface {
 	ListTabs() *util.Obj
 	PendingPermissionList() []PendingPerm
 	ReplyPermission(tabID, reqID string, allow bool, mode, reason string) bool
+	ReplyPermissionOption(tabID, reqID string, allow bool, mode, reason, optionID string) bool
 	ReplyApprovePlan(tabID, reqID, choice string) bool
 	SandboxReply(tabID, reqID, choice string) bool
 	IsExecutePlanID(reqID string) bool
@@ -261,8 +270,8 @@ func (h *Hub) collect() ([]island.Pending, map[string]map[string]func() error) {
 		out = append(out, p)
 		acts[p.ID] = fns
 	}
-	h.collectTabs(add)
-	h.collectTasks(add)
+	taskPerms := h.collectTabs(add)
+	h.collectTasks(add, taskPerms)
 	h.collectConfirms(add)
 	h.collectQuestions(add)
 	return out, acts
@@ -311,11 +320,12 @@ func askItemID(ev askuser.Event) string {
 	return "ask\x1fnomi\x1f" + ev.ID
 }
 
-// collectTabs：agent 标签的权限请求与沙箱拦截
-func (h *Hub) collectTabs(add func(island.Pending, map[string]func() error)) {
+// collectTabs：agent 标签的权限请求与沙箱拦截；返回归属持续任务的普通权限详情（供 collectTasks 复用选项）
+func (h *Hub) collectTabs(add func(island.Pending, map[string]func() error)) map[string]PendingPerm {
+	taskPerms := map[string]PendingPerm{}
 	o := h.src.Orch
 	if o == nil {
-		return
+		return taskPerms
 	}
 	type tabInfo struct{ title, backend, taskID string }
 	var perms []PendingPerm
@@ -356,19 +366,19 @@ func (h *Hub) collectTabs(add func(island.Pending, map[string]func() error)) {
 		plan := p.Kind == "approve-plan"
 		// 任务派出的标签：普通权限请求就是任务的「等批准」，在任务那边列（走 tasks decide）
 		if tab.taskID != "" && !plan {
+			taskPerms[tab.taskID+"\x1f"+p.ID] = p
 			continue
 		}
 		tabID, reqID := p.TabID, p.ID
 		name := islandBackendName(tab.backend)
 		item := island.Pending{ID: "perm\x1f" + tabID + "\x1f" + reqID, Kind: "permission", Endpoint: tab.backend,
 			Title: i18n.T("ui.mascot-theme.island-perm-title", name), Body: p.Summary, At: int64(p.At)}
-		reply := func(allow bool) func() error {
+		var fns map[string]func() error
+		item.Actions, fns = islandPermActions(p.Options, func(allow bool, optID string) func() error {
 			return func() error {
-				return ok(o.ReplyPermission(tabID, reqID, allow, "", ""))
+				return ok(o.ReplyPermissionOption(tabID, reqID, allow, "", "", optID))
 			}
-		}
-		fns := map[string]func() error{"allow": reply(true), "deny": reply(false)}
-		item.Actions = []island.Action{islandAllow(), islandDeny()}
+		})
 		if plan {
 			item.Kind = "approve-plan"
 			item.Title = i18n.T("ui.mascot-theme.island-plan-title", name)
@@ -420,10 +430,11 @@ func (h *Hub) collectTabs(add func(island.Pending, map[string]func() error)) {
 		}
 		add(item, fns)
 	}
+	return taskPerms
 }
 
 // collectTasks：持续任务里在等你的
-func (h *Hub) collectTasks(add func(island.Pending, map[string]func() error)) {
+func (h *Hub) collectTasks(add func(island.Pending, map[string]func() error), taskPerms map[string]PendingPerm) {
 	ts := h.src.Tasks
 	if ts == nil {
 		return
@@ -472,7 +483,26 @@ func (h *Hub) collectTasks(add func(island.Pending, map[string]func() error)) {
 			}
 			item.Body = islandJoin(i18n.T(islandWaitLabel(kind)), detail)
 			switch kind {
-			case "approval", "budget":
+			case "approval":
+				if t.Wait != nil && t.Wait.RequestID != nil {
+					if p, exists := taskPerms[id+"\x1f"+*t.Wait.RequestID]; exists && len(p.Options) > 0 {
+						rid := *t.Wait.RequestID
+						item.Actions, fns = islandPermActions(p.Options, func(allow bool, optID string) func() error {
+							g := gen
+							r := rid
+							var optPtr *string
+							if optID != "" {
+								v := optID
+								optPtr = &v
+							}
+							return cmd(tasks.Command{Type: "decide", Gen: &g, RequestID: &r, Approve: allow, OptionID: optPtr})
+						})
+						break
+					}
+				}
+				item.Actions = []island.Action{{ID: "approve", Label: i18n.T("ui.providers-schedule.task-approve"), Primary: true}, islandDeny()}
+				fns["approve"], fns["deny"] = decide(true), decide(false)
+			case "budget":
 				item.Actions = []island.Action{{ID: "approve", Label: i18n.T("ui.providers-schedule.task-approve"), Primary: true}, islandDeny()}
 				fns["approve"], fns["deny"] = decide(true), decide(false)
 			case "config":

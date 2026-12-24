@@ -98,11 +98,13 @@
     },
     "test": {
       "dependsOn": ["^build"],
+      "env": ["NOMI_DISABLE_COVERAGE"],
       "outputs": ["coverage/**"],
       "inputs": ["$TURBO_DEFAULT$", "!README.md", "!CHANGELOG.md", "!coverage/**", "!dist/**"]
     },
     "@nomi-ai/renderer#test": {
       "dependsOn": ["^build"],
+      "env": ["NOMI_DISABLE_COVERAGE"],
       "outputs": ["coverage/**"],
       "inputs": [
         "$TURBO_DEFAULT$",
@@ -118,6 +120,7 @@
     },
     "@nomi-ai/avatar-runtime#test": {
       "dependsOn": ["^build"],
+      "env": ["NOMI_DISABLE_COVERAGE"],
       "outputs": ["coverage/**"],
       "inputs": [
         "$TURBO_DEFAULT$",

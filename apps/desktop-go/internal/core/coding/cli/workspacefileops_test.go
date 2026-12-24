@@ -7,6 +7,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"runtime"
 	"testing"
 )
 
@@ -133,5 +134,45 @@ func TestClipboardWorkspaceFiles(t *testing.T) {
 	got = ClipboardWorkspaceFiles(root, []string{"src/a.ts"}, false)
 	if got.Get("supported") != false || got.Get("code") != "unsupported" {
 		t.Fatalf("runtime unsupported: %v", got)
+	}
+}
+
+// #563：覆盖已有文件时保留原有权限位（撤销局部改动后的脚本仍可执行），新文件照旧按 umask。
+func TestWriteWorkspaceFilePreservesExistingMode(t *testing.T) {
+	root := t.TempDir()
+	script := filepath.Join(root, "run.sh")
+	if err := os.WriteFile(script, []byte("echo original\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(script, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	// 普通内容替换（undoTurnChanges 走的就是 WriteWorkspaceFile）
+	r := WriteWorkspaceFile(root, "run.sh", "echo edited\n")
+	if r.Get("ok") != true {
+		t.Fatalf("write: %v", r)
+	}
+	st, err := os.Stat(script)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if runtime.GOOS != "windows" && st.Mode().Perm() != 0o755 {
+		t.Fatalf("mode lost: %v", st.Mode().Perm())
+	}
+	b, _ := os.ReadFile(script)
+	if string(b) != "echo edited\n" {
+		t.Fatalf("content: %q", b)
+	}
+	// 新建文件不意外带上可执行位（0666 & umask）
+	created := WriteWorkspaceFile(root, "fresh.txt", "new\n")
+	if created.Get("ok") != true {
+		t.Fatalf("write fresh: %v", created)
+	}
+	fst, err := os.Stat(filepath.Join(root, "fresh.txt"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if fst.Mode().Perm()&0o111 != 0 {
+		t.Fatalf("fresh file should not be executable: %v", fst.Mode().Perm())
 	}
 }
