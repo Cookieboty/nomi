@@ -17,19 +17,20 @@
 | `merge_group`（启用合并队列时） | Ubuntu / macOS / Windows | —                |
 | `workflow_dispatch`             | Ubuntu / macOS / Windows | —                |
 
-- quality = 许可检查、check:i18n、check:character-leak、角色包契约、check:frontend、typecheck / lint / 单元测试 / 构建、根脚本测试。
+- quality = 许可检查、check:i18n、check:character-leak、角色包契约、check:frontend、typecheck / lint / 单元测试 / 构建、根脚本测试；其中与平台无关的静态检查、`typecheck` / `lint` 与 V8 覆盖率只在 Ubuntu 上跑一次，macOS / Windows 聚焦跨平台 `test` + `build` + `test:root`。
 - PR 的触发类型：`opened`、`synchronize`、`reopened`、`ready_for_review`、`labeled`。给 PR 加 `ci:full` 会立刻跑完整矩阵，之后每次推送也一直跑完整矩阵，直到去掉标签。加其它标签不跑任何 job。
-- PR 只改 `docs/**`、`*.md`、`.changeset/**` 时整个 workflow 不跑（`paths-ignore`，只对 PR 生效）。
+- `push main` 和 PR 只改 `docs/**`、`*.md`、`.changeset/**` 时整个 workflow 不跑（`paths-ignore`）。
 - 并发：同一 PR 的新 run 会取消旧 run；main、合并队列和手动触发的 run 不会被取消。
 
 ## Go workflows
 
-| Workflow                 | 触发                                                                                                                             |
-| ------------------------ | -------------------------------------------------------------------------------------------------------------------------------- |
-| `desktop-go.yml`         | push `main`；PR → `main`（改到 `apps/desktop-go`、`packages`、`characters`、契约生成脚本、`scripts/mock-cli`、`scripts/e2e` 时） |
-| `desktop-go-package.yml` | PR 带 `ci:full`；push tag `v*`（≥ v2.0.5，不重跑测试）；手动                                                                     |
+| Workflow                 | 触发                                                                                                                                             |
+| ------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `desktop-go.yml`         | push `main` 与 PR → `main`（改到 `apps/desktop-go`、`packages`、`characters`、契约生成脚本、`scripts/mock-cli`、`scripts/e2e` 时）               |
+| `desktop-go-package.yml` | PR 带 `ci:full`；push tag `v*`（≥ v2.0.5，不重跑测试）；手动                                                                                     |
+| `mobile.yml`             | push `main` 或 `mobile-v*`；PR → `main` / `release/**`（不再在 `release/**` 上同时触发 `push` 与 `pull_request`）；正式 Release 或桌面发版后调用 |
 
-`desktop-go.yml` 分成三个并行 job：`test`（契约漂移检查、`go vet` / `go test -race`）、`build`（构建、体积、macOS 透明窗口验证、内存实测；内存实测只报告）与 `e2e`（Ubuntu 上 `pnpm test:e2e`，失败时上传截图与日志）。PR 上新提交取消旧 run。
+`desktop-go.yml` 的 `test`（契约漂移检查、`go vet` / `go test -race`）、`build`（构建、体积、macOS 透明窗口验证、内存实测；内存实测只报告）与 `e2e`（Ubuntu 上 `pnpm test:e2e`，失败时上传截图与日志）各自独立；为降低 macOS arm64 runner 并发争抢，macOS 的 `build (macos-15)` 排在 `test (macos-15)` 之后串行执行（`test-macos` 失败也会继续跑）。`desktop-go-package.yml` 在单台 `macos-15` 上连续打包 `mac-arm64` 与 `mac-x64`（共享前端构建与签名钥匙串）。PR 上新提交取消旧 run。
 
 ## 什么时候加 `ci:full`
 
@@ -43,10 +44,12 @@
 
 只重试与代码无关的偶发失败，并且**重试过的一定看得见**；两次都失败才算失败。
 
-| 地方                                       | 规则                                                                                        |
-| ------------------------------------------ | ------------------------------------------------------------------------------------------- |
-| Go 测试（`apps/desktop-go/ci/go-test.sh`） | 失败的包只重跑一次。重试通过：`::warning::` + job summary 列出测试名；编译 / vet 失败不重试 |
-| 上传产物                                   | 失败等 30 秒再传一次（GitHub 侧的 `ENOTFOUND` 等）                                          |
+| 地方                                                     | 规则                                                                                        |
+| -------------------------------------------------------- | ------------------------------------------------------------------------------------------- |
+| Go 测试（`apps/desktop-go/ci/go-test.sh`）               | 失败的包只重跑一次。重试通过：`::warning::` + job summary 列出测试名；编译 / vet 失败不重试 |
+| Vitest 单元与集成测试（`vitest.base.ts` 及独立配置的包） | 仅在 CI 下失败重试 1 次（Vitest 输出保留重试标注）；本地保持 `retry: 0`                     |
+| 无头 E2E（`scripts/e2e/vitest.config.ts`）               | 仅在 CI 下失败重试 1 次（Vitest 输出保留重试标注）；本地保持 `retry: 0`                     |
+| 上传产物                                                 | 失败等 30 秒再传一次（GitHub 侧的 `ENOTFOUND` 等）                                          |
 
 重试后才通过的测试仍要修：看 job summary 的 ⚠️ 段落。quality 的 turbo 用 `--continue=dependencies-successful`：一个包失败不停掉其它包，一轮报出全部失败。发版前本地先跑 `pnpm release:check`（见 [RELEASE.md](../RELEASE.md)）。
 
