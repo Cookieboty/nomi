@@ -7,6 +7,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"runtime"
 	"testing"
 )
 
@@ -155,7 +156,7 @@ func TestWriteWorkspaceFilePreservesExistingMode(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if st.Mode().Perm() != 0o755 {
+	if runtime.GOOS != "windows" && st.Mode().Perm() != 0o755 {
 		t.Fatalf("mode lost: %v", st.Mode().Perm())
 	}
 	b, _ := os.ReadFile(script)
