@@ -71,6 +71,7 @@ type Deps struct {
 	GeminiPromptIdleMs        *float64
 	ClaudeControlTimeoutMs    *float64
 	ClaudeInterruptGraceMs    *float64
+	ClaudeTurnIdleMs          *float64
 	PrewarmClaude             bool
 	GrokAcp                   bool
 	DshAcp                    bool
@@ -115,6 +116,7 @@ const (
 	geminiPromptIdleMs     = 5 * 60_000
 	claudeControlTimeoutMs = 10_000
 	claudeInterruptGraceMs = 5_000
+	claudeTurnIdleMs       = 15 * 60_000
 	modelCatalogTTLMs      = 10 * 60_000
 	modelCatalogHardTTLMs  = 24 * 60 * 60_000
 	gatewayScope           = "gateway"

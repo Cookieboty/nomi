@@ -18,6 +18,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 	"unicode/utf8"
 
@@ -25,6 +26,7 @@ import (
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/chat/sidechat"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/foundation/prompts"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/intelligence/connections"
+	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/workspace/desktop"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/jsutil"
 )
 
@@ -96,6 +98,10 @@ var ConversationExcluded = []string{
 
 // ToolHeartbeatMs：工具调用进行中时的心跳间隔（看守超时默认 5 分钟）
 const ToolHeartbeatMs = 60_000
+
+// DelegateIdleHeartbeatMaxMs：仅剩同步委派工具在等待且持续无任何子活动时，
+// 停止继续代发心跳的静默上限（超过后交由 TaskRuntime 的心跳看守终止并恢复）。
+const DelegateIdleHeartbeatMaxMs = 15 * 60_000
 
 // McpGrantsFor：派给 Nomi 的执行（高级权限）：已注册的 MCP 工具全部授权（只读的按只读跑，其它按对外动作）。
 // 按执行时的工具表算，派出后新装的 MCP 服务器也能用；服务器按首次出现的顺序
@@ -169,6 +175,8 @@ type NomiDeps struct {
 	ToolNames func() []string
 	// Every：周期定时器（测试注入）；返回取消函数
 	Every func(ms int64, fn func()) func()
+	// DelegateIdleMaxMs：同步委派工具无真实子活动时允许代发心跳的上限；<= 0 使用 DelegateIdleHeartbeatMaxMs
+	DelegateIdleMaxMs int64
 	// ApprovalTimeout：无人值守时等批准的上限，超时按拒绝处理并把任务标成 approval_timeout；0 = 用默认值
 	ApprovalTimeout time.Duration
 	// Steer：把一条用户消息插进正在跑的工具循环（client.chat.Steer，按 reqId）；可为空 = 不支持插话
@@ -213,6 +221,8 @@ type nomiRun struct {
 	waiting map[string]chan bool
 	// reqID：这次执行的流式请求 id（插话按它找到工具循环）
 	reqID string
+	// lastActivity：最近一次流输出或同步子委派真实活动时间戳（毫秒）
+	lastActivity atomic.Int64
 	// live：正在写的正文与进行中的工具（侧栏中途打开时用 tasks.trace 拿到同一份快照）
 	live liveBuf
 }
@@ -338,7 +348,7 @@ func compactToolOutputForTrace(toolName, raw string) string {
 
 var (
 	permanentRE = regexp.MustCompile(`(?i)\b(401|403)\b|unauthorized|invalid[_ -]?api[_ -]?key|authentication[_ -]?(failed|required)|auth_required|not logged in|needs sign-in|please run /login|需要登录|尚未登录|先登录|insufficient[_ -]?quota|credit balance is too low|billing|model[_ -]?not[_ -]?found|untrusted`)
-	transientRE = regexp.MustCompile(`(?i)\b(408|409|425|429|5\d\d)\b|rate.?limit|overloaded|timeout|timed? ?out|too many requests|temporarily unavailable|try again|请求超时`)
+	transientRE = regexp.MustCompile(`(?i)\b(408|409|425|429|5\d\d)\b|rate.?limit|overloaded|timeout|timed? ?out|too many requests|temporarily unavailable|try again|(?:请求|响应)超时`)
 	networkRE   = regexp.MustCompile(`(?i)ECONNRESET|ECONNREFUSED|ENOTFOUND|EAI_AGAIN|EPIPE|\bEOF\b|broken pipe|socket hang up|network|connection reset|connection refused|no such host|stream (disconnected|closed|ended)|incomplete chunked|reconnect|rpc connection closed`)
 	cliExecRE   = regexp.MustCompile(`(?i)error_during_execution|error_max_turns|process exited|进程已退出|app-server error|(codex|claude|dsh|grok)-error|(codex|claude|dsh|grok) 出错|turn\.failed|exit code|exited with code|退出码|couldn't start an acp session|无法启动.*acp 会话|acp session ended|会话已结束|internal error|empty_result|auto mode can't check actions|自动模式在这个会话里校验不了动作|auto_mode_no_check_in_session|auto-mode-cannot-check-actions`)
 )
@@ -570,6 +580,7 @@ func (e *nomiExecutor) Start(ctx AttemptContext) {
 func (e *nomiExecutor) launchLocked(run *nomiRun) {
 	base, cancel := context.WithCancel(context.Background())
 	run.cancel = cancel
+	run.lastActivity.Store(e.d.Now())
 	t, a, rep := run.ctx.Task, run.ctx.Attempt, run.ctx.Report
 	var registered []string
 	if e.d.ToolNames != nil {
@@ -620,6 +631,16 @@ func (e *nomiExecutor) launchLocked(run *nomiRun) {
 		}
 		ctx = e.d.WithBackground(base, t.Grant.Level, ask, conns, a.Cause.FromExternalEvent(), elevated, external)
 		ctx = WithRunTask(ctx, t.ID)
+		if bg := desktop.BackgroundFrom(ctx); bg != nil {
+			prevOnAct := bg.OnActivity
+			bg.OnActivity = func() {
+				run.lastActivity.Store(e.d.Now())
+				rep.Heartbeat()
+				if prevOnAct != nil {
+					prevOnAct()
+				}
+			}
+		}
 		if e.d.LiveGrant != nil && e.d.LiveTask != nil {
 			gen := run.gen
 			live := func() (Grant, bool) {
@@ -672,17 +693,36 @@ func (e *nomiExecutor) consume(ctx context.Context, run *nomiRun, tools []string
 	if t.Executor.Kind == "nomi" && t.Executor.ReasoningEffort != nil && strings.TrimSpace(*t.Executor.ReasoningEffort) != "" {
 		extra["reasoningEffort"] = strings.TrimSpace(*t.Executor.ReasoningEffort)
 	}
-	// 工具调用进行中（生图、同步等 agent）流里没有片段：按间隔补心跳，免得被看守判成崩溃
+	// 工具调用进行中（生图、同步等 agent）流里没有片段：按间隔补心跳，免得被看守判成崩溃。
+	// 当仅剩委派工具在等待时，只在静默时长未超过 DelegateIdleHeartbeatMaxMs（或有子标签真实活动刷新）时补心跳，
+	// 避免子任务彻底死锁后一直用假心跳蒙蔽看守。
 	var pmu sync.Mutex
-	pending := map[string]bool{}
+	pending := map[string]string{}
 	var toolSteps []string
 	stopBeat := e.d.Every(ToolHeartbeatMs, func() {
 		pmu.Lock()
 		n := len(pending)
-		pmu.Unlock()
-		if n > 0 {
-			rep.Heartbeat()
+		allDelegate := n > 0
+		for _, name := range pending {
+			if !isStructuredDelegateTool(name) {
+				allDelegate = false
+				break
+			}
 		}
+		pmu.Unlock()
+		if n == 0 {
+			return
+		}
+		if allDelegate {
+			limit := e.d.DelegateIdleMaxMs
+			if limit <= 0 {
+				limit = DelegateIdleHeartbeatMaxMs
+			}
+			if e.d.Now()-run.lastActivity.Load() > limit {
+				return
+			}
+		}
+		rep.Heartbeat()
 	})
 	live := func(ev map[string]any) {
 		if e.d.Live != nil {
@@ -733,6 +773,7 @@ func (e *nomiExecutor) consume(ctx context.Context, run *nomiRun, tools []string
 				run.live.text.WriteString(c.Content)
 				e.mu.Unlock()
 				live(map[string]any{"type": "delta", "text": c.Content})
+				run.lastActivity.Store(e.d.Now())
 				rep.Heartbeat()
 			case "reasoning":
 				if c.Content != "" {
@@ -746,12 +787,18 @@ func (e *nomiExecutor) consume(ctx context.Context, run *nomiRun, tools []string
 					e.mu.Unlock()
 					live(map[string]any{"type": "reasoning", "text": c.Content})
 				}
+				run.lastActivity.Store(e.d.Now())
 				rep.Heartbeat()
 			case "tool_call.delta":
 				if c.ID != nil && *c.ID != "" {
 					pmu.Lock()
-					fresh := !pending[*c.ID]
-					pending[*c.ID] = true
+					curName, existed := pending[*c.ID]
+					fresh := !existed
+					if c.Name != nil && *c.Name != "" {
+						pending[*c.ID] = *c.Name
+					} else if fresh {
+						pending[*c.ID] = curName
+					}
 					pmu.Unlock()
 					if fresh {
 						flushReasoning()
@@ -801,6 +848,7 @@ func (e *nomiExecutor) consume(ctx context.Context, run *nomiRun, tools []string
 						e.mu.Unlock()
 					}
 				}
+				run.lastActivity.Store(e.d.Now())
 				rep.Heartbeat()
 			case "tool_call.result":
 				var started *liveTool
@@ -833,6 +881,7 @@ func (e *nomiExecutor) consume(ctx context.Context, run *nomiRun, tools []string
 					}
 					pmu.Unlock()
 				}
+				run.lastActivity.Store(e.d.Now())
 				rep.Heartbeat()
 				toolName := ""
 				if c.Name != nil {

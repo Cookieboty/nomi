@@ -459,7 +459,7 @@ func (s *Service) reusableTab(key string) (string, string) {
 
 var (
 	permanentErrRE = regexp.MustCompile(`(?i)\b(401|403)\b|unauthorized|invalid[_ -]?api[_ -]?key|authentication[_ -]?(failed|required)|auth_required|not logged in|needs sign-in|please run /login|需要登录|尚未登录|先登录|insufficient[_ -]?quota|credit balance is too low|billing|model[_ -]?not[_ -]?found|untrusted`)
-	transientErrRE = regexp.MustCompile(`(?i)\b(408|409|425|429|5\d\d)\b|rate.?limit|overloaded|timeout|timed? ?out|too many requests|temporarily unavailable|try again|请求超时`)
+	transientErrRE = regexp.MustCompile(`(?i)\b(408|409|425|429|5\d\d)\b|rate.?limit|overloaded|timeout|timed? ?out|too many requests|temporarily unavailable|try again|(?:请求|响应)超时`)
 	networkErrRE   = regexp.MustCompile(`(?i)ECONNRESET|ECONNREFUSED|ENOTFOUND|EAI_AGAIN|EPIPE|\bEOF\b|broken pipe|socket hang up|network|connection reset|connection refused|no such host|stream (disconnected|closed|ended)|incomplete chunked|reconnect|rpc connection closed`)
 	cliExecErrRE   = regexp.MustCompile(`(?i)error_during_execution|error_max_turns|process exited|进程已退出|app-server error|(codex|claude|dsh|grok)-error|(codex|claude|dsh|grok) 出错|turn\.failed|exit code|exited with code|退出码|couldn't start an acp session|无法启动.*acp 会话|acp session ended|会话已结束|internal error|empty_result|auto mode can't check actions|自动模式在这个会话里校验不了动作|auto_mode_no_check_in_session|auto-mode-cannot-check-actions`)
 )
@@ -517,9 +517,20 @@ func (s *Service) runChild(task *bgTask, prompt string, linkAbort bool, sig cont
 	h := s.d.Harness
 	// 取消监控 goroutine 要用 taskId，登记后不再变；o 在运行期间被 finalize 写，goroutine 里不能再读 o
 	tabID := task.id()
-	var touchParent func()
+	var touchers []func()
 	if prov, hasProv := desktop.ProvenanceFrom(sig); hasProv && prov.TouchParent != nil {
-		touchParent = prov.TouchParent
+		touchers = append(touchers, prov.TouchParent)
+	}
+	if bg := desktop.BackgroundFrom(sig); bg != nil && bg.OnActivity != nil {
+		touchers = append(touchers, bg.OnActivity)
+	}
+	var touchParent func()
+	if len(touchers) > 0 {
+		touchParent = func() {
+			for _, fn := range touchers {
+				fn()
+			}
+		}
 		touchParent()
 		if ah, ok := h.(ActivityHarness); ok {
 			off := ah.OnTabActivity(tabID, touchParent)

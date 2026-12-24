@@ -400,4 +400,44 @@ func TestTimeoutCancellationAndActivityHeartbeat(t *testing.T) {
 	}
 }
 
+func TestBackgroundOnActivityAndResponseTimeoutClassify(t *testing.T) {
+	if got := classifyRunError("Claude Code 响应超时（900 秒没有响应），已取消这次请求。"); got != "upstream_transient" {
+		t.Fatalf("classifyRunError(响应超时) = %q, want upstream_transient", got)
+	}
+
+	env, h, bo := newStopEnv(t, []any{util.NewObj("text", "ok")})
+	ah := &activityStopHarness{stopHarness: h}
+	env.svc.d.Harness = ah
+	bo.set(func() time.Duration { return 0 })
+
+	var touches int
+	var tmu sync.Mutex
+	bgCtx := desktop.WithBackground(context.Background(), &desktop.BackgroundRun{
+		Level: 3,
+		OnActivity: func() {
+			tmu.Lock()
+			touches++
+			tmu.Unlock()
+		},
+	})
+	done := make(chan *util.Obj, 1)
+	go func() {
+		done <- env.call(bgCtx, "delegate_to_cli", delegateRaw("background", false), tools.ExecContext{})
+	}()
+
+	waitSent(t, h, 3*time.Second)
+	ah.emitActivity()
+	h.stopFirst()
+	res := awaitResult(t, done, 2*time.Second, "bg onActivity delegation")
+	if res.Get("ok") != true {
+		t.Fatalf("expected ok=true, got: %s", util.Stringify(res))
+	}
+	tmu.Lock()
+	gotTouches := touches
+	tmu.Unlock()
+	if gotTouches < 2 {
+		t.Fatalf("expected BackgroundRun.OnActivity called on entry and on tab activity, got %d", gotTouches)
+	}
+}
+
 var errTestCancel = errors.New("test: parent turn cancelled")

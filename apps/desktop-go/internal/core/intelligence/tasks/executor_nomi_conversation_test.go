@@ -13,6 +13,7 @@ import (
 
 	blm "github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/ai/bundleigbase/llm"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/intelligence/connections"
+	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/workspace/desktop"
 )
 
 type convHarness struct {
@@ -223,6 +224,97 @@ func TestNomiConversationHeartbeatDuringToolCall(t *testing.T) {
 	close(finish)
 	if r := <-rep.completed; r.Summary != "6 张图都进了素材库" {
 		t.Fatal(r.Summary)
+	}
+	<-cancelled
+}
+
+func TestNomiDelegateHeartbeatStopsWhenStalledAndResumesOnActivity(t *testing.T) {
+	if got := ClassifyError("Claude Code 响应超时（900 秒没有响应），已取消这次请求。"); got.Code != "upstream_transient" {
+		t.Fatalf("ClassifyError(响应超时) = %+v, want upstream_transient", got)
+	}
+
+	var now atomic.Int64
+	now.Store(1_000_000)
+	var tickMu sync.Mutex
+	var tick func()
+	var onActFn func()
+	inTool, finish := make(chan struct{}), make(chan struct{})
+	cancelled := make(chan struct{})
+
+	exec := NewNomiExecutor(NomiDeps{
+		Now:               func() int64 { return now.Load() },
+		DelegateIdleMaxMs: 120_000,
+		WithBackground: func(ctx context.Context, _ int, _ func(string, string, string) bool, _ []ConnectionGrant, _, _ bool, _ connections.ExternalJournal) context.Context {
+			return desktop.WithBackground(ctx, &desktop.BackgroundRun{Level: 3})
+		},
+		AgentStream: func(ctx context.Context, _ []blm.ChatMessage, _ []string, _ map[string]any, emit func(blm.ChatChunk)) error {
+			if bg := desktop.BackgroundFrom(ctx); bg != nil {
+				tickMu.Lock()
+				onActFn = bg.OnActivity
+				tickMu.Unlock()
+			}
+			emit(blm.ChatChunk{Type: "tool_call.delta", Index: 0, ID: sp("d1"), Name: sp("delegate_to_cli")})
+			close(inTool)
+			<-finish
+			emit(blm.ChatChunk{Type: "tool_call.result", ID: sp("d1"), Name: sp("delegate_to_cli"), Output: sp(`{"ok":true}`)})
+			emit(blm.ChatChunk{Type: "delta", Content: "完成"})
+			return nil
+		},
+		Ready:     func() bool { return true },
+		ToolNames: func() []string { return []string{"delegate_to_cli"} },
+		Every: func(_ int64, fn func()) func() {
+			tickMu.Lock()
+			tick = fn
+			tickMu.Unlock()
+			return func() { close(cancelled) }
+		},
+	})
+	rep := &beatReporter{completed: make(chan AttemptResult, 1)}
+	task := Task{ID: "task_del", Title: "委派", Goal: "g", Executor: conversationExecutor(), Grant: Grant{Level: 3}}
+	exec.Start(AttemptContext{Task: task, Attempt: Attempt{ID: "att_del", TaskID: "task_del", Gen: 1,
+		Cause: AttemptCause{Kind: "manual"}}, Report: rep})
+	<-inTool
+
+	tickMu.Lock()
+	fn, act := tick, onActFn
+	tickMu.Unlock()
+	if act == nil {
+		t.Fatal("expected BackgroundRun.OnActivity to be attached by nomiExecutor")
+	}
+
+	// Within idle window (60s <= 120s): heartbeat continues.
+	base := rep.beats.Load()
+	now.Add(60_000)
+	fn()
+	if got := rep.beats.Load() - base; got != 1 {
+		t.Fatalf("expected heartbeat within delegate idle window, got %d", got)
+	}
+
+	// Beyond idle window (180s > 120s) without child activity: fake heartbeat stops.
+	base = rep.beats.Load()
+	now.Add(120_000)
+	fn()
+	fn()
+	if got := rep.beats.Load() - base; got != 0 {
+		t.Fatalf("expected fake heartbeat to stop after delegate idle limit, got %d", got)
+	}
+
+	// Real child activity refreshes lastActivity, emits heartbeat immediately, and resumes periodic heartbeat.
+	base = rep.beats.Load()
+	act()
+	if got := rep.beats.Load() - base; got != 1 {
+		t.Fatalf("expected immediate heartbeat on real child activity, got %d", got)
+	}
+	base = rep.beats.Load()
+	now.Add(60_000)
+	fn()
+	if got := rep.beats.Load() - base; got != 1 {
+		t.Fatalf("expected heartbeat to resume within refreshed window, got %d", got)
+	}
+
+	close(finish)
+	if r := <-rep.completed; r.Summary != "完成" {
+		t.Fatalf("unexpected summary: %q", r.Summary)
 	}
 	<-cancelled
 }

@@ -54,6 +54,9 @@ type BackgroundRun struct {
 	// OnScopeGranted：手动 Bot 交互轮次通过 desktop_request_scope 成功授权文件夹后回调，
 	// 用于在保留已有项目目录的同时将该目录纳入当前及后续手动轮次的可用范围。
 	OnScopeGranted func(scope Scope) error
+	// OnActivity：同步子委派等长工具产生真实活动（如子标签输出、工具进展或权限状态变化）时回调，
+	// 用于刷新父后台任务的真实心跳看守；可为 nil。
+	OnActivity func()
 }
 
 // LiveGrant：任务当前的授权
