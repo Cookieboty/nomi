@@ -148,11 +148,19 @@ func TestPreviewTrailingSpaceFilenameResolvesExactFile(t *testing.T) {
 	if err := os.WriteFile(spaced, []byte("spaced\n"), 0644); err != nil {
 		t.Fatal(err)
 	}
+	wantSpaced := spaced
+	if real, err := filepath.EvalSymlinks(spaced); err == nil {
+		wantSpaced = real
+	}
+	wantPlain := plain
+	if real, err := filepath.EvalSymlinks(plain); err == nil {
+		wantPlain = real
+	}
 	s := New()
 
 	// 相对路径也要精确保留末尾空格
 	opened := s.Open(root, "report.txt ", "/nonexistent-home", false)
-	if !opened.OK || opened.Path != spaced || opened.Content != "spaced\n" {
+	if !opened.OK || opened.Path != wantSpaced || opened.Content != "spaced\n" {
 		t.Fatalf("open trailing-space file: %+v", opened)
 	}
 	if !opened.Editable {
@@ -173,7 +181,7 @@ func TestPreviewTrailingSpaceFilenameResolvesExactFile(t *testing.T) {
 
 	// 只选择不带空格的文件时，仍打开无空格的那个
 	openedPlain := s.Open(root, "report.txt", "/nonexistent-home", false)
-	if !openedPlain.OK || openedPlain.Path != plain || openedPlain.Content != "plain\n" {
+	if !openedPlain.OK || openedPlain.Path != wantPlain || openedPlain.Content != "plain\n" {
 		t.Fatalf("open plain file: %+v", openedPlain)
 	}
 
