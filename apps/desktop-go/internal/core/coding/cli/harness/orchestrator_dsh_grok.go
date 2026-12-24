@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/cliplugins/builtin"
 	dshp "github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/cliplugins/dsh"
@@ -308,15 +309,15 @@ func (o *Orchestrator) spawnCollect(tab *util.Obj, opts collectOpts) *util.Futur
 			if ev.Get("type") == "permission" {
 				ev = MarkApprovePlanIfExit(ev)
 			}
-			if live {
-				o.emitEvent(id, ev)
-			}
-			if ev.Get("type") == "permission" {
-				reqID := jsStr(ev.Get("id"))
+			var reqID, active string
+			var tabTitle, tabBackend any
+			var bypass, delegated bool
+			isPerm := ev.Get("type") == "permission"
+			if isPerm {
+				reqID = jsStr(ev.Get("id"))
 				o.mu.Lock()
 				o.armPermissionTimeoutLocked(id, reqID)
 				curTab := o.tabLocked(id)
-				var tabTitle, tabBackend any
 				if curTab != nil {
 					tabTitle = curTab.Get("title")
 					tabBackend = curTab.Get("backend")
@@ -324,9 +325,15 @@ func (o *Orchestrator) spawnCollect(tab *util.Obj, opts collectOpts) *util.Futur
 					tabTitle = tab.Get("title")
 					tabBackend = tab.Get("backend")
 				}
-				active := o.activeTabID
+				active = o.activeTabID
+				bypass = o.bypassInEffectLocked(id)
+				delegated = o.isManagedDelegatedTab(curTab)
 				o.mu.Unlock()
-
+			}
+			if live {
+				o.emitEvent(id, ev)
+			}
+			if isPerm {
 				pev := ev
 				notify := func() {
 					o.events.Emit("permission-needed", util.NewObj(
@@ -335,6 +342,16 @@ func (o *Orchestrator) spawnCollect(tab *util.Obj, opts collectOpts) *util.Futur
 				}
 				if pev.Get("kind") == "approve-plan" {
 					notify()
+				} else if !bypass && delegated {
+					time.AfterFunc(120*time.Millisecond, func() {
+						o.mu.Lock()
+						m := o.pendingPerms.Get(id)
+						has := !o.disposed && m != nil && m[reqID] != nil
+						o.mu.Unlock()
+						if has {
+							notify()
+						}
+					})
 				} else {
 					o.allowIfBypass(id, reqID, notify)
 				}

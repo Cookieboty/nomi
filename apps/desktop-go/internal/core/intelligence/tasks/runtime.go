@@ -850,7 +850,7 @@ func (r *Runtime) command(id string, c Command) CmdResult {
 		res = r.dispatch(id, Event{Type: "grant_updated", At: at, Grant: &g})
 	default:
 		res = r.dispatch(id, Event{Type: c.Type, At: at, Gen: c.Gen, RequestID: c.RequestID,
-			Approve: c.Approve, Input: c.Input, Feedback: c.Feedback, Images: c.Images, Outcome: c.Outcome})
+			Approve: c.Approve, Input: c.Input, OptionID: c.OptionID, Feedback: c.Feedback, Images: c.Images, Outcome: c.Outcome})
 	}
 	return res
 }
@@ -1398,7 +1398,7 @@ func (r *Runtime) run(id string, e Effect, task Task, attempt *Attempt) {
 		}()
 	case "resume_attempt":
 		if ex := r.executor(task); ex != nil {
-			a := Answer{RequestID: e.RequestID, Input: e.Input}
+			a := Answer{RequestID: e.RequestID, Input: e.Input, OptionID: e.OptionID}
 			if e.Approve != nil {
 				a.Approve = *e.Approve
 			}

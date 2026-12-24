@@ -28,6 +28,7 @@ type Event struct {
 	RequestID           *string            `json:"requestId,omitempty"`
 	Approve             bool               `json:"approve,omitempty"`
 	Input               *string            `json:"input,omitempty"`
+	OptionID            *string            `json:"optionId,omitempty"`
 	Feedback            string             `json:"feedback,omitempty"`
 	Images              []string           `json:"images,omitempty"`
 	Outcome             string             `json:"outcome,omitempty"`
@@ -51,6 +52,7 @@ type Effect struct {
 	RequestID *string `json:"requestId,omitempty"`
 	Approve   *bool   `json:"approve,omitempty"`
 	Input     *string `json:"input,omitempty"`
+	OptionID  *string `json:"optionId,omitempty"`
 	NotBefore *int64  `json:"notBefore,omitempty"`
 	What      string  `json:"what,omitempty"`
 	Event     string  `json:"event,omitempty"`
@@ -414,7 +416,7 @@ func Transition(task Task, attempt *Attempt, ev Event) Result {
 			}
 			fx = append(fx,
 				Effect{Kind: "acquire_slot", Gen: ptr(task.Gen), Reserved: true},
-				Effect{Kind: "resume_attempt", Gen: ptr(task.Gen), RequestID: w.RequestID, Approve: ptr(ev.Approve), Input: ev.Input},
+				Effect{Kind: "resume_attempt", Gen: ptr(task.Gen), RequestID: w.RequestID, Approve: ptr(ev.Approve), Input: ev.Input, OptionID: ev.OptionID},
 			)
 			t.Status, t.Wait, t.UpdatedAt = StatusRunning, nil, at
 			a := copyAttempt(attempt)
@@ -425,7 +427,7 @@ func Transition(task Task, attempt *Attempt, ev Event) Result {
 		if task.Pending != nil {
 			prev = *task.Pending
 		}
-		prev.Answer = &Answer{RequestID: w.RequestID, Approve: ev.Approve, Input: ev.Input}
+		prev.Answer = &Answer{RequestID: w.RequestID, Approve: ev.Approve, Input: ev.Input, OptionID: ev.OptionID}
 		return ok(enqueue(t, at, prev, &fx), attempt, fx)
 
 	case "accept":

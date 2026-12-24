@@ -37,15 +37,13 @@ type delegateHarness struct{ o *harness.Orchestrator }
 func catchErr[T any](fn func() T) (v T, err error) {
 	defer func() {
 		if x := recover(); x != nil {
-			var zero T
 			switch e := x.(type) {
 			case util.JSError:
-				v, err = zero, e
+				err = e
 			case *util.JSError:
+				err = errors.New("js error")
 				if e != nil {
-					v, err = zero, *e
-				} else {
-					v, err = zero, errors.New("js error")
+					err = *e
 				}
 			default:
 				panic(x)
@@ -70,6 +68,15 @@ func (h delegateHarness) SendTab(id, prompt string) (*util.Obj, error) {
 	return f.Wait()
 }
 func (h delegateHarness) CancelTab(id string) { h.o.CancelTab(id) }
+func (h delegateHarness) OnTabPermission(tabID string, fn func(delegate.TabPermissionEvent)) func() {
+	if h.o == nil {
+		return func() {}
+	}
+	return delegate.WatchHarnessPermission(h.o.Events(), tabID, fn)
+}
+func (h delegateHarness) ReplyPermission(tabID, requestID string, allow bool) bool {
+	return h.o != nil && h.o.ReplyPermission(tabID, requestID, allow, "", "")
+}
 func (h delegateHarness) OnTabActivity(tabID string, fn func()) func() {
 	if h.o == nil || tabID == "" || fn == nil {
 		return func() {}

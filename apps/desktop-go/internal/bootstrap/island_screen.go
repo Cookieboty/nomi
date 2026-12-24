@@ -28,20 +28,28 @@ func islandCurrentTab() string {
 
 type islandHarnessAdapter struct{ o *harness.Orchestrator }
 
-func (a islandHarnessAdapter) OnTabsChanged(fn func())         { a.o.Events().On("tabs", func(any) { fn() }) }
-func (a islandHarnessAdapter) OnHarnessEvent(fn func(any))     { a.o.Events().On("event", fn) }
-func (a islandHarnessAdapter) ListTabs() *util.Obj             { return a.o.ListTabs() }
-func (a islandHarnessAdapter) IsExecutePlanID(id string) bool  { return harness.IsExecutePlanID(id) }
+func (a islandHarnessAdapter) OnTabsChanged(fn func())        { a.o.Events().On("tabs", func(any) { fn() }) }
+func (a islandHarnessAdapter) OnHarnessEvent(fn func(any))    { a.o.Events().On("event", fn) }
+func (a islandHarnessAdapter) ListTabs() *util.Obj            { return a.o.ListTabs() }
+func (a islandHarnessAdapter) IsExecutePlanID(id string) bool { return harness.IsExecutePlanID(id) }
 func (a islandHarnessAdapter) ReplyPermission(t, r string, allow bool, m, why string) bool {
 	return a.o.ReplyPermission(t, r, allow, m, why)
 }
-func (a islandHarnessAdapter) ReplyApprovePlan(t, r, c string) bool { return a.o.ReplyApprovePlan(t, r, c) }
-func (a islandHarnessAdapter) SandboxReply(t, r, c string) bool     { return a.o.SandboxReply(t, r, c) }
+func (a islandHarnessAdapter) ReplyPermissionOption(t, r string, allow bool, m, why, optID string) bool {
+	return a.o.ReplyPermissionOption(t, r, allow, m, why, optID)
+}
+func (a islandHarnessAdapter) ReplyApprovePlan(t, r, c string) bool {
+	return a.o.ReplyApprovePlan(t, r, c)
+}
+func (a islandHarnessAdapter) SandboxReply(t, r, c string) bool { return a.o.SandboxReply(t, r, c) }
 func (a islandHarnessAdapter) PendingPermissionList() []islandpending.PendingPerm {
 	in := a.o.PendingPermissionList()
 	out := make([]islandpending.PendingPerm, len(in))
 	for i, p := range in {
-		out[i] = islandpending.PendingPerm{TabID: p.TabID, ID: p.ID, Kind: p.Kind, Summary: p.Summary, Agent: p.Agent, At: p.At}
+		opts := islandpending.ConvertPermOptions(p.Options, func(o harness.PermOption) islandpending.PermOption {
+			return islandpending.PermOption{ID: o.ID, Kind: o.Kind, Name: o.Name}
+		})
+		out[i] = islandpending.PendingPerm{TabID: p.TabID, ID: p.ID, Kind: p.Kind, Summary: p.Summary, Agent: p.Agent, At: p.At, Options: opts}
 	}
 	return out
 }

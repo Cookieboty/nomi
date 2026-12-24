@@ -789,4 +789,58 @@ describe('delegate error -> manual continue synchronization', () => {
     );
     expect(r.getByText('父步骤超时已中止，子任务随之停下。')).toBeTruthy();
   });
+
+  it('forwards permission options and optionId in DelegateCard and DelegateDrawer', async () => {
+    const ipc = mockIpc([tab()]);
+    const r = render(
+      <HarnessTabsProvider>
+        <DelegateCard call={call()} />
+      </HarnessTabsProvider>,
+    );
+    await waitFor(() => expect(r.getByTestId('delegate-card').dataset.phase).toBe('running'));
+    const options = [
+      { id: 'allow_once', kind: 'allow_once', name: 'Allow once' },
+      { id: 'allow_session', kind: 'allow_always', name: 'Allow for this session' },
+      { id: 'deny', kind: 'reject_once', name: 'Deny' },
+    ];
+    await ipc.emit([
+      { tabId: 'd1', type: 'permission', id: 'p-opt', summary: 'Bash: ls', options },
+    ]);
+    const card = r.getByTestId('delegate-card');
+    await waitFor(() =>
+      expect(within(card).getByTestId('conv-permission-option-allow_session').textContent).toBe(
+        '本会话允许',
+      ),
+    );
+    expect(within(card).getByTestId('conv-permission-option-allow_once').textContent).toBe(
+      '允许一次',
+    );
+    expect(within(card).getByTestId('conv-permission-option-deny').textContent).toBe('拒绝一次');
+
+    fireEvent.click(within(card).getByTestId('conv-permission-option-allow_session'));
+    await waitFor(() =>
+      expect(ipc.invoke).toHaveBeenCalledWith('harness.replyPermission', {
+        tabId: 'd1',
+        requestId: 'p-opt',
+        allow: true,
+        optionId: 'allow_session',
+      }),
+    );
+
+    ipc.invoke.mockClear();
+    fireEvent.click(r.getByTestId('delegate-view'));
+    const drawer = await r.findByTestId('delegate-drawer');
+    const drawerSessionBtn = await within(drawer).findByTestId(
+      'conv-permission-option-allow_session',
+    );
+    fireEvent.click(drawerSessionBtn);
+    await waitFor(() =>
+      expect(ipc.invoke).toHaveBeenCalledWith('harness.replyPermission', {
+        tabId: 'd1',
+        requestId: 'p-opt',
+        allow: true,
+        optionId: 'allow_session',
+      }),
+    );
+  });
 });

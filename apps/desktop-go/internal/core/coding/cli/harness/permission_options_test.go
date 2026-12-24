@@ -122,3 +122,73 @@ func TestHarnessSessionPermissionStaysInMemory(t *testing.T) {
 		t.Fatalf("session choice should authorize in memory only, got %s", st.all())
 	}
 }
+
+func TestReplyTaskPermissionOptionAndEmitOrder(t *testing.T) {
+	o := New(Deps{Root: t.TempDir(), Home: t.TempDir(), DefaultCwd: t.TempDir(), Logger: nopLogger{}, Ports: nopPorts{}})
+	defer o.Dispose()
+
+	// missing request returns true idempotently
+	if !o.ReplyTaskPermissionOption("missing-tab", "missing-req", true, "allow_session") {
+		t.Fatal("missing request must return true")
+	}
+
+	tab := o.CreateTab(util.NewObj("backend", "claude", "cwd", t.TempDir(), "activate", false))
+	id := str(tab, "id")
+	st := &recStdin{}
+	live := &claudeLiveSession{
+		child:            gate(recChild{st: st}),
+		sessionToolAllow: map[string]bool{},
+		permTools:        map[string]string{"p-task": "Bash"},
+	}
+	o.mu.Lock()
+	o.live.claude[id] = live
+	o.armPermissionTimeoutLocked(id, "p-task")
+	o.mu.Unlock()
+
+	if !o.ReplyTaskPermissionOption(id, "p-task", true, "allow_session") {
+		t.Fatal("ReplyTaskPermissionOption returned false")
+	}
+	o.mu.Lock()
+	allowed := live.sessionToolAllow["Bash"]
+	delete(o.live.claude, id)
+	o.mu.Unlock()
+	if !allowed {
+		t.Fatal("expected ReplyTaskPermissionOption to remember Bash in sessionToolAllow")
+	}
+
+	// armPermissionTimeoutLocked before emitEvent prevents ghost pending entries
+	// when a synchronous event listener replies immediately.
+	st2 := &recStdin{}
+	live2 := &claudeLiveSession{
+		child:            gate(recChild{st: st2}),
+		sessionToolAllow: map[string]bool{},
+		permTools:        map[string]string{"p-sync": "Bash"},
+	}
+	o.mu.Lock()
+	o.live.claude[id] = live2
+	o.mu.Unlock()
+	o.Events().On("event", func(v any) {
+		x, _ := v.(*util.Obj)
+		if util.Str(x.Get("tabId")) != id {
+			return
+		}
+		ev, _ := x.Get("event").(*util.Obj)
+		if ev != nil && ev.Get("type") == "permission" && util.Str(ev.Get("id")) == "p-sync" {
+			o.ReplyPermission(id, "p-sync", true, "", "")
+		}
+	})
+	o.mu.Lock()
+	o.armPermissionTimeoutLocked(id, "p-sync")
+	o.mu.Unlock()
+	o.emitEvent(id, util.NewObj("type", "permission", "id", "p-sync", "summary", "Bash: ls"))
+	o.mu.Lock()
+	pending := o.pendingPerms.Get(id)["p-sync"]
+	delete(o.live.claude, id)
+	o.mu.Unlock()
+	if pending != nil {
+		t.Fatal("expected p-sync to be cleared with no ghost pending entry")
+	}
+	if list := o.PendingPermissionList(); len(list) != 0 {
+		t.Fatalf("expected empty PendingPermissionList, got %+v", list)
+	}
+}

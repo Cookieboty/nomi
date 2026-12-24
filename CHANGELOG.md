@@ -9,6 +9,7 @@ All notable changes to Nomi. Generated from [changesets](.changeset/) by
 
 - **ai-chat:** 修复 Nomi 会话与变更视图的一组问题：导出 Markdown/JSON 包含全部历史而不只是已加载的分页；失败、仅预览和剪贴板写入不再计入「已更改」文件；中途补充在压缩与分叉后仍保留；子目录打开 Git 仓库时能显示增删数并查看 Diff；CRLF 文件在 Diff/编辑间切换不再误标未保存、保存不擅自改换行；分叉「全部轮次」不再被 40 轮上限截断；按 ↑ 找回带附件的提问不再露出内部标记并沿用新附件；`replaceAll` 多处替换的行数统计反映实际替换次数（拿不到次数时提示统计不完整）。 (`@nomi-ai/ai-chat` patch, `@nomi-ai/i18n` patch, `@nomi-ai/types` patch)
 - **desktop-go:** 修复预览/保存文件名末尾空格被裁掉会指向另一个文件；写入已有文件时保留原权限位（撤销脚本改动后仍是可执行）；模型质量请求明细导出当前筛选范围内的全部请求（不再静默截断到 1000 条）；按本地日历日保留模型质量记录，跨夏令时结束时不再少保留一天。 (`@nomi-ai/desktop-go` patch)
+- **island,delegate:** 灵动岛、任务审批与委派子任务卡片/抽屉支持「本会话允许」等权限选项并透传 optionId；同步委派在沙箱或自动档下接入确定性安全命令单次自动放行（保留凭据/破坏性/对外/计划审批与 Claude 原生 auto 分类器拦截）。 (`@nomi-ai/desktop-go` patch, `@nomi-ai/ai-chat` patch)
 
 ### Maintenance
 
