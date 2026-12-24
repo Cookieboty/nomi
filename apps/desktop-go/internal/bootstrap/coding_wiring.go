@@ -12,7 +12,6 @@ import (
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/ai/runtime/igtools"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/cliplugins/builtin"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/contract"
-	cr "github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/chat/conversationruntime"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/chat/convstore"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/chat/mainchat"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/coding/cli"
@@ -267,23 +266,7 @@ func wireCoding(router *contract.Router, userData string, conv *convstore.Store,
 			if mc == nil {
 				return false, false, nil
 			}
-			var usage *cr.TurnUsage
-			if rec.Usage != nil {
-				usage = &cr.TurnUsage{}
-				if rec.Usage.InputTokens != nil {
-					v := *rec.Usage.InputTokens
-					usage.InputTokens = &v
-				}
-				if rec.Usage.OutputTokens != nil {
-					v := *rec.Usage.OutputTokens
-					usage.OutputTokens = &v
-				}
-				if rec.Usage.CostUsd != nil {
-					v := *rec.Usage.CostUsd
-					usage.CostUsd = &v
-				}
-			}
-			return mc.RecordBackgroundResult(rec.ConversationID, mainchat.BackgroundResultRecord{
+			bg := mainchat.BackgroundResultRecord{
 				EntryID:        rec.EntryID,
 				TaskID:         rec.TaskID,
 				Content:        rec.Content,
@@ -294,8 +277,11 @@ func wireCoding(router *contract.Router, userData string, conv *convstore.Store,
 				Model:          rec.Model,
 				ResponseModel:  rec.ResponseModel,
 				DurationMs:     rec.DurationMs,
-				Usage:          usage,
-			}, onCommitted)
+			}
+			if rec.Usage != nil {
+				bg.Usage = mainchat.NewBackgroundTurnUsage(rec.Usage.InputTokens, rec.Usage.OutputTokens, rec.Usage.CostUsd)
+			}
+			return mc.RecordBackgroundResult(rec.ConversationID, bg, onCommitted)
 		},
 		HasOfficialAccount:       hasOfficialAcc,
 		DefaultOfficialAccountID: defaultOfficialAcc,

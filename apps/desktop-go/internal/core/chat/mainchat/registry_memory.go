@@ -290,3 +290,20 @@ func (r *Registry) ScheduleMemoryContinue(convID string, snap cr.MemoryAbortSnap
 	}()
 	return true
 }
+
+// AbortMemoryConversation 内存守护第二层强杀入口：按续跑配额选择文案、围栏强杀并在允许时调度有界自动续跑。
+func (r *Registry) AbortMemoryConversation(convID string, pids []int, allowContinue bool, abortMsg, exhaustedMsg string, promptFn func(attempt, max int) string, isHolding func() bool) bool {
+	if r == nil {
+		return false
+	}
+	canContinue := allowContinue && r.CanAutoContinueMemory(convID)
+	msg := abortMsg
+	if !canContinue && allowContinue && exhaustedMsg != "" {
+		msg = exhaustedMsg
+	}
+	ok, snap := r.ForceAbortForMemoryWithSnapshot(convID, pids, msg)
+	if ok && snap.WasActive && canContinue {
+		r.ScheduleMemoryContinue(convID, snap, promptFn, isHolding)
+	}
+	return ok
+}

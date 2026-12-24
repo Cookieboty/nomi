@@ -850,3 +850,20 @@ func (o *Orchestrator) TabTotalUsage(id string) *util.Obj {
 	}
 	return res
 }
+
+// AbortMemoryTab 内存守护第二层强杀入口：按续跑配额选择文案、围栏强杀并在允许时调度有界自动续跑。
+func (o *Orchestrator) AbortMemoryTab(id string, pids []int, allowContinue bool, abortMsg, exhaustedMsg string, promptFn func(attempt, max int) string, isHolding func() bool) bool {
+	if o == nil {
+		return false
+	}
+	canContinue := allowContinue && o.CanAutoContinueMemoryTab(id)
+	msg := abortMsg
+	if !canContinue && allowContinue && exhaustedMsg != "" {
+		msg = exhaustedMsg
+	}
+	aborted, wasRunningUserTab, abortMsgID := o.ForceAbortTabWithInfo(id, pids, msg)
+	if aborted && wasRunningUserTab && canContinue {
+		o.ScheduleMemoryContinueTab(id, abortMsgID, promptFn, isHolding)
+	}
+	return aborted
+}

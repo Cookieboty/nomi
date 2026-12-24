@@ -336,3 +336,24 @@ func delegateOutputTaskID(output string) string {
 	}
 	return payload.Data.TaskID
 }
+
+// NewBackgroundTurnUsage 复制可选用量字段（全部为 nil 时返回 nil）。
+func NewBackgroundTurnUsage(inputTokens, outputTokens *int64, costUsd *float64) *cr.TurnUsage {
+	if inputTokens == nil && outputTokens == nil && costUsd == nil {
+		return nil
+	}
+	usage := &cr.TurnUsage{}
+	if inputTokens != nil {
+		v := *inputTokens
+		usage.InputTokens = &v
+	}
+	if outputTokens != nil {
+		v := *outputTokens
+		usage.OutputTokens = &v
+	}
+	if costUsd != nil {
+		v := *costUsd
+		usage.CostUsd = &v
+	}
+	return usage
+}

@@ -142,3 +142,36 @@ func TabFromObj(t *util.Obj, pids func(string) []int, perms func(string) int, ex
 	}
 	return ft
 }
+
+// ForceKillTrees 强制终止一组进程的完整进程树，返回是否至少终止了一个进程。
+func ForceKillTrees(pids []int) bool {
+	killed := 0
+	for _, pid := range pids {
+		killed += nodeproc.ForceKillTree(pid)
+	}
+	return killed > 0
+}
+
+// TabsFromObjs 将编排器 ListTabs 返回的列表批量转换为看板 Tab 结构，并补齐等待提问、冻结与摘要。
+func TabsFromObjs(arr []any, tabPids func(string) []int, perms, extraWait func(string) int, waitingQuestions map[string]bool, pausedOf func(string) *Paused, lastReply func(string) string) []Tab {
+	out := []Tab{}
+	for _, x := range arr {
+		t, ok := x.(*util.Obj)
+		if !ok {
+			continue
+		}
+		ft := TabFromObj(t, tabPids, perms, extraWait)
+		if waitingQuestions[ft.ID] {
+			ft.PendingQuestions = 1
+		}
+		if pausedOf != nil {
+			ft.Paused = pausedOf(ft.ID)
+		}
+		// 已完成卡片上的总结：没在跑的才取（第一次会读一次消息文件，之后在内存里）
+		if ft.HasSession && ft.Status != "running" && ft.Status != "queued" && lastReply != nil {
+			ft.Summary = lastReply(ft.ID)
+		}
+		out = append(out, ft)
+	}
+	return out
+}
