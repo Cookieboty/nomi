@@ -144,6 +144,8 @@ function computeDiffs(call: ToolCall): FileDiff[] {
   /** replaceAll 一次调用替换了多少次（内置 fs_edit 的返回值里有 replacements；其它来源没有） */
   const replacements = replacementCount(call.output);
   const results: DiffResult[] = [];
+  /** 单行 old/new 的 replaceAll：同一行可能有多处匹配，次数≠行数，只能给出启发式并标不完整 */
+  let replaceAllLineAmbiguous = false;
   for (const e of pairs) {
     const oldS = firstString(e, [
       'old_string',
@@ -171,11 +173,21 @@ function computeDiffs(call: ToolCall): FileDiff[] {
     if (newS === undefined) continue;
     const one = diffStrings(oldS ?? '', newS);
     // replaceAll=true：参数只有一组 old/new，但工具实际替换了多次（replacements）。
-    // 一次替换改了 old→new 的行，按次数把同一组行差异重复 n 次（多行替换不能只算 +1 −1）。
-    // 只有一对编辑、且返回值给出了 replacements 时才能确定次数；无法确定的仍按一次算（统计不完整）。
+    // 按「单次替换的行差 × 次数」放大（不是把匹配次数直接当行数：一次 old 两行、new 三行
+    // 且 replacements=2 → +6 −4）。只有一对编辑且返回了 replacements 时才能确定次数。
+    // 单行 token 时同一行可出现多处匹配，次数不能当行数 → 仍按次数给出启发式，但标统计不完整。
     const replaceAll = e.replaceAll === true || e.replace_all === true;
     const repeat =
       replaceAll && pairs.length === 1 && replacements !== undefined ? replacements : 1;
+    if (
+      replaceAll &&
+      replacements !== undefined &&
+      replacements > 1 &&
+      !(oldS ?? '').includes('\n') &&
+      !newS.includes('\n')
+    ) {
+      replaceAllLineAmbiguous = true;
+    }
     for (let k = 0; k < Math.max(1, repeat); k++) results.push(one);
   }
   if (results.length) {
@@ -187,8 +199,9 @@ function computeDiffs(call: ToolCall): FileDiff[] {
       merged.removed += r.removed;
     });
     const replaceAllIncomplete =
-      pairs.some((e) => e.replaceAll === true || e.replace_all === true) &&
-      (replacements === undefined || pairs.length > 1);
+      (pairs.some((e) => e.replaceAll === true || e.replace_all === true) &&
+        (replacements === undefined || pairs.length > 1)) ||
+      replaceAllLineAmbiguous;
     return [{ file, diff: merged, ...(replaceAllIncomplete ? { statsIncomplete: true } : {}) }];
   }
   const content =

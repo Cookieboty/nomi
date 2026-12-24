@@ -354,7 +354,7 @@ describe('diffsOf / lineDiff', () => {
       'blue',
       'blue',
     ]);
-    expect(d!.statsIncomplete).toBeUndefined();
+    expect(d!.statsIncomplete).toBe(true); // 单行 token：同一行可能多处匹配，次数≠行数
     expect(diffStats(c)).toEqual({ added: 3, removed: 3, files: 1 });
 
     // 单次替换（replacements=1）与普通编辑一致
@@ -364,6 +364,7 @@ describe('diffsOf / lineDiff', () => {
       { output: JSON.stringify({ path: '/w/a.txt', replacements: 1, undoId: 'u1' }) },
     );
     expect(diffsOf(once)[0]!.diff).toMatchObject({ added: 1, removed: 1 });
+    expect(diffsOf(once)[0]!.statsIncomplete).toBeUndefined();
 
     // 一次替换多行时按替换次数放大（不是把次数当行数：一次替换改 2 行）
     const multi = call(
@@ -375,6 +376,7 @@ describe('diffsOf / lineDiff', () => {
       { output: JSON.stringify({ path: '/w/a.txt', replacements: 2, undoId: 'u2' }) },
     );
     expect(diffsOf(multi)[0]!.diff).toMatchObject({ added: 6, removed: 4 });
+    expect(diffsOf(multi)[0]!.statsIncomplete).toBeUndefined(); // 含换行的 old/new：次数×行差即真实行数
 
     // 拿不到替换次数（工具返回值里没有 replacements）：只算一次，并标记统计不完整
     const unknown = call('Edit', {

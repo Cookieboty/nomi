@@ -45,7 +45,7 @@ describe('aggregateSessionChanges', () => {
     expect(changes[0]!.messageId).toBe('a1');
   });
 
-  it('fs_edit replaceAll shows every replacement and marks incomplete stats when count unknown (#572)', () => {
+  it('fs_edit replaceAll scales line diffs and marks incomplete when line occupancy is ambiguous (#572)', () => {
     const traceEvent = (output?: string, input?: Record<string, unknown>) => ({
       type: 'tool' as const,
       name: 'fs_edit',
@@ -66,8 +66,8 @@ describe('aggregateSessionChanges', () => {
       msg('m1', traceEvent(JSON.stringify({ path: 'a.txt', replacements: 3, undoId: 'u' }))),
     );
     expect(known).toHaveLength(1);
-    expect(known[0]).toMatchObject({ file: 'a.txt', added: 3, removed: 3 });
-    expect(known[0]!.statsKnown).toBeUndefined();
+    expect(known[0]).toMatchObject({ file: 'a.txt', added: 3, removed: 3, statsKnown: false });
+    expect(known[0]!.diff!.statsIncomplete).toBe(true); // 单行 red→blue：同一行可多处匹配
     expect(known[0]!.diff!.diff.lines.filter((l) => l.type === 'del')).toHaveLength(3);
 
     const unknown = aggregateTurnChanges(msg('m2', traceEvent()));
