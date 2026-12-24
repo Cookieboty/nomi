@@ -237,4 +237,42 @@ describe('产物库', () => {
     await act(() => fake.settle());
     expect(screen.getByTestId('asset-nomi-b.png')).toBeTruthy();
   });
+
+  it('放大按钮与点击大图打开应用内灯箱：支持缩放、方向键单步切图、下载且 Esc 仅关灯箱', async () => {
+    list = [
+      items[0]!,
+      { ...items[0]!, file: 'nomi-d.png', url: 'chat-asset://images/nomi-d.png', prompt: 'second' },
+      items[1]!,
+    ];
+    await open();
+    fireEvent.click(screen.getByTestId('asset-nomi-b.png'));
+
+    // 1. 点击右上角放大按钮打开应用内灯箱（不依赖原生 requestFullscreen）
+    fireEvent.click(screen.getByTestId('viewer-fullscreen'));
+    const lightbox = screen.getByTestId('viewer-lightbox');
+    expect(lightbox).toBeTruthy();
+
+    // 2. 灯箱内放大按钮可提升缩放比
+    fireEvent.click(screen.getByRole('button', { name: '放大' }));
+    expect(screen.getByTestId('image-lightbox-reset').textContent).toBe('125%');
+
+    // 3. 按 ArrowRight 仅前进 1 张（不因底层 ImageViewer 重复监听跳 2 张），并同步底层查看器
+    fireEvent.keyDown(lightbox, { key: 'ArrowRight' });
+    expect(screen.getByTestId('viewer-prompt').textContent).toBe('second');
+    expect(screen.getByTestId('image-lightbox-reset').textContent).toBe('100%');
+
+    // 4. 灯箱内下载按钮调用 chatAssets.saveAs
+    fireEvent.click(screen.getByTestId('viewer-lightbox-download'));
+    await act(() => fake.settle());
+    expect(fake.inputs('chatAssets.saveAs')).toEqual([{ file: 'nomi-d.png' }]);
+
+    // 5. 按 Esc 仅关闭灯箱，底层查看器保持打开
+    fireEvent.keyDown(document.activeElement ?? lightbox, { key: 'Escape' });
+    expect(screen.queryByTestId('viewer-lightbox')).toBeNull();
+    expect(screen.getByTestId('image-viewer')).toBeTruthy();
+
+    // 6. 点击大图本身同样可以打开放大灯箱
+    fireEvent.click(screen.getByTestId('viewer-image-trigger'));
+    expect(screen.getByTestId('viewer-lightbox')).toBeTruthy();
+  });
 });
