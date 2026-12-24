@@ -261,19 +261,27 @@ func wireCoding(router *contract.Router, userData string, conv *convstore.Store,
 			}
 			return false
 		}),
-		RecordManagedResult: func(convID, entryID, taskID, content string, timestamp int64, followUp, hasImages bool, onCommitted func()) (bool, bool, error) {
+		RecordManagedResult: func(rec delegate.ManagedResult, onCommitted func()) (bool, bool, error) {
 			mc := worktreeMainchatRef.Load()
 			if mc == nil {
 				return false, false, nil
 			}
-			return mc.RecordBackgroundResult(convID, mainchat.BackgroundResultRecord{
-				EntryID:   entryID,
-				TaskID:    taskID,
-				Content:   content,
-				Timestamp: timestamp,
-				FollowUp:  followUp,
-				HasImages: hasImages,
-			}, onCommitted)
+			bg := mainchat.BackgroundResultRecord{
+				EntryID:        rec.EntryID,
+				TaskID:         rec.TaskID,
+				Content:        rec.Content,
+				Timestamp:      rec.Timestamp,
+				FollowUp:       rec.FollowUp,
+				HasImages:      rec.HasImages,
+				RuntimeBackend: rec.RuntimeBackend,
+				Model:          rec.Model,
+				ResponseModel:  rec.ResponseModel,
+				DurationMs:     rec.DurationMs,
+			}
+			if rec.Usage != nil {
+				bg.Usage = mainchat.NewBackgroundTurnUsage(rec.Usage.InputTokens, rec.Usage.OutputTokens, rec.Usage.CostUsd)
+			}
+			return mc.RecordBackgroundResult(rec.ConversationID, bg, onCommitted)
 		},
 		HasOfficialAccount:       hasOfficialAcc,
 		DefaultOfficialAccountID: defaultOfficialAcc,

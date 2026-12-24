@@ -43,6 +43,7 @@ import { isImeComposing } from '../../utils/keyboard';
 import { FEATURE_ICONS } from '../AppIcons';
 import { confirmDialog } from '../ConfirmDialog';
 import { EndpointIcon } from '../EndpointIcon';
+import { ImageLightbox } from '../ImageLightbox/ImageLightbox';
 
 import {
   ASSET_CATEGORIES,
@@ -298,27 +299,10 @@ export const ImageViewer: React.FC<ImageViewerProps> = ({
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
-  const stageRef = useRef<HTMLDivElement>(null);
+  const [lightboxOpen, setLightboxOpen] = useState(false);
   const stripRef = useRef<HTMLDivElement>(null);
-  const fullscreenRequest = useRef<Promise<void> | null>(null);
   const source = imageSrc ?? hostAssetUrl(item.url);
-  const exitForAction = async () => {
-    await fullscreenRequest.current?.catch(() => undefined);
-    try {
-      const doc = stageRef.current?.ownerDocument;
-      if (doc?.fullscreenElement) await doc.exitFullscreen();
-      return true;
-    } catch (error) {
-      setErr(error instanceof Error ? error.message : String(error));
-      return false;
-    }
-  };
-  const fullscreen = () => {
-    const dialog = stageRef.current?.closest<HTMLElement>('[role="dialog"]');
-    const pending = dialog?.requestFullscreen?.();
-    fullscreenRequest.current = pending ?? null;
-    void pending?.catch(() => undefined);
-  };
+  const openLightbox = () => setLightboxOpen(true);
   // 换了一张：清掉上一张的尺寸、错误与「已复制」（渲染时比对，不在 effect 里 setState）
   const [shownFile, setShownFile] = useState(item.file);
   if (shownFile !== item.file) {
@@ -344,7 +328,7 @@ export const ImageViewer: React.FC<ImageViewerProps> = ({
   const prev = index > 0 ? items![index - 1] : undefined;
   const next = index >= 0 && items && index < items.length - 1 ? items[index + 1] : undefined;
   useEffect(() => {
-    if (!onNavigate) return;
+    if (!onNavigate || lightboxOpen) return;
     const onKey = (e: KeyboardEvent) => {
       const tag = (e.target as HTMLElement | null)?.tagName;
       if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
@@ -353,7 +337,7 @@ export const ImageViewer: React.FC<ImageViewerProps> = ({
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [onNavigate, prev, next]);
+  }, [onNavigate, lightboxOpen, prev, next]);
   const related =
     items && item.category
       ? items.filter((x) => x.file !== item.file && x.category === item.category).slice(0, RELATED)
@@ -388,7 +372,8 @@ export const ImageViewer: React.FC<ImageViewerProps> = ({
       .catch(showErr);
   };
   const regenerate = async () => {
-    if (actionsDisabled || !(await exitForAction())) return;
+    if (actionsDisabled) return;
+    setLightboxOpen(false);
     if (!managed || item.source !== 'nomi' || !item.prompt) {
       onCompose?.(t('ui.media.compose-regenerate', item.url));
       return;
@@ -416,7 +401,8 @@ export const ImageViewer: React.FC<ImageViewerProps> = ({
     }
   };
   const remove = async () => {
-    if (!managed || actionsDisabled || !(await exitForAction())) return;
+    if (!managed || actionsDisabled) return;
+    setLightboxOpen(false);
     if (
       !(await confirmDialog({
         title: t('ui.media.delete-image-title'),
@@ -448,279 +434,122 @@ export const ImageViewer: React.FC<ImageViewerProps> = ({
     );
 
   return (
-    <Modal
-      open
-      onClose={onClose}
-      size="xl"
-      title={<SourceBadge source={item.source} />}
-      className={styles.modal}
-      bodyClassName={styles.body}
-      data-testid="image-viewer"
-    >
-      <div className={styles.left}>
-        <div className={styles.stage} ref={stageRef}>
-          <img
-            className={styles.image}
-            src={source}
-            alt={item.prompt ?? ''}
-            referrerPolicy="no-referrer"
-            onLoad={(e) =>
-              setLoaded({ w: e.currentTarget.naturalWidth, h: e.currentTarget.naturalHeight })
-            }
-          />
-          {res && (
-            <span className={styles.resBadge} data-testid="viewer-resolution">
-              <Icon icon={Ruler} size={13} />
-              {res}
-            </span>
-          )}
-          <div className={styles.stageActions}>
-            <IconButton
-              size="sm"
-              className={styles.stageBtn}
-              icon={<Icon icon={Maximize2} size={15} />}
-              label={t('ui.media.fullscreen')}
-              onClick={fullscreen}
-              data-testid="viewer-fullscreen"
-            />
-            <IconButton
-              size="sm"
-              className={styles.stageBtn}
-              icon={<Icon icon={Copy} size={15} />}
-              label={t('ui.media.copy-image')}
-              onClick={copyImg}
-              data-testid="viewer-copy-image"
-            />
-            <MoreMenu
-              items={
-                managed
-                  ? [
-                      {
-                        key: 'download',
-                        label: t('ui.knowledge-local.download'),
-                        icon: Download,
-                        testId: 'viewer-download',
-                        run: () => void api.chatAssets.saveAs({ file: item.file }).catch(showErr),
-                      },
-                      {
-                        key: 'reveal',
-                        label: t('ui.providers-schedule.show-in-folder'),
-                        icon: FolderOpen,
-                        testId: 'asset-reveal',
-                        run: () => void api.chatAssets.reveal({ file: item.file }).catch(showErr),
-                      },
-                      {
-                        key: 'delete',
-                        label: t('ui.foundation.delete'),
-                        icon: Trash2,
-                        danger: true,
-                        testId: 'asset-delete',
-                        run: () => void remove(),
-                      },
-                    ]
-                  : []
-              }
-            />
-          </div>
-          {onNavigate && prev && (
+    <>
+      <Modal
+        open
+        onClose={onClose}
+        size="xl"
+        title={<SourceBadge source={item.source} />}
+        className={styles.modal}
+        bodyClassName={styles.body}
+        data-testid="image-viewer"
+      >
+        <div className={styles.left}>
+          <div className={styles.stage}>
             <button
               type="button"
-              className={styles.nav}
-              data-side="prev"
-              aria-label={t('ui.session-workspace.previous')}
-              onClick={() => onNavigate(prev)}
-              data-testid="viewer-prev"
+              className={styles.imageTrigger}
+              aria-label={t('ui.media.fullscreen')}
+              onClick={openLightbox}
+              data-testid="viewer-image-trigger"
             >
-              <Icon icon={ChevronLeft} size={20} />
+              <img
+                className={styles.image}
+                src={source}
+                alt={item.prompt ?? ''}
+                referrerPolicy="no-referrer"
+                onLoad={(e) =>
+                  setLoaded({ w: e.currentTarget.naturalWidth, h: e.currentTarget.naturalHeight })
+                }
+              />
             </button>
-          )}
-          {onNavigate && next && (
-            <button
-              type="button"
-              className={styles.nav}
-              data-side="next"
-              aria-label={t('ui.session-workspace.next')}
-              onClick={() => onNavigate(next)}
-              data-testid="viewer-next"
-            >
-              <Icon icon={ChevronRight} size={20} />
-            </button>
-          )}
-        </div>
-        {onNavigate && items && items.length > 1 && (
-          <div className={styles.strip} ref={stripRef} data-testid="viewer-strip">
-            {items.map((x) => (
-              <button
-                key={x.file}
-                type="button"
-                className={styles.stripItem}
-                aria-current={x.file === item.file ? 'true' : undefined}
-                aria-label={x.prompt ?? x.file}
-                onClick={() => onNavigate(x)}
-              >
-                <img src={hostAssetUrl(x.url)} alt="" loading="lazy" referrerPolicy="no-referrer" />
-              </button>
-            ))}
-          </div>
-        )}
-      </div>
-
-      <aside className={styles.panel}>
-        <div className={styles.titleRow}>
-          <span className={styles.fileIcon} aria-hidden>
-            <Icon icon={ImageIcon} size={16} />
-          </span>
-          <h3 className={styles.fileName} title={item.file}>
-            {item.file}
-          </h3>
-        </div>
-        <div className={styles.promptRow}>
-          <p className={styles.prompt} data-testid="viewer-prompt">
-            {item.prompt ?? t('ui.media.no-prompt')}
-          </p>
-          {item.prompt && (
-            <button
-              type="button"
-              className={styles.linkBtn}
-              onClick={copyPrompt}
-              data-testid="viewer-copy-prompt"
-            >
-              <Icon icon={Copy} size={12} />
-              {copied ? t('ui.usage-tools.copied') : t('ui.media.copy-prompt')}
-            </button>
-          )}
-        </div>
-        <TagEditor
-          tags={item.tags ?? []}
-          {...(editable ? { onChange: (tags: string[]) => update({ tags }) } : {})}
-        />
-
-        <section className={styles.section}>
-          <h4 className={styles.sectionTitle}>
-            <Icon icon={Info} size={15} />
-            {t('ui.media.details')}
-          </h4>
-          <dl className={styles.meta} data-testid="viewer-details">
-            {item.category && (
-              <>
-                <dt>
-                  <Icon icon={Tag} size={14} />
-                  {t('ui.media.category')}
-                </dt>
-                <dd>
-                  {editable ? (
-                    <Select
-                      size="sm"
-                      variant="ghost"
-                      className={styles.categorySelect}
-                      value={item.category}
-                      aria-label={t('ui.media.category')}
-                      onChange={(e) => update({ category: e.target.value as AssetCategory })}
-                      options={ASSET_CATEGORIES.map((c) => ({
-                        value: c,
-                        label: t(CATEGORY_LABEL[c]),
-                      }))}
-                      data-testid="viewer-category"
-                    />
-                  ) : (
-                    t(CATEGORY_LABEL[item.category])
-                  )}
-                </dd>
-              </>
+            {res && (
+              <span className={styles.resBadge} data-testid="viewer-resolution">
+                <Icon icon={Ruler} size={13} />
+                {res}
+              </span>
             )}
-            {w && h ? (
-              <>
-                <dt>
-                  <Icon icon={Ruler} size={14} />
-                  {t('ui.media.size')}
-                </dt>
-                <dd>{`${w} × ${h}`}</dd>
-              </>
-            ) : null}
-            {item.aspect && (
-              <>
-                <dt>
-                  <Icon icon={Ratio} size={14} />
-                  {t('ui.media.aspect')}
-                </dt>
-                <dd>{item.aspect}</dd>
-              </>
-            )}
-            <dt>
-              <Icon icon={User} size={14} />
-              {t('ui.knowledge-local.sources')}
-            </dt>
-            <dd>
-              <SourceBadge source={item.source} />
-            </dd>
-            {item.model && (
-              <>
-                <dt>
-                  <Icon icon={FEATURE_ICONS.model} size={14} />
-                  {t('ui.foundation.model')}
-                </dt>
-                <dd className={styles.mono}>{modelLabel}</dd>
-              </>
-            )}
-            {item.createdAt > 0 && (
-              <>
-                <dt>
-                  <Icon icon={Clock} size={14} />
-                  {t('ui.media.created-at')}
-                </dt>
-                <dd>{fmtTime(item.createdAt)}</dd>
-              </>
-            )}
-            {item.bytes > 0 && (
-              <>
-                <dt>
-                  <Icon icon={File} size={14} />
-                  {t('ui.media.file-size')}
-                </dt>
-                <dd>{formatBytes(item.bytes)}</dd>
-              </>
-            )}
-            {item.editedFrom && (
-              <>
-                <dt>{t('ui.media.edited-from')}</dt>
-                <dd>
-                  <Thumbs files={[item.editedFrom]} testId="viewer-edited-from" />
-                </dd>
-              </>
-            )}
-            {!!item.references?.length && (
-              <>
-                <dt>{t('ui.media.references')}</dt>
-                <dd>
-                  <Thumbs files={item.references} testId="viewer-references" />
-                </dd>
-              </>
-            )}
-          </dl>
-        </section>
-
-        {related.length > 0 && onNavigate && (
-          <section className={styles.section} data-testid="viewer-related">
-            <div className={styles.sectionHead}>
-              <h4 className={styles.sectionTitle}>{t('ui.media.related')}</h4>
-              {onShowCategory && item.category && (
-                <button
-                  type="button"
-                  className={styles.linkBtn}
-                  onClick={() => onShowCategory(item.category!)}
-                  data-testid="viewer-related-more"
-                >
-                  {t('ui.media.see-more')}
-                  <Icon icon={ChevronRight} size={12} />
-                </button>
-              )}
+            <div className={styles.stageActions}>
+              <IconButton
+                size="sm"
+                className={styles.stageBtn}
+                icon={<Icon icon={Maximize2} size={15} />}
+                label={t('ui.media.fullscreen')}
+                onClick={openLightbox}
+                data-testid="viewer-fullscreen"
+              />
+              <IconButton
+                size="sm"
+                className={styles.stageBtn}
+                icon={<Icon icon={Copy} size={15} />}
+                label={t('ui.media.copy-image')}
+                onClick={copyImg}
+                data-testid="viewer-copy-image"
+              />
+              <MoreMenu
+                items={
+                  managed
+                    ? [
+                        {
+                          key: 'download',
+                          label: t('ui.knowledge-local.download'),
+                          icon: Download,
+                          testId: 'viewer-download',
+                          run: () => void api.chatAssets.saveAs({ file: item.file }).catch(showErr),
+                        },
+                        {
+                          key: 'reveal',
+                          label: t('ui.providers-schedule.show-in-folder'),
+                          icon: FolderOpen,
+                          testId: 'asset-reveal',
+                          run: () => void api.chatAssets.reveal({ file: item.file }).catch(showErr),
+                        },
+                        {
+                          key: 'delete',
+                          label: t('ui.foundation.delete'),
+                          icon: Trash2,
+                          danger: true,
+                          testId: 'asset-delete',
+                          run: () => void remove(),
+                        },
+                      ]
+                    : []
+                }
+              />
             </div>
-            <div className={styles.related}>
-              {related.map((x) => (
+            {onNavigate && prev && (
+              <button
+                type="button"
+                className={styles.nav}
+                data-side="prev"
+                aria-label={t('ui.session-workspace.previous')}
+                onClick={() => onNavigate(prev)}
+                data-testid="viewer-prev"
+              >
+                <Icon icon={ChevronLeft} size={20} />
+              </button>
+            )}
+            {onNavigate && next && (
+              <button
+                type="button"
+                className={styles.nav}
+                data-side="next"
+                aria-label={t('ui.session-workspace.next')}
+                onClick={() => onNavigate(next)}
+                data-testid="viewer-next"
+              >
+                <Icon icon={ChevronRight} size={20} />
+              </button>
+            )}
+          </div>
+          {onNavigate && items && items.length > 1 && (
+            <div className={styles.strip} ref={stripRef} data-testid="viewer-strip">
+              {items.map((x) => (
                 <button
                   key={x.file}
                   type="button"
-                  className={styles.relatedItem}
+                  className={styles.stripItem}
+                  aria-current={x.file === item.file ? 'true' : undefined}
                   aria-label={x.prompt ?? x.file}
                   onClick={() => onNavigate(x)}
                 >
@@ -733,53 +562,265 @@ export const ImageViewer: React.FC<ImageViewerProps> = ({
                 </button>
               ))}
             </div>
-          </section>
-        )}
+          )}
+        </div>
 
-        {err && (
-          <p className={styles.error} role="alert">
-            {err}
-          </p>
-        )}
-        {((nomi && item.prompt) || onCompose) && (
-          <div className={styles.actions}>
-            {((nomi && item.prompt) || onCompose) && (
-              <Button
-                variant="primary"
-                disabled={busy || actionsDisabled}
-                onClick={() => void regenerate()}
-                data-testid="viewer-regenerate"
+        <aside className={styles.panel}>
+          <div className={styles.titleRow}>
+            <span className={styles.fileIcon} aria-hidden>
+              <Icon icon={ImageIcon} size={16} />
+            </span>
+            <h3 className={styles.fileName} title={item.file}>
+              {item.file}
+            </h3>
+          </div>
+          <div className={styles.promptRow}>
+            <p className={styles.prompt} data-testid="viewer-prompt">
+              {item.prompt ?? t('ui.media.no-prompt')}
+            </p>
+            {item.prompt && (
+              <button
+                type="button"
+                className={styles.linkBtn}
+                onClick={copyPrompt}
+                data-testid="viewer-copy-prompt"
               >
-                <Icon icon={RefreshCw} size={14} />
-                {busy ? t('ui.media.regenerating') : t('ui.usage-tools.regenerate')}
-              </Button>
-            )}
-            {onCompose && (
-              <>
-                <Button
-                  variant="secondary"
-                  disabled={actionsDisabled}
-                  onClick={() => onCompose(t('ui.media.compose-edit', item.url))}
-                  data-testid="viewer-edit"
-                >
-                  <Icon icon={PencilLine} size={14} />
-                  {t('ui.media.edit-this')}
-                </Button>
-                <Button
-                  variant="secondary"
-                  disabled={actionsDisabled}
-                  onClick={() => onCompose(t('ui.media.compose-reference', item.url))}
-                  data-testid="viewer-reference"
-                >
-                  <Icon icon={ImagePlus} size={14} />
-                  {t('ui.media.use-as-reference')}
-                </Button>
-              </>
+                <Icon icon={Copy} size={12} />
+                {copied ? t('ui.usage-tools.copied') : t('ui.media.copy-prompt')}
+              </button>
             )}
           </div>
-        )}
-      </aside>
-    </Modal>
+          <TagEditor
+            tags={item.tags ?? []}
+            {...(editable ? { onChange: (tags: string[]) => update({ tags }) } : {})}
+          />
+
+          <section className={styles.section}>
+            <h4 className={styles.sectionTitle}>
+              <Icon icon={Info} size={15} />
+              {t('ui.media.details')}
+            </h4>
+            <dl className={styles.meta} data-testid="viewer-details">
+              {item.category && (
+                <>
+                  <dt>
+                    <Icon icon={Tag} size={14} />
+                    {t('ui.media.category')}
+                  </dt>
+                  <dd>
+                    {editable ? (
+                      <Select
+                        size="sm"
+                        variant="ghost"
+                        className={styles.categorySelect}
+                        value={item.category}
+                        aria-label={t('ui.media.category')}
+                        onChange={(e) => update({ category: e.target.value as AssetCategory })}
+                        options={ASSET_CATEGORIES.map((c) => ({
+                          value: c,
+                          label: t(CATEGORY_LABEL[c]),
+                        }))}
+                        data-testid="viewer-category"
+                      />
+                    ) : (
+                      t(CATEGORY_LABEL[item.category])
+                    )}
+                  </dd>
+                </>
+              )}
+              {w && h ? (
+                <>
+                  <dt>
+                    <Icon icon={Ruler} size={14} />
+                    {t('ui.media.size')}
+                  </dt>
+                  <dd>{`${w} × ${h}`}</dd>
+                </>
+              ) : null}
+              {item.aspect && (
+                <>
+                  <dt>
+                    <Icon icon={Ratio} size={14} />
+                    {t('ui.media.aspect')}
+                  </dt>
+                  <dd>{item.aspect}</dd>
+                </>
+              )}
+              <dt>
+                <Icon icon={User} size={14} />
+                {t('ui.knowledge-local.sources')}
+              </dt>
+              <dd>
+                <SourceBadge source={item.source} />
+              </dd>
+              {item.model && (
+                <>
+                  <dt>
+                    <Icon icon={FEATURE_ICONS.model} size={14} />
+                    {t('ui.foundation.model')}
+                  </dt>
+                  <dd className={styles.mono}>{modelLabel}</dd>
+                </>
+              )}
+              {item.createdAt > 0 && (
+                <>
+                  <dt>
+                    <Icon icon={Clock} size={14} />
+                    {t('ui.media.created-at')}
+                  </dt>
+                  <dd>{fmtTime(item.createdAt)}</dd>
+                </>
+              )}
+              {item.bytes > 0 && (
+                <>
+                  <dt>
+                    <Icon icon={File} size={14} />
+                    {t('ui.media.file-size')}
+                  </dt>
+                  <dd>{formatBytes(item.bytes)}</dd>
+                </>
+              )}
+              {item.editedFrom && (
+                <>
+                  <dt>{t('ui.media.edited-from')}</dt>
+                  <dd>
+                    <Thumbs files={[item.editedFrom]} testId="viewer-edited-from" />
+                  </dd>
+                </>
+              )}
+              {!!item.references?.length && (
+                <>
+                  <dt>{t('ui.media.references')}</dt>
+                  <dd>
+                    <Thumbs files={item.references} testId="viewer-references" />
+                  </dd>
+                </>
+              )}
+            </dl>
+          </section>
+
+          {related.length > 0 && onNavigate && (
+            <section className={styles.section} data-testid="viewer-related">
+              <div className={styles.sectionHead}>
+                <h4 className={styles.sectionTitle}>{t('ui.media.related')}</h4>
+                {onShowCategory && item.category && (
+                  <button
+                    type="button"
+                    className={styles.linkBtn}
+                    onClick={() => onShowCategory(item.category!)}
+                    data-testid="viewer-related-more"
+                  >
+                    {t('ui.media.see-more')}
+                    <Icon icon={ChevronRight} size={12} />
+                  </button>
+                )}
+              </div>
+              <div className={styles.related}>
+                {related.map((x) => (
+                  <button
+                    key={x.file}
+                    type="button"
+                    className={styles.relatedItem}
+                    aria-label={x.prompt ?? x.file}
+                    onClick={() => onNavigate(x)}
+                  >
+                    <img
+                      src={hostAssetUrl(x.url)}
+                      alt=""
+                      loading="lazy"
+                      referrerPolicy="no-referrer"
+                    />
+                  </button>
+                ))}
+              </div>
+            </section>
+          )}
+
+          {err && (
+            <p className={styles.error} role="alert">
+              {err}
+            </p>
+          )}
+          {((nomi && item.prompt) || onCompose) && (
+            <div className={styles.actions}>
+              {((nomi && item.prompt) || onCompose) && (
+                <Button
+                  variant="primary"
+                  disabled={busy || actionsDisabled}
+                  onClick={() => void regenerate()}
+                  data-testid="viewer-regenerate"
+                >
+                  <Icon icon={RefreshCw} size={14} />
+                  {busy ? t('ui.media.regenerating') : t('ui.usage-tools.regenerate')}
+                </Button>
+              )}
+              {onCompose && (
+                <>
+                  <Button
+                    variant="secondary"
+                    disabled={actionsDisabled}
+                    onClick={() => onCompose(t('ui.media.compose-edit', item.url))}
+                    data-testid="viewer-edit"
+                  >
+                    <Icon icon={PencilLine} size={14} />
+                    {t('ui.media.edit-this')}
+                  </Button>
+                  <Button
+                    variant="secondary"
+                    disabled={actionsDisabled}
+                    onClick={() => onCompose(t('ui.media.compose-reference', item.url))}
+                    data-testid="viewer-reference"
+                  >
+                    <Icon icon={ImagePlus} size={14} />
+                    {t('ui.media.use-as-reference')}
+                  </Button>
+                </>
+              )}
+            </div>
+          )}
+        </aside>
+      </Modal>
+      {lightboxOpen && (
+        <ImageLightbox
+          src={source}
+          alt={item.prompt ?? item.file}
+          onClose={() => setLightboxOpen(false)}
+          index={index >= 0 ? index : 0}
+          count={items && onNavigate ? items.length : 1}
+          onIndex={
+            items && onNavigate
+              ? (nextIdx) => {
+                  const target = items[nextIdx];
+                  if (target) onNavigate(target);
+                }
+              : undefined
+          }
+          actions={
+            <button
+              type="button"
+              aria-label={t('ui.media.copy-image')}
+              onClick={copyImg}
+              data-testid="viewer-lightbox-copy"
+            >
+              <Icon icon={Copy} size={16} />
+            </button>
+          }
+          download={
+            managed ? (
+              <button
+                type="button"
+                aria-label={t('ui.knowledge-local.download')}
+                onClick={() => void api.chatAssets.saveAs({ file: item.file }).catch(showErr)}
+                data-testid="viewer-lightbox-download"
+              >
+                <Icon icon={Download} size={16} />
+              </button>
+            ) : undefined
+          }
+          data-testid="viewer-lightbox"
+        />
+      )}
+    </>
   );
 };
 

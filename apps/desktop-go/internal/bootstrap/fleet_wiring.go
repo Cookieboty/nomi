@@ -20,7 +20,6 @@ import (
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/intelligence/local"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/intelligence/tasks"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/provider/usage"
-	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/jsutil"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/nodeproc"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/procbox"
 )
@@ -76,26 +75,19 @@ func wireFleet(router *contract.Router, userData string, ts *tasks.Service, chat
 			if o == nil {
 				return nil
 			}
-			out := []fleet.Tab{}
 			frozen := o.FrozenTabs()
 			arr, _ := o.ListTabs().Get("tabs").([]any)
-			for _, x := range arr {
-				if t, ok := x.(*util.Obj); ok {
-					ft := fleet.TabFromObj(t, o.TabPids, o.PendingPermissions, computerWaitingOf)
-					if askBroker != nil && askBroker.WaitingTabs()[ft.ID] {
-						ft.PendingQuestions = 1
-					}
-					if f, ok := frozen[ft.ID]; ok {
-						ft.Paused = &fleet.Paused{By: f.By, At: f.At.UnixMilli()}
-					}
-					// 已完成卡片上的总结：没在跑的才取（第一次会读一次消息文件，之后在内存里）
-					if ft.HasSession && ft.Status != "running" && ft.Status != "queued" {
-						ft.Summary = o.LastReply(ft.ID)
-					}
-					out = append(out, ft)
-				}
+			var waiting map[string]bool
+			if askBroker != nil {
+				waiting = askBroker.WaitingTabs()
 			}
-			return out
+			pausedOf := func(id string) *fleet.Paused {
+				if f, ok := frozen[id]; ok {
+					return &fleet.Paused{By: f.By, At: f.At.UnixMilli()}
+				}
+				return nil
+			}
+			return fleet.TabsFromObjs(arr, o.TabPids, o.PendingPermissions, computerWaitingOf, waiting, pausedOf, o.LastReply)
 		},
 		Tasks: func() []tasks.Task {
 			if ts == nil {
@@ -114,21 +106,7 @@ func wireFleet(router *contract.Router, userData string, ts *tasks.Service, chat
 			}
 			return r
 		},
-		TaskSummary: func(id string) string {
-			if ts == nil {
-				return ""
-			}
-			rec := ts.Runtime.Get(id)
-			if rec == nil {
-				return ""
-			}
-			for i := len(rec.Attempts) - 1; i >= 0; i-- {
-				if r := rec.Attempts[i].Result; r != nil && r.Summary != "" {
-					return r.Summary
-				}
-			}
-			return ""
-		},
+		TaskSummary: func(id string) string { return ts.LastSummary(id) },
 		ConversationOwns: func(t tasks.Task) bool { return ts != nil && ts.ConversationOwns(t) },
 		Chats: func() []fleet.Chat {
 			if chats == nil {
@@ -199,21 +177,29 @@ func wireFleet(router *contract.Router, userData string, ts *tasks.Service, chat
 		JobPids:          nodeproc.JobProcessIDs,
 		ManagedUnits:     fleet.BuildExternalManagedUnits,
 		AbortTabWithPids: func(id string, pids []int) bool { return o != nil && o.ForceAbortTab(id, pids) },
-		AbortUnit: func(u fleet.ManagedUnit, pids []int, r fleet.AbortReason) bool {
-			msg := fleet.FormatAbortMessage(u, r)
+		TrimUnit: func(u fleet.ManagedUnit, descendantPids []int, r fleet.AbortReason) bool {
+			steerMsg, noticeMsg := fleet.FormatTrimSteerMessage(r), fleet.FormatTrimNotice(r)
 			if u.Kind == "tab" {
-				return o != nil && o.ForceAbortTabWithReason(u.ID, pids, msg)
+				return o != nil && o.TrimTab(u.ID, descendantPids, steerMsg)
 			}
 			if u.Kind == "mainchat" {
 				if mc := worktreeMainchatRef.Load(); mc != nil {
-					return mc.ForceAbortForMemory(u.ID, pids, msg)
+					return mc.TrimMemoryDescendants(u.ID, descendantPids, steerMsg, noticeMsg)
 				}
 			}
-			killed := 0
-			for _, pid := range pids {
-				killed += nodeproc.ForceKillTree(pid)
+			return false
+		},
+		AbortUnit: func(u fleet.ManagedUnit, pids []int, r fleet.AbortReason) bool {
+			allowContinue := r.Code != "total_budget"
+			abortMsg, exhaustedMsg := fleet.FormatAbortMessage(u, r), fleet.FormatAbortExhaustedMessage(u, r)
+			promptFn := func(attempt, max int) string { return fleet.FormatMemoryContinuePrompt(attempt, max, r) }
+			if u.Kind == "tab" {
+				return o.AbortMemoryTab(u.ID, pids, allowContinue, abortMsg, exhaustedMsg, promptFn, fleetHolding)
 			}
-			return killed > 0
+			if u.Kind == "mainchat" {
+				return worktreeMainchatRef.Load().AbortMemoryConversation(u.ID, pids, allowContinue, abortMsg, exhaustedMsg, promptFn, fleetHolding)
+			}
+			return fleet.ForceKillTrees(pids)
 		},
 		OnMemoryEvent: func(level, action string, detail map[string]any) {
 			log.Printf("[fleet-mem] level=%s action=%s detail=%v", level, action, detail)

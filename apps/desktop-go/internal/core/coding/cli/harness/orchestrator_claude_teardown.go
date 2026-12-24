@@ -106,7 +106,9 @@ func (o *Orchestrator) collectTeardownClaudeLiveLocked(tabID string, act *teardo
 	o.children.Delete(tabID)
 	o.collectClearPermissionTimeoutsLocked(tabID, act)
 	turn := live.turn
+	o.stopClaudeTurnIdleLocked(turn)
 	live.turn = nil
+	live.pendingQuestions = nil
 	live.child.removeAllListeners()
 	if live.driver != nil {
 		act.claudeDrvs = append(act.claudeDrvs, live.driver)

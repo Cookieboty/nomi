@@ -349,6 +349,193 @@ describe('会话中途换模型的弱提示', () => {
     ).toEqual({ kind: 'runtime', target: 'Nomi' });
   });
 
+  it('忽略后台任务回写与纯占位卡，避免从后台返回后误报「已切换底座」', () => {
+    const gateway = {
+      providers: [
+        {
+          id: 'sub2xy',
+          name: 'Sub2xy',
+          enabled: true,
+          urls: {},
+          models: [
+            { id: 'gpt-6.3-astra', label: 'gpt-6.3-astra', enabled: true },
+            { id: 'gpt-5', label: 'gpt-5', enabled: true },
+          ],
+        },
+        {
+          id: 'maas',
+          name: 'MAAS',
+          enabled: true,
+          urls: {},
+          models: [{ id: 'deepseek-v4.1-flash', label: 'deepseek-v4.1-flash', enabled: true }],
+        },
+      ],
+      clients: { nomi: { models: { main: 'maas/deepseek-v4.1-flash' } } },
+    } as unknown as GatewayState;
+    const norm = (m: string) => refLabel(gateway, m);
+
+    const codexReply = {
+      id: 'reply_a13',
+      role: 'assistant',
+      label: 'Codex',
+      model: 'sub2xy/gpt-6.3-astra',
+      raw: { runtimeBackend: 'codex' },
+    };
+    // 1. 复现生产现场：末尾为旧版无模型/无底座的后台回写消息 → 不误报
+    const withLegacyBg = [
+      { role: 'user' },
+      codexReply,
+      {
+        id: 'delegate-task_5ac-att_1',
+        role: 'assistant',
+        origin: 'background',
+        label: 'Nomi',
+        raw: { origin: 'background', handoffResultTaskId: 'task_5ac' },
+      },
+    ];
+    expect(
+      resolveMainChatSwitchTip({
+        messages: withLegacyBg,
+        isCliBackend: true,
+        currentBackend: 'codex',
+        managedModel: 'sub2xy/gpt-6.3-astra',
+        managedSource: 'thirdParty',
+        normalizeModel: norm,
+        defaultModelLabel: '默认模型',
+      }),
+    ).toBeNull();
+
+    // 2. 新版带 Nomi + deepseek-v4.1-flash 的后台回写消息 → 仍跳过不误报
+    const withTypedBg = [
+      { role: 'user' },
+      codexReply,
+      {
+        id: 'delegate-task_5ac-att_2',
+        role: 'assistant',
+        origin: 'background',
+        label: 'Nomi',
+        runtimeBackend: 'nomi',
+        model: 'maas/deepseek-v4.1-flash',
+        raw: { origin: 'background', runtimeBackend: 'nomi', handoffResultTaskId: 'task_5ac' },
+      },
+    ];
+    expect(
+      resolveMainChatSwitchTip({
+        messages: withTypedBg,
+        isCliBackend: true,
+        currentBackend: 'codex',
+        managedModel: 'sub2xy/gpt-6.3-astra',
+        managedSource: 'thirdParty',
+        normalizeModel: norm,
+        defaultModelLabel: '默认模型',
+      }),
+    ).toBeNull();
+
+    // 3. 真的切换了主对话底座或模型时，以前一条真实 Codex 消息为基线正常提示
+    expect(
+      resolveMainChatSwitchTip({
+        messages: withTypedBg,
+        isCliBackend: true,
+        currentBackend: 'claude',
+        managedModel: 'cli-default',
+        managedSource: 'local',
+        normalizeModel: norm,
+        defaultModelLabel: '默认模型',
+      }),
+    ).toEqual({ kind: 'runtime', target: 'Claude Code · 默认模型' });
+    expect(
+      resolveMainChatSwitchTip({
+        messages: withTypedBg,
+        isCliBackend: true,
+        currentBackend: 'codex',
+        managedModel: 'sub2xy/gpt-5',
+        managedSource: 'thirdParty',
+        normalizeModel: norm,
+        defaultModelLabel: '默认模型',
+      }),
+    ).toEqual({ kind: 'model', target: 'Sub2xy · gpt-5' });
+
+    // 4. Nomi API 主对话末尾插入后台 Claude Code 回写 → 不误报
+    expect(
+      resolveMainChatSwitchTip({
+        messages: [
+          { role: 'user' },
+          {
+            role: 'assistant',
+            label: 'Nomi',
+            model: 'maas/deepseek-v4.1-flash',
+            raw: { runtimeBackend: 'api' },
+          },
+          {
+            id: 'delegate-task_c1-att_1',
+            role: 'assistant',
+            origin: 'background',
+            label: 'Claude Code',
+            runtimeBackend: 'claude',
+            model: 'anthropic/claude-sonnet-4',
+            raw: { origin: 'background', runtimeBackend: 'claude', handoffResultTaskId: 'task_c1' },
+          },
+        ],
+        isCliBackend: false,
+        gatewayModelLabel: 'MAAS · deepseek-v4.1-flash',
+        gatewayModelRef: 'maas/deepseek-v4.1-flash',
+        normalizeModel: norm,
+        defaultModelLabel: '默认模型',
+      }),
+    ).toBeNull();
+
+    // 5. 空会话仅含 /bg 纯占位卡与后台结果回写 → 返回 null
+    const emptyBgCard = {
+      id: 'u1__bg_task',
+      role: 'assistant',
+      raw: { handoffTaskId: 'task_empty' },
+    };
+    expect(
+      resolveMainChatSwitchTip({
+        messages: [
+          { role: 'user' },
+          emptyBgCard,
+          {
+            id: 'delegate-task_empty-att_1',
+            role: 'assistant',
+            origin: 'background',
+            raw: { origin: 'background', handoffResultTaskId: 'task_empty' },
+          },
+        ],
+        isCliBackend: true,
+        currentBackend: 'codex',
+        managedModel: 'sub2xy/gpt-6.3-astra',
+        managedSource: 'thirdParty',
+        normalizeModel: norm,
+        defaultModelLabel: '默认模型',
+      }),
+    ).toBeNull();
+
+    // 6. Codex 会话后空闲发 /bg 纯占位卡 → 跳过占位卡，与前一条 Codex 回复比较返回 null
+    expect(
+      resolveMainChatSwitchTip({
+        messages: [{ role: 'user' }, codexReply, { role: 'user' }, emptyBgCard],
+        isCliBackend: true,
+        currentBackend: 'codex',
+        managedModel: 'sub2xy/gpt-6.3-astra',
+        managedSource: 'thirdParty',
+        normalizeModel: norm,
+        defaultModelLabel: '默认模型',
+      }),
+    ).toBeNull();
+
+    // 7. modelSwitchTipFor 与 derivedSwitchTip 同样跳过 background / compaction
+    const withBgAndCompact = [
+      { role: 'assistant', model: 'gw/main' },
+      { role: 'assistant', origin: 'compaction', model: 'gw/compact' },
+      { role: 'assistant', origin: 'background', model: 'gw/bg' },
+    ];
+    expect(modelSwitchTipFor(withBgAndCompact, 'gw/main')).toBeNull();
+    expect(modelSwitchTipFor(withBgAndCompact, 'gw/other')).toBe('gw/other');
+    expect(derivedSwitchTip(withBgAndCompact, 'gw/main')).toBeNull();
+    expect(derivedSwitchTip(withBgAndCompact, 'gw/other')).toBe('gw/other');
+  });
+
   it('视图：区分模型切换与底座切换文案，空闲时显示，运行中隐藏，空串显示为默认模型', () => {
     const base = { scopeId: 'x', messages: [assistant()], phase: 'idle' as const };
     const { rerender, queryByTestId } = render(

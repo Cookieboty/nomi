@@ -3,6 +3,7 @@ package fleet
 import (
 	"fmt"
 	"sort"
+	"strings"
 
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/i18n"
 	util "github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/jsutil"
@@ -64,6 +65,38 @@ func FormatAbortMessage(u ManagedUnit, r AbortReason) string {
 	return i18n.T("electron.common.cli-aborted-memory-limit", title, FormatBytes(r.UsedBytes), FormatBytes(r.LimitBytes))
 }
 
+// FormatTopProcs 将 Top 进程摘要拼接为简短字符串。
+func FormatTopProcs(top []string) string {
+	if len(top) == 0 {
+		return "unknown"
+	}
+	return strings.Join(top, ", ")
+}
+
+// FormatTrimNotice 生成第一层精准清理子进程时的前端轻提示文案。
+func FormatTrimNotice(r AbortReason) string {
+	return i18n.T("electron.common.cli-trimmed-memory-notice", FormatBytes(r.UsedBytes), FormatBytes(r.LimitBytes))
+}
+
+// FormatTrimSteerMessage 生成第一层精准清理后注入给 CLI 的内存保护 steer 提示。
+func FormatTrimSteerMessage(r AbortReason) string {
+	return i18n.T("electron.common.cli-trimmed-memory-steer", FormatBytes(r.UsedBytes), FormatBytes(r.LimitBytes), FormatTopProcs(r.TopProcs))
+}
+
+// FormatMemoryContinuePrompt 生成第二层整树强杀后的自动续跑提示词。
+func FormatMemoryContinuePrompt(attempt, maxAttempts int, r AbortReason) string {
+	return i18n.T("electron.common.cli-memory-continue-prompt", attempt, maxAttempts, FormatBytes(r.UsedBytes), FormatBytes(r.LimitBytes), FormatTopProcs(r.TopProcs))
+}
+
+// FormatAbortExhaustedMessage 生成达到自动续跑上限后的强杀提示文案。
+func FormatAbortExhaustedMessage(u ManagedUnit, r AbortReason) string {
+	title := u.Title
+	if title == "" {
+		title = u.Kind
+	}
+	return i18n.T("electron.common.cli-aborted-memory-limit-exhausted", title, FormatBytes(r.UsedBytes), FormatBytes(r.LimitBytes), FormatTopProcs(r.TopProcs))
+}
+
 // ExternalFromAgentState 将 agent 监视状态转为外部会话列表（仅限 file 来源）。
 func ExternalFromAgentState(st *util.Obj) []ExtSession {
 	out := []ExtSession{}
@@ -108,4 +141,37 @@ func TabFromObj(t *util.Obj, pids func(string) []int, perms func(string) int, ex
 		ft.ParentTaskID = str(d, "parentTaskId")
 	}
 	return ft
+}
+
+// ForceKillTrees 强制终止一组进程的完整进程树，返回是否至少终止了一个进程。
+func ForceKillTrees(pids []int) bool {
+	killed := 0
+	for _, pid := range pids {
+		killed += nodeproc.ForceKillTree(pid)
+	}
+	return killed > 0
+}
+
+// TabsFromObjs 将编排器 ListTabs 返回的列表批量转换为看板 Tab 结构，并补齐等待提问、冻结与摘要。
+func TabsFromObjs(arr []any, tabPids func(string) []int, perms, extraWait func(string) int, waitingQuestions map[string]bool, pausedOf func(string) *Paused, lastReply func(string) string) []Tab {
+	out := []Tab{}
+	for _, x := range arr {
+		t, ok := x.(*util.Obj)
+		if !ok {
+			continue
+		}
+		ft := TabFromObj(t, tabPids, perms, extraWait)
+		if waitingQuestions[ft.ID] {
+			ft.PendingQuestions = 1
+		}
+		if pausedOf != nil {
+			ft.Paused = pausedOf(ft.ID)
+		}
+		// 已完成卡片上的总结：没在跑的才取（第一次会读一次消息文件，之后在内存里）
+		if ft.HasSession && ft.Status != "running" && ft.Status != "queued" && lastReply != nil {
+			ft.Summary = lastReply(ft.ID)
+		}
+		out = append(out, ft)
+	}
+	return out
 }

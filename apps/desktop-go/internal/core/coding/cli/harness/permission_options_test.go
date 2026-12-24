@@ -1,11 +1,16 @@
 package harness
 
 import (
+	"encoding/json"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
+	"time"
 
+	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/cliplugins/claude"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/clisdk"
+	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/clisdk/drivers"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/jsutil"
 )
 
@@ -190,5 +195,202 @@ func TestReplyTaskPermissionOptionAndEmitOrder(t *testing.T) {
 	}
 	if list := o.PendingPermissionList(); len(list) != 0 {
 		t.Fatalf("expected empty PendingPermissionList, got %+v", list)
+	}
+}
+
+type killRecChild struct {
+	st     *recStdin
+	killed atomic.Int32
+}
+
+func (c *killRecChild) PID() int                   { return 1 }
+func (c *killRecChild) ExitCode() *int             { return nil }
+func (c *killRecChild) Killed() bool               { return c.killed.Load() > 0 }
+func (c *killRecChild) Stdin() clisdk.StdinLike    { return c.st }
+func (c *killRecChild) OnStdout(func(string))      {}
+func (c *killRecChild) OnStderr(func(string))      {}
+func (c *killRecChild) OnClose(func(*int, string)) {}
+func (c *killRecChild) OnError(func(error))        {}
+func (c *killRecChild) Kill(string) bool           { c.killed.Add(1); return true }
+
+func TestHarnessClaudeSessionAutoAllowWritesControlResponse(t *testing.T) {
+	o := New(Deps{Root: t.TempDir(), Home: t.TempDir(), DefaultCwd: t.TempDir(), Logger: nopLogger{}, Ports: nopPorts{}})
+	defer o.Dispose()
+
+	tab := o.CreateTab(util.NewObj("backend", "claude", "cwd", t.TempDir(), "activate", false))
+	id := str(tab, "id")
+	st := &recStdin{}
+	live := &claudeLiveSession{
+		child:            gate(recChild{st: st}),
+		parseLine:        claude.NewParser(),
+		cwd:              str(tab, "cwd"),
+		permissionMode:   "acceptEdits",
+		sessionToolAllow: map[string]bool{},
+		pendingQuestions: map[string]bool{},
+		permTools:        map[string]string{"req-1": "Bash"},
+		permInputs:       map[string]any{"req-1": util.NewObj("command", "ls")},
+	}
+	o.mu.Lock()
+	o.live.setClaude(id, live)
+	o.armPermissionTimeoutLocked(id, "req-1")
+	o.mu.Unlock()
+
+	if !o.AnswerPermissionOption(id, "req-1", true, nil, "allow_session") {
+		t.Fatal("AnswerPermissionOption allow_session returned false")
+	}
+
+	// Next Bash control_request hits sessionToolAllow fast path and MUST write raw control_response
+	reqLine := `{"type":"control_request","request_id":"req-auto-2","request":{"subtype":"can_use_tool","tool_name":"Bash","input":{"command":"cat /tmp/foo"}}}`
+	o.onClaudeLine(id, live, reqLine, true)
+
+	lines := strings.Split(strings.TrimSpace(st.all()), "\n")
+	if len(lines) != 2 {
+		t.Fatalf("expected 2 stdin lines (manual + auto-allow), got %d: %q", len(lines), st.all())
+	}
+	var got map[string]any
+	if err := json.Unmarshal([]byte(lines[1]), &got); err != nil {
+		t.Fatalf("invalid json written for auto-allow: %v (%q)", err, lines[1])
+	}
+	if got["type"] != "control_response" {
+		t.Fatalf("auto-allow must write top-level type=control_response (not control_request), got %v: %s", got["type"], lines[1])
+	}
+	outer, _ := got["response"].(map[string]any)
+	if outer == nil || outer["subtype"] != "success" || outer["request_id"] != "req-auto-2" {
+		t.Fatalf("unexpected outer control_response envelope: %s", lines[1])
+	}
+	inner, _ := outer["response"].(map[string]any)
+	if inner == nil || inner["behavior"] != "allow" {
+		t.Fatalf("unexpected inner response payload: %s", lines[1])
+	}
+	updated, _ := inner["updatedInput"].(map[string]any)
+	if updated == nil || updated["command"] != "cat /tmp/foo" {
+		t.Fatalf("expected updatedInput.command preserved, got: %s", lines[1])
+	}
+	if list := o.PendingPermissionList(); len(list) != 0 {
+		t.Fatalf("expected no pending permissions after auto-allow, got %+v", list)
+	}
+
+	// ExitPlanMode (approve-plan) must NEVER be auto-allowed even if present in sessionToolAllow
+	o.mu.Lock()
+	live.sessionToolAllow["ExitPlanMode"] = true
+	o.mu.Unlock()
+	exitLine := `{"type":"control_request","request_id":"req-plan-1","request":{"subtype":"can_use_tool","tool_name":"ExitPlanMode","input":{"plan":"ship"}}}`
+	o.onClaudeLine(id, live, exitLine, true)
+	if gotLines := strings.Split(strings.TrimSpace(st.all()), "\n"); len(gotLines) != 2 {
+		t.Fatalf("ExitPlanMode must not auto-allow; stdin lines=%d", len(gotLines))
+	}
+	if list := o.PendingPermissionList(); len(list) != 1 || list[0].ID != "req-plan-1" {
+		t.Fatalf("expected ExitPlanMode pending approval req-plan-1, got %+v", list)
+	}
+	o.mu.Lock()
+	var act teardownActions
+	o.collectTeardownClaudeLiveLocked(id, &act, o.SandboxStatus())
+	o.mu.Unlock()
+	act.run(o)
+}
+
+func TestHarnessClaudeTurnIdleTimeout(t *testing.T) {
+	idleMs := 80.0
+	o := New(Deps{
+		Root:             t.TempDir(),
+		Home:             t.TempDir(),
+		DefaultCwd:       t.TempDir(),
+		Logger:           nopLogger{},
+		Ports:            nopPorts{},
+		ClaudeTurnIdleMs: &idleMs,
+	})
+	defer o.Dispose()
+
+	newLive := func(id string) (*claudeLiveSession, *killRecChild, chan error) {
+		ch := &killRecChild{st: &recStdin{}}
+		gc := gate(ch)
+		drv := drivers.NewStreamJsonDriver(drivers.StreamJsonDriverOptions{
+			Child:     gc,
+			ParseLine: func(string) []clisdk.Ev { return nil },
+			Kill:      func(c clisdk.ChildLike) { c.Kill("SIGKILL") },
+		})
+		errCh := make(chan error, 1)
+		turn := &claudeTurnWaiter{
+			resolve: func(*util.Obj) { errCh <- nil },
+			reject:  func(e error) { errCh <- e },
+		}
+		live := &claudeLiveSession{
+			child:            gc,
+			driver:           drv,
+			parseLine:        claude.NewParser(),
+			cwd:              t.TempDir(),
+			permissionMode:   "acceptEdits",
+			turn:             turn,
+			sessionToolAllow: map[string]bool{},
+			pendingQuestions: map[string]bool{},
+			permTools:        map[string]string{},
+			permInputs:       map[string]any{},
+			permSuggestions:  map[string][]any{},
+		}
+		o.mu.Lock()
+		o.live.setClaude(id, live)
+		o.armClaudeTurnIdleLocked(id, live)
+		o.mu.Unlock()
+		return live, ch, errCh
+	}
+
+	// 1. Complete silence triggers idle timeout and kills the child process.
+	tab1 := o.CreateTab(util.NewObj("backend", "claude", "cwd", t.TempDir(), "activate", false))
+	_, ch1, errCh1 := newLive(str(tab1, "id"))
+	select {
+	case err := <-errCh1:
+		if err == nil || !strings.Contains(err.Error(), "Claude Code") {
+			t.Fatalf("expected Claude Code idle timeout error, got %v", err)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("timed out waiting for Claude turn idle timeout")
+	}
+	if ch1.killed.Load() == 0 {
+		t.Fatal("expected stalled child process to be killed on idle timeout")
+	}
+
+	// 2. Incoming stdout activity resets the idle timer so active turns do not time out prematurely.
+	tab2 := o.CreateTab(util.NewObj("backend", "claude", "cwd", t.TempDir(), "activate", false))
+	id2 := str(tab2, "id")
+	live2, _, errCh2 := newLive(id2)
+	for i := 0; i < 4; i++ {
+		time.Sleep(35 * time.Millisecond)
+		o.onClaudeLine(id2, live2, `{"type":"assistant","message":{"content":[{"type":"text","text":"working"}]}}`, true)
+		select {
+		case err := <-errCh2:
+			t.Fatalf("active turn timed out prematurely on iteration %d: %v", i, err)
+		default:
+		}
+	}
+	// Stop sending events -> eventually times out.
+	select {
+	case err := <-errCh2:
+		if err == nil {
+			t.Fatal("expected idle timeout after activity stopped")
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("expected idle timeout after activity stopped")
+	}
+
+	// 3. Pending permission pauses idle timeout; resolving permission resumes idle timeout.
+	tab3 := o.CreateTab(util.NewObj("backend", "claude", "cwd", t.TempDir(), "activate", false))
+	id3 := str(tab3, "id")
+	live3, _, errCh3 := newLive(id3)
+	o.onClaudeLine(id3, live3, `{"type":"control_request","request_id":"req-wait","request":{"subtype":"can_use_tool","tool_name":"Bash","input":{"command":"pwd"}}}`, true)
+	select {
+	case err := <-errCh3:
+		t.Fatalf("turn must not idle-timeout while awaiting user permission approval: %v", err)
+	case <-time.After(180 * time.Millisecond):
+	}
+	if !o.ReplyPermission(id3, "req-wait", true, "", "") {
+		t.Fatal("ReplyPermission returned false")
+	}
+	select {
+	case err := <-errCh3:
+		if err == nil || !strings.Contains(err.Error(), "Claude Code") {
+			t.Fatalf("expected idle timeout after permission resolved and silence persisted, got %v", err)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("expected idle timeout to resume after permission resolved")
 	}
 }

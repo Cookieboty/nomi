@@ -266,6 +266,9 @@ func (o *Orchestrator) ReplyPermissionOption(tabID, requestID string, allow bool
 		claudeLive.sessionToolAllow[permTool] = true
 	}
 	o.clearOnePermissionTimeoutLocked(tabID, requestID)
+	if claudeLive != nil {
+		o.armClaudeTurnIdleLocked(tabID, claudeLive)
+	}
 	o.mu.Unlock()
 
 	var resp *util.Obj
@@ -339,6 +342,10 @@ func (o *Orchestrator) ReplyClaudeQuestion(tabID, requestID string, allow bool, 
 		stdin = c.Stdin()
 	} else if l := o.live.claude[tabID]; l != nil && l.child != nil {
 		stdin = l.child.Stdin()
+	}
+	if l := o.live.claude[tabID]; l != nil {
+		delete(l.pendingQuestions, requestID)
+		o.armClaudeTurnIdleLocked(tabID, l)
 	}
 	o.mu.Unlock()
 	if stdin == nil || requestID == "" || !stdin.Writable() {

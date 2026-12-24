@@ -242,6 +242,56 @@ func TestForceAbortTabKillsFrozenProcessTree(t *testing.T) {
 	}
 }
 
+func TestTrimTabKillsOnlyDescendantProcess(t *testing.T) {
+	tmp := t.TempDir()
+	root := filepath.Join(tmp, "h")
+	idle := 0.0
+	o := New(Deps{Root: root, Home: tmp, DefaultCwd: tmp, Logger: nopLogger{}, Ports: nopPorts{}, IdleReclaimMs: &idle})
+	defer o.Dispose()
+
+	parent := exec.Command("sh", "-c", "sleep 30")
+	if err := parent.Start(); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		_ = syscall.Kill(parent.Process.Pid, syscall.SIGKILL)
+		_, _ = parent.Process.Wait()
+	})
+
+	child := exec.Command("sleep", "30")
+	if err := child.Start(); err != nil {
+		t.Fatal(err)
+	}
+	childDone := make(chan struct{})
+	go func() {
+		_, _ = child.Process.Wait()
+		close(childDone)
+	}()
+	t.Cleanup(func() {
+		_ = syscall.Kill(child.Process.Pid, syscall.SIGKILL)
+		select {
+		case <-childDone:
+		case <-time.After(time.Second):
+		}
+	})
+
+	id := util.Str(o.CreateTab(util.NewObj("backend", "codex", "activate", false)).Get("id"))
+	o.trackProc(id, fakeChild{parent.Process.Pid})
+
+	if !o.TrimTab(id, []int{parent.Process.Pid, child.Process.Pid}, "") {
+		t.Fatal("TrimTab returned false")
+	}
+	select {
+	case <-childDone:
+	case <-time.After(2 * time.Second):
+		t.Fatalf("child process %d was not killed after TrimTab", child.Process.Pid)
+	}
+	// 根进程必须仍然存活
+	if err := syscall.Kill(parent.Process.Pid, 0); err != nil {
+		t.Fatalf("root process %d must stay alive after TrimTab: %v", parent.Process.Pid, err)
+	}
+}
+
 // 崩溃重启时，若 frozen.json 里的进程总内存超过阈值，必须直接 SIGKILL 而非 SIGCONT 唤醒；启动时间不匹配的进程不碰。
 func TestFreezeCrashRecoveryKillsOversizedProcesses(t *testing.T) {
 	tmp := t.TempDir()

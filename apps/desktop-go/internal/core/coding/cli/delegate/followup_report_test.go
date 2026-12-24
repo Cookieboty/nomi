@@ -196,3 +196,26 @@ func TestStatusOfReflectsRunningFollowUpAndPersistedFollowUpResult(t *testing.T)
 		t.Fatalf("expected official finalize to clear stale followUp, got: %s", util.Stringify(afterOfficial))
 	}
 }
+
+func TestReportFollowUpPersistsManagedMetadata(t *testing.T) {
+	e := newTaskEnv(t, util.NewObj(), nil)
+	var saved ManagedResult
+	called := false
+	e.svc.d.RecordManagedResult = func(rec ManagedResult, _ func()) (bool, bool, error) {
+		called = true
+		saved = rec
+		return true, true, nil
+	}
+	res := util.NewObj("taskId", "t_meta", "cli", "claude", "model", "provider/deepseek-v4.1-flash", "status", "done", "conversationId", "conv_1")
+	e.svc.mu.Lock()
+	e.svc.tasks["t_meta"] = &bgTask{o: util.NewObj("taskId", "t_meta", "cli", "claude", "status", "done", "result", res)}
+	e.svc.mu.Unlock()
+
+	e.svc.ReportFollowUp("t_meta", "", true, "续跑完成", nil, 4321)
+	if !called {
+		t.Fatal("expected RecordManagedResult to be called")
+	}
+	if !saved.FollowUp || saved.RuntimeBackend != "claude" || saved.Model != "provider/deepseek-v4.1-flash" || saved.DurationMs != 4321 {
+		t.Fatalf("unexpected follow-up ManagedResult: %+v", saved)
+	}
+}

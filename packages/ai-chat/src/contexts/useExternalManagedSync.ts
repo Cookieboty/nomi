@@ -165,6 +165,9 @@ export function useExternalManagedSync({
           });
           dispatch({ type: 'SET_LOADING', payload: true, convoId: id });
           dispatch({ type: 'SET_STREAMING', payload: true, convoId: id });
+          if (ipcClient.currentConversationId?.() === id) {
+            dispatch({ type: 'SET_ERROR', payload: undefined });
+          }
           void ipcClient
             .conversationStore?.()
             ?.refreshManaged?.(id)

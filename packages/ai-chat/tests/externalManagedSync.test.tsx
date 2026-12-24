@@ -180,6 +180,43 @@ describe('external managed runtime sync (e.g. mobilecp)', () => {
     expect(ctx.refreshManaged).toHaveBeenCalledWith('c1');
   });
 
+  it('clears stale error banner when an external auto-continue turn starts', async () => {
+    const ctx = setupProvider({ initialMessages: [] });
+    await waitFor(() => expect(ctx.rendered.result.current.state.viewConvoId).toBe('c1'));
+
+    act(() => {
+      ctx.rendered.result.current.dispatch({
+        type: 'SET_ERROR',
+        payload: '已中止「codex」：内存超限',
+      });
+    });
+    expect(ctx.rendered.result.current.state.error).toBe('已中止「codex」：内存超限');
+
+    await act(async () => {
+      await ctx.fake.emit('conversations.runtimeChanged', {
+        id: 'c1',
+        generation: 3,
+        phase: 'running',
+        recovery: 'none',
+        backend: 'antigravity',
+        model: 'gemini-4-neon',
+        partial: '继续执行中...',
+        token: {
+          attemptId: 'att_auto_continue_1',
+          turnId: 'turn-mem-continue-1',
+          generation: 3,
+          conversationId: 'c1',
+        },
+        capabilities: { permissionModes: [], attachments: false, steer: true },
+      });
+    });
+
+    await waitFor(() => {
+      expect(ctx.rendered.result.current.state.error).toBeUndefined();
+      expect(ctx.rendered.result.current.state.busyConvos).toContain('c1');
+    });
+  });
+
   it('does not insert interrupted card when history loads mid-turn with user message at tail', async () => {
     const ctx = setupProvider({
       initialMessages: [{ id: 'm_user_1', role: 'user', content: '翻译成韩语', timestamp: 1000 }],

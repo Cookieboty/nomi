@@ -460,14 +460,13 @@ func TestHandoffTaskAnnouncesCompleted(t *testing.T) {
 func TestAnnounceTaskPersistsManagedResult(t *testing.T) {
 	ft := newFakeTasks()
 	var savedMu sync.Mutex
-	var savedBody, savedEntryID string
+	var savedRec ManagedResult
 	var deferredCb func()
 	deferred := true
 	e := newTaskEnv(t, util.NewObj(), ft)
-	e.svc.d.RecordManagedResult = func(convID, entryID, taskID, content string, timestamp int64, followUp, hasImages bool, onCommitted func()) (bool, bool, error) {
+	e.svc.d.RecordManagedResult = func(rec ManagedResult, onCommitted func()) (bool, bool, error) {
 		savedMu.Lock()
-		savedEntryID = entryID
-		savedBody = content
+		savedRec = rec
 		deferredCb = onCommitted
 		isDeferred := deferred
 		savedMu.Unlock()
@@ -475,12 +474,15 @@ func TestAnnounceTaskPersistsManagedResult(t *testing.T) {
 	}
 	via := "handoff"
 	cid := "conv_managed"
+	snapModel := "provider/deepseek-v4.1-flash"
+	endedAt := int64(11500)
+	cost := 0.254
 	ft.mu.Lock()
 	ft.recs["task_m1"] = &tasks.Record{
 		Task: tasks.Task{
 			ID:     "task_m1",
 			Title:  "托管后台任务",
-			Origin: tasks.Origin{ConversationID: &cid, CreatedBy: "user", Via: &via},
+			Origin: tasks.Origin{ConversationID: &cid, CreatedBy: "user", Via: &via, CreatedAt: 1000},
 			Executor: tasks.ExecutorSpec{
 				Kind: "nomi",
 			},
@@ -488,19 +490,35 @@ func TestAnnounceTaskPersistsManagedResult(t *testing.T) {
 	}
 	ft.mu.Unlock()
 	ft.advance("task_m1", tasks.StatusDone, &tasks.Attempt{
-		ID:     "att_1",
-		Result: &tasks.AttemptResult{Summary: "托管总结内容"},
+		ID:        "att_1",
+		StartedAt: 1500,
+		EndedAt:   &endedAt,
+		Snapshot:  tasks.ExecutionSnapshot{Model: &snapModel},
+		Usage:     tasks.Usage{InputTokens: 1200, OutputTokens: 300, CostUsd: &cost, CostKnown: true},
+		Result:    &tasks.AttemptResult{Summary: "托管总结内容"},
 	}, nil)
 	waitUntil(t, func() bool { return len(e.completed()) == 1 })
 	p := e.completed()[0]
 	if p.Get("messageId") != "delegate-task_m1-att_1" || p.Get("persisted") != true {
 		t.Fatalf("expected persisted flag and stable messageId, got %v", util.Stringify(p))
 	}
+	if uObj, ok := p.Get("usage").(*util.Obj); !ok || uObj == nil ||
+		uObj.Get("inputTokens") != int64(1200) || uObj.Get("outputTokens") != int64(300) || uObj.Get("costUsd") != cost {
+		t.Fatalf("expected usage in delegate.completed payload, got %v", util.Stringify(p))
+	}
 	savedMu.Lock()
-	body, entryID, cb := savedBody, savedEntryID, deferredCb
+	rec, cb := savedRec, deferredCb
 	savedMu.Unlock()
-	if entryID != "delegate-task_m1-att_1" || !strings.Contains(body, "托管总结内容") {
-		t.Fatalf("unexpected persisted payload: id=%q body=%q", entryID, body)
+	if rec.EntryID != "delegate-task_m1-att_1" || !strings.Contains(rec.Content, "托管总结内容") {
+		t.Fatalf("unexpected persisted payload: id=%q body=%q", rec.EntryID, rec.Content)
+	}
+	if rec.RuntimeBackend != "nomi" || rec.Model != snapModel || rec.DurationMs != 10500 {
+		t.Fatalf("unexpected metadata in ManagedResult: %+v", rec)
+	}
+	if rec.Usage == nil || rec.Usage.InputTokens == nil || *rec.Usage.InputTokens != 1200 ||
+		rec.Usage.OutputTokens == nil || *rec.Usage.OutputTokens != 300 ||
+		rec.Usage.CostUsd == nil || *rec.Usage.CostUsd != cost {
+		t.Fatalf("unexpected usage in ManagedResult: %+v", rec.Usage)
 	}
 	// Deferred commit: must not MarkAnnounced until async callback runs.
 	if ft.Announced("task_m1", "att_1") {

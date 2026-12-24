@@ -10,6 +10,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"strings"
 	"time"
 
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/clisdk"
@@ -444,16 +445,152 @@ func (o *Orchestrator) thawIfFrozen(id string) {
 	}
 }
 
+const (
+	tabMaxMemoryContinues   = 2
+	tabMemoryContinueWindow = 15 * time.Minute
+	tabMemoryContinueDelay  = 3 * time.Second
+	tabMemoryContinuePoll   = 1 * time.Second
+	tabMemoryContinueWait   = 30 * time.Second
+)
+
+// TrimTab：第一层内存止血——只强杀非根高内存后代子进程（保留 CLI 主进程继续运行），
+// 并异步尝试 SteerTab 引导 CLI 降并发继续完成剩余任务。
+func (o *Orchestrator) TrimTab(id string, descendantPids []int, steerPrompt string) bool {
+	o.mu.Lock()
+	tab := o.tabLocked(id)
+	rootPids := o.tabPidsLocked(id)
+	o.mu.Unlock()
+	if tab == nil {
+		return false
+	}
+	self := os.Getpid()
+	rootSet := make(map[int]bool, len(rootPids))
+	for _, rp := range rootPids {
+		if rp > 1 && rp != self {
+			rootSet[rp] = true
+		}
+	}
+	killed := 0
+	for _, p := range descendantPids {
+		if p > 1 && p != self && !rootSet[p] {
+			if nodeproc.KillPid(p, "SIGKILL") == nil {
+				killed++
+			}
+		}
+	}
+	if killed == 0 {
+		return false
+	}
+	if strings.TrimSpace(steerPrompt) != "" {
+		go func() {
+			time.Sleep(300 * time.Millisecond)
+			o.SteerTab(id, steerPrompt)
+		}()
+	}
+	o.d.Logger.Warn("harness tab trimmed descendants for memory", util.NewObj("tabId", id, "killed", float64(killed)))
+	return true
+}
+
+func (o *Orchestrator) pruneMemoryContinueTabLocked(id string, now time.Time) []time.Time {
+	hist := o.memContinueHistory[id]
+	if len(hist) == 0 {
+		return nil
+	}
+	cutoff := now.Add(-tabMemoryContinueWindow)
+	kept := hist[:0]
+	for _, ts := range hist {
+		if !ts.Before(cutoff) {
+			kept = append(kept, ts)
+		}
+	}
+	if len(kept) == 0 {
+		delete(o.memContinueHistory, id)
+		return nil
+	}
+	o.memContinueHistory[id] = kept
+	return kept
+}
+
+// CanAutoContinueMemoryTab：检查独立用户标签页当前是否仍在自动续跑配额内。
+func (o *Orchestrator) CanAutoContinueMemoryTab(id string) bool {
+	now := time.Now()
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	return len(o.pruneMemoryContinueTabLocked(id, now)) < tabMaxMemoryContinues
+}
+
+// ScheduleMemoryContinueTab：独立用户标签页因内存强杀后，冷却且内存缓解时有界自动续跑。
+func (o *Orchestrator) ScheduleMemoryContinueTab(id, abortMsgID string, promptFn func(attempt, max int) string, holding func() bool) bool {
+	if id == "" || promptFn == nil {
+		return false
+	}
+	now := time.Now()
+	o.mu.Lock()
+	kept := o.pruneMemoryContinueTabLocked(id, now)
+	if len(kept) >= tabMaxMemoryContinues {
+		o.mu.Unlock()
+		return false
+	}
+	if o.memContinueHistory == nil {
+		o.memContinueHistory = map[string][]time.Time{}
+	}
+	o.memContinueHistory[id] = append(kept, now)
+	attempt := len(o.memContinueHistory[id])
+	o.mu.Unlock()
+
+	go func() {
+		time.Sleep(tabMemoryContinueDelay)
+		if holding != nil {
+			deadline := time.Now().Add(tabMemoryContinueWait)
+			for holding() {
+				if time.Now().After(deadline) {
+					return
+				}
+				time.Sleep(tabMemoryContinuePoll)
+			}
+		}
+		o.mu.Lock()
+		tab := o.tabLocked(id)
+		if tab == nil {
+			o.mu.Unlock()
+			return
+		}
+		status := util.Str(tab.Get("status"))
+		if status == "running" || status == "queued" || tab.Get("delegation") != nil {
+			o.mu.Unlock()
+			return
+		}
+		if abortMsgID != "" {
+			msgs := o.messages[id]
+			if len(msgs) == 0 || util.Str(msgs[len(msgs)-1].Get("id")) != abortMsgID {
+				o.mu.Unlock()
+				return
+			}
+		}
+		o.mu.Unlock()
+		o.SendTab(id, promptFn(attempt, tabMaxMemoryContinues), nil, false)
+	}()
+	return true
+}
+
 // ForceAbortTab：内存守护专用——不先 SIGCONT 解冻、不走软中断 grace，直接对整棵进程树发 SIGKILL 释放内存并拆除会话状态。
 func (o *Orchestrator) ForceAbortTab(id string, extraPids []int) bool {
-	return o.ForceAbortTabWithReason(id, extraPids, "")
+	ok, _, _ := o.ForceAbortTabWithInfo(id, extraPids, "")
+	return ok
 }
 
 // ForceAbortTabWithReason：同 ForceAbortTab，并在强杀后向标签写入一条明确的错误说明消息（不触发自动重试）。
 func (o *Orchestrator) ForceAbortTabWithReason(id string, extraPids []int, reason string) bool {
+	ok, _, _ := o.ForceAbortTabWithInfo(id, extraPids, reason)
+	return ok
+}
+
+// ForceAbortTabWithInfo：同 ForceAbortTabWithReason，并返回强杀前是否为运行中的独立用户标签及错误消息 id。
+func (o *Orchestrator) ForceAbortTabWithInfo(id string, extraPids []int, reason string) (aborted, wasRunningUserTab bool, abortMsgID string) {
 	sbxStatus := o.SandboxStatus()
 	o.mu.Lock()
 	tab := o.tabLocked(id)
+	wasRunningUserTab = tab != nil && tab.Get("status") == "running" && tab.Get("delegation") == nil
 	frozen := o.frozen[id]
 	rootPids := o.tabPidsLocked(id)
 	hasChild := o.children.Has(id)
@@ -471,13 +608,13 @@ func (o *Orchestrator) ForceAbortTabWithReason(id string, extraPids []int, reaso
 	if tab == nil && frozen == nil && len(rootPids) == 0 && !hasChild &&
 		liveClaude == nil && liveAcp == nil && liveCodex == nil && send == nil && !taskStopped && !pendingStopped {
 		o.mu.Unlock()
-		return false
+		return false, false, ""
 	}
 	if frozen == nil && len(rootPids) == 0 && !hasChild &&
 		liveClaude == nil && liveAcp == nil && liveCodex == nil && send == nil &&
 		!queued && !taskStopped && !pendingStopped && len(extraPids) == 0 {
 		o.mu.Unlock()
-		return false
+		return false, false, ""
 	}
 	o.stopRequested[id] = true
 	if o.delegatedUnsent[id] {
@@ -578,8 +715,9 @@ func (o *Orchestrator) ForceAbortTabWithReason(id string, extraPids []int, reaso
 		hasTab := o.tabLocked(id) != nil
 		o.mu.Unlock()
 		if hasTab {
+			abortMsgID = fmt.Sprintf("mem-abort-%d", time.Now().UnixNano())
 			o.appendMessage(id, util.NewObj(
-				"id", fmt.Sprintf("mem-abort-%d", time.Now().UnixNano()),
+				"id", abortMsgID,
 				"role", "assistant",
 				"content", reason,
 				"isError", true,
@@ -588,7 +726,7 @@ func (o *Orchestrator) ForceAbortTabWithReason(id string, extraPids []int, reaso
 		}
 	}
 	o.d.Logger.Warn("harness tab force-aborted for memory", util.NewObj("tabId", id, "killed", float64(killed)))
-	return true
+	return true, wasRunningUserTab, abortMsgID
 }
 
 // thawAll：退出前恢复所有冻结的进程（不能把用户的 CLI 留在冻结状态）
@@ -711,4 +849,21 @@ func (o *Orchestrator) TabTotalUsage(id string) *util.Obj {
 		res.Set("costUsd", cost)
 	}
 	return res
+}
+
+// AbortMemoryTab 内存守护第二层强杀入口：按续跑配额选择文案、围栏强杀并在允许时调度有界自动续跑。
+func (o *Orchestrator) AbortMemoryTab(id string, pids []int, allowContinue bool, abortMsg, exhaustedMsg string, promptFn func(attempt, max int) string, isHolding func() bool) bool {
+	if o == nil {
+		return false
+	}
+	canContinue := allowContinue && o.CanAutoContinueMemoryTab(id)
+	msg := abortMsg
+	if !canContinue && allowContinue && exhaustedMsg != "" {
+		msg = exhaustedMsg
+	}
+	aborted, wasRunningUserTab, abortMsgID := o.ForceAbortTabWithInfo(id, pids, msg)
+	if aborted && wasRunningUserTab && canContinue {
+		o.ScheduleMemoryContinueTab(id, abortMsgID, promptFn, isHolding)
+	}
+	return aborted
 }

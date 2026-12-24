@@ -16,12 +16,17 @@ import (
 // result to be durably appended into a kernel-managed conversation ledger.
 type BackgroundResultRecord struct {
 	// EntryID is the stable idempotency key (e.g. "delegate-<taskId>-<attemptId>").
-	EntryID   string
-	TaskID    string
-	Content   string
-	Timestamp int64
-	FollowUp  bool
-	HasImages bool
+	EntryID        string
+	TaskID         string
+	Content        string
+	Timestamp      int64
+	FollowUp       bool
+	HasImages      bool
+	RuntimeBackend string
+	Model          string
+	ResponseModel  string
+	DurationMs     int64
+	Usage          *cr.TurnUsage
 }
 
 type pendingExternalResult struct {
@@ -212,6 +217,9 @@ func tryCommitBackgroundResult(a *actor, rec BackgroundResultRecord) (bool, bool
 	rawObj := map[string]any{
 		"origin": "background",
 	}
+	if backend := strings.TrimSpace(rec.RuntimeBackend); backend != "" {
+		rawObj["runtimeBackend"] = backend
+	}
 	if rec.TaskID != "" {
 		rawObj["handoffResultTaskId"] = rec.TaskID
 	}
@@ -222,14 +230,22 @@ func tryCommitBackgroundResult(a *actor, rec BackgroundResultRecord) (bool, bool
 	if err != nil {
 		return false, false, err
 	}
+	var dur int64
+	if rec.DurationMs > 0 {
+		dur = rec.DurationMs
+	}
 	entry := cr.Entry{
-		ID:        rec.EntryID,
-		TurnID:    "bg_res_" + rec.EntryID,
-		Role:      "assistant",
-		Origin:    handoffOrigin,
-		Timestamp: rec.Timestamp,
-		Text:      rec.Content,
-		Raw:       raw,
+		ID:            rec.EntryID,
+		TurnID:        "bg_res_" + rec.EntryID,
+		Role:          "assistant",
+		Origin:        handoffOrigin,
+		Timestamp:     rec.Timestamp,
+		Text:          rec.Content,
+		Model:         strings.TrimSpace(rec.Model),
+		ResponseModel: strings.TrimSpace(rec.ResponseModel),
+		DurationMs:    dur,
+		Usage:         rec.Usage,
+		Raw:           raw,
 	}
 	if _, err := res.Commit([]cr.Entry{entry}); err != nil {
 		if errors.Is(err, cr.ErrDuplicateID) {
@@ -319,4 +335,25 @@ func delegateOutputTaskID(output string) string {
 		return ""
 	}
 	return payload.Data.TaskID
+}
+
+// NewBackgroundTurnUsage 复制可选用量字段（全部为 nil 时返回 nil）。
+func NewBackgroundTurnUsage(inputTokens, outputTokens *int64, costUsd *float64) *cr.TurnUsage {
+	if inputTokens == nil && outputTokens == nil && costUsd == nil {
+		return nil
+	}
+	usage := &cr.TurnUsage{}
+	if inputTokens != nil {
+		v := *inputTokens
+		usage.InputTokens = &v
+	}
+	if outputTokens != nil {
+		v := *outputTokens
+		usage.OutputTokens = &v
+	}
+	if costUsd != nil {
+		v := *costUsd
+		usage.CostUsd = &v
+	}
+	return usage
 }

@@ -2,7 +2,9 @@ package fleet
 
 import (
 	"fmt"
+	"math"
 	"sort"
+	"strings"
 	"time"
 
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/coding/agents"
@@ -34,10 +36,14 @@ type AbortReason struct {
 }
 
 type unitSample struct {
-	unit     ManagedUnit
-	pids     []int
-	bytes    float64
-	topProcs []string
+	unit            ManagedUnit
+	pids            []int
+	bytes           float64
+	topProcs        []string
+	protectedPids   []int
+	descendantPids  []int
+	protectedBytes  float64
+	descendantBytes float64
 }
 
 type prevSample struct {
@@ -51,7 +57,146 @@ const (
 	crashLoopHoldTTL   = 10 * time.Minute
 	maxAbortsPerCycle  = 2
 	budgetReleaseRatio = 0.8
+	trimMinCooldown    = 15 * time.Second
+	trimWindow         = 10 * time.Minute
+	maxTrimsPerWindow  = 3
+	mcpHelperMaxBytes  = 512.0 * 1024 * 1024
 )
+
+func isWrapperProc(name string) bool {
+	n := strings.ToLower(strings.TrimSpace(name))
+	n = strings.TrimSuffix(n, ".exe")
+	switch n {
+	case "sandbox-exec", "bwrap", "sh", "bash", "zsh", "cmd", "env", "node", "npx", "pnpm", "npm":
+		return true
+	}
+	return false
+}
+
+// classifyUnitProcesses 将单元内进程划分为受保护主干（根进程、沙箱/壳包装层下的 CLI 主进程、轻量 MCP helper）
+// 与可精准清理的后代子进程（按深度从深到浅、同深度按 RSS 降序排列，优先终止叶节点）。
+func classifyUnitProcesses(table *agents.ProcTable, u ManagedUnit, allPids []int, selfPid int) (protectedPids, descendantPids []int, protectedBytes, descendantBytes float64) {
+	if table == nil || len(allPids) == 0 {
+		return nil, nil, 0, 0
+	}
+	memberSet := make(map[int]bool, len(allPids))
+	for _, p := range allPids {
+		if p > 1 && p != selfPid {
+			memberSet[p] = true
+		}
+	}
+	children := make(map[int][]int)
+	for p := range memberSet {
+		rp, ok := table.Get(float64(p))
+		if !ok {
+			continue
+		}
+		ppid := int(rp.Ppid)
+		if ppid != p && memberSet[ppid] {
+			children[ppid] = append(children[ppid], p)
+		}
+	}
+	type node struct {
+		pid   int
+		depth int
+	}
+	protected := make(map[int]bool)
+	protDepth := make(map[int]int)
+	var queue []node
+	for _, r := range u.RootPids {
+		if r > 1 && r != selfPid && memberSet[r] && !protected[r] {
+			protected[r] = true
+			protDepth[r] = 0
+			queue = append(queue, node{pid: r, depth: 0})
+		}
+	}
+	for i := 0; i < len(queue); i++ {
+		cur := queue[i]
+		curProc, curOK := table.Get(float64(cur.pid))
+		canPenetrateAgent := cur.depth < 2 && (cur.depth == 0 || (curOK && isWrapperProc(curProc.Name)))
+		canProtectMcp := cur.depth < 3
+		if !canPenetrateAgent && !canProtectMcp {
+			continue
+		}
+		for _, c := range children[cur.pid] {
+			if protected[c] {
+				continue
+			}
+			cp, ok := table.Get(float64(c))
+			if !ok {
+				continue
+			}
+			if canPenetrateAgent && len(agents.Classify([]agents.RawProc{cp}, float64(selfPid))) > 0 {
+				protected[c] = true
+				protDepth[c] = cur.depth + 1
+				queue = append(queue, node{pid: c, depth: cur.depth + 1})
+				continue
+			}
+			if canProtectMcp && (strings.Contains(cp.Cmd, "--computer-mcp") || strings.Contains(cp.Cmd, "--context-mcp")) && cp.RSS < mcpHelperMaxBytes {
+				protected[c] = true
+				protDepth[c] = cur.depth + 1
+			}
+		}
+	}
+
+	depthOf := func(pid int) int {
+		seen := map[int]bool{pid: true}
+		cur := pid
+		d := 0
+		for {
+			rp, ok := table.Get(float64(cur))
+			if !ok {
+				return math.MaxInt32
+			}
+			ppid := int(rp.Ppid)
+			if protected[ppid] {
+				return d + 1
+			}
+			if !memberSet[ppid] || seen[ppid] {
+				return math.MaxInt32
+			}
+			seen[ppid] = true
+			cur = ppid
+			d++
+		}
+	}
+
+	type descItem struct {
+		pid   int
+		depth int
+		rss   float64
+	}
+	var descItems []descItem
+	for _, p := range allPids {
+		if !memberSet[p] {
+			continue
+		}
+		var rss float64
+		if rp, ok := table.Get(float64(p)); ok {
+			rss = rp.RSS
+		}
+		if protected[p] {
+			protectedPids = append(protectedPids, p)
+			protectedBytes += rss
+		} else {
+			descItems = append(descItems, descItem{pid: p, depth: depthOf(p), rss: rss})
+			descendantBytes += rss
+		}
+	}
+	sort.Slice(descItems, func(i, j int) bool {
+		if descItems[i].depth != descItems[j].depth {
+			return descItems[i].depth > descItems[j].depth
+		}
+		return descItems[i].rss > descItems[j].rss
+	})
+	if len(descItems) > 0 {
+		descendantPids = make([]int, len(descItems))
+		for i, it := range descItems {
+			descendantPids[i] = it.pid
+		}
+	}
+	return protectedPids, descendantPids, protectedBytes, descendantBytes
+}
 
 // FormatBytes 将字节数格式化为易读的人类字符串（MiB / GiB）。
 func FormatBytes(b float64) string {

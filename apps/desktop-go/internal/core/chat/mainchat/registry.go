@@ -83,10 +83,15 @@ type Registry struct {
 	beforeTurnCapture      func(convID, turnID, cwd string)
 	liveModes              map[string][]string
 	lastActive             map[string]time.Time
-	pendingExternal        map[string][]pendingExternalResult
-	flushingExternal       map[string]bool
-	nowFn                  func() time.Time
-	stopReclaim            chan struct{}
+	pendingExternal     map[string][]pendingExternalResult
+	flushingExternal    map[string]bool
+	memContinueHistory  map[string][]time.Time
+	memoryContinueDelay time.Duration // 0 时默认 3s；测试可覆盖
+	memoryContinuePoll  time.Duration // 0 时默认 1s；测试可覆盖
+	memoryContinueWait  time.Duration // 0 时默认 30s；测试可覆盖
+	trimSteerDelay      time.Duration // 0 时默认 300ms；负值表示不延迟
+	nowFn               func() time.Time
+	stopReclaim         chan struct{}
 }
 
 func New(s *convstore.Store, notify func(string)) *Registry {
