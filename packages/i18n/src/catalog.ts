@@ -1,6 +1,7 @@
 import ai_runtime_providers_en from './locales/en/ai-runtime/providers.json';
 import electron_common_en from './locales/en/electron/common.json';
 import electron_image_en from './locales/en/electron/image.json';
+import electron_video_en from './locales/en/electron/video.json';
 import ui_bots_en from './locales/en/ui/bots.json';
 import ui_chat_settings_en from './locales/en/ui/chat-settings.json';
 import ui_cli_monitor_en from './locales/en/ui/cli-monitor.json';
@@ -22,6 +23,7 @@ import ui_workbench_en from './locales/en/ui/workbench.json';
 import ai_runtime_providers_zh from './locales/zh/ai-runtime/providers.json';
 import electron_common_zh from './locales/zh/electron/common.json';
 import electron_image_zh from './locales/zh/electron/image.json';
+import electron_video_zh from './locales/zh/electron/video.json';
 import ui_bots_zh from './locales/zh/ui/bots.json';
 import ui_chat_settings_zh from './locales/zh/ui/chat-settings.json';
 import ui_cli_monitor_zh from './locales/zh/ui/cli-monitor.json';
@@ -46,6 +48,7 @@ export const DICTIONARIES = {
     ai_runtime_providers: ai_runtime_providers_zh,
     electron_common: electron_common_zh,
     electron_image: electron_image_zh,
+    electron_video: electron_video_zh,
     ui_bots: ui_bots_zh,
     ui_chat_settings: ui_chat_settings_zh,
     ui_cli_monitor: ui_cli_monitor_zh,
@@ -69,6 +72,7 @@ export const DICTIONARIES = {
     ai_runtime_providers: ai_runtime_providers_en,
     electron_common: electron_common_en,
     electron_image: electron_image_en,
+    electron_video: electron_video_en,
     ui_bots: ui_bots_en,
     ui_chat_settings: ui_chat_settings_en,
     ui_cli_monitor: ui_cli_monitor_en,
@@ -768,6 +772,13 @@ export type TranslationKey =
   | 'electron.image.no-prompt-to-regenerate'
   | 'electron.image.import-too-large'
   | 'electron.image.import-bad-format'
+  | 'electron.video.no-video-model'
+  | 'electron.video.service-returned'
+  | 'electron.video.no-video-in-response'
+  | 'electron.video.task-failed'
+  | 'electron.video.task-timeout'
+  | 'electron.video.download-failed'
+  | 'electron.video.too-large'
   | 'ui.bots.hitl-review'
   | 'ui.bots.replay-step'
   | 'ui.bots.node-trigger'
@@ -4366,6 +4377,11 @@ export type TranslationKey =
   | 'ui.models.no-image-models'
   | 'ui.models.image-auto'
   | 'ui.models.image-auto-hint'
+  | 'ui.models.video-generation'
+  | 'ui.models.model-for-video-generation'
+  | 'ui.models.no-video-models'
+  | 'ui.models.video-unset'
+  | 'ui.models.video-unset-hint'
   | 'ui.models.key-note-placeholder'
   | 'ui.models.key-note-of'
   | 'ui.models.pick-a-third-party-provider'

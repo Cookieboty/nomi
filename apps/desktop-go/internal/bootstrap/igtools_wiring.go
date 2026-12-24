@@ -94,7 +94,7 @@ var delegateToolNames = []string{"delegate_to_cli", "delegate_to_nomi", "delegat
 // registerIgTools = createIgPluginHost 的插件顺序：ToolsBuiltin → UserPreferenceMemory → CompanionTools → DesktopTools
 func registerIgTools(browser igtools.AgentBrowser, r tools.Registry, profile *aifacade.ProfileStore, fac **aifacade.Facade,
 	kb *knowledge.Service, mem *memory.Service, ext *extensions.Service, d *desktop.Service,
-	image igtools.ImageDeps, ts *tasks.Service, conns *connections.Service, assets *convassets.Store, userData string, sharedConv ...*convstore.Store) {
+	image igtools.ImageDeps, video igtools.VideoDeps, ts *tasks.Service, conns *connections.Service, assets *convassets.Store, userData string, sharedConv ...*convstore.Store) {
 	defs := igtools.BuiltinTools(igtools.Env{})
 	// 多步任务的计划清单（长任务自动续轮时靠它记住做到哪）
 	defs = append(defs, igtools.PlanTool())
@@ -131,6 +131,8 @@ func registerIgTools(browser igtools.AgentBrowser, r tools.Registry, profile *ai
 	}
 	// 生图（image_generate，没设置图片模型时不提供给模型）：排在 delegate 之后、ext 之前
 	defs = append(defs, igtools.ImageTools(image)...)
+	// 生视频（video_generate，没设置视频模型时不提供）
+	defs = append(defs, igtools.VideoTools(video)...)
 	// 持续任务（task_propose 过授权卡片 / task_recall）：排在生图之后、扩展之前
 	if ts != nil && d != nil && d.Broker != nil {
 		defs = append(defs, tasks.CreateTaskTools(ts, func(ctx context.Context, tool, summary string, args any, preview string) string {
@@ -250,6 +252,32 @@ func imageToolDeps(gw *gwstore.Service, imagesDir string, lib *chatassets.Librar
 			}
 		},
 		ImagesDir: imagesDir,
+	}
+}
+
+func videoToolDeps(gw *gwstore.Service, videosDir string) igtools.VideoDeps {
+	return igtools.VideoDeps{
+		VideoRef: func() string {
+			if gw == nil {
+				return ""
+			}
+			return gw.NomiVideoRef()
+		},
+		VideoProvider: func(id string) *igtools.ImageAccess {
+			if gw == nil {
+				return nil
+			}
+			a := gw.ImageProvider(id)
+			if a == nil {
+				return nil
+			}
+			return &igtools.ImageAccess{
+				Info:    media.ProviderInfo{ID: id, PresetID: a.PresetID, URLs: a.URLs, Auth: a.Auth},
+				KeyFor:  a.KeyFor,
+				Headers: a.Headers,
+			}
+		},
+		VideosDir: videosDir,
 	}
 }
 

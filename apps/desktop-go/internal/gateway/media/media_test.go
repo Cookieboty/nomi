@@ -3,6 +3,7 @@ package media
 import (
 	"reflect"
 	"regexp"
+	"strings"
 	"testing"
 )
 
@@ -45,6 +46,26 @@ func TestResolveVendorSpecific(t *testing.T) {
 	ds := pick(t, ProviderInfo{URLs: map[string]string{"chat": "https://dashscope.aliyuncs.com/compatible-mode/v1"}}, "wan2.2-t2i-flash")
 	if ds.Adapter.ID != "dashscope-async" || ds.BaseURL != "https://dashscope.aliyuncs.com" {
 		t.Fatalf("%+v", ds)
+	}
+	dsNew := pick(t, ProviderInfo{URLs: map[string]string{"chat": "https://dashscope.aliyuncs.com/compatible-mode/v1"}}, "wan2.6-t2i")
+	if dsNew.Adapter.ID != "dashscope-multimodal" {
+		t.Fatalf("wan2.6-t2i → %s", dsNew.Adapter.ID)
+	}
+	dsImg := pick(t, ProviderInfo{URLs: map[string]string{"chat": "https://dashscope.aliyuncs.com/compatible-mode/v1"}}, "wan2.6-image")
+	if dsImg.Adapter.ID != "dashscope-multimodal" {
+		t.Fatalf("wan2.6-image → %s", dsImg.Adapter.ID)
+	}
+	dsQwen := pick(t, ProviderInfo{URLs: map[string]string{"chat": "https://dashscope.aliyuncs.com/compatible-mode/v1"}}, "qwen-image-2.0-pro")
+	if dsQwen.Adapter.ID != "dashscope-multimodal" {
+		t.Fatalf("qwen-image-2.0-pro → %s", dsQwen.Adapter.ID)
+	}
+	dsQwenOld := pick(t, ProviderInfo{URLs: map[string]string{"chat": "https://dashscope.aliyuncs.com/compatible-mode/v1"}}, "qwen-image")
+	if dsQwenOld.Adapter.ID != "dashscope-async" {
+		t.Fatalf("qwen-image → %s", dsQwenOld.Adapter.ID)
+	}
+	banana := pick(t, ProviderInfo{URLs: map[string]string{"gemini": "https://generativelanguage.googleapis.com/v1beta"}}, "gemini-nano-banana-3")
+	if banana.Adapter.ID != "gemini" {
+		t.Fatalf("gemini-nano-banana-3 → %s", banana.Adapter.ID)
 	}
 	if e := pick(t, ProviderInfo{URLs: map[string]string{"chat": "https://openrouter.ai/api/v1"}}, "google/gemini-2.5-flash-image"); e.Adapter.ID != "openrouter-chat-image" {
 		t.Fatal(e.Adapter.ID)
@@ -171,6 +192,9 @@ func TestAdaptersEdit(t *testing.T) {
 			t.Fatal(a.ID)
 		}
 	}
+	if !DashScopeMultimodal.Edit {
+		t.Fatal("dashscope-multimodal should support edit/refs")
+	}
 }
 
 func TestArkSequentialImageGenerationFollowsModelCapability(t *testing.T) {
@@ -219,5 +243,104 @@ func TestArkSequentialImageGenerationFollowsModelCapability(t *testing.T) {
 				t.Fatalf("%s ref=%v: other fields changed: %v", model, withRef, b)
 			}
 		}
+	}
+}
+
+
+func TestDashScopeMultimodalCapability(t *testing.T) {
+	for _, id := range []string{"wan2.6-t2i", "wan2.6-image", "wan2.7-image-pro", "qwen-image-2.0", "qwen-image-2.0-pro", "qwen-image-3.0"} {
+		if !dashscopeUsesMultimodalImage(id) {
+			t.Fatalf("want multimodal: %s", id)
+		}
+	}
+	for _, id := range []string{"wan2.5-t2i-preview", "wan2.2-t2i-flash", "wanx-v1", "qwen-image", "qwen-image-plus"} {
+		if dashscopeUsesMultimodalImage(id) {
+			t.Fatalf("want legacy: %s", id)
+		}
+	}
+	di := in(GenInput{BaseURL: "https://dashscope.aliyuncs.com", Model: "wan2.6-t2i", Prompt: "a cat", Aspect: "1:1"})
+	r := DashScopeMultimodal.Build(di)
+	if r.URL != "https://dashscope.aliyuncs.com/api/v1/services/aigc/multimodal-generation/generation" {
+		t.Fatal(r.URL)
+	}
+	if r.Headers["X-DashScope-Async"] != "" {
+		t.Fatal("sync multimodal should not set async header")
+	}
+	msgs := arr(obj(r.Body["input"])["messages"])
+	if len(msgs) != 1 {
+		t.Fatalf("%v", msgs)
+	}
+	content := arr(msgs[0]["content"])
+	if len(content) != 1 || str(content[0]["text"]) != "a cat" {
+		t.Fatalf("%v", content)
+	}
+	got := DashScopeMultimodal.Parse(map[string]any{
+		"output": map[string]any{
+			"choices": []any{map[string]any{
+				"message": map[string]any{
+					"content": []any{map[string]any{"image": "https://example.com/a.png"}},
+				},
+			}},
+		},
+	}, di)
+	if got.Kind != "images" || len(got.Images) != 1 || got.Images[0].URL != "https://example.com/a.png" {
+		t.Fatalf("%+v", got)
+	}
+	withRef := in(GenInput{BaseURL: "https://dashscope.aliyuncs.com", Model: "wan2.6-image", Prompt: "edit", Refs: []Ref{{Mime: "image/png", B64: "PNG"}}})
+	rr := DashScopeMultimodal.Build(withRef)
+	c2 := arr(arr(obj(rr.Body["input"])["messages"])[0]["content"])
+	if len(c2) != 2 || !strings.HasPrefix(str(c2[0]["image"]), "data:image/png;base64,") || str(c2[1]["text"]) != "edit" {
+		t.Fatalf("%v", c2)
+	}
+}
+
+func TestVideoEndpointAndCapability(t *testing.T) {
+	ark := ResolveVideo(ProviderInfo{URLs: map[string]string{"chat": "https://ark.cn-beijing.volces.com/api/v3"}}, "doubao-seedance-2-0-260128", nil)
+	if ark == nil || ark.Adapter.ID != "ark-video" {
+		t.Fatalf("%+v", ark)
+	}
+	wanOld := ResolveVideo(ProviderInfo{URLs: map[string]string{"chat": "https://dashscope.aliyuncs.com/compatible-mode/v1"}}, "wan2.6-t2v", nil)
+	if wanOld == nil || wanOld.Adapter.ID != "dashscope-video" || wanOld.BaseURL != "https://dashscope.aliyuncs.com" {
+		t.Fatalf("%+v", wanOld)
+	}
+	wanNew := ResolveVideo(ProviderInfo{URLs: map[string]string{"chat": "https://dashscope.aliyuncs.com/compatible-mode/v1"}}, "wan2.7-t2v", nil)
+	if wanNew == nil || wanNew.Adapter.ID != "dashscope-video" {
+		t.Fatalf("%+v", wanNew)
+	}
+	// 生图模型不应进视频端点
+	if e := ResolveVideo(ProviderInfo{URLs: map[string]string{"chat": "https://dashscope.aliyuncs.com/compatible-mode/v1"}}, "wan2.6-t2i", nil); e != nil {
+		t.Fatalf("image model matched video: %+v", e)
+	}
+
+	bOld := DashScopeVideo.Build(GenInput{BaseURL: "https://dashscope.aliyuncs.com", Model: "wan2.6-t2v", Prompt: "cat", Aspect: "16:9"})
+	if bOld.URL != "https://dashscope.aliyuncs.com/api/v1/services/aigc/video-generation/video-synthesis" || bOld.Headers["X-DashScope-Async"] != "enable" {
+		t.Fatalf("%+v", bOld)
+	}
+	if str(obj(bOld.Body["parameters"])["size"]) != "1280*720" {
+		t.Fatalf("wan2.6 should use size: %v", bOld.Body["parameters"])
+	}
+	if _, ok := obj(bOld.Body["parameters"])["resolution"]; ok {
+		t.Fatal("wan2.6 should not send resolution")
+	}
+	bNew := DashScopeVideo.Build(GenInput{BaseURL: "https://dashscope.aliyuncs.com", Model: "wan2.7-t2v", Prompt: "cat", Aspect: "16:9"})
+	p := obj(bNew.Body["parameters"])
+	if str(p["resolution"]) != "720P" || str(p["ratio"]) != "16:9" {
+		t.Fatalf("%v", p)
+	}
+	if _, ok := p["size"]; ok {
+		t.Fatal("wan2.7 should not send size")
+	}
+
+	ab := ArkVideo.Build(GenInput{BaseURL: "https://ark.cn-beijing.volces.com/api/v3", Model: "doubao-seedance-2-0", Prompt: "cat runs", Aspect: "16:9", DurationSec: 5})
+	if ab.URL != "https://ark.cn-beijing.volces.com/api/v3/contents/generations/tasks" {
+		t.Fatal(ab.URL)
+	}
+	poll := ArkVideo.Parse(map[string]any{"id": "task-1"}, GenInput{BaseURL: "https://ark.cn-beijing.volces.com/api/v3"})
+	if poll.Kind != "poll" || poll.Next.URL != "https://ark.cn-beijing.volces.com/api/v3/contents/generations/tasks/task-1" {
+		t.Fatalf("%+v", poll)
+	}
+	done := ArkVideo.Parse(map[string]any{"id": "task-1", "status": "succeeded", "content": map[string]any{"video_url": "https://example.com/v.mp4"}}, GenInput{})
+	if done.Kind != "videos" || len(done.Videos) != 1 || done.Videos[0].URL != "https://example.com/v.mp4" {
+		t.Fatalf("%+v", done)
 	}
 }

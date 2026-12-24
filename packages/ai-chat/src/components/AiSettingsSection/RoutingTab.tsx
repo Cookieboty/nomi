@@ -75,6 +75,9 @@ const SAME_AS_CHAT = [{ value: FOLLOW, label: 'ui.models.same-as-chat' }];
 const AUTO_IMAGE = [
   { value: UNSET, label: 'ui.models.image-auto', hint: 'ui.models.image-auto-hint' },
 ];
+const UNSET_VIDEO = [
+  { value: UNSET, label: 'ui.models.video-unset', hint: 'ui.models.video-unset-hint' },
+];
 
 type PickerSession =
   | { mode: 'edit-preset'; presetId: string; initial: RunnerSpecValue }
@@ -161,6 +164,7 @@ export const RoutingTab: React.FC<{ onOpenProviders: () => void }> = ({ onOpenPr
   const providers = useMemo(() => gateway?.providers ?? [], [gateway]);
   const picker = useMemo(() => pickerProviders(providers), [providers]);
   const imagePicker = useMemo(() => pickerProviders(providers, 'image'), [providers]);
+  const videoPicker = useMemo(() => pickerProviders(providers, 'video'), [providers]);
   const tpChoices = useMemo(() => codingModelChoices(gateway), [gateway]);
   const nomiModels = gateway?.clients.nomi?.models ?? {};
 
@@ -763,6 +767,20 @@ export const RoutingTab: React.FC<{ onOpenProviders: () => void }> = ({ onOpenPr
                 placeholder={t('ui.models.no-image-models')}
                 aria-label={t('ui.models.model-for-image-generation')}
                 data-testid="routing-nomi-image"
+              />
+            </SettingRow>
+            <SettingRow title={t('ui.models.video-generation')}>
+              <ModelPicker
+                providers={videoPicker}
+                size="sm"
+                browse
+                extraOptions={UNSET_VIDEO}
+                value={nomiModels.video ?? UNSET}
+                onChange={(v) => assignNomi({ video: v === UNSET ? null : v })}
+                disabled={!videoPicker.length}
+                placeholder={t('ui.models.no-video-models')}
+                aria-label={t('ui.models.model-for-video-generation')}
+                data-testid="routing-nomi-video"
               />
             </SettingRow>
           </>

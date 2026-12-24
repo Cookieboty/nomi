@@ -1,0 +1,9 @@
+{
+  "electron.video.no-video-model": "还没有设置视频模型：到「模型」页给 Nomi 选一个视频生成模型（如 Seedance、万相 t2v）",
+  "electron.video.service-returned": "视频服务返回 {0}：{1}",
+  "electron.video.no-video-in-response": "视频服务没有返回视频：{0}",
+  "electron.video.task-failed": "视频任务失败：{0}",
+  "electron.video.task-timeout": "视频任务超时，已放弃",
+  "electron.video.download-failed": "下载生成的视频失败",
+  "electron.video.too-large": "生成的视频超过大小限制"
+}

@@ -1,6 +1,6 @@
 package media
 
-// auto.go：图片模型的识别与自动匹配（Nomi 没指定图片模型时按对话模型挑）。
+// auto.go：图片 / 视频模型的识别与自动匹配（Nomi 没指定图片模型时按对话模型挑）。
 // 规则：同家族优先（对话模型所在的供应商优先）；没有同家族的按 gpt → gemini → … 顺次；
 // 同家族同供应商取版本最新的；只考虑端点规则能处理的模型。
 
@@ -11,10 +11,13 @@ import (
 	"unicode"
 )
 
-var imageFamilies = regexp.MustCompile(`^(?:doubao-|bytedance-|stability-|bfl-)?(gpt-image|chatgpt-image|dall-?e|imagen|flux|stable-diffusion|sdxl|sd-?3|midjourney|mj-|seedream|seededit|jimeng|cogview|wanx|wan\d.*-t2i|kolors|recraft|ideogram|hidream|playground-v)`)
+var imageFamilies = regexp.MustCompile(`^(?:doubao-|bytedance-|stability-|bfl-)?(gpt-image|chatgpt-image|dall-?e|imagen|flux|stable-diffusion|sdxl|sd-?3|midjourney|mj-|seedream|seededit|jimeng|cogview|wanx|wan\d.*-t2i|kolors|recraft|ideogram|hidream|playground-v|nano-banana)`)
 
 // Go RE2 没有前瞻：image 段后面必须是结尾或 - _ . 数字
 var imageSegment = regexp.MustCompile(`(^|[-_.])image($|[-_.\d])`)
+
+// 视频模型族（Seedance、万相 t2v/i2v、Sora、Kling、Veo …）
+var videoFamilies = regexp.MustCompile(`(?i)(seedance|sora|kling|hailuo|vidu|cogvideo|runway|happyhorse|(?:^|[-_.])(?:veo|pika|luma|t2v|i2v)(?:$|[-_.\d])|wan(?:x?\d|\d).*-(?:t2v|i2v)|(?:^|[-_.])video(?:$|[-_.\d]))`)
 
 func baseName(id string) string {
 	n := strings.ToLower(id)
@@ -24,7 +27,20 @@ func baseName(id string) string {
 // IsImageModelID = isImageModelId
 func IsImageModelID(id string) bool {
 	b := baseName(id)
+	if IsVideoModelID(id) {
+		return false
+	}
+	// gemini-nano-banana-3 等：名字里带 nano-banana，官方仍走 generateContent 生图
+	if strings.Contains(b, "nano-banana") {
+		return true
+	}
 	return imageFamilies.MatchString(b) || imageSegment.MatchString(b)
+}
+
+// IsVideoModelID：生视频模型（与生图互斥，避免 wan*-t2v 进图片选择器）
+func IsVideoModelID(id string) bool {
+	b := baseName(id)
+	return videoFamilies.MatchString(b)
 }
 
 // ImageFamilyFallback = IMAGE_FAMILY_FALLBACK
@@ -36,7 +52,7 @@ var (
 	chatByte   = regexp.MustCompile(`^(doubao|seed)`)
 	chatQwen   = regexp.MustCompile(`^(qwen|qwq|qvq)`)
 	imgOpenAI  = regexp.MustCompile(`^(gpt-image|chatgpt-image|dall-?e)`)
-	imgGoogle  = regexp.MustCompile(`^(gemini|imagen)`)
+	imgGoogle  = regexp.MustCompile(`^(gemini|imagen|.*nano-banana)`)
 	imgByte    = regexp.MustCompile(`(seedream|seededit|jimeng)`)
 	imgQwen    = regexp.MustCompile(`^(qwen|wanx|wan\d)`)
 )

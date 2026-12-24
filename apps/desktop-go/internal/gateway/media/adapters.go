@@ -2,6 +2,7 @@ package media
 
 import (
 	"net/url"
+	"regexp"
 	"strconv"
 	"strings"
 )
@@ -199,6 +200,117 @@ var Fal = &Adapter{
 
 var dashSize = map[string]string{"1:1": "1024*1024", "3:2": "1440*960", "2:3": "960*1440", "16:9": "1280*720", "9:16": "720*1280"}
 
+var (
+	dashWanVerRe  = regexp.MustCompile(`(?i)^wanx?(\d+)(?:\.(\d+))?`)
+	dashQwenImgRe = regexp.MustCompile(`(?i)^qwen-image-(\d+)`)
+)
+
+// dashscopeWanVersion：从 wan / wanx 模型名解析主次版本；认不出返回 ok=false。
+func dashscopeWanVersion(model string) (major, minor int, ok bool) {
+	b := strings.ToLower(strings.TrimSpace(model))
+	b = b[strings.LastIndex(b, "/")+1:]
+	m := dashWanVerRe.FindStringSubmatch(b)
+	if m == nil {
+		return 0, 0, false
+	}
+	major, _ = strconv.Atoi(m[1])
+	if m[2] != "" {
+		minor, _ = strconv.Atoi(m[2])
+	}
+	return major, minor, true
+}
+
+// dashscopeQwenImageMajor：qwen-image-2.x / qwen-image-3.0 → 主版本；无版本号的 qwen-image 返回 ok=false。
+func dashscopeQwenImageMajor(model string) (major int, ok bool) {
+	b := strings.ToLower(strings.TrimSpace(model))
+	b = b[strings.LastIndex(b, "/")+1:]
+	m := dashQwenImgRe.FindStringSubmatch(b)
+	if m == nil {
+		return 0, false
+	}
+	major, _ = strconv.Atoi(m[1])
+	return major, true
+}
+
+// dashscopeUsesMultimodalImage：万相 / 千问生图是否走新版 multimodal-generation（messages）协议。
+// 官方文档：wan2.6 及以上、qwen-image-2.x 及以上用新协议；wan2.5 及更早、无版本 qwen-image 仍用旧 text2image。
+func dashscopeUsesMultimodalImage(model string) bool {
+	if major, minor, ok := dashscopeWanVersion(model); ok {
+		if major > 2 {
+			return true
+		}
+		return major == 2 && minor >= 6
+	}
+	if major, ok := dashscopeQwenImageMajor(model); ok {
+		return major >= 2
+	}
+	return false
+}
+
+// dashscopeWanVideoUsesResolution：wan2.7+ 视频用 resolution+ratio；更早用 size（官方文档）。
+func dashscopeWanVideoUsesResolution(model string) bool {
+	major, minor, ok := dashscopeWanVersion(model)
+	if !ok {
+		return false
+	}
+	if major > 2 {
+		return true
+	}
+	return major == 2 && minor >= 7
+}
+
+func dashscopeMultimodalContent(i GenInput) []any {
+	content := []any{}
+	for _, r := range i.Refs {
+		content = append(content, map[string]any{"image": "data:" + r.Mime + ";base64," + r.B64})
+	}
+	content = append(content, map[string]any{"text": i.Prompt})
+	return content
+}
+
+func dashscopeParseMultimodalImages(body any) []Image {
+	out := []Image{}
+	for _, c := range arr(obj(obj(body)["output"])["choices"]) {
+		for _, part := range arr(obj(c["message"])["content"]) {
+			if u := str(part["image"]); u != "" {
+				out = append(out, fromDataURL(u))
+			}
+		}
+	}
+	return out
+}
+
+func dashscopeParseAsyncImages(body any, i GenInput) Parse {
+	out := obj(obj(body)["output"])
+	status, id := str(out["task_status"]), str(out["task_id"])
+	switch status {
+	case "SUCCEEDED":
+		imgs := []Image{}
+		for _, r := range arr(out["results"]) {
+			if u := str(r["url"]); u != "" {
+				imgs = append(imgs, Image{URL: u})
+			}
+		}
+		// 新异步 image-generation 也可能把图放在 choices 里
+		if len(imgs) == 0 {
+			imgs = dashscopeParseMultimodalImages(body)
+		}
+		return Parse{Kind: "images", Images: imgs}
+	case "FAILED", "CANCELED", "UNKNOWN":
+		msg := str(out["message"])
+		if msg == "" {
+			msg = status
+		}
+		return Parse{Kind: "failed", Message: msg}
+	}
+	if id != "" {
+		return Parse{Kind: "poll", AfterMs: 2000,
+			Next: &HTTPRequest{Method: "GET", URL: trimSlash(i.BaseURL) + "/api/v1/tasks/" + url.PathEscape(id)}}
+	}
+	return Parse{Kind: "images", Images: []Image{}}
+}
+
+// DashScope：旧版异步文生图（wan2.5 及更早、无版本号的 qwen-image）
 var DashScope = &Adapter{
 	ID: "dashscope-async", Auth: AuthBearer, TimeoutMs: 180_000,
 	Build: func(i GenInput) HTTPRequest {
@@ -210,30 +322,35 @@ var DashScope = &Adapter{
 			Headers: map[string]string{"X-DashScope-Async": "enable"},
 			Body:    map[string]any{"model": i.Model, "input": map[string]any{"prompt": i.Prompt}, "parameters": params}}
 	},
+	Parse: dashscopeParseAsyncImages,
+}
+
+// DashScopeMultimodal：新版同步 multimodal-generation（wan2.6+、qwen-image-2.x+），支持参考图编辑
+var DashScopeMultimodal = &Adapter{
+	ID: "dashscope-multimodal", Auth: AuthBearer, Edit: true, TimeoutMs: 180_000,
+	Build: func(i GenInput) HTTPRequest {
+		params := map[string]any{"n": 1}
+		if s := dashSize[i.Aspect]; s != "" {
+			params["size"] = s
+		}
+		return HTTPRequest{Method: "POST", URL: trimSlash(i.BaseURL) + "/api/v1/services/aigc/multimodal-generation/generation",
+			Body: map[string]any{
+				"model": i.Model,
+				"input": map[string]any{
+					"messages": []any{map[string]any{"role": "user", "content": dashscopeMultimodalContent(i)}},
+				},
+				"parameters": params,
+			}}
+	},
 	Parse: func(body any, i GenInput) Parse {
-		out := obj(obj(body)["output"])
-		status, id := str(out["task_status"]), str(out["task_id"])
-		switch status {
-		case "SUCCEEDED":
-			imgs := []Image{}
-			for _, r := range arr(out["results"]) {
-				if u := str(r["url"]); u != "" {
-					imgs = append(imgs, Image{URL: u})
-				}
+		imgs := dashscopeParseMultimodalImages(body)
+		if len(imgs) == 0 {
+			// 偶发异步包装
+			if id := str(obj(obj(body)["output"])["task_id"]); id != "" {
+				return dashscopeParseAsyncImages(body, i)
 			}
-			return Parse{Kind: "images", Images: imgs}
-		case "FAILED", "CANCELED", "UNKNOWN":
-			msg := str(out["message"])
-			if msg == "" {
-				msg = status
-			}
-			return Parse{Kind: "failed", Message: msg}
 		}
-		if id != "" {
-			return Parse{Kind: "poll", AfterMs: 2000,
-				Next: &HTTPRequest{Method: "GET", URL: trimSlash(i.BaseURL) + "/api/v1/tasks/" + url.PathEscape(id)}}
-		}
-		return Parse{Kind: "images", Images: []Image{}}
+		return Parse{Kind: "images", Images: imgs}
 	},
 }
 
@@ -250,7 +367,7 @@ func geminiParts(i GenInput) []any {
 var Adapters = map[string]*Adapter{}
 
 func init() {
-	for _, a := range []*Adapter{OpenAIImages, ArkImage, Gemini, Imagen, OpenRouterChatImage, Fal, DashScope} {
+	for _, a := range []*Adapter{OpenAIImages, ArkImage, Gemini, Imagen, OpenRouterChatImage, Fal, DashScope, DashScopeMultimodal} {
 		Adapters[a.ID] = a
 	}
 }

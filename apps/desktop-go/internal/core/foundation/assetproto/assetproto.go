@@ -18,6 +18,8 @@ const (
 
 var imgMime = map[string]string{".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".webp": "image/webp", ".gif": "image/gif"}
 
+var videoMime = map[string]string{".mp4": "video/mp4", ".webm": "video/webm", ".mov": "video/quicktime"}
+
 var packMime = map[string]string{
 	".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".webp": "image/webp", ".gif": "image/gif",
 	".mp3": "audio/mpeg", ".wav": "audio/wav", ".json": "application/json", ".riv": "application/octet-stream",
@@ -25,7 +27,7 @@ var packMime = map[string]string{
 }
 
 // themes：自定义主题的背景图（userData/chat/themes，见 internal/core/theme）
-var areas = map[string]bool{"images": true, "presets": true, "themes": true}
+var areas = map[string]bool{"images": true, "videos": true, "presets": true, "themes": true}
 var sepRe = regexp.MustCompile(`[\\/]`)
 
 // extname：path.extname（以点开头的纯文件名无扩展名）
@@ -42,7 +44,11 @@ func extname(p string) string {
 }
 
 func ChatAssetMimeFor(file string) string {
-	if m, ok := imgMime[strings.ToLower(extname(file))]; ok {
+	ext := strings.ToLower(extname(file))
+	if m, ok := imgMime[ext]; ok {
+		return m
+	}
+	if m, ok := videoMime[ext]; ok {
 		return m
 	}
 	return "application/octet-stream"
@@ -95,8 +101,11 @@ func ResolveChatAssetURL(root, rawURL, presetFile string) string {
 			return ""
 		}
 	}
-	if _, ok := imgMime[strings.ToLower(extname(rel))]; !ok {
-		return ""
+	ext := strings.ToLower(extname(rel))
+	if _, ok := imgMime[ext]; !ok {
+		if _, ok := videoMime[ext]; !ok {
+			return ""
+		}
 	}
 	isPreset := u.Hostname == "presets"
 	var base, file string

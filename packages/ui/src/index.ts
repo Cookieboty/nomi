@@ -37,7 +37,7 @@ export {
   OTHER_VENDOR,
 } from './ModelBrowse';
 export type { ModelProviderTab, ModelVendorChip } from './ModelBrowse';
-export { isImageModel, isNonChatModel } from './modelKind';
+export { isImageModel, isNonChatModel, isVideoModel } from './modelKind';
 export {
   modelBrandIsNative,
   modelBrandOf,

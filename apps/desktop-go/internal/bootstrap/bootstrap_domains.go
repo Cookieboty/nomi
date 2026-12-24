@@ -271,6 +271,7 @@ func (a *bootstrapApp) initDomains() {
 	// MCP 工具在异步 connect 后才注册，排在这些之后
 	// Nomi 生图（对话的 image_generate 与素材库的「重新生成」共用一套依赖）
 	imgDeps := imageToolDeps(a.gatewaySvc, filepath.Join(a.userData, "chat", "images"), a.chatAssetsLib)
+	vidDeps := videoToolDeps(a.gatewaySvc, filepath.Join(a.userData, "chat", "videos"))
 	imgDeps.ReadConversationImage = func(ctx context.Context, conversation, ref string) (string, media.Ref, error) {
 		mime, b, err := a.bundle.Conversations.Assets().ResolveImage(ctx, conversation, ref)
 		if err != nil {
@@ -319,7 +320,7 @@ func (a *bootstrapApp) initDomains() {
 		a.b8.Bots.SetBrowserHandoffResolver(a.browsers.ClearRecoveredInbox)
 	}
 	registerIgTools(a.browsers, a.toolRegistry, userProfile, &a.aiFacade, a.b8.KB, a.b8.Mem, a.b8.Ext, a.desktopSvc,
-		imgDeps, a.b8.Tasks, a.b8.Conns, a.bundle.Conversations.Assets(), a.userData, a.bundle.Conversations)
+		imgDeps, vidDeps, a.b8.Tasks, a.b8.Conns, a.bundle.Conversations.Assets(), a.userData, a.bundle.Conversations)
 	for _, def := range markExternalReads(a.bundle.Conversations.Assets().Definitions(attachmentToolOptions(a.userData, a.desktopSvc, a.bundle.Conversations)), a.desktopSvc.Broker.MarkRead) {
 		a.toolRegistry.Register(def)
 	}

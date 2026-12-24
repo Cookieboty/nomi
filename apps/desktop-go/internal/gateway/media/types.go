@@ -1,4 +1,4 @@
-// Package media：生图的「适配器 + 端点」两层。
+// Package media：生图 / 生视频的「适配器 + 端点」两层。
 // 适配器（adapters.go）只做纯函数的拼请求 / 解析响应；端点（endpoints.go）是数据化的规则表，
 // 按供应商预设 / 地址 / 上游模型名选适配器与供应商的哪个协议地址。发请求、放 Key、轮询、下载在 core。
 // 新增一家 = 写一个适配器 + 在规则表里加一行。
@@ -34,6 +34,8 @@ type GenInput struct {
 	Refs []Ref
 	// RefMode：edit = 在 Refs[0] 上修改；reference = 以 Refs 为参考生成新图
 	RefMode string
+	// DurationSec：视频时长（秒）；0 = 由适配器按模型默认
+	DurationSec int
 }
 
 // MultipartFile / Multipart：multipart 表单（OpenAI /images/edits）
@@ -61,10 +63,16 @@ type Image struct {
 	Mime string
 }
 
-// Parse：Kind = "images" | "poll" | "failed"
+type Video struct {
+	URL  string
+	Mime string
+}
+
+// Parse：Kind = "images" | "videos" | "poll" | "failed"
 type Parse struct {
 	Kind          string
 	Images        []Image
+	Videos        []Video
 	RevisedPrompt string
 	Next          *HTTPRequest
 	AfterMs       int

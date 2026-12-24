@@ -3,7 +3,7 @@
  * 网关里还没分配时退回旧存储（过渡期，环境变量供应商也在那里）。
  * 缓存一份网关状态供同步读取（消息上的模型标签），网关变化时刷新。
  */
-import { isImageModel, isNonChatModel, type PickerProvider } from '@nomi-ai/ui';
+import { isImageModel, isNonChatModel, isVideoModel, type PickerProvider } from '@nomi-ai/ui';
 import { useEffect, useState } from 'react';
 
 import {
@@ -143,11 +143,11 @@ export const setNomiModel = (ref: string) =>
 
 /**
  * 选择器用的供应商列表：只列启用的供应商里启用的模型。
- * kind：'chat'（默认）不列生图模型；'image' 只列生图模型（「图片模型」的选择器用）
+ * kind：'chat'（默认）不列生图 / 生视频；'image' 只列生图；'video' 只列生视频
  */
 export function pickerProviders(
   list: ProviderView[],
-  kind: 'chat' | 'image' = 'chat',
+  kind: 'chat' | 'image' | 'video' = 'chat',
 ): PickerProvider[] {
   return list
     .filter((p) => p.enabled)
@@ -159,11 +159,13 @@ export function pickerProviders(
         brand: p.presetId ?? p.id,
         models: p.models
           // 非文本模型（生图、生视频、音频、向量等）在添加供应商时默认停用；除非显式支持工具调用，否则不进聊天/agent 菜单；
-          // 图片选择器单独列出生图模型
+          // 图片 / 视频选择器单独列出对应模型
           .filter((m) =>
             kind === 'image'
               ? isImageModel(m.id)
-              : m.enabled && (m.toolCalling === true || !isNonChatModel(m.id)),
+              : kind === 'video'
+                ? isVideoModel(m.id)
+                : m.enabled && (m.toolCalling === true || !isNonChatModel(m.id)),
           )
           .map((m) => ({
             id: m.id,

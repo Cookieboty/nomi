@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { isImageModel, isNonChatModel } from '../src/modelKind';
+import { isImageModel, isNonChatModel, isVideoModel } from '../src/modelKind';
 
 describe('isImageModel', () => {
   it.each([
@@ -16,6 +16,9 @@ describe('isImageModel', () => {
     'doubao-seedream-4-0',
     'stable-diffusion-xl',
     'midjourney',
+    'gemini-nano-banana-3',
+    'gemini-nano-banana-2.1',
+    'wan2.6-image',
   ])('生图模型：%s', (id) => expect(isImageModel(id)).toBe(true));
 
   it.each([
@@ -27,7 +30,20 @@ describe('isImageModel', () => {
     'glm-5v',
     'imagine-chat', // 只是名字像
     'deepseek-v4',
+    'doubao-seedance-2-0',
+    'wan2.6-t2v',
   ])('对话模型：%s', (id) => expect(isImageModel(id)).toBe(false));
+});
+
+describe('isVideoModel', () => {
+  it.each(['seedance-1.0', 'doubao-seedance-2-0', 'wan2.6-t2v', 'wan2.7-t2v', 'sora-2'])(
+    '生视频：%s',
+    (id) => expect(isVideoModel(id)).toBe(true),
+  );
+  it.each(['wan2.6-t2i', 'wan2.6-image', 'gpt-image-2', 'gemini-nano-banana-3'])(
+    '非视频：%s',
+    (id) => expect(isVideoModel(id)).toBe(false),
+  );
 });
 
 describe('isNonChatModel', () => {

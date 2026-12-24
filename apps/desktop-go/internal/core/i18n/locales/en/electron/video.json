@@ -1,0 +1,9 @@
+{
+  "electron.video.no-video-model": "No video model is set: pick a video generation model for Nomi on the Models page (e.g. Seedance, Wan t2v)",
+  "electron.video.service-returned": "Video service returned {0}: {1}",
+  "electron.video.no-video-in-response": "Video service returned no video: {0}",
+  "electron.video.task-failed": "Video task failed: {0}",
+  "electron.video.task-timeout": "Video task timed out",
+  "electron.video.download-failed": "Failed to download the generated video",
+  "electron.video.too-large": "Generated video exceeds the size limit"
+}

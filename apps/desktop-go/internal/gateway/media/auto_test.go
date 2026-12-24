@@ -41,13 +41,23 @@ func TestAutoImageModel(t *testing.T) {
 	if AutoImageModel("n/gpt-6", []AutoProvider{{Info: ProviderInfo{ID: "n", URLs: map[string]string{}}, Models: []string{"gpt-image-2"}}}) != "" {
 		t.Fatal("no endpoint")
 	}
-	for _, id := range []string{"gpt-image-2", "dall-e-3", "gemini-2.5-flash-image", "doubao-seedream-4-0", "qwen-image"} {
+	for _, id := range []string{"gpt-image-2", "dall-e-3", "gemini-2.5-flash-image", "doubao-seedream-4-0", "qwen-image", "gemini-nano-banana-3", "gemini-nano-banana-2.1", "wan2.6-image"} {
 		if !IsImageModelID(id) {
 			t.Fatal(id)
 		}
 	}
-	for _, id := range []string{"gpt-6-astra", "gemini-3-flash-preview", "imagine-chat"} {
+	for _, id := range []string{"gpt-6-astra", "gemini-3-flash-preview", "imagine-chat", "doubao-seedance-2-0", "wan2.6-t2v", "wan2.7-t2v"} {
 		if IsImageModelID(id) {
+			t.Fatal(id)
+		}
+	}
+	for _, id := range []string{"doubao-seedance-2-0", "seedance-1.0", "wan2.6-t2v", "wan2.7-t2v", "sora-2"} {
+		if !IsVideoModelID(id) {
+			t.Fatal(id)
+		}
+	}
+	for _, id := range []string{"wan2.6-t2i", "wan2.6-image", "gpt-image-2"} {
+		if IsVideoModelID(id) {
 			t.Fatal(id)
 		}
 	}

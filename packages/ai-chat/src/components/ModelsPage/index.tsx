@@ -89,6 +89,9 @@ const NOT_SET = [{ value: UNSET, label: 'ui.cli-monitor.not-set' }];
 const AUTO_IMAGE = [
   { value: UNSET, label: 'ui.models.image-auto', hint: 'ui.models.image-auto-hint' },
 ];
+const UNSET_VIDEO = [
+  { value: UNSET, label: 'ui.models.video-unset', hint: 'ui.models.video-unset-hint' },
+];
 
 type ModelsPatch = Partial<Omit<Record<keyof ClientModels, string | null>, 'tiers'>> & {
   tiers?: Partial<Record<TierId, string | null>>;
@@ -196,6 +199,7 @@ export const ModelsPage: React.FC<{ hideAssignments?: boolean }> = ({
   // 与对话里的模型选择器同形：按供应商分标签、按厂商筛选 / 分组
   const common = { providers: picker, size: 'sm' as const, browse: true };
   const imagePicker = useMemo(() => pickerProviders(providers, 'image'), [providers]);
+  const videoPicker = useMemo(() => pickerProviders(providers, 'video'), [providers]);
 
   const run = (p: Promise<unknown>) => {
     setError(null);
@@ -503,6 +507,21 @@ export const ModelsPage: React.FC<{ hideAssignments?: boolean }> = ({
                         placeholder={t('ui.models.no-image-models')}
                         aria-label={t('ui.models.model-for-image-generation')}
                         data-testid="assign-image"
+                      />
+                    </div>
+                    <div className={styles.tierField}>
+                      <span className={styles.tierLabel}>{t('ui.models.video-generation')}</span>
+                      <ModelPicker
+                        {...common}
+                        providers={videoPicker}
+                        className={styles.picker}
+                        extraOptions={UNSET_VIDEO}
+                        value={nomi.video ?? UNSET}
+                        onChange={(v) => assign({ video: v === UNSET ? null : v })}
+                        disabled={!videoPicker.length}
+                        placeholder={t('ui.models.no-video-models')}
+                        aria-label={t('ui.models.model-for-video-generation')}
+                        data-testid="assign-video"
                       />
                     </div>
                   </div>
