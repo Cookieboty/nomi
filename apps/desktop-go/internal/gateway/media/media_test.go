@@ -172,3 +172,52 @@ func TestAdaptersEdit(t *testing.T) {
 		}
 	}
 }
+
+func TestArkSequentialImageGenerationFollowsModelCapability(t *testing.T) {
+	supported := []string{
+		"doubao-seedream-4-0-250828",
+		"doubao-seedream-4-0-260415",
+		"Doubao-Seedream-4.0",
+		"doubao-seedream-4-5-251128",
+		"seedream-4.5",
+		"doubao-seedream-5-0-lite-260128",
+		"Seedream-5.0-lite",
+	}
+	unsupported := []string{
+		"Doubao-Seedream-5.5",
+		"doubao-seedream-5-5-261028",
+		"doubao-seedream-5-0-pro-260628",
+		"doubao-seedream-5-0-flash-260915",
+		"doubao-seededit-3-0-i2i",
+		"ep-20241224123456-abcd",
+		"m",
+	}
+	refs := []Ref{{Mime: "image/png", B64: "PNG"}}
+	for _, model := range supported {
+		for _, withRef := range []bool{false, true} {
+			in := GenInput{Model: model}
+			if withRef {
+				in.Refs = refs
+			}
+			b := ArkImage.Build(in).Body
+			if b["sequential_image_generation"] != "disabled" {
+				t.Fatalf("%s ref=%v: want sequential_image_generation=disabled, got %v", model, withRef, b["sequential_image_generation"])
+			}
+		}
+	}
+	for _, model := range unsupported {
+		for _, withRef := range []bool{false, true} {
+			in := GenInput{Model: model}
+			if withRef {
+				in.Refs = refs
+			}
+			b := ArkImage.Build(in).Body
+			if _, ok := b["sequential_image_generation"]; ok {
+				t.Fatalf("%s ref=%v: sequential_image_generation should be omitted, got %v", model, withRef, b["sequential_image_generation"])
+			}
+			if b["response_format"] != "b64_json" || b["watermark"] != false {
+				t.Fatalf("%s ref=%v: other fields changed: %v", model, withRef, b)
+			}
+		}
+	}
+}

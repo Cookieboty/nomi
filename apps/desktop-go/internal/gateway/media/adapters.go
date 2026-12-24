@@ -43,12 +43,31 @@ var OpenAIImages = &Adapter{
 	},
 }
 
+// arkSupportsSequentialImageGeneration：方舟 sequential_image_generation 是否受该模型支持。
+// 火山方舟文档写明仅 Seedream-4.0 支持配置该参数；BytePlus ModelArk 另列 Seedream-4.5 与 Seedream-5.0-lite。
+// Seedream-5.5、Seedream-5.0-pro、Seedream-5.0-flash 不支持，带上该参数（即使值为 disabled）会返回 400。
+// 模型 ID 大小写、点号、下划线和空格不统一，先归一成小写并用连字符分隔再判断。
+// 接入点 ID（ep-...）和无法识别的名称视为能力未知，不发送该参数；该参数默认值就是 disabled，省略后仍只生成一张图。
+func arkSupportsSequentialImageGeneration(model string) bool {
+	m := strings.ToLower(strings.TrimSpace(model))
+	m = strings.NewReplacer(".", "-", "_", "-", " ", "-").Replace(m)
+	for _, family := range []string{"seedream-4-0", "seedream-4-5", "seedream-5-0-lite"} {
+		if strings.Contains(m, family) {
+			return true
+		}
+	}
+	return false
+}
+
 var ArkImage = &Adapter{
 	ID: "ark-image", Auth: AuthBearer, Edit: true,
 	Build: func(i GenInput) HTTPRequest {
 		b := map[string]any{
 			"model": i.Model, "prompt": i.Prompt, "size": PixelSizeFor(i.Aspect, 2048, "x"),
-			"response_format": "b64_json", "watermark": false, "sequential_image_generation": "disabled",
+			"response_format": "b64_json", "watermark": false,
+		}
+		if arkSupportsSequentialImageGeneration(i.Model) {
+			b["sequential_image_generation"] = "disabled"
 		}
 		if len(i.Refs) > 0 {
 			imgs := []any{}
