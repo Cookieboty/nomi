@@ -25,6 +25,7 @@ import { CiteRef, remarkCiteRefs } from './citeRefs';
 import { ConversationInlineCode } from './ConversationInlineCode';
 import { ConversationLink } from './ConversationLink';
 import { remarkDelegateReport } from './delegateReport';
+import { GeneratedVideo } from './GeneratedVideo';
 import { resourceUrlTransform } from './Markdown.helpers';
 import styles from './Markdown.module.css';
 import {
@@ -162,6 +163,8 @@ export const markdownComponents: Components = {
   },
   img(props) {
     const { src, alt } = props as { src?: string; alt?: string };
+    // 委派结果里带回的生成视频写成 markdown 图片语法：用带控制条的 <video> 播放，不当图片
+    if (src && GENERATED_VIDEO_SRC.test(src)) return <GeneratedVideo src={src} />;
     return <MarkdownImage src={src ?? ''} alt={alt} />;
   },
   table(props) {
@@ -227,6 +230,9 @@ function serializeHljsChildren(nodes: React.ReactNode): string {
 }
 
 /** 一段（块边界之间）的渲染：文本不变就不重新解析 / 渲染；流式输出时只有最后一段在变 */
+/** 生成的视频地址（chat-asset://videos/<file>） */
+const GENERATED_VIDEO_SRC = /^chat-asset:\/\/videos\/[A-Za-z0-9._-]+$/;
+
 const REMARK_PLUGINS = [remarkGfm, remarkSafeBreaks, remarkDelegateReport, remarkStandardLinks];
 const REMARK_PLUGINS_CITE = [
   remarkGfm,

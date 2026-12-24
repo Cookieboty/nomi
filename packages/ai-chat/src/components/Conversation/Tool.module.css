@@ -578,6 +578,14 @@
   max-width: 360px;
 }
 
+.generatedVideo {
+  display: block;
+  width: 100%;
+  max-height: 360px;
+  border-radius: var(--cd-radius-md, 6px);
+  background: #000;
+}
+
 .generatedCaption {
   display: flex;
   align-items: center;

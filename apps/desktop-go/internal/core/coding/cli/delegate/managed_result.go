@@ -143,6 +143,27 @@ func validDelegateImages(res *util.Obj) []string {
 	return out
 }
 
+var validVideoAssetRe = regexp.MustCompile(`^chat-asset://videos/[A-Za-z0-9._-]+$`)
+
+func validDelegateVideos(res *util.Obj) []string {
+	if res == nil {
+		return nil
+	}
+	raw := strList(res.Get("videos"))
+	if len(raw) == 0 {
+		return nil
+	}
+	seen := make(map[string]bool, len(raw))
+	out := make([]string, 0, len(raw))
+	for _, u := range raw {
+		if validVideoAssetRe.MatchString(u) && !seen[u] {
+			seen[u] = true
+			out = append(out, u)
+		}
+	}
+	return out
+}
+
 func reportedChangedFiles(res *util.Obj) []string {
 	if res == nil {
 		return nil
@@ -164,6 +185,7 @@ func formatManagedResultBody(res *util.Obj) string {
 	status := util.Str(res.Get("status"))
 	followUp := util.Truthy(res.Get("followUp"))
 	images := validDelegateImages(res)
+	videos := validDelegateVideos(res)
 	files := reportedChangedFiles(res)
 
 	var body string
@@ -178,7 +200,7 @@ func formatManagedResultBody(res *util.Obj) string {
 		summary := plainDelegateSummary(util.Str(res.Get("summary")))
 		report, hasReport := res.Get("report").(*util.Obj)
 		if !hasReport || report == nil {
-			if summary == "" && (len(images) > 0 || len(files) > 0) {
+			if summary == "" && (len(images) > 0 || len(videos) > 0 || len(files) > 0) {
 				body = tr.T("ui.session-workspace.completed-the-handoff", name)
 			} else {
 				if summary == "" {
@@ -217,6 +239,15 @@ func formatManagedResultBody(res *util.Obj) string {
 		lines := make([]string, 0, len(images))
 		for i, u := range images {
 			lines = append(lines, fmt.Sprintf("![%d](%s)", i+1, u))
+		}
+		body += "\n\n" + strings.Join(lines, "\n")
+	}
+
+	// 视频写成 markdown 图片语法，对话的 Markdown 渲染遇到 chat-asset://videos/ 时用 <video controls> 播放
+	if len(videos) > 0 {
+		lines := make([]string, 0, len(videos))
+		for i, u := range videos {
+			lines = append(lines, fmt.Sprintf("![video %d](%s)", i+1, u))
 		}
 		body += "\n\n" + strings.Join(lines, "\n")
 	}

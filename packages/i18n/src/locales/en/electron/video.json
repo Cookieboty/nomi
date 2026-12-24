@@ -5,5 +5,6 @@
   "electron.video.task-failed": "Video task failed: {0}",
   "electron.video.task-timeout": "Video task timed out",
   "electron.video.download-failed": "Failed to download the generated video",
-  "electron.video.too-large": "Generated video exceeds the size limit"
+  "electron.video.too-large": "Generated video exceeds the size limit",
+  "electron.video.image-required": "Video model {0} is image-to-video and needs a first-frame image: pass a chat-asset://images/... image link as reference_image"
 }

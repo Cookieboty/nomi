@@ -246,7 +246,6 @@ func TestArkSequentialImageGenerationFollowsModelCapability(t *testing.T) {
 	}
 }
 
-
 func TestDashScopeMultimodalCapability(t *testing.T) {
 	for _, id := range []string{"wan2.6-t2i", "wan2.6-image", "wan2.7-image-pro", "qwen-image-2.0", "qwen-image-2.0-pro", "qwen-image-3.0"} {
 		if !dashscopeUsesMultimodalImage(id) {

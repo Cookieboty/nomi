@@ -259,6 +259,29 @@ func dashscopeWanVideoUsesResolution(model string) bool {
 	return major == 2 && minor >= 7
 }
 
+// dashWan26T2ISize：wan2.6 文生图（及后续 wan*-t2i）的推荐尺寸。
+// 官方：size 总像素须在 [1280*1280, 1440*1440] 之间，宽高比 [1:4, 4:1]；旧的 1024*1024 / 1280*720 等低于下限会 400。
+var dashWan26T2ISize = map[string]string{
+	"1:1": "1280*1280", "3:2": "1584*1056", "2:3": "1056*1584",
+	"16:9": "1696*960", "9:16": "960*1696", "4:3": "1472*1104", "3:4": "1104*1472",
+}
+
+// dashscopeMultimodalSize：新协议生图按模型能力选尺寸；auto / 省略时不传 size（用模型默认）。
+// - wan2.6+ 的文生图（wan*-t2i）：总像素 [1280*1280, 1440*1440]
+// - wan2.6-image：编辑模式 [768*768, 2048*2048]，图文混排 [768*768, 1280*1280]
+// - wan2.7-image / wan2.7-image-pro：[768*768, 2048*2048]（pro 文生图到 4096*4096）
+// - qwen-image-2.x / 3.0：512*512 到 2048*2048
+// 后三类都接受原来的 dashSize。
+func dashscopeMultimodalSize(model string, aspect Aspect) string {
+	b := strings.ToLower(strings.TrimSpace(model))
+	b = b[strings.LastIndex(b, "/")+1:]
+	if major, minor, ok := dashscopeWanVersion(b); ok && (major > 2 || (major == 2 && minor >= 6)) &&
+		strings.Contains(b, "t2i") && !strings.Contains(b, "image") {
+		return dashWan26T2ISize[aspect]
+	}
+	return dashSize[aspect]
+}
+
 func dashscopeMultimodalContent(i GenInput) []any {
 	content := []any{}
 	for _, r := range i.Refs {
@@ -330,7 +353,7 @@ var DashScopeMultimodal = &Adapter{
 	ID: "dashscope-multimodal", Auth: AuthBearer, Edit: true, TimeoutMs: 180_000,
 	Build: func(i GenInput) HTTPRequest {
 		params := map[string]any{"n": 1}
-		if s := dashSize[i.Aspect]; s != "" {
+		if s := dashscopeMultimodalSize(i.Model, i.Aspect); s != "" {
 			params["size"] = s
 		}
 		return HTTPRequest{Method: "POST", URL: trimSlash(i.BaseURL) + "/api/v1/services/aigc/multimodal-generation/generation",

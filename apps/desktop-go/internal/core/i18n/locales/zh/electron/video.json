@@ -5,5 +5,6 @@
   "electron.video.task-failed": "视频任务失败：{0}",
   "electron.video.task-timeout": "视频任务超时，已放弃",
   "electron.video.download-failed": "下载生成的视频失败",
-  "electron.video.too-large": "生成的视频超过大小限制"
+  "electron.video.too-large": "生成的视频超过大小限制",
+  "electron.video.image-required": "视频模型 {0} 是图生视频模型，需要一张首帧图片：请把 chat-asset://images/... 图片地址作为 reference_image 传入"
 }

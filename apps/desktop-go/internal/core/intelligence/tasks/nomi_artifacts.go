@@ -22,10 +22,11 @@ var nomiWriteTools = map[string]string{
 	"fs_move":       "to",
 }
 
-// ArtifactImage：生成的图片；ArtifactFile：改动的文件
+// ArtifactImage：生成的图片；ArtifactFile：改动的文件；ArtifactVideo：生成的视频
 const (
 	ArtifactImage = taskmodel.ArtifactImage
 	ArtifactFile  = taskmodel.ArtifactFile
+	ArtifactVideo = taskmodel.ArtifactVideo
 )
 
 // nomiArtifacts：一次成功的工具调用产出的东西
@@ -40,8 +41,8 @@ func nomiArtifacts(tool, output string) []Artifact {
 	if tool == "video_generate" {
 		out := []Artifact{}
 		for _, u := range generatedVideoURL.FindAllString(output, -1) {
-			// 复用 image kind 便于带回对话；UI 按扩展名区分
-			out = append(out, Artifact{Kind: ArtifactImage, Ref: u})
+			out = append(out, Artifact{Kind: ArtifactVideo, Ref: u})
+
 		}
 		return out
 	}

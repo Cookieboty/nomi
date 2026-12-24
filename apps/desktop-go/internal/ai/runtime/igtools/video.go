@@ -27,24 +27,27 @@ const (
 	VideoTool             = "video_generate"
 	maxVideoBytes         = 200 * 1024 * 1024
 	defaultVideoTimeoutMs = 600_000
-	videoToolDesc         = "Generate a short video from a text prompt with the video model the user configured for Nomi (Seedance, Wan t2v, etc.). Write a clear cinematic prompt. The generated video is saved and shown as a chat-asset://videos/... link; reply briefly and do not paste large URLs."
+	videoToolDesc         = "Generate a short video with the video model the user configured for Nomi (Seedance, Wan, etc.). Write a clear cinematic prompt. To animate an existing image (required for image-to-video models such as Wan i2v, optional as the first frame for Seedance), pass its chat-asset://images/... or chat-asset://attachments/... link as reference_image; otherwise leave it out. The generated video is shown to the user automatically under this step; reply briefly and do not paste the video link."
 )
 
-var videoSchemaJSON = `{` + draft + `"type":"object","properties":{"prompt":{"type":"string","minLength":1,"maxLength":4000,"description":"What to film"},"aspect_ratio":{"description":"Aspect ratio; omit for 16:9","type":"string","enum":["auto","1:1","3:2","2:3","16:9","9:16"]},"duration_sec":{"description":"Duration in seconds when the model allows it; omit for the model default","type":"integer","minimum":2,"maximum":30}},"required":["prompt"],"additionalProperties":false}`
+var videoSchemaJSON = `{` + draft + `"type":"object","properties":{"prompt":{"type":"string","minLength":1,"maxLength":4000,"description":"What to film"},"aspect_ratio":{"description":"Aspect ratio; omit for 16:9","type":"string","enum":["auto","1:1","3:2","2:3","16:9","9:16"]},"duration_sec":{"description":"Duration in seconds when the model allows it; omit for the model default. Adjusted to the range the selected model supports","type":"integer","minimum":2,"maximum":30},"reference_image":{"description":"Optional first-frame image: a chat-asset://images/... or chat-asset://attachments/... link. Required when the configured video model is image-to-video","type":"string","maxLength":300}},"required":["prompt"],"additionalProperties":false}`
 
 var videoIn = aifacade.ObjOf('S', "prompt", str(1, 4000),
 	"aspect_ratio", aifacade.Opt(aifacade.Enum(media.Aspects...)),
-	"duration_sec", aifacade.Opt(aifacade.Unknown))
+	"duration_sec", aifacade.Opt(aifacade.Unknown),
+	"reference_image", aifacade.Opt(str(0, 300)))
 
 // VideoDeps：生视频工具依赖（读 clients.nomi.models.video）
 type VideoDeps struct {
 	VideoRef      func() string
 	VideoProvider func(providerID string) *ImageAccess
 	VideosDir     string
-	Client        *http.Client
-	Sleep         func(time.Duration)
-	Now           func() time.Time
-	LookupAll     security.LookupAll
+	// Images：读参考图（复用生图的素材库 / 会话附件读取）
+	Images    ImageDeps
+	Client    *http.Client
+	Sleep     func(time.Duration)
+	Now       func() time.Time
+	LookupAll security.LookupAll
 }
 
 type videoTarget struct {
@@ -84,7 +87,7 @@ func (d VideoDeps) send(ctx context.Context, r media.HTTPRequest, headers map[st
 	return (ImageDeps{Client: d.Client}).send(ctx, r, headers)
 }
 
-func (d VideoDeps) run(ctx context.Context, t *videoTarget, prompt, aspect string, durationSec int) (media.Video, error) {
+func (d VideoDeps) run(ctx context.Context, t *videoTarget, prompt, aspect string, durationSec int, refs []media.Ref) (media.Video, error) {
 	now, sleep := d.Now, d.Sleep
 	if now == nil {
 		now = time.Now
@@ -93,7 +96,7 @@ func (d VideoDeps) run(ctx context.Context, t *videoTarget, prompt, aspect strin
 		sleep = time.Sleep
 	}
 	a := t.endpoint.Adapter
-	in := media.GenInput{BaseURL: t.endpoint.BaseURL, Model: t.model, Prompt: prompt, Aspect: aspect, DurationSec: durationSec}
+	in := media.GenInput{BaseURL: t.endpoint.BaseURL, Model: t.model, Prompt: prompt, Aspect: aspect, DurationSec: durationSec, Refs: refs}
 	headers := map[string]string{}
 	for k, v := range t.access.Headers {
 		headers[k] = v
@@ -197,7 +200,17 @@ func VideoTools(d VideoDeps) []tools.Definition {
 			case int:
 				durationSec = v
 			}
-			vid, err := d.run(ctx, t, prompt, aspect, durationSec)
+			var refs []media.Ref
+			if ref, _ := o.Get("reference_image").(string); strings.TrimSpace(ref) != "" {
+				_, r, err := d.Images.readConversationImage(ctx, ec.ConversationID, strings.TrimSpace(ref))
+				if err != nil {
+					return nil, err
+				}
+				refs = []media.Ref{r}
+			} else if t.endpoint.Adapter.ID == "dashscope-video" && media.DashScopeVideoNeedsImage(t.model) {
+				return nil, errors.New(i18n.T("electron.video.image-required", t.model))
+			}
+			vid, err := d.run(ctx, t, prompt, aspect, durationSec, refs)
 			if err != nil {
 				return nil, err
 			}

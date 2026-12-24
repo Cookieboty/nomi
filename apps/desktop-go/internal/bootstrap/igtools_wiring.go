@@ -255,8 +255,9 @@ func imageToolDeps(gw *gwstore.Service, imagesDir string, lib *chatassets.Librar
 	}
 }
 
-func videoToolDeps(gw *gwstore.Service, videosDir string) igtools.VideoDeps {
+func videoToolDeps(gw *gwstore.Service, videosDir string, images igtools.ImageDeps) igtools.VideoDeps {
 	return igtools.VideoDeps{
+		Images: images,
 		VideoRef: func() string {
 			if gw == nil {
 				return ""

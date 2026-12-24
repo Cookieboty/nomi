@@ -271,7 +271,6 @@ func (a *bootstrapApp) initDomains() {
 	// MCP 工具在异步 connect 后才注册，排在这些之后
 	// Nomi 生图（对话的 image_generate 与素材库的「重新生成」共用一套依赖）
 	imgDeps := imageToolDeps(a.gatewaySvc, filepath.Join(a.userData, "chat", "images"), a.chatAssetsLib)
-	vidDeps := videoToolDeps(a.gatewaySvc, filepath.Join(a.userData, "chat", "videos"))
 	imgDeps.ReadConversationImage = func(ctx context.Context, conversation, ref string) (string, media.Ref, error) {
 		mime, b, err := a.bundle.Conversations.Assets().ResolveImage(ctx, conversation, ref)
 		if err != nil {
@@ -286,6 +285,8 @@ func (a *bootstrapApp) initDomains() {
 		_, _, err := a.bundle.Conversations.Assets().ResolveReference(m.ConversationID, "chat-asset://images/"+file)
 		return err
 	}
+	// 生视频的参考图沿用生图的素材库 / 会话附件读取（ImageDeps 按值复制，须在上面设置完之后）
+	vidDeps := videoToolDeps(a.gatewaySvc, filepath.Join(a.userData, "chat", "videos"), imgDeps)
 	computerGW = a.gatewaySvc
 	a.chatAssetsLib.SetGenerate(func(req chatassets.GenerateReq) (string, error) {
 		r, err := imgDeps.GenerateAsset(context.Background(), igtools.GenerateReq{Prompt: req.Prompt, Aspect: req.Aspect,

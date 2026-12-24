@@ -1,0 +1,82 @@
+package igtools
+
+import (
+	"context"
+	"encoding/json"
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/ai/bundleigbase/tools"
+	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/gateway/media"
+	u "github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/jsutil"
+)
+
+func videoSetup(t *testing.T, ref string) (tools.Definition, *[]imgCall, string) {
+	t.Helper()
+	calls := &[]imgCall{}
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		raw, _ := io.ReadAll(r.Body)
+		var b map[string]any
+		_ = json.Unmarshal(raw, &b)
+		*calls = append(*calls, imgCall{r.URL.Path, r.Header.Clone(), b})
+		_ = json.NewEncoder(w).Encode(map[string]any{"output": map[string]any{"task_id": "t1", "task_status": "FAILED", "message": "stop here"}})
+	}))
+	t.Cleanup(srv.Close)
+	images := filepath.Join(t.TempDir(), "images")
+	_ = os.MkdirAll(images, 0o755)
+	_ = os.WriteFile(filepath.Join(images, "nomi-src.png"), png, 0o600)
+	defs := VideoTools(VideoDeps{
+		VideoRef: func() string { return ref },
+		VideoProvider: func(id string) *ImageAccess {
+			if id != "bailian" {
+				return nil
+			}
+			return &ImageAccess{Info: media.ProviderInfo{ID: "bailian", PresetID: "dashscope", URLs: map[string]string{"chat": srv.URL + "/compatible-mode/v1"}}, KeyFor: func(string) string { return "k" }}
+		},
+		VideosDir: filepath.Join(t.TempDir(), "videos"),
+		Images:    ImageDeps{ImagesDir: images},
+		Sleep:     func(time.Duration) {},
+	})
+	return defs[0], calls, images
+}
+
+func TestVideoToolImageToVideoNeedsReferenceImage(t *testing.T) {
+	tool, calls, _ := videoSetup(t, "bailian/wan2.6-i2v")
+	_, err := tool.Execute(context.Background(), u.NewObj("prompt", "move"), tools.ExecContext{})
+	if err == nil || !strings.Contains(err.Error(), "wan2.6-i2v") {
+		t.Fatalf("i2v without a reference image should fail clearly, got %v", err)
+	}
+	if len(*calls) != 0 {
+		t.Fatalf("should not call the provider: %v", *calls)
+	}
+	_, _ = tool.Execute(context.Background(), u.NewObj("prompt", "move", "reference_image", "chat-asset://images/nomi-src.png"), tools.ExecContext{ConversationID: "c1"})
+	if len(*calls) != 1 {
+		t.Fatalf("expected one provider call, got %d", len(*calls))
+	}
+	in, _ := (*calls)[0].body["input"].(map[string]any)
+	if s, _ := in["img_url"].(string); !strings.HasPrefix(s, "data:image/png;base64,") {
+		t.Fatalf("img_url missing: %v", in)
+	}
+}
+
+func TestVideoToolTextToVideoWithoutReference(t *testing.T) {
+	tool, calls, _ := videoSetup(t, "bailian/wan2.6-t2v")
+	_, _ = tool.Execute(context.Background(), u.NewObj("prompt", "move", "duration_sec", float64(30)), tools.ExecContext{})
+	if len(*calls) != 1 {
+		t.Fatalf("expected one provider call, got %d", len(*calls))
+	}
+	in, _ := (*calls)[0].body["input"].(map[string]any)
+	if _, ok := in["img_url"]; ok {
+		t.Fatalf("t2v should not send img_url: %v", in)
+	}
+	params, _ := (*calls)[0].body["parameters"].(map[string]any)
+	if d, _ := params["duration"].(float64); d != 15 {
+		t.Fatalf("wan2.6 duration should clamp to 15, got %v", params["duration"])
+	}
+}
