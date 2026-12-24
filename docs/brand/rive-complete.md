@@ -44,10 +44,12 @@ rive/nomi-complete/tools/rebuild/build.sh   # needs uv and the Rive CLI
 4. **Sleeves and eyes** – `split_sleeves.py` cuts each sleeve at the elbow bisector into a rigid upper
    and forearm piece (16 px opaque overlap under the forearm piece), so a bent elbow rotates the cloth
    instead of smearing it; the jacket's collar band is split along the arm line too
-   (outside rides the upper arm as the top of the sleeve, inside stays with the chest). Sleeves turn with the
-   arm but take only half of its foreshortening, and a raised forearm flips its sleeve along the arm so the
-   puff falls to the elbow as cloth would. Arm targets stay near the body plane (depth x0.35): the drawing
-   has no foreshortened sleeve. `eyes.py` cuts the closed eye from `reference/sheets/nomi-sheet-parts.png`
+(outside rides the upper arm as the top of the sleeve, inside stays with the chest). Sleeves turn with the
+arm but take only half of its foreshortening, and never more than about 28 px past the joint, so a
+forearm pointed at the camera does not lay the sleeve across the face. The scale stays positive so the
+painted puff and the cuff stay at the wrist. A hand raised out to the side or overhead bends the elbow out in the screen
+plane; the elbow comes forward only when the hand is up at the face. Arm targets stay near the body
+plane (depth x0.35): the drawing has no foreshortened sleeve. `eyes.py` cuts the closed eye from `reference/sheets/nomi-sheet-parts.png`
    (image-right eye, mirrored for the left) and places it on each eye; blinks and closed-eye
    expressions swap to it instead of squashing the open eye. Hands always use the mother's own hand: `hand_rig.py` re-cuts each hand by
    traced anatomy (back of the hand; index reaching down, thumb pressing the middle, middle / ring / little
@@ -58,10 +60,11 @@ rive/nomi-complete/tools/rebuild/build.sh   # needs uv and the Rive CLI
    skin / line art vs. background, background dropped, 1 px antialias) that actions show whenever the arm moves.
    Bangs are one layer down to the strand tips (no cut across the forehead), skinned to five two-bone strand
    chains that sway on the idle layer; all head parts sit at nearly one depth so nods and turns never open seams.
-   Fist gestures (wave, cheer, fist pump, fist, thumbs-up) swap the whole hand for `hand-<side>-fist`: the back
-   of the drawn hand down to the knuckles, the index / thumb gap filled with the hand's own skin, a rounded
-   outlined knuckle edge. Elbow direction is automatic (down first, out second; forward when the hand comes up
-   to the face, slightly back when it stays low) instead of a per-action pole. Loose sleeve specks stay on the body; the upper sleeve keeps an elbow cap under the forearm piece.
+Fist gestures (wave, cheer, fist pump, fist, thumbs-up) swap the whole hand for `hand-<side>-fist`: the back
+of the drawn hand down to the knuckles, the index / thumb gap filled with the hand's own skin, a rounded
+outlined knuckle edge. Elbow direction is automatic (down first, out second; forward when the hand comes up
+to the face, out in the screen plane when the hand is raised to the side or overhead, slightly back when it
+stays low) instead of a per-action pole. Loose sleeve specks stay on the body; the upper sleeve keeps an elbow cap under the forearm piece.
 5. **2.5D rig** (`rig3d.py`, bindings in `bindings.py`, scene in `gen.py`) – a 3D skeleton (x right, y down,
    z toward the viewer) with depth per joint and per head / chest part. A pose (3D wrist targets solved by
    two-bone IK, head / spine / pelvis angles, leg angles, finger curl) is projected to the Rive bones:
@@ -84,7 +87,9 @@ rive/nomi-complete/tools/rebuild/export-riv.sh characters/nomi/rive/character.ri
 ```
 
 The scene has no scripts, so no signing is needed: the script runs `rive . --headless-serve` and keeps
-the build its live-link socket pushes (`livelink_riv.py`). `rive . --publish` (needs `rive login`) writes
+the build its live-link socket pushes (`livelink_riv.py`). It uses Rive CLI 1.9.2. CLI 1.10 and newer
+omit `LinearAnimation` names from the `.riv`, and the runtime test looks for the literal bytes
+`full.squat`, `full.step`, `full.walk` and `full.run`. `rive . --publish` (needs `rive login`) writes
 the same scene as a signed `build/nomi-complete.riv`.
 
 ## Visual QA
