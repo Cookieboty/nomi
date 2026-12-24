@@ -5,13 +5,21 @@ All notable changes to Nomi. Generated from [changesets](.changeset/) by
 
 ## Unreleased
 
-### Fixes
-
-- **harness,tasks:** 修复 Claude Code 会话级自动放行误包 control_request 导致永久卡死的协议缺陷；为 Claude 轮次补充 15 分钟静默超时看守并打通后台同步委派真实活动心跳，防止子任务卡死后长时间无法被看守发现。 (`@nomi-ai/desktop-go` patch)
-
 ### Maintenance
 
-- **release:** empty changeset after archiving 2.6.9
+- **release:** empty changeset after archiving 2.6.10
+
+## 2.6.10 — 2026-12-24
+
+### Features
+
+- **fleet,mainchat:** 内存守护升级为两层自愈：优先仅强杀超限工具子进程并保留 CLI 主进程注入降并发提示继续执行；需整树强杀时先原子围栏落盘明确中止原因（不再覆盖为重启文案或误标已停止生成），并在冷却且内存缓解后有界自动续跑完成剩余任务。 (`@nomi-ai/i18n` patch)
+
+### Fixes
+
+- **ai-chat:** 修复图片查看器右上角放大按钮在桌面端 WebView 无效的问题，改为打开应用内全窗口灯箱（支持按钮/滚轮/触控板缩放、拖拽平移、单步切图与独立 Esc 关闭），并支持点击大图直接放大查看。 (`@nomi-ai/ai-chat` patch)
+- **delegate,ai-chat:** 后台任务与委派回写消息补齐实际执行底座、模型、耗时与用量元信息，并在主对话切换底座/模型提示比对时跳过后台回写与纯占位卡片，避免从后台返回后误报切换底座。 (`@nomi-ai/desktop-go` patch, `@nomi-ai/ai-chat` patch)
+- **harness,tasks:** 修复 Claude Code 会话级自动放行误包 control_request 导致永久卡死的协议缺陷；为 Claude 轮次补充 15 分钟静默超时看守并打通后台同步委派真实活动心跳，防止子任务卡死后长时间无法被看守发现。 (`@nomi-ai/desktop-go` patch)
 
 ## 2.6.9 — 2026-12-24
 
