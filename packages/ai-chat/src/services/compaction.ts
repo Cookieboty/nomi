@@ -40,6 +40,21 @@ const usable = (m: ChatMessage) =>
   (m.role === 'user' || m.role === 'assistant') &&
   !!m.content.trim();
 
+/**
+ * 回复轨迹里成功插入的用户补充（interject）。与 history.ts 排进常规上下文的一致：
+ * 失败 / 中断的回复不顺带插入（它们照常由下面的 usable 过滤掉）。
+ */
+export function interjectTexts(m: ChatMessage): string[] {
+  if (m.role !== 'assistant' || m.error || m.interrupted) return [];
+  const out: string[] = [];
+  for (const e of m.trace ?? []) {
+    if (e.type !== 'interject') continue;
+    const text = e.text?.trim();
+    if (text) out.push(text);
+  }
+  return out;
+}
+
 /** 最近一次压缩之后的部分：summary = 那次的摘要，memory = 那次带着的长期记忆，rest = 之后的消息 */
 export function sinceCompaction(history: readonly ChatMessage[]): {
   summary?: string;
@@ -156,11 +171,21 @@ export function compactionRequest(
   instructions?: string,
 ): ProviderMessage[] {
   const { summary, rest } = sinceCompaction(history);
-  const lines = rest.filter(usable).map((m) => {
-    if (m.role === 'user') return `User: ${m.content}`;
+  const lines: string[] = [];
+  for (const m of rest) {
+    if (m.role === 'assistant') {
+      // 回复过程中成功插入的用户补充（interject）只在轨迹里：像普通用户消息一样进摘要输入，
+      // 否则压缩后它的内容就从上下文里消失了（复述不要求逐字，但至少要让摘要模型看到）
+      for (const text of interjectTexts(m)) lines.push(`User: ${text}`);
+    }
+    if (!usable(m)) continue;
+    if (m.role === 'user') {
+      lines.push(`User: ${m.content}`);
+      continue;
+    }
     const tools = m.steps ? stepsDigest(m.steps) : '';
-    return `Assistant: ${tools ? `${tools}\n` : ''}${m.content}`;
-  });
+    lines.push(`Assistant: ${tools ? `${tools}\n` : ''}${m.content}`);
+  }
   const prev = summary ? `<previous_summary>\n${summary}\n</previous_summary>\n\n` : '';
   const cap = Math.max(
     1_000,

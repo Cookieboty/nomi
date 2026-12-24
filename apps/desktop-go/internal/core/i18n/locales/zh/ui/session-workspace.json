@@ -341,6 +341,7 @@
   "ui.session-workspace.staged": "已暂存",
   "ui.session-workspace.staged-parens": "（已暂存）",
   "ui.session-workspace.stages-and-commits-the-n-listed-files": "暂存并提交列表里的 {0} 个文件",
+  "ui.session-workspace.stats-incomplete": "统计不完整",
   "ui.session-workspace.stop-all": "全部停止",
   "ui.session-workspace.stop-and-send-now": "停止并发送",
   "ui.session-workspace.stop-this-subtask": "停止这个子任务",

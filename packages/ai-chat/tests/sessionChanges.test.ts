@@ -45,6 +45,129 @@ describe('aggregateSessionChanges', () => {
     expect(changes[0]!.messageId).toBe('a1');
   });
 
+  it('fs_edit replaceAll shows every replacement and marks incomplete stats when count unknown (#572)', () => {
+    const traceEvent = (output?: string, input?: Record<string, unknown>) => ({
+      type: 'tool' as const,
+      name: 'fs_edit',
+      status: 'done' as const,
+      input: JSON.stringify(
+        input ?? { path: 'a.txt', edits: [{ oldText: 'red', newText: 'blue', replaceAll: true }] },
+      ),
+      ...(output ? { output } : {}),
+    });
+    const msg = (id: string, ...trace: ReturnType<typeof traceEvent>[]): ConvMessage => ({
+      id,
+      role: 'assistant',
+      text: '',
+      at: 1,
+      trace,
+    });
+    const known = aggregateTurnChanges(
+      msg('m1', traceEvent(JSON.stringify({ path: 'a.txt', replacements: 3, undoId: 'u' }))),
+    );
+    expect(known).toHaveLength(1);
+    expect(known[0]).toMatchObject({ file: 'a.txt', added: 3, removed: 3 });
+    expect(known[0]!.statsKnown).toBeUndefined();
+    expect(known[0]!.diff!.diff.lines.filter((l) => l.type === 'del')).toHaveLength(3);
+
+    const unknown = aggregateTurnChanges(msg('m2', traceEvent()));
+    expect(unknown[0]).toMatchObject({ file: 'a.txt', statsKnown: false });
+    expect(unknown[0]!.diff!.statsIncomplete).toBe(true);
+  });
+
+  it('ignores failed, dry-run, and non-file write calls in the changed-files list (#564)', () => {
+    const fsEdit = (path: string, oldText: string, newText: string) => ({
+      type: 'tool' as const,
+      name: 'fs_edit',
+      status: 'done' as const,
+      input: JSON.stringify({ path, edits: [{ oldText, newText }] }),
+    });
+    const messages: ConvMessage[] = [
+      {
+        id: 'a-success',
+        role: 'assistant',
+        text: '',
+        at: 1,
+        trace: [
+          fsEdit('a.txt', 'alpha\nbeta', 'first\nsecond\nthird'),
+          // 同一轮里随后失败的编辑（no_match）不能覆盖之前的有效 diff
+          {
+            type: 'tool',
+            name: 'fs_edit',
+            status: 'error',
+            input: JSON.stringify({
+              path: 'a.txt',
+              edits: [{ oldText: 'missing', newText: 'wrong' }],
+            }),
+            output: 'no_match',
+          },
+        ],
+      },
+      {
+        id: 'a-dryrun',
+        role: 'assistant',
+        text: '',
+        at: 2,
+        trace: [
+          {
+            type: 'tool',
+            name: 'fs_write_text',
+            status: 'done',
+            input: JSON.stringify({ path: 'preview.txt', text: 'p1\np2\np3', dryRun: true }),
+            output: JSON.stringify({ dryRun: true, plan: 'write preview.txt' }),
+          },
+        ],
+      },
+      {
+        id: 'a-clipboard',
+        role: 'assistant',
+        text: '',
+        at: 3,
+        trace: [
+          {
+            type: 'tool',
+            name: 'clipboard_write',
+            status: 'done',
+            input: JSON.stringify({ text: 'c1\nc2\nc3' }),
+            output: JSON.stringify({ ok: true }),
+          },
+          {
+            type: 'tool',
+            name: 'clipboard_read',
+            status: 'done',
+            output: JSON.stringify({ text: 'c1\nc2\nc3' }),
+          },
+        ],
+      },
+    ];
+    const changes = aggregateSessionChanges(messages);
+    expect(changes.map((c) => c.file)).toEqual(['a.txt']);
+    const a = changes[0]!;
+    expect(a.added).toBe(3);
+    expect(a.removed).toBe(2);
+    expect(a.diff!.diff.lines.some((l) => l.text === 'wrong')).toBe(false);
+
+    // 只有失败 / 预览 / 剪贴板的会话不产生任何变更
+    expect(aggregateTurnChanges(messages[1]!)).toEqual([]);
+    expect(aggregateTurnChanges(messages[2]!)).toEqual([]);
+    const onlyError: ConvMessage = {
+      id: 'a-err',
+      role: 'assistant',
+      text: '',
+      at: 4,
+      trace: [
+        {
+          type: 'tool',
+          name: 'fs_edit',
+          status: 'error',
+          input: JSON.stringify({ path: 'x.txt', edits: [{ oldText: 'a', newText: 'b' }] }),
+          output: 'no_match',
+        },
+      ],
+    };
+    expect(aggregateTurnChanges(onlyError)).toEqual([]);
+  });
+
   it('later write wins same path; summarize totals', () => {
     const messages: ConvMessage[] = [
       {

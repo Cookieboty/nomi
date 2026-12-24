@@ -4,6 +4,7 @@
  */
 import type {
   QualityExportRequest,
+  QualityExportRequestsQuery,
   QualityExportResult,
   QualityFacets,
   QualityQuery,
@@ -24,6 +25,7 @@ export type {
   QualityFacet,
   QualityFacets,
   QualityFingerprint,
+  QualityExportRequestsQuery,
   QualityExportResult,
   QualityLayer,
   QualityOutcome,
@@ -66,7 +68,7 @@ export const qualityClient = {
     call<QualityFacets>(() => api.quality.facets(q)),
   exportCsv: (
     kind: 'requests' | 'table',
-    query: QualityQuery | QualityRequestsQuery,
+    query: QualityQuery | QualityExportRequestsQuery,
   ): Promise<QualityExportResult> =>
     call<QualityExportResult>(() => api.quality.exportCsv({ kind, query } as QualityExportRequest)),
   /** 订阅数据变化（已防抖）；返回取消订阅 */

@@ -63,13 +63,18 @@ export interface ForkOptions {
   turns?: number;
 }
 
-/** 新会话里要显示 / 带入的消息：整理后再按轮数裁 */
+/** 新会话里要显示 / 带入的消息：整理后再按轮数裁。
+ *  轮数只由 keepLastTurns（turns，undefined = 全部）决定：不能先被 compactTranscript 的
+ *  默认 40 轮上限截掉，否则选「全部轮次」的 45 轮会话只剩 40 轮（#570）。 */
 function forkedMessages(
   messages: ChatMessage[],
   turns?: number,
   keepImages = false,
 ): ChatMessage[] {
-  return keepLastTurns(compactTranscript(messages, { keepImages }), turns);
+  return keepLastTurns(
+    compactTranscript(messages, { keepImages, maxTurns: Number.POSITIVE_INFINITY }),
+    turns,
+  );
 }
 
 /** 会话消息 → CLI 标签消息（分叉 / 导入归档共用：只带可见文本与图片） */

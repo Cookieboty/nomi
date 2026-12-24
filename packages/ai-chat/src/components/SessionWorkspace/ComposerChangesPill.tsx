@@ -210,8 +210,16 @@ export const ComposerChangesPill: React.FC<{
                     {dir ? <span className={styles.composerChangeDir}>{dir}</span> : null}
                   </span>
                   <span className={styles.composerChangeStats}>
-                    <span className={styles.add}>+{change.added}</span>
-                    <span className={styles.del}>−{change.removed}</span>
+                    {change.statsKnown !== false ? (
+                      <>
+                        <span className={styles.add}>+{change.added}</span>
+                        <span className={styles.del}>−{change.removed}</span>
+                      </>
+                    ) : (
+                      <span data-testid="composer-change-stats-incomplete">
+                        {t('ui.session-workspace.stats-incomplete')}
+                      </span>
+                    )}
                   </span>
                 </button>
               );

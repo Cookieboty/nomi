@@ -98,10 +98,13 @@ export const QualityPanel: React.FC<{
             to: base.to,
             layer,
             ...(base.filters ? { filters: base.filters } : {}),
-            limit: 1000,
           });
     void run
-      .then((r) => setMsg(r.ok && r.path ? t('ui.knowledge-local.exported-to-path', r.path) : null))
+      .then((r) =>
+        setMsg(
+          r.ok && r.path ? t('ui.knowledge-local.exported-rows-to-path', r.rows, r.path) : null,
+        ),
+      )
       .catch((e: unknown) => setMsg(e instanceof Error ? e.message : String(e)));
   };
 

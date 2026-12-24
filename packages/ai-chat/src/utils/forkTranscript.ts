@@ -5,15 +5,22 @@
  */
 import { t } from '@nomi-ai/ui';
 
+import type { HarnessTraceEvent } from '../services/harnessClient';
 import type { ChatMessage } from '../types/chat';
 
 export interface CompactTranscriptOpts {
   /** Same-backend focus-mode forks may preserve user image attachments. */
   keepImages?: boolean;
-  /** 最多保留的轮次（user+assistant 对），默认 40 */
+  /** 最多保留的轮次（user+assistant 对），默认 40；传 Infinity / 0 表示不按条数截断 */
   maxTurns?: number;
   /** 单条内容最大字符，默认 4000 */
   maxChars?: number;
+}
+
+/** 回复轨迹里成功插入的用户补充（interject）：分叉副本只保留这些轨迹事件 */
+function interjectEvents(m: ChatMessage): HarnessTraceEvent[] {
+  if (m.role !== 'assistant') return [];
+  return (m.trace ?? []).filter((e) => e.type === 'interject');
 }
 
 /** 从完整消息列表提取适合复制 / 粘贴的轻量消息 */
@@ -35,6 +42,9 @@ export function compactTranscript(
       content = t('ui.cli-monitor.tool-call-omitted');
     }
     if (content.length > maxChars) content = `${content.slice(0, maxChars)}…`;
+    // 回复过程中成功插入的用户补充（interject）只在轨迹里：分叉副本要带上它，
+    // 否则后续请求的上下文（buildProviderMessages 从 trace 的 interject 取）里就没有这条条件了
+    const interjects = interjectEvents(m);
     out.push({
       id: m.id,
       role,
@@ -42,10 +52,12 @@ export function compactTranscript(
       timestamp: m.timestamp,
       ...(m.modelId ? { modelId: m.modelId } : {}),
       ...(opts.keepImages && m.images?.length ? { images: m.images } : {}),
+      ...(interjects.length ? { trace: interjects } : {}),
     });
   }
-  // 按轮裁剪：从尾部保留
-  if (out.length > maxTurns * 2) return out.slice(-(maxTurns * 2));
+  // 按轮裁剪：从尾部保留（maxTurns 非正 / Infinity = 全部轮次都要，不在这里截断）
+  if (maxTurns > 0 && Number.isFinite(maxTurns) && out.length > maxTurns * 2)
+    return out.slice(-(maxTurns * 2));
   return out;
 }
 

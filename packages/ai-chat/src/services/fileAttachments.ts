@@ -5,7 +5,7 @@
  * 路径经 `services/api` 的 hostPathForFile（宿主从原生拖放事件 / 剪贴板里拿）取；浏览器预览里拿不到路径。
  */
 import { hasTransport, hostPathForFile, type HostDroppedFile } from './api';
-import { bytesBase64 } from './conversationAttachments';
+import { bytesBase64, stripImageAttachmentNote } from './conversationAttachments';
 
 export interface FileAttachment {
   id: string;
@@ -195,4 +195,16 @@ export function splitFileAttachments(full: string): { text: string; files: FileA
     })
     .trim();
   return { text, files };
+}
+
+/**
+ * 按 ↑ 找回上一条提问用：把已发出的消息正文拆回「原始正文 + 附件列表」。
+ * 发出的消息里带着 `<attached-file>` 块与原图查阅说明（见 conversationAttachments），
+ * 找回时不能把这些内部标记原样放进输入框；附件回到输入框自己的附件列表里随重发一起走，
+ * 重发时原图说明按实际附件重新生成（换图后编号才对得上）。
+ */
+export function splitRecalledMessage(full: string): { text: string; files: FileAttachment[] } {
+  const { text, files } = splitFileAttachments(stripImageAttachmentNote(full));
+  // 找回的附件给新的 id：和在输入框里新加的附件不能撞 id
+  return { text, files: files.map((f) => ({ ...f, id: newId() })) };
 }

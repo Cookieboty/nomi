@@ -27,8 +27,10 @@ import { buildCommitPrompt } from '../../utils/commitPrompt';
 import { clearFilePathDrag, resolveDragPath, startFilePathDrag } from '../../utils/filePathDrag';
 import { onWindowFocus } from '../../utils/focusRefresh';
 import {
+  gitRepoPathPrefix,
   isNotGitRepoError,
   parseGitStatus,
+  repoRootRelativePath,
   splitUnifiedDiff,
   type GitFileEntry,
   type ParsedDiffFile,
@@ -379,6 +381,9 @@ export const RepoGitSection: React.FC<{
   const gitDiffs = useMemo(() => splitUnifiedDiff(git?.diff ?? ''), [git?.diff]);
   /** 每个区各自的 diff；老版本主进程没有分开给时退回相对 HEAD 的整份 */
   const gitItems = useMemo(() => {
+    // 子目录打开仓库时：status 路径相对 cwd（settings.txt），numstat / diff 路径相对仓库根
+    // （service/settings.txt）。按仓库根前缀两种都查一遍，否则文件行缺增删数、也找不到补丁。
+    const repoPrefix = gitRepoPathPrefix(git?.gitRoot, gitCwd);
     const byPath = (raw: string | undefined) => {
       const m = new Map<string, ParsedDiffFile>();
       for (const d of raw == null ? gitDiffs : splitUnifiedDiff(raw)) m.set(d.file, d);
@@ -387,36 +392,51 @@ export const RepoGitSection: React.FC<{
     const staged = byPath(git?.staged);
     const unstaged = byPath(git?.unstaged);
     const ns = git?.numstat;
+    const find = <T,>(m: Map<string, T>, path: string): T | undefined =>
+      m.get(path) ?? (repoPrefix ? m.get(repoRootRelativePath(repoPrefix, path)) : undefined);
+    const findCount = (
+      area: Record<string, { added: number; removed: number }> | undefined,
+      path: string,
+    ) => area?.[path] ?? (repoPrefix ? area?.[repoRootRelativePath(repoPrefix, path)] : undefined);
     const counts = (n: { added: number; removed: number } | undefined, d?: ParsedDiffFile) =>
       n ? { added: n.added, removed: n.removed } : { added: d?.added, removed: d?.removed };
     const out: GitItem[] = [];
     for (const g of shownGitFiles) {
       if (g.staged) {
-        const diff = staged.get(g.path);
+        const diff = find(staged, g.path);
         out.push({
           entry: g,
           area: 'staged',
           letter: g.index,
           diff,
-          ...counts(ns?.staged[g.path], diff),
+          ...counts(findCount(ns?.staged, g.path), diff),
           key: `${keyPrefix}s:${g.path}`,
         });
       }
       if (g.unstaged) {
         const letter = g.untracked ? '?' : g.work;
-        const diff = unstaged.get(g.path);
+        const diff = find(unstaged, g.path);
         out.push({
           entry: g,
           area: 'unstaged',
           letter,
           diff,
-          ...counts(ns?.unstaged[g.path], diff),
+          ...counts(findCount(ns?.unstaged, g.path), diff),
           key: `${keyPrefix}u:${g.path}`,
         });
       }
     }
     return out;
-  }, [shownGitFiles, gitDiffs, git?.staged, git?.unstaged, git?.numstat, keyPrefix]);
+  }, [
+    shownGitFiles,
+    gitDiffs,
+    git?.staged,
+    git?.unstaged,
+    git?.numstat,
+    git?.gitRoot,
+    gitCwd,
+    keyPrefix,
+  ]);
   const sessionInGit = useMemo(
     () => shownGitFiles.filter((g) => changeByRel.has(g.path)).length,
     [shownGitFiles, changeByRel],

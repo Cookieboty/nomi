@@ -22,6 +22,8 @@ export interface FileDiff {
   diff: DiffResult;
   /** 没有可展示的行内容（只知道改了哪些文件） */
   summaryOnly?: boolean;
+  /** 增删行数 / 补丁不能精确重建（如 replaceAll 但没拿到替换次数）：统计不完整，界面应提示 */
+  statsIncomplete?: boolean;
 }
 
 /** diff 缓存上限：会话聚合每次会按序走完全部编辑调用，上限过小时 LRU 也会整轮失效 */
@@ -89,6 +91,19 @@ function parseUnifiedDiffOutput(output: string | undefined): FileDiff[] {
   return out;
 }
 
+/** 内置 fs_edit 的返回值 `{ path, replacements, undoId }` 里替换了多少次；拿不到返回 undefined */
+export function replacementCount(output: string | undefined): number | undefined {
+  if (!output) return undefined;
+  let n: unknown;
+  try {
+    n = (JSON.parse(output) as { replacements?: unknown } | null)?.replacements;
+  } catch {
+    const m = /"replacements"\s*:\s*(\d+)/.exec(output);
+    n = m ? Number(m[1]) : undefined;
+  }
+  return typeof n === 'number' && Number.isFinite(n) && n >= 1 ? Math.floor(n) : undefined;
+}
+
 function computeDiffs(call: ToolCall): FileDiff[] {
   const kind = classifyTool(call.name);
   if (kind !== 'edit' && kind !== 'write') {
@@ -126,6 +141,8 @@ function computeDiffs(call: ToolCall): FileDiff[] {
 
   const edits = Array.isArray(o.edits) ? (o.edits as Array<Record<string, unknown>>) : null;
   const pairs = edits ?? [o];
+  /** replaceAll 一次调用替换了多少次（内置 fs_edit 的返回值里有 replacements；其它来源没有） */
+  const replacements = replacementCount(call.output);
   const results: DiffResult[] = [];
   for (const e of pairs) {
     const oldS = firstString(e, [
@@ -152,7 +169,14 @@ function computeDiffs(call: ToolCall): FileDiff[] {
                   ? e.Replacement
                   : undefined;
     if (newS === undefined) continue;
-    results.push(diffStrings(oldS ?? '', newS));
+    const one = diffStrings(oldS ?? '', newS);
+    // replaceAll=true：参数只有一组 old/new，但工具实际替换了多次（replacements）。
+    // 一次替换改了 old→new 的行，按次数把同一组行差异重复 n 次（多行替换不能只算 +1 −1）。
+    // 只有一对编辑、且返回值给出了 replacements 时才能确定次数；无法确定的仍按一次算（统计不完整）。
+    const replaceAll = e.replaceAll === true || e.replace_all === true;
+    const repeat =
+      replaceAll && pairs.length === 1 && replacements !== undefined ? replacements : 1;
+    for (let k = 0; k < Math.max(1, repeat); k++) results.push(one);
   }
   if (results.length) {
     const merged: DiffResult = { lines: [], added: 0, removed: 0 };
@@ -162,7 +186,10 @@ function computeDiffs(call: ToolCall): FileDiff[] {
       merged.added += r.added;
       merged.removed += r.removed;
     });
-    return [{ file, diff: merged }];
+    const replaceAllIncomplete =
+      pairs.some((e) => e.replaceAll === true || e.replace_all === true) &&
+      (replacements === undefined || pairs.length > 1);
+    return [{ file, diff: merged, ...(replaceAllIncomplete ? { statsIncomplete: true } : {}) }];
   }
   const content =
     typeof o.content === 'string'

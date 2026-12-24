@@ -78,6 +78,7 @@ import { VoiceSettingsModal, VoiceStatusRow, useChatVoice } from '../VoiceInput'
 import { AttachRow } from './AttachRow';
 import { ComposerBar } from './ComposerBar';
 import { ComposerPalettes } from './ComposerPalettes';
+import { recallComposerMessage } from './composerRecall';
 import { ComposerReferenceLinks } from './ComposerReferenceLinks';
 import {
   processImageFiles,
@@ -88,7 +89,7 @@ import {
 } from './fileHandlers';
 import { ImageLightbox } from './ImageLightbox';
 import styles from './index.module.css';
-import { createKeyDownHandler } from './keyboardHandlers';
+import { createKeyDownHandler, type RecallableChatMessage } from './keyboardHandlers';
 import { createSendHandler } from './sendHandlers';
 import { buildAllCommands, commandsToSlashCommands, buildCommandRegistry } from './slashCommands';
 import type { MessageInputProps } from './types';
@@ -865,6 +866,16 @@ const MessageInputImpl: React.FC<MessageInputProps> = ({
     setDismissedGhost(null);
   }
 
+  /** ↑ 找回上一条提问：正文与附件拆开，附件还给输入框自己的附件列表（重发时原图说明按实际附件重新生成） */
+  const recallLastMessage = (last: RecallableChatMessage) =>
+    recallComposerMessage(last, {
+      setMessage,
+      setFiles,
+      setImages,
+      setImgErr,
+      conversationId: () => viewConvoId ?? chatStore.get()?.ipcClient?.ensureConversationId?.(),
+    });
+
   // The factory only stores event callbacks. None of the ref-backed callbacks run during render.
   // eslint-disable-next-line react-hooks/refs
   const handleKeyDown = createKeyDownHandler({
@@ -899,6 +910,7 @@ const MessageInputImpl: React.FC<MessageInputProps> = ({
     busy,
     handleSend,
     getChatMessages: () => chatStore.get().messages,
+    recallLastMessage,
     ghostCompletion,
     acceptGhostCompletion: ghostCompletion
       ? () => applyCompletionText(ghostCompletion.fullText)

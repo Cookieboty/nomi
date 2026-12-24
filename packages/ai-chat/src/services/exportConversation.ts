@@ -187,7 +187,11 @@ export async function loadExportSource(
     };
   }
 
-  const raw = await store.loadMessages(sourceId);
+  // 导出要的是整段会话，与界面首屏 display 分页（DISPLAY_PAGE_LIMIT）无关：
+  // 走 loadMessagesForSend（向内核取 full），不能用只返回已加载窗口的 loadMessages
+  const raw = store.loadMessagesForSend
+    ? await store.loadMessagesForSend(sourceId)
+    : await store.loadMessages(sourceId);
   const messages = raw
     .filter((m) => !m.hidden && !m.steer && m.role !== 'system')
     .map(sanitizeChatMessage);

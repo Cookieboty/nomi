@@ -80,6 +80,60 @@ describe('forkConversation', () => {
     expect(store.getMessages(a.id)).toHaveLength(2);
   });
 
+  it('forks same-backend Nomi keeping interjected user messages in the fork context (#565)', async () => {
+    const a = store.create({ name: '销售汇总', backend: 'nomi' });
+    store.append(msg('1', 'user', '请做销售汇总'));
+    store.append({
+      id: '2',
+      role: 'assistant',
+      content: '按照要求完成了汇总。',
+      timestamp: 2,
+      trace: [{ type: 'interject', text: '只统计第四季度', at: 5, textAt: 2 }],
+    } as ChatMessage);
+    const r = await forkSameBackend(store, a.id);
+    const forkedMessages = store.getMessages(r.conversationId);
+    expect(forkedMessages.map((m) => m.content)).toEqual(['请做销售汇总', '按照要求完成了汇总。']);
+    // 副本下一轮的请求上下文仍有这条补充
+    const { buildProviderMessages } = await import('../src/services/history');
+    const provider = buildProviderMessages(forkedMessages, '下一问');
+    expect(provider.some((p) => p.role === 'user' && p.content === '只统计第四季度')).toBe(true);
+    // 源会话不变
+    expect(store.getMessages(a.id)).toHaveLength(2);
+  });
+
+  it('全部轮次分叉保留全部消息（45 轮不被 40 轮展示上限截断，#570）', async () => {
+    const a = store.create({ name: '长对话', backend: 'nomi' });
+    for (let i = 0; i < 45; i++) {
+      store.append(msg(String(i * 2 + 1), 'user', `record-${String(i * 2).padStart(3, '0')}`));
+      store.append(
+        msg(String(i * 2 + 2), 'assistant', `record-${String(i * 2 + 1).padStart(3, '0')}`),
+      );
+    }
+    expect(store.getMessages(a.id)).toHaveLength(90);
+    const all = await forkSameBackend(store, a.id);
+    const forked = store.getMessages(all.conversationId);
+    expect(forked).toHaveLength(90);
+    expect(forked[0]!.content).toBe('record-000');
+    expect(forked[89]!.content).toBe('record-089');
+
+    // 41 轮同样完整
+    const b = store.create({ name: '41 轮', backend: 'nomi' });
+    for (let i = 0; i < 41; i++) {
+      store.append(msg(String(i * 2 + 1), 'user', `q${i}`));
+      store.append(msg(String(i * 2 + 2), 'assistant', `a${i}`));
+    }
+    const r41 = await forkSameBackend(store, b.id);
+    expect(store.getMessages(r41.conversationId)).toHaveLength(82);
+
+    // 最近 20 轮只带 20 轮（40 条）
+    const last20 = await forkSameBackend(store, a.id, { turns: 20 });
+    const kept20 = store.getMessages(last20.conversationId);
+    expect(kept20).toHaveLength(40);
+    expect(kept20[0]!.content).toBe('record-050');
+    // 源会话不受影响
+    expect(store.getMessages(a.id)).toHaveLength(90);
+  });
+
   it('只带最近几轮：同端新对话与跨端标签都只有这几轮', async () => {
     const a = store.create({ name: 'A', backend: 'nomi' });
     store.append(msg('1', 'user', 'q1'));

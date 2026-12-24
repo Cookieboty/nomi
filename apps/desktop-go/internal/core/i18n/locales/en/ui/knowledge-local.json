@@ -73,6 +73,7 @@
   "ui.knowledge-local.export-json": "Export JSON",
   "ui.knowledge-local.export-markdown": "Export Markdown",
   "ui.knowledge-local.exported": "Exported: {0}",
+  "ui.knowledge-local.exported-rows-to-path": "Exported {0} rows to {1}",
   "ui.knowledge-local.exported-to": "Exported to {0} ({1})",
   "ui.knowledge-local.exported-to-path": "Exported to {0}",
   "ui.knowledge-local.f2-to-talk": "F2 to talk",

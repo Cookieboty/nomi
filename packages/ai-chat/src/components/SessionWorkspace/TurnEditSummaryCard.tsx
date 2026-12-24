@@ -261,7 +261,14 @@ export const TurnEditSummaryCard: React.FC<{
                         <span className={styles.add}>+{e.added}</span>
                         <span className={styles.del}>−{e.removed}</span>
                       </span>
-                    ) : null}
+                    ) : (
+                      <span
+                        className={styles.turnStatsIncomplete}
+                        data-testid="turn-edit-stats-incomplete"
+                      >
+                        {t('ui.session-workspace.stats-incomplete')}
+                      </span>
+                    )}
                   </button>
                   {resource ? (
                     <button
@@ -316,7 +323,14 @@ export const TurnEditSummaryCard: React.FC<{
                         <span className={styles.add}>+{e.added}</span>
                         <span className={styles.del}>−{e.removed}</span>
                       </span>
-                    ) : null}
+                    ) : (
+                      <span
+                        className={styles.turnStatsIncomplete}
+                        data-testid="turn-edit-stats-incomplete"
+                      >
+                        {t('ui.session-workspace.stats-incomplete')}
+                      </span>
+                    )}
                   </button>
                   {resource ? (
                     <button

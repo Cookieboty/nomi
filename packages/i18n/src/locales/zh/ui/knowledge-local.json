@@ -73,6 +73,7 @@
   "ui.knowledge-local.export-json": "导出 JSON",
   "ui.knowledge-local.export-markdown": "导出 Markdown",
   "ui.knowledge-local.exported": "已导出：{0}",
+  "ui.knowledge-local.exported-rows-to-path": "已导出 {0} 条到 {1}",
   "ui.knowledge-local.exported-to": "已导出到 {0}（{1}）",
   "ui.knowledge-local.exported-to-path": "已导出到 {0}",
   "ui.knowledge-local.f2-to-talk": "F2 说话",

@@ -508,7 +508,9 @@ describe('工具栏', () => {
         query: { groupPath: ['modelFamily', 'provider', 'key'] },
       }),
     );
-    expect((await r.findByTestId('quality-export-msg')).textContent).toContain('/tmp/quality.csv');
+    expect((await r.findByTestId('quality-export-msg')).textContent).toContain(
+      '已导出 3 条到 /tmp/quality.csv',
+    );
   });
 
   it('设置弹层：保留天数、正文追踪状态、清空要确认', async () => {
@@ -633,6 +635,13 @@ describe('请求明细', () => {
     expect(r.getByTestId('quality-active-filters').textContent).toContain('限流');
     fireEvent.click(r.getByTestId('quality-export'));
     await waitFor(() => expect(last<{ kind: string }>('quality.exportCsv').kind).toBe('requests'));
+    // 导出全部筛选范围内的请求：不再带 1000 条的人工上限，成功提示里给出实际导出行数
+    const exported = last<{ kind: string; query: Record<string, unknown> }>('quality.exportCsv');
+    expect(exported.query).not.toHaveProperty('limit');
+    expect(exported.query).not.toHaveProperty('offset');
+    await waitFor(() =>
+      expect(r.getByTestId('quality-export-msg').textContent).toContain('已导出 3 条到'),
+    );
   });
 
   it('没有请求：紧凑的空状态', async () => {

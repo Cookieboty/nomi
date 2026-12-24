@@ -122,3 +122,24 @@ export function splitUnifiedDiff(raw: string): ParsedDiffFile[] {
     return { file, body, added, removed };
   });
 }
+
+/**
+ * 子目录打开仓库时：`git status --short` 给的路径相对 cwd（如 `settings.txt`），而
+ * `git diff --numstat` / 补丁里的路径相对仓库根（`service/settings.txt`）。两者差一个
+ * cwd 相对仓库根的前缀。返回该前缀（不带首尾斜杠）；cwd 就是仓库根或不在仓库里返回 ''。
+ */
+export function gitRepoPathPrefix(gitRoot?: string | null, cwd?: string | null): string {
+  if (!gitRoot || !cwd) return '';
+  const norm = (s: string) => s.replace(/\\/g, '/').replace(/\/+$/, '');
+  const root = norm(gitRoot);
+  const dir = norm(cwd);
+  if (!root || !dir || root === dir) return '';
+  return dir.startsWith(`${root}/`) ? dir.slice(root.length + 1) : '';
+}
+
+/** 把 cwd 相对的路径换成仓库根相对（子目录下），没有前缀时原样返回 */
+export function repoRootRelativePath(prefix: string, path: string): string {
+  if (!prefix || !path) return path;
+  const p = path.replace(/\\/g, '/').replace(/^\.\//, '');
+  return p.startsWith(`${prefix}/`) ? p : `${prefix}/${p}`;
+}

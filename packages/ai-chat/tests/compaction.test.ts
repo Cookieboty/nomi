@@ -153,6 +153,32 @@ describe('compaction helpers', () => {
     expect(restoreBlock(convo(4))).toBe('');
   });
 
+  it('summary request includes interjected user messages from the reply trace (#565)', () => {
+    const h = [
+      msg('1', 'user', '帮我订民宿'),
+      msg('2', 'assistant', '好的。', {
+        trace: [{ type: 'interject', text: '预订编号是竹桥七九二。', at: 5, textAt: 2 }],
+      }),
+      msg('3', 'user', '继续'),
+      msg('4', 'assistant', '已经完成。'),
+    ];
+    const [, user] = compactionRequest(h, 10_000, '请保留民宿预订编号');
+    expect(user!.content).toContain('竹桥七九二');
+    // 普通用户消息仍在，排在该助手回复之前
+    expect(user!.content.indexOf('User: 预订编号是竹桥七九二。')).toBeLessThan(
+      user!.content.indexOf('Assistant: 好的。'),
+    );
+    // 失败 / 中断的回复不顺带插入
+    const failed = [
+      msg('1', 'user', 'q'),
+      msg('2', 'assistant', '失败', {
+        error: 'boom',
+        trace: [{ type: 'interject', text: '不该出现', at: 5 }],
+      }),
+    ];
+    expect(compactionRequest(failed, 10_000)[1]!.content).not.toContain('不该出现');
+  });
+
   it('summary request keeps the most recent messages within the budget', () => {
     const h = [msg('c', 'assistant', 'OLD', { origin: 'compaction' }), ...convo(40, 2000)];
     const [sys, user] = compactionRequest(h, 10_000);

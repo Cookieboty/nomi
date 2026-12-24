@@ -317,9 +317,12 @@ export interface QualitySettings {
   retentionDays: number;
 }
 
+/** 请求明细导出：导出当前筛选范围内的全部请求（分页不限行数，不需要 limit / offset） */
+export type QualityExportRequestsQuery = Omit<QualityRequestsQuery, 'limit' | 'offset'>;
+
 /** 导出：请求明细，或按维度分组的对比表 */
 export type QualityExportRequest =
-  { kind: 'requests'; query: QualityRequestsQuery } | { kind: 'table'; query: QualityQuery };
+  { kind: 'requests'; query: QualityExportRequestsQuery } | { kind: 'table'; query: QualityQuery };
 
 export interface QualityExportResult {
   /** 用户取消保存时为 false */

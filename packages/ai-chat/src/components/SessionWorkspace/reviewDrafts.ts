@@ -67,6 +67,28 @@ export function migrateReviewDraft(fromKey: string, toKey: string): void {
   stores.delete(fromKey);
 }
 
+/** 编辑器（textarea）读出来的值总是按 LF 返回：与磁盘基线比较前先把 CRLF 归一化 */
+export function normalizeReviewEol(text: string): string {
+  return text.replace(/\r\n/g, '\n');
+}
+
+/** 草稿是否真的改动了基线（只做换行归一化不算改动，避免 CRLF 文件凭空标脏） */
+export function isReviewDirty(draft: string, baseline: string | undefined): boolean {
+  const base = baseline ?? '';
+  return draft !== base && normalizeReviewEol(draft) !== normalizeReviewEol(base);
+}
+
+/**
+ * 真正要写回磁盘的内容：没有实质改动时原样用基线（保留原始换行 / 空白字节）；
+ * 改了字而基线是 CRLF 文件时，把编辑器给的 LF 换回 CRLF，不把整份文件改成 LF。
+ */
+export function reviewContentForSave(draft: string | undefined, baseline: string): string {
+  if (draft === undefined || draft === baseline) return baseline;
+  if (normalizeReviewEol(draft) === normalizeReviewEol(baseline)) return baseline;
+  if (!baseline.includes('\r\n')) return draft;
+  return draft.replace(/\r\n/g, '\n').replace(/\n/g, '\r\n');
+}
+
 /** Manual saves only: compare the original baseline, then let the kernel compare
  * and save its revision atomically. Never fall back to an unconditional write. */
 export async function saveReviewDraft(
@@ -75,7 +97,7 @@ export async function saveReviewDraft(
 ): Promise<string | undefined> {
   if (state.saving) return 'saving';
   if (state.baseline === undefined || !state.root || !state.path) return 'denied';
-  const content = state.draft ?? state.baseline;
+  const content = reviewContentForSave(state.draft, state.baseline);
   state.saving = true;
   store.listeners?.forEach((notify) => notify());
   let url: string | undefined;
@@ -89,7 +111,7 @@ export async function saveReviewDraft(
     if (!saved.ok || !saved.revision) return saved.code ?? 'write';
     state.baseline = content;
     state.savedVersion = (state.savedVersion ?? 0) + 1;
-    state.dirty = state.draft !== content;
+    state.dirty = state.draft !== undefined && isReviewDirty(state.draft, content);
     return undefined;
   } catch {
     return 'write';
