@@ -354,7 +354,8 @@ describe('diffsOf / lineDiff', () => {
       'blue',
       'blue',
     ]);
-    expect(d!.statsIncomplete).toBe(true); // 单行 token：同一行可能多处匹配，次数≠行数
+    expect(d!.statsApproximate).toBe(true); // 单行 token：同一行可能多处匹配，次数≠行数
+    expect(d!.statsIncomplete).toBeUndefined(); // 仍保留启发式 +3 −3，不把统计藏掉
     expect(diffStats(c)).toEqual({ added: 3, removed: 3, files: 1 });
 
     // 单次替换（replacements=1）与普通编辑一致

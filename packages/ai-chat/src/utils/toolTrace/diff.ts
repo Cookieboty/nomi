@@ -24,6 +24,11 @@ export interface FileDiff {
   summaryOnly?: boolean;
   /** 增删行数 / 补丁不能精确重建（如 replaceAll 但没拿到替换次数）：统计不完整，界面应提示 */
   statsIncomplete?: boolean;
+  /**
+   * 单行 replaceAll 且替换了多次：按「单次行差 × 次数」给出启发式增删数。
+   * 同一行可能有多处匹配，所以次数不一定等于行数；界面仍显示这个增删数，并提示统计不完整。
+   */
+  statsApproximate?: boolean;
 }
 
 /** diff 缓存上限：会话聚合每次会按序走完全部编辑调用，上限过小时 LRU 也会整轮失效 */
@@ -175,7 +180,7 @@ function computeDiffs(call: ToolCall): FileDiff[] {
     // replaceAll=true：参数只有一组 old/new，但工具实际替换了多次（replacements）。
     // 按「单次替换的行差 × 次数」放大（不是把匹配次数直接当行数：一次 old 两行、new 三行
     // 且 replacements=2 → +6 −4）。只有一对编辑且返回了 replacements 时才能确定次数。
-    // 单行 token 时同一行可出现多处匹配，次数不能当行数 → 仍按次数给出启发式，但标统计不完整。
+    // 单行 token 时同一行可出现多处匹配，次数不能当行数 → 仍按次数给出启发式增删数，并另标近似。
     const replaceAll = e.replaceAll === true || e.replace_all === true;
     const repeat =
       replaceAll && pairs.length === 1 && replacements !== undefined ? replacements : 1;
@@ -199,10 +204,16 @@ function computeDiffs(call: ToolCall): FileDiff[] {
       merged.removed += r.removed;
     });
     const replaceAllIncomplete =
-      (pairs.some((e) => e.replaceAll === true || e.replace_all === true) &&
-        (replacements === undefined || pairs.length > 1)) ||
-      replaceAllLineAmbiguous;
-    return [{ file, diff: merged, ...(replaceAllIncomplete ? { statsIncomplete: true } : {}) }];
+      pairs.some((e) => e.replaceAll === true || e.replace_all === true) &&
+      (replacements === undefined || pairs.length > 1);
+    return [
+      {
+        file,
+        diff: merged,
+        ...(replaceAllIncomplete ? { statsIncomplete: true } : {}),
+        ...(!replaceAllIncomplete && replaceAllLineAmbiguous ? { statsApproximate: true } : {}),
+      },
+    ];
   }
   const content =
     typeof o.content === 'string'

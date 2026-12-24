@@ -214,6 +214,11 @@ export const ComposerChangesPill: React.FC<{
                       <>
                         <span className={styles.add}>+{change.added}</span>
                         <span className={styles.del}>−{change.removed}</span>
+                        {change.statsApproximate ? (
+                          <span data-testid="composer-change-stats-incomplete">
+                            {t('ui.session-workspace.stats-incomplete')}
+                          </span>
+                        ) : null}
                       </>
                     ) : (
                       <span data-testid="composer-change-stats-incomplete">

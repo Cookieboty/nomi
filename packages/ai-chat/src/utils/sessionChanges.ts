@@ -11,6 +11,8 @@ export interface ChangeEntry {
   removed: number;
   /** 是否拿到了确切的增删行数统计（缺省为 true；二进制或无法读取 diff 时为 false，界面不渲染 +0 −0） */
   statsKnown?: boolean;
+  /** 增删数是启发式（单行 replaceAll 可能同一行多处匹配）：仍显示增删数，并提示统计不完整 */
+  statsApproximate?: boolean;
   changeKind?: string;
   status: 'modified' | 'added' | 'deleted' | 'unknown';
   /** 展示用单字母，贴近 Codex M/A/D */
@@ -142,6 +144,7 @@ export function aggregateTurnChanges(message: ConvMessage): ChangeEntry[] {
         added,
         removed,
         ...(d.statsIncomplete ? { statsKnown: false } : {}),
+        ...(d.statsApproximate ? { statsApproximate: true } : {}),
         changeKind: d.changeKind,
         status,
         letter: letterOf(status),

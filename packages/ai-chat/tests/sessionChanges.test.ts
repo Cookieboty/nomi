@@ -66,8 +66,10 @@ describe('aggregateSessionChanges', () => {
       msg('m1', traceEvent(JSON.stringify({ path: 'a.txt', replacements: 3, undoId: 'u' }))),
     );
     expect(known).toHaveLength(1);
-    expect(known[0]).toMatchObject({ file: 'a.txt', added: 3, removed: 3, statsKnown: false });
-    expect(known[0]!.diff!.statsIncomplete).toBe(true); // 单行 red→blue：同一行可多处匹配
+    expect(known[0]).toMatchObject({ file: 'a.txt', added: 3, removed: 3, statsApproximate: true });
+    expect(known[0]!.statsKnown).toBeUndefined(); // 本例应显示 +3 −3，不能被「统计不完整」替换掉
+    expect(known[0]!.diff!.statsApproximate).toBe(true); // 单行 red→blue：同一行可多处匹配，另提示不完整
+    expect(known[0]!.diff!.statsIncomplete).toBeUndefined();
     expect(known[0]!.diff!.diff.lines.filter((l) => l.type === 'del')).toHaveLength(3);
 
     const unknown = aggregateTurnChanges(msg('m2', traceEvent()));
