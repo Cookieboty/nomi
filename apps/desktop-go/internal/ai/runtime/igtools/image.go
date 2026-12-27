@@ -79,7 +79,7 @@ type ImageDeps struct {
 type GeneratedMeta struct {
 	// Model：`供应商/模型`
 	Model, Prompt, Aspect, EditedFrom, ConversationID, ProjectID, MessageID string
-	References                                                            []string
+	References                                                              []string
 }
 
 // GenerateReq = generateImageAsset 的 req
@@ -161,7 +161,7 @@ func (d ImageDeps) client() *http.Client {
 	return &http.Client{Timeout: 3 * time.Minute}
 }
 
-func (d ImageDeps) send(ctx context.Context, r media.HTTPRequest, headers map[string]string) (any, error) {
+func sendMediaHTTP(ctx context.Context, client *http.Client, r media.HTTPRequest, headers map[string]string, serviceErrKey, noMediaErrKey string) (any, error) {
 	var body io.Reader
 	contentType := ""
 	if r.Multipart != nil {
@@ -206,7 +206,7 @@ func (d ImageDeps) send(ctx context.Context, r media.HTTPRequest, headers map[st
 	if req.Header.Get("User-Agent") == "" {
 		req.Header.Set("User-Agent", hostports.NomiUserAgent())
 	}
-	res, err := d.client().Do(req)
+	res, err := client.Do(req)
 	if err != nil {
 		return nil, err
 	}
@@ -220,12 +220,16 @@ func (d ImageDeps) send(ctx context.Context, r media.HTTPRequest, headers map[st
 			msg = string(text)
 		}
 		return nil, &imageHTTPError{Status: res.StatusCode, RetryAfter: retryAfterOf(res.Header),
-			msg: i18n.T("electron.image.service-returned", res.StatusCode, clip(msg, 300))}
+			msg: i18n.T(serviceErrKey, res.StatusCode, clip(msg, 300))}
 	}
 	if jsonErr != nil {
-		return nil, &imageTransient{i18n.T("electron.image.no-image-in-response", clip(string(text), 200))}
+		return nil, &imageTransient{i18n.T(noMediaErrKey, clip(string(text), 200))}
 	}
 	return parsed, nil
+}
+
+func (d ImageDeps) send(ctx context.Context, r media.HTTPRequest, headers map[string]string) (any, error) {
+	return sendMediaHTTP(ctx, d.client(), r, headers, "electron.image.service-returned", "electron.image.no-image-in-response")
 }
 
 // run = runImageEndpoint：首次请求 →（异步任务则轮询）→ 第一张图

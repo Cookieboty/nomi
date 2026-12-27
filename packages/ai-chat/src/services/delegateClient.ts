@@ -122,6 +122,8 @@ export interface DelegateResult {
   conflictedFiles?: string[];
   /** 派给 Nomi 的任务生成的图片（chat-asset:// 地址） */
   images?: string[];
+  /** 派给 Nomi 的任务生成的视频（chat-asset://videos/ 地址） */
+  videos?: string[];
   summary: string;
   filesVerified: boolean;
   approvals: { asked: number; denied: number; timedOut: number };

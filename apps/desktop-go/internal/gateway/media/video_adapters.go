@@ -7,8 +7,10 @@ import (
 	"strings"
 )
 
+// wan2.6 720P 的 size 只接受这 5 个固定档位（16:9 / 9:16 / 1:1 / 4:3 / 3:4）；3:2 / 2:3 映射到最接近的 4:3 / 3:4
 var dashVideoSize = map[string]string{
-	"1:1": "960*960", "3:2": "1088*832", "2:3": "832*1088",
+	"1:1": "960*960", "4:3": "1088*832", "3:4": "832*1088",
+	"3:2": "1088*832", "2:3": "832*1088",
 	"16:9": "1280*720", "9:16": "720*1280",
 }
 
@@ -72,10 +74,6 @@ var ArkVideo = &Adapter{
 		}
 		// 创建任务时通常只回 id，无 status 或 queued/running
 		if id != "" && (status == "" || status == "queued" || status == "running") {
-			return Parse{Kind: "poll", AfterMs: 5000,
-				Next: &HTTPRequest{Method: "GET", URL: trimSlash(i.BaseURL) + "/contents/generations/tasks/" + url.PathEscape(id)}}
-		}
-		if status == "" && id != "" {
 			return Parse{Kind: "poll", AfterMs: 5000,
 				Next: &HTTPRequest{Method: "GET", URL: trimSlash(i.BaseURL) + "/contents/generations/tasks/" + url.PathEscape(id)}}
 		}

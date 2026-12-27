@@ -26,8 +26,21 @@ function imagesBlock(r: DelegateResult): string {
   return urls.map((u, i) => `![${i + 1}](${u})`).join('\n');
 }
 
+/** 生成的视频：只认素材库视频地址，写成 markdown 图片语法由 Markdown 渲染成 <video controls> */
+const VIDEO_URL = /^chat-asset:\/\/videos\/[A-Za-z0-9._-]+$/;
+
+function videosBlock(r: DelegateResult): string {
+  const urls = [...new Set((r.videos ?? []).filter((u) => VIDEO_URL.test(u)))];
+  return urls.map((u, i) => `![video ${i + 1}](${u})`).join('\n');
+}
+
 const hasProducts = (r: DelegateResult) =>
-  !!(r.images?.length || r.changedFiles?.length || r.report?.changedFiles?.length);
+  !!(
+    r.images?.some((u) => IMAGE_URL.test(u)) ||
+    r.videos?.some((u) => VIDEO_URL.test(u)) ||
+    r.changedFiles?.length ||
+    r.report?.changedFiles?.length
+  );
 
 function reportBody(r: DelegateResult, name: string): string {
   // 只交出了图片 / 文件、没写汇报：不再显示「没有汇报」，东西列在后面
@@ -108,8 +121,8 @@ export function delegateResultMessage(
   } else {
     body = reportBody(r, name);
   }
-  // 子任务产出的东西（生成的图片、改动的文件）都带回对话：出错 / 被停下时已经产出的也列出来，用户和 Nomi 都该知道
-  for (const block of [imagesBlock(r), changedFilesBlock(r, changes)]) {
+  // 子任务产出的东西（生成的图片、视频、改动的文件）都带回对话：出错 / 被停下时已经产出的也列出来，用户和 Nomi 都该知道
+  for (const block of [imagesBlock(r), videosBlock(r), changedFilesBlock(r, changes)]) {
     if (block) body = `${body}\n\n${block}`;
   }
   const runtimeBackend = r.cli?.trim();

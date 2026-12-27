@@ -31,6 +31,7 @@ export {
   coalesceTraceEvents,
   entriesFromLegacyTools,
   generatedImagesInTrace,
+  generatedVideosInTrace,
   reduceTrace,
   reduceTraceCached,
   settleTrace,

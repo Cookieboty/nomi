@@ -5,6 +5,14 @@ All notable changes to Nomi. Generated from [changesets](.changeset/) by
 
 ## Unreleased
 
+### Features
+
+- **media:** 按模型能力路由万相、千问与 Gemini 新版生图协议，新增视频生成工具（Seedance / 万相文生与图生视频）、对话视频播放与 HTTP Range 拖动支持。 (`@nomi-ai/i18n` patch, `@nomi-ai/ui` patch)
+
+### Fixes
+
+- **desktop-go:** 火山方舟生图按模型能力决定是否发送 sequential_image_generation。支持该参数的 Seedream 4.0、4.5 和 5.0 lite 仍发送 disabled；Seedream 5.5、5.0 pro、5.0 flash 以及无法从模型名判断能力的请求不再携带该参数，避免返回 400（#576）。 (`@nomi-ai/desktop-go` patch)
+
 ### Maintenance
 
 - **release:** empty changeset after archiving 2.6.10

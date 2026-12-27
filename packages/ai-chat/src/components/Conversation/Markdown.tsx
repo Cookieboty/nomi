@@ -229,10 +229,10 @@ function serializeHljsChildren(nodes: React.ReactNode): string {
   return walk(nodes);
 }
 
-/** 一段（块边界之间）的渲染：文本不变就不重新解析 / 渲染；流式输出时只有最后一段在变 */
 /** 生成的视频地址（chat-asset://videos/<file>） */
 const GENERATED_VIDEO_SRC = /^chat-asset:\/\/videos\/[A-Za-z0-9._-]+$/;
 
+/** 一段（块边界之间）的渲染：文本不变就不重新解析 / 渲染；流式输出时只有最后一段在变 */
 const REMARK_PLUGINS = [remarkGfm, remarkSafeBreaks, remarkDelegateReport, remarkStandardLinks];
 const REMARK_PLUGINS_CITE = [
   remarkGfm,

@@ -90,7 +90,7 @@ const AUTO_IMAGE = [
   { value: UNSET, label: 'ui.models.image-auto', hint: 'ui.models.image-auto-hint' },
 ];
 const UNSET_VIDEO = [
-  { value: UNSET, label: 'ui.models.video-unset', hint: 'ui.models.video-unset-hint' },
+  { value: UNSET, label: 'ui.cli-monitor.not-set', hint: 'ui.models.video-unset-hint' },
 ];
 
 type ModelsPatch = Partial<Omit<Record<keyof ClientModels, string | null>, 'tiers'>> & {

@@ -103,10 +103,12 @@ func ResolveChatAssetURL(root, rawURL, presetFile string) string {
 		}
 	}
 	ext := strings.ToLower(extname(rel))
-	if _, ok := imgMime[ext]; !ok {
+	if u.Hostname == "videos" {
 		if _, ok := videoMime[ext]; !ok {
 			return ""
 		}
+	} else if _, ok := imgMime[ext]; !ok {
+		return ""
 	}
 	isPreset := u.Hostname == "presets"
 	var base, file string

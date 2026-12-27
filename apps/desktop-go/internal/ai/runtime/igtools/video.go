@@ -9,9 +9,11 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"math/rand/v2"
 	"net/http"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"time"
 
@@ -80,20 +82,56 @@ func (d VideoDeps) client() *http.Client {
 	if d.Client != nil {
 		return d.Client
 	}
-	return http.DefaultClient
+	return &http.Client{Timeout: 5 * time.Minute}
 }
 
 func (d VideoDeps) send(ctx context.Context, r media.HTTPRequest, headers map[string]string) (any, error) {
-	return (ImageDeps{Client: d.Client}).send(ctx, r, headers)
+	return sendMediaHTTP(ctx, d.client(), r, headers, "electron.video.service-returned", "electron.video.no-video-in-response")
+}
+
+func waitPoll(ctx context.Context, customSleep func(time.Duration), wait time.Duration) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	if wait <= 0 {
+		return nil
+	}
+	if customSleep != nil {
+		customSleep(wait)
+		return ctx.Err()
+	}
+	timer := time.NewTimer(wait)
+	defer timer.Stop()
+	select {
+	case <-ctx.Done():
+		return ctx.Err()
+	case <-timer.C:
+		return nil
+	}
+}
+
+func videoExt(mimes ...string) string {
+	for _, raw := range mimes {
+		m := strings.ToLower(strings.TrimSpace(raw))
+		if i := strings.IndexByte(m, ';'); i >= 0 {
+			m = strings.TrimSpace(m[:i])
+		}
+		switch m {
+		case "video/webm":
+			return "webm"
+		case "video/quicktime":
+			return "mov"
+		case "video/mp4":
+			return "mp4"
+		}
+	}
+	return "mp4"
 }
 
 func (d VideoDeps) run(ctx context.Context, t *videoTarget, prompt, aspect string, durationSec int, refs []media.Ref) (media.Video, error) {
-	now, sleep := d.Now, d.Sleep
+	now := d.Now
 	if now == nil {
 		now = time.Now
-	}
-	if sleep == nil {
-		sleep = time.Sleep
 	}
 	a := t.endpoint.Adapter
 	in := media.GenInput{BaseURL: t.endpoint.BaseURL, Model: t.model, Prompt: prompt, Aspect: aspect, DurationSec: durationSec, Refs: refs}
@@ -126,49 +164,80 @@ func (d VideoDeps) run(ctx context.Context, t *videoTarget, prompt, aspect strin
 			}
 			return p.Videos[0], nil
 		}
+		if p.Next == nil {
+			return media.Video{}, errors.New(i18n.T("electron.video.no-video-in-response", "missing poll request"))
+		}
 		wait := time.Duration(p.AfterMs) * time.Millisecond
 		if now().Add(wait).After(deadline) {
 			return media.Video{}, errors.New(i18n.T("electron.video.task-timeout"))
 		}
-		sleep(wait)
-		if p.Next == nil {
-			return media.Video{}, errors.New(i18n.T("electron.video.no-video-in-response", "missing poll request"))
+		if err := waitPoll(ctx, d.Sleep, wait); err != nil {
+			return media.Video{}, err
 		}
 		body, err = d.send(ctx, *p.Next, headers)
 	}
 	return media.Video{}, err
 }
 
-func (d VideoDeps) bytesOf(ctx context.Context, v media.Video) ([]byte, error) {
+func (d VideoDeps) downloadVideo(ctx context.Context, v media.Video) (string, error) {
 	if v.URL == "" {
-		return nil, errors.New(i18n.T("electron.video.no-video-in-response", ""))
+		return "", errors.New(i18n.T("electron.video.no-video-in-response", ""))
 	}
 	pu, err := security.AssertPublicHttpUrlResolved(v.URL, d.LookupAll)
 	if err != nil {
-		return nil, err
+		return "", err
 	}
 	c := *d.client()
 	c.CheckRedirect = func(*http.Request, []*http.Request) error { return errors.New("redirect refused") }
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, pu.URL.String(), nil)
 	if err != nil {
-		return nil, err
+		return "", err
 	}
 	res, err := c.Do(req)
 	if err != nil {
-		return nil, err
+		return "", err
 	}
 	defer res.Body.Close()
 	if res.StatusCode < 200 || res.StatusCode >= 300 {
-		return nil, errors.New(i18n.T("electron.video.download-failed"))
+		return "", errors.New(i18n.T("electron.video.download-failed"))
 	}
-	b, err := io.ReadAll(io.LimitReader(res.Body, maxVideoBytes+1))
+	if res.ContentLength > maxVideoBytes {
+		return "", errors.New(i18n.T("electron.video.too-large"))
+	}
+	if err := os.MkdirAll(d.VideosDir, 0o700); err != nil {
+		return "", err
+	}
+	tmp, err := os.CreateTemp(d.VideosDir, ".nomi-video-*.tmp")
 	if err != nil {
-		return nil, err
+		return "", err
 	}
-	if len(b) > maxVideoBytes {
-		return nil, errors.New(i18n.T("electron.video.too-large"))
+	tmpPath := tmp.Name()
+	cleanup := func() { _ = os.Remove(tmpPath) }
+	n, copyErr := io.Copy(tmp, io.LimitReader(res.Body, maxVideoBytes+1))
+	closeErr := tmp.Close()
+	if copyErr != nil {
+		cleanup()
+		return "", copyErr
 	}
-	return b, nil
+	if closeErr != nil {
+		cleanup()
+		return "", closeErr
+	}
+	if n > maxVideoBytes {
+		cleanup()
+		return "", errors.New(i18n.T("electron.video.too-large"))
+	}
+	now := d.Now
+	if now == nil {
+		now = time.Now
+	}
+	ext := videoExt(v.Mime, res.Header.Get("Content-Type"))
+	name := fmt.Sprintf("nomi-%s-%06x.%s", strconv.FormatInt(now().UnixMilli(), 36), rand.Uint32()&0xffffff, ext)
+	if err := os.Rename(tmpPath, filepath.Join(d.VideosDir, name)); err != nil {
+		cleanup()
+		return "", err
+	}
+	return name, nil
 }
 
 // VideoTools = createVideoTools
@@ -214,16 +283,8 @@ func VideoTools(d VideoDeps) []tools.Definition {
 			if err != nil {
 				return nil, err
 			}
-			raw, err := d.bytesOf(ctx, vid)
+			name, err := d.downloadVideo(ctx, vid)
 			if err != nil {
-				return nil, err
-			}
-			if err := os.MkdirAll(d.VideosDir, 0o755); err != nil {
-				return nil, err
-			}
-			name := fmt.Sprintf("nomi-%d.mp4", time.Now().UnixNano())
-			path := filepath.Join(d.VideosDir, name)
-			if err := os.WriteFile(path, raw, 0o644); err != nil {
 				return nil, err
 			}
 			url := "chat-asset://videos/" + name

@@ -208,11 +208,11 @@ type Answer struct {
 }
 
 type PendingRun struct {
-	Cause     string  `json:"cause"`
-	EventKey  *string `json:"eventKey,omitempty"`
-	Note      *string `json:"note,omitempty"`
-	Answer    *Answer `json:"answer,omitempty"`
-	NotBefore *int64  `json:"notBefore,omitempty"`
+	Cause     string   `json:"cause"`
+	EventKey  *string  `json:"eventKey,omitempty"`
+	Note      *string  `json:"note,omitempty"`
+	Answer    *Answer  `json:"answer,omitempty"`
+	NotBefore *int64   `json:"notBefore,omitempty"`
 	Images    []string `json:"images,omitempty"`
 }
 

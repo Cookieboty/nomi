@@ -42,7 +42,6 @@ func nomiArtifacts(tool, output string) []Artifact {
 		out := []Artifact{}
 		for _, u := range generatedVideoURL.FindAllString(output, -1) {
 			out = append(out, Artifact{Kind: ArtifactVideo, Ref: u})
-
 		}
 		return out
 	}

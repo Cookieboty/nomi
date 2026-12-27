@@ -208,7 +208,6 @@
   "ui.models.video-generation": "Video generation",
   "ui.models.model-for-video-generation": "Model for video generation",
   "ui.models.no-video-models": "No video models from your providers yet",
-  "ui.models.video-unset": "Not set",
   "ui.models.video-unset-hint": "When set, Nomi can use video_generate to create videos from a prompt (Seedance / Wan, etc.)",
   "ui.models.key-note-placeholder": "Note (optional, only you see it: which account, balance, expiry…)",
   "ui.models.key-note-of": "Note for {0}",

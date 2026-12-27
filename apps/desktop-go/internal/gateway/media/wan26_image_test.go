@@ -55,6 +55,10 @@ func TestWan26ImageTextOnlyUsesAsyncInterleave(t *testing.T) {
 	if failed.Kind != "failed" {
 		t.Fatalf("failed %+v", failed)
 	}
+	failedNoID := DashScopeMultimodal.Parse(map[string]any{"output": map[string]any{"task_status": "FAILED", "message": "bad"}}, i)
+	if failedNoID.Kind != "failed" || failedNoID.Message != "bad" {
+		t.Fatalf("failed without task_id %+v", failedNoID)
+	}
 }
 
 func TestWan26ImageWithRefsKeepsEditMode(t *testing.T) {

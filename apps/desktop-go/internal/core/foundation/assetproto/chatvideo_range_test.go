@@ -64,4 +64,16 @@ func TestServeChatAssetVideoRange(t *testing.T) {
 			t.Fatalf("%s: %d", u, w.Code)
 		}
 	}
+	// 区域与扩展名绑定：即使磁盘上存在，也不允许跨区域类型读取
+	if err := os.WriteFile(filepath.Join(root, "images", "a.mp4"), []byte("MP4"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(root, "videos", "a.png"), []byte("PNG"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	for _, u := range []string{"chat-asset://images/a.mp4", "chat-asset://videos/a.png"} {
+		if w = get(u, nil); w.Code != http.StatusNotFound {
+			t.Fatalf("%s should be 404, got %d", u, w.Code)
+		}
+	}
 }

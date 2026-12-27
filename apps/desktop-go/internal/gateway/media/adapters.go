@@ -405,8 +405,9 @@ var DashScopeMultimodal = &Adapter{
 	Parse: func(body any, i GenInput) Parse {
 		imgs := dashscopeParseMultimodalImages(body)
 		if len(imgs) == 0 {
-			// 偶发异步包装
-			if id := str(obj(obj(body)["output"])["task_id"]); id != "" {
+			// 偶发异步包装（含仅返回 task_status=FAILED 而无 task_id 的错误响应）
+			out := obj(obj(body)["output"])
+			if str(out["task_id"]) != "" || str(out["task_status"]) != "" {
 				return dashscopeParseAsyncImages(body, i)
 			}
 		}
