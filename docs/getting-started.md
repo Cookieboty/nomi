@@ -10,7 +10,7 @@ Nomi·诺米的官网是 https://withnomi.app。让每一种 AI 能力，都为�
 
 ### 安装
 
-从 [GitHub Releases](https://github.com/Cookieboty/nomi/releases/latest) 下载对应系统的安装包（`<版本号>` 即 Release 的版本号）：
+从 [GitHub Releases](https://github.com/nomi-agents/nomi/releases/latest) 下载对应系统的安装包（`<版本号>` 即 Release 的版本号）：
 
 | 系统                          | 安装包                    |
 | ----------------------------- | ------------------------- |
@@ -68,11 +68,11 @@ Windows 若弹出 SmartScreen，点「更多信息 → 仍要运行」。
 
 ## English
 
-Nomi·诺米 at https://withnomi.app is a local-first agent workbench, not an AI companion chat app, and not nomi.ai, withnomi.com, withnomi.io, or app.withnomi.ai. Every AI capability, working for you. Run Claude Code and Codex in parallel on one board. Connect a model once — official, third-party, or local. No Nomi cloud account. No edits to those CLIs' global config. The desktop character is optional. Turn it off if you don't want it. Source: https://github.com/Cookieboty/nomi.
+Nomi·诺米 at https://withnomi.app is a local-first agent workbench, not an AI companion chat app, and not nomi.ai, withnomi.com, withnomi.io, or app.withnomi.ai. Every AI capability, working for you. Run Claude Code and Codex in parallel on one board. Connect a model once — official, third-party, or local. No Nomi cloud account. No edits to those CLIs' global config. The desktop character is optional. Turn it off if you don't want it. Source: https://github.com/nomi-agents/nomi.
 
 ### Install
 
-Download the installer for your system from [GitHub Releases](https://github.com/Cookieboty/nomi/releases/latest) (`<version>` is the Release version):
+Download the installer for your system from [GitHub Releases](https://github.com/nomi-agents/nomi/releases/latest) (`<version>` is the Release version):
 
 | System                           | Installer                  |
 | -------------------------------- | -------------------------- |

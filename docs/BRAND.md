@@ -90,7 +90,7 @@ Nomi·诺米首先是工作台：先说结果，再给下一步。桌面角色�
 
 ## 7. 诺米使用规范
 
-- 官方角色：**Nomi·诺米**（以独立 `.nomiplugin` 插件发布于 `Cookieboty/nomi-characters`，不在主仓与默认安装包内置；包含静态 SVG 立绘与 Rive 动画）。默认无角色态下应用仍为完整工作台。
+- 官方角色：**Nomi·诺米**（以独立 `.nomiplugin` 插件发布于 `nomi-agents/nomi-characters`，不在主仓与默认安装包内置；包含静态 SVG 立绘与 Rive 动画）。默认无角色态下应用仍为完整工作台。
 - 始终使用透明背景；不要从脸部裁切；保持半身构图和底部柔和渐隐。
 - 表情要配合文案：完成任务用「加油」，处理中用「思考」，问候用「打招呼」，夜间用「晚安」。报错与安全弹窗中不用难过 / 生气的表情。
 - 动作丰富，但**造型不变**：见 [品牌锁](#9-品牌锁)。
@@ -117,7 +117,7 @@ Nomi 的造型是品牌资产。诺米有 43 个动作，但**每一帧里，除
 
 **怎么保证**
 
-- 官方角色插件素材只有两份，均随独立仓库 `Cookieboty/nomi-characters` 中的 `com.nomi.character.nomi.nomiplugin` 分发：静态立绘（`character/static/character.svg`，默认低功耗显示、Rive 无法启动时也回到它）与 Rive 场景（`character/rive/character.riv`，开启动画时加载）。主仓库仅保留品牌参考图 `docs/brand/reference/` 与 `docs/brand/nomi-brand-board.jpg`。
+- 官方角色插件素材只有两份，均随独立仓库 `nomi-agents/nomi-characters` 中的 `com.nomi.character.nomi.nomiplugin` 分发：静态立绘（`character/static/character.svg`，默认低功耗显示、Rive 无法启动时也回到它）与 Rive 场景（`character/rive/character.riv`，开启动画时加载）。主仓库仅保留品牌参考图 `docs/brand/reference/` 与 `docs/brand/nomi-brand-board.jpg`。
 - 动作只能移动 / 旋转原画部件，**不重绘任何品牌部件**。手持物之类自然的遮挡（手挡住一部分胸前标志）是允许的，变形不允许。
 - 2.0.8 起应用不再带 2D 分层立绘，原来按分层图层哈希校验的 `brand-lock.json` 与测试随之删除；改动品牌素材靠评审把关。
 
@@ -125,6 +125,6 @@ Nomi 的造型是品牌资产。诺米有 43 个动作，但**每一帧里，除
 
 - 禁止用 AI 生图重绘 / 重新生成整张全身图、头部图或任何带品牌细节的部件：生成的姿势图会漂移（发夹位置翻转、标志大小变化、皮肤色变化）。
 
-- 例外：官方角色包内可选的 4 张引导场景插画（`onboarding/`，已随 `com.nomi.character.nomi` 迁至 `Cookieboty/nomi-characters`）是所有者要求的 AI 生成装饰图，不是品牌原画，不进品牌素材，也不能作为重绘参考；授权见 [CREDITS](../CREDITS.md)。
+- 例外：官方角色包内可选的 4 张引导场景插画（`onboarding/`，已随 `com.nomi.character.nomi` 迁至 `nomi-agents/nomi-characters`）是所有者要求的 AI 生成装饰图，不是品牌原画，不进品牌素材，也不能作为重绘参考；授权见 [CREDITS](../CREDITS.md)。
 
 **要改品牌素材时**：先拿到所有者批准的新原画 → 更新 SVG 母图或 Rive 场景 → 在 PR 里附上与官方参考图的对比并说明为什么。

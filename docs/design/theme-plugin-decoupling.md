@@ -16,16 +16,16 @@
      - **`system`（跟随系统：`alabaster` ⇄ `obsidian`）**
      - **`image`（图片主题毛玻璃层，默认底图为无角色渐变图 `assets/backgrounds/default-preset.jpg`）**
      - （内部仍保留 `:root` / `[data-theme='light']` / `[data-theme='dark']` CSS 基座选择器供自定义主题 `CustomThemeDef` 推导使用，不作为可选卡片露出。）
-   - 其余 3 套原内置主题（`charcoal` 温润炭黑、`crystal` 日光晶白、`sunset` 日落橙）全部从主仓库剥离，迁移为 **`Cookieboty/nomi-themes`** 中的独立 `.nomiplugin` 主题插件，精简 `tokens.css` / `accentTones.css` 内置体积与维护耦合。
+   - 其余 3 套原内置主题（`charcoal` 温润炭黑、`crystal` 日光晶白、`sunset` 日落橙）全部从主仓库剥离，迁移为 **`nomi-agents/nomi-themes`** 中的独立 `.nomiplugin` 主题插件，精简 `tokens.css` / `accentTones.css` 内置体积与维护耦合。
    - **平滑升级与极性保底兼容**：老配置若保存了已迁出的历史主题 ID：
      - 浅色极性（`crystal` / `sunset` / `mist` / `paper` / `cream` / `light`）→ 未安装对应插件时无损回退至 `alabaster`；
      - 深色极性（`charcoal` / `ink` / `graphite` / `dark`）→ 未安装对应插件时无损回退至 `obsidian`；
      - 绝不出现报错或明暗反转；用户安装并启用对应官方主题插件后即可恢复原配色。
 
-2. **独立官方主题仓库 `Cookieboty/nomi-themes`**：
-   - 参考桌面角色 `Cookieboty/nomi-characters` 方案，与主仓同级独立建仓（本地对应 `d:\self_git\nomi-themes`，远端 `https://github.com/Cookieboty/nomi-themes`），存放官方主题插件、全景工作台套装、三档主题创作者模板及零依赖校验/打包/脚手架工具链。
+2. **独立官方主题仓库 `nomi-agents/nomi-themes`**：
+   - 参考桌面角色 `nomi-agents/nomi-characters` 方案，与主仓同级独立建仓（本地对应 `d:\self_git\nomi-themes`，远端 `https://github.com/nomi-agents/nomi-themes`），存放官方主题插件、全景工作台套装、三档主题创作者模板及零依赖校验/打包/脚手架工具链。
    - Git 仓库不追踪 `dist/` 与 `catalog.json`；合入 `main` 后由 GitHub Actions `publish-catalog.yml` 自动打包并发布至 GitHub Release `catalog`（产物包含 `catalog.json`、各 `.nomiplugin` 归档包、预览图与创作者模板归档）。
-   - 主程序联邦插件市场默认预置只读官方源 `official-themes`：`https://github.com/Cookieboty/nomi-themes/releases/download/catalog/catalog.json`（支持环境变量 `NOMI_THEME_CATALOG_URL` 覆盖，离线单测通过 `SetBuiltinMarketplaceSources` 按 opt-in 注入）。
+   - 主程序联邦插件市场默认预置只读官方源 `official-themes`：`https://github.com/nomi-agents/nomi-themes/releases/download/catalog/catalog.json`（支持环境变量 `NOMI_THEME_CATALOG_URL` 覆盖，离线单测通过 `SetBuiltinMarketplaceSources` 按 opt-in 注入）。
 
 3. **单插件整包自包含与双格式向后兼容**：
    - `.nomiplugin` 成为主题与工作台视觉套装的标准分发格式：一个包可自包含色板令牌（`themes/*.json`，支持 `light` / `dark` 双变体 `variants` 与包内壁纸 `plugin://<pluginId>/...`）、布局预设（`layouts/*.json`）、多层动态背景（`backgrounds/*.json` + 媒体/Shader）及沙箱 CSS 片段（`styles/*.css`）。
@@ -96,7 +96,7 @@ com.nomi.theme.aurora-glass.nomiplugin (zip)
 
 ### 4.1 联邦市场分类与元数据扩展
 
-沿用 `internal/core/app/plugins/marketplace.go` 统一联邦市场内核，预置两套官方只读源：`official-characters`（`Cookieboty/nomi-characters`）与 `official-themes`（`Cookieboty/nomi-themes`），均支持启用/禁用、不可删除。向 `PluginMarketplaceCatalogEntry` 扩展：
+沿用 `internal/core/app/plugins/marketplace.go` 统一联邦市场内核，预置两套官方只读源：`official-characters`（`nomi-agents/nomi-characters`）与 `official-themes`（`nomi-agents/nomi-themes`），均支持启用/禁用、不可删除。向 `PluginMarketplaceCatalogEntry` 扩展：
 
 - `kind`：`'character' | 'character-template' | 'theme' | 'theme-template' | 'workbench' | 'agent'`；
 - `themeBase?: 'light' | 'dark' | 'adaptive'`（标明主题明暗极性）；
@@ -104,7 +104,7 @@ com.nomi.theme.aurora-glass.nomiplugin (zip)
 
 统一市场视图分类筛选：**`全部` / `桌面角色` / `角色模板` / `主题外观` / `主题模板` / `工作台扩展`**。
 
-### 4.2 官方首批迁移与示范主题清单（`Cookieboty/nomi-themes`）
+### 4.2 官方首批迁移与示范主题清单（`nomi-agents/nomi-themes`）
 
 - **3 款原内置精选色板主题**（精确迁移原 `tokens.css` 60 项令牌）：
   - `com.nomi.theme.charcoal`（温润炭黑，深色）

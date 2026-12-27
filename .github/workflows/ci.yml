@@ -85,10 +85,6 @@ jobs:
           pnpm character:check
           node scripts/character/check.mjs examples/static-demo.pack
 
-      - name: Plugin catalog contract
-        if: matrix.os == 'ubuntu-latest'
-        run: pnpm plugins:check
-
       - name: Frontend architecture check (file budgets and registered exceptions)
         if: matrix.os == 'ubuntu-latest'
         run: pnpm check:frontend

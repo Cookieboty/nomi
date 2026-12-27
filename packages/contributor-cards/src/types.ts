@@ -1,5 +1,5 @@
-/** Cookieboty/nomi-ai（GitHub 上的规范名；与 Cookieboty/nomi 是同一仓库） */
-export const CARD_REPO = 'Cookieboty/nomi-ai';
+/** nomi-agents/nomi（GitHub 规范仓库名；历史快照仍兼容 Cookieboty/nomi 与 Cookieboty/nomi-ai） */
+export const CARD_REPO = 'nomi-agents/nomi';
 
 /** 卡面口号，不得改写（docs/BRAND.md） */
 export const CARD_SLOGAN = '让每一种 AI 能力，都为你所用。';

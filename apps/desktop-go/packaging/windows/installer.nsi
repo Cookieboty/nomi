@@ -17,7 +17,7 @@ SetCompressor /SOLID lzma
 !define PRODUCT "Nomi"
 !define EXE "Nomi.exe"
 !define UNINST "Uninstall Nomi.exe"
-!define PUBLISHER "Cookieboty"
+!define PUBLISHER "Nomi Agents"
 !define UNKEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\${APP_GUID}"
 
 Name "${PRODUCT}"

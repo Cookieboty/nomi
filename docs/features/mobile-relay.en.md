@@ -10,7 +10,7 @@ Both devices make outbound connections. If direct access fails, the relay forwar
 
 **Skip compilation if you already have the bundle.** Check the server with `uname -m`. The examples target `x86_64`. For `aarch64`, replace `amd64` with `arm64` throughout.
 
-To build from source, run the [build script](../../apps/desktop-go/cmd/mobilecp-relay/deploy/build.sh) from the [repository root](https://github.com/Cookieboty/nomi) on a Mac or Linux computer with [Go](../../apps/desktop-go/go.mod) and tar. It cross-compiles only the relay.
+To build from source, run the [build script](../../apps/desktop-go/cmd/mobilecp-relay/deploy/build.sh) from the [repository root](https://github.com/nomi-agents/nomi) on a Mac or Linux computer with [Go](../../apps/desktop-go/go.mod) and tar. It cross-compiles only the relay.
 
 ```bash
 sh apps/desktop-go/cmd/mobilecp-relay/deploy/build.sh amd64

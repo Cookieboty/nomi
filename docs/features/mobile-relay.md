@@ -10,7 +10,7 @@
 
 **已有部署包可以跳过编译。** 先在服务器用 `uname -m` 查看架构。下文以 `x86_64` 为例，若为 `aarch64`，把命令中的 `amd64` 换成 `arm64`。
 
-需要打包时，在有 [Go](../../apps/desktop-go/go.mod) 和 tar 的本地电脑上，从 [Nomi 源码](https://github.com/Cookieboty/nomi)根目录运行[构建脚本](../../apps/desktop-go/cmd/mobilecp-relay/deploy/build.sh)。它只编译中继，支持在 macOS 或 Linux 上交叉编译。
+需要打包时，在有 [Go](../../apps/desktop-go/go.mod) 和 tar 的本地电脑上，从 [Nomi 源码](https://github.com/nomi-agents/nomi)根目录运行[构建脚本](../../apps/desktop-go/cmd/mobilecp-relay/deploy/build.sh)。它只编译中继，支持在 macOS 或 Linux 上交叉编译。
 
 ```bash
 sh apps/desktop-go/cmd/mobilecp-relay/deploy/build.sh amd64

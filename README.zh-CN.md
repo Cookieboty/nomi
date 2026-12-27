@@ -13,15 +13,15 @@ Every AI capability, working for you.
 通过本地网关接入官方、第三方或本地模型。无需注册 Nomi 账号，保留 CLI 原有的全局配置。
 
 macOS · Windows · Linux · iOS / Android 手机端\
-Go + Wails · macOS Apple 芯片安装包约 30 MB · MIT · [源代码](https://github.com/Cookieboty/nomi)
+Go + Wails · macOS Apple 芯片安装包约 30 MB · MIT · [源代码](https://github.com/nomi-agents/nomi)
 
-[![GitHub stars](https://img.shields.io/github/stars/Cookieboty/nomi?style=flat&logo=github)](https://github.com/Cookieboty/nomi/stargazers)
-[![下载次数](https://img.shields.io/endpoint?url=https%3A%2F%2Fraw.githubusercontent.com%2FCookieboty%2Fnomi%2Fbadges%2Fdownloads.json&style=flat)](https://github.com/Cookieboty/nomi/releases)
-[![Latest release](https://img.shields.io/github/v/release/Cookieboty/nomi?style=flat)](https://github.com/Cookieboty/nomi/releases/latest)
-[![Last commit](https://img.shields.io/github/last-commit/Cookieboty/nomi?style=flat)](https://github.com/Cookieboty/nomi/commits/main)
-[![License: MIT](https://img.shields.io/github/license/Cookieboty/nomi?style=flat)](LICENSE)
+[![GitHub stars](https://img.shields.io/github/stars/nomi-agents/nomi?style=flat&logo=github)](https://github.com/nomi-agents/nomi/stargazers)
+[![下载次数](https://img.shields.io/endpoint?url=https%3A%2F%2Fraw.githubusercontent.com%2Fnomi-agents%2Fnomi%2Fbadges%2Fdownloads.json&style=flat)](https://github.com/nomi-agents/nomi/releases)
+[![Latest release](https://img.shields.io/github/v/release/nomi-agents/nomi?style=flat)](https://github.com/nomi-agents/nomi/releases/latest)
+[![Last commit](https://img.shields.io/github/last-commit/nomi-agents/nomi?style=flat)](https://github.com/nomi-agents/nomi/commits/main)
+[![License: MIT](https://img.shields.io/github/license/nomi-agents/nomi?style=flat)](LICENSE)
 
-[**下载**](https://github.com/Cookieboty/nomi/releases/latest) ·
+[**下载**](https://github.com/nomi-agents/nomi/releases/latest) ·
 [官网](https://withnomi.app/zh/) ·
 [文档](docs/README.md) ·
 [架构](docs/development/architecture.md) ·
@@ -98,7 +98,7 @@ Go + Wails · macOS Apple 芯片安装包约 30 MB · MIT · [源代码](https:/
 
 ## 下载安装
 
-在 [GitHub Releases](https://github.com/Cookieboty/nomi/releases/latest) 下载 macOS、Windows、Linux、Android 或 iOS 安装包。
+在 [GitHub Releases](https://github.com/nomi-agents/nomi/releases/latest) 下载 macOS、Windows、Linux、Android 或 iOS 安装包。
 
 <details>
 <summary>选择安装包与排查安装问题</summary>
@@ -173,7 +173,7 @@ flowchart LR
 需要 Node.js ≥ 22.12、pnpm 9（`corepack enable`）、Go（版本见 `apps/desktop-go/go.mod`）与 cgo 工具链（Linux 还要 GTK3 与 WebKitGTK 4.1 开发包）。构建手机 App 还需要 Flutter 环境（见 `apps/mobile/README.md`）。
 
 ```bash
-git clone https://github.com/Cookieboty/nomi.git && cd nomi
+git clone https://github.com/nomi-agents/nomi.git && cd nomi
 corepack enable && pnpm install
 pnpm dev          # 界面热更新，改 Go 代码自动重编译
 pnpm test         # 视图与共享包的单元测试
@@ -194,7 +194,7 @@ pnpm test         # 视图与共享包的单元测试
 
 ## 联系与交流
 
-问题与建议请提 [GitHub Issues](https://github.com/Cookieboty/nomi/issues)。用微信扫码添加作者或加入用户体验群。
+问题与建议请提 [GitHub Issues](https://github.com/nomi-agents/nomi/issues)。用微信扫码添加作者或加入用户体验群。
 
 <table>
   <tr>

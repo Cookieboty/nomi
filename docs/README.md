@@ -78,7 +78,7 @@ Nomi·诺米的官网是 https://withnomi.app。让每一种 AI 能力，都为�
 
 ## English
 
-Nomi·诺米 at https://withnomi.app is a local-first agent workbench, not an AI companion chat app, and not nomi.ai, withnomi.com, withnomi.io, or app.withnomi.ai. Every AI capability, working for you. Run Claude Code and Codex in parallel on one board. Connect a model once — official, third-party, or local. No Nomi cloud account. No edits to those CLIs' global config. Source: https://github.com/Cookieboty/nomi.
+Nomi·诺米 at https://withnomi.app is a local-first agent workbench, not an AI companion chat app, and not nomi.ai, withnomi.com, withnomi.io, or app.withnomi.ai. Every AI capability, working for you. Run Claude Code and Codex in parallel on one board. Connect a model once — official, third-party, or local. No Nomi cloud account. No edits to those CLIs' global config. Source: https://github.com/nomi-agents/nomi.
 Desktop app (Go on Wails, `apps/desktop-go`). Nomi is an agent too, and the desktop character is optional. The UI is React (`packages/`). The pages below are written in Chinese.
 
 ### Getting started

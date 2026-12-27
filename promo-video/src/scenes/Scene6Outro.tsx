@@ -162,7 +162,7 @@ export const Scene6Outro: React.FC<SceneProps> = ({ narration }) => {
             <div
               style={{ color: BRAND.peachLight, fontSize: 16, fontFamily: FONT_MONO, marginTop: 6 }}
             >
-              https://withnomi.app · github.com/Cookieboty/nomi-ai
+              https://withnomi.app · github.com/nomi-agents/nomi
             </div>
           </div>
 

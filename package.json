@@ -37,8 +37,6 @@
     "character:check": "node scripts/character/check.mjs",
     "character:apply": "node scripts/character/apply.mjs",
     "character:init": "node scripts/character/init.mjs",
-    "plugins:check": "node scripts/plugins/check.mjs",
-    "plugins:seed": "node scripts/plugins/build-catalog.mjs --seed",
     "package": "bash apps/desktop-go/packaging/package.sh"
   },
   "author": "",
@@ -90,7 +88,7 @@
   },
   "repository": {
     "type": "git",
-    "url": "https://github.com/Cookieboty/nomi.git"
+    "url": "https://github.com/nomi-agents/nomi.git"
   },
   "pnpm": {
     "overrides": {

@@ -13,15 +13,15 @@ Let agents in a **swarm** work in isolated Git worktrees and review each other's
 Connect official, third-party, or local models through one gateway. No Nomi account or global CLI configuration changes required.
 
 macOS · Windows · Linux · iOS / Android companion\
-Go + Wails · ~30 MB macOS installer for Apple silicon · MIT · [Source](https://github.com/Cookieboty/nomi)
+Go + Wails · ~30 MB macOS installer for Apple silicon · MIT · [Source](https://github.com/nomi-agents/nomi)
 
-[![GitHub stars](https://img.shields.io/github/stars/Cookieboty/nomi?style=flat&logo=github)](https://github.com/Cookieboty/nomi/stargazers)
-[![Downloads](https://img.shields.io/endpoint?url=https%3A%2F%2Fraw.githubusercontent.com%2FCookieboty%2Fnomi%2Fbadges%2Fdownloads.json&style=flat)](https://github.com/Cookieboty/nomi/releases)
-[![Latest release](https://img.shields.io/github/v/release/Cookieboty/nomi?style=flat)](https://github.com/Cookieboty/nomi/releases/latest)
-[![Last commit](https://img.shields.io/github/last-commit/Cookieboty/nomi?style=flat)](https://github.com/Cookieboty/nomi/commits/main)
-[![License: MIT](https://img.shields.io/github/license/Cookieboty/nomi?style=flat)](LICENSE)
+[![GitHub stars](https://img.shields.io/github/stars/nomi-agents/nomi?style=flat&logo=github)](https://github.com/nomi-agents/nomi/stargazers)
+[![Downloads](https://img.shields.io/endpoint?url=https%3A%2F%2Fraw.githubusercontent.com%2Fnomi-agents%2Fnomi%2Fbadges%2Fdownloads.json&style=flat)](https://github.com/nomi-agents/nomi/releases)
+[![Latest release](https://img.shields.io/github/v/release/nomi-agents/nomi?style=flat)](https://github.com/nomi-agents/nomi/releases/latest)
+[![Last commit](https://img.shields.io/github/last-commit/nomi-agents/nomi?style=flat)](https://github.com/nomi-agents/nomi/commits/main)
+[![License: MIT](https://img.shields.io/github/license/nomi-agents/nomi?style=flat)](LICENSE)
 
-[**Download**](https://github.com/Cookieboty/nomi/releases/latest) ·
+[**Download**](https://github.com/nomi-agents/nomi/releases/latest) ·
 [Website](https://withnomi.app) ·
 [Docs](docs/README.md) ·
 [Architecture](docs/development/architecture.md) ·
@@ -98,7 +98,7 @@ No Nomi account is required. Chats, memory, and knowledge bases stay on your mac
 
 ## Download
 
-Get the latest builds for macOS, Windows, Linux, Android, and iOS from [GitHub Releases](https://github.com/Cookieboty/nomi/releases/latest).
+Get the latest builds for macOS, Windows, Linux, Android, and iOS from [GitHub Releases](https://github.com/nomi-agents/nomi/releases/latest).
 
 <details>
 <summary>Package names, signing requirements, and installation help</summary>
@@ -173,7 +173,7 @@ flowchart LR
 Needs Node.js ≥ 22.12, pnpm 9 (`corepack enable`), Go (see `apps/desktop-go/go.mod`) and a cgo toolchain (plus GTK3 and WebKitGTK 4.1 dev packages on Linux). Building the companion app additionally requires Flutter (`apps/mobile/README.md`).
 
 ```bash
-git clone https://github.com/Cookieboty/nomi.git && cd nomi
+git clone https://github.com/nomi-agents/nomi.git && cd nomi
 corepack enable && pnpm install
 pnpm dev          # hot-reloads the UI, rebuilds on Go changes
 pnpm test         # unit tests for the views and shared packages
@@ -194,7 +194,7 @@ Relays and model platforms can put an "Add to Nomi" button on their own site so 
 
 ## Contact
 
-Questions and ideas go to [GitHub Issues](https://github.com/Cookieboty/nomi/issues). Scan a code in WeChat to reach the authors or join the user group.
+Questions and ideas go to [GitHub Issues](https://github.com/nomi-agents/nomi/issues). Scan a code in WeChat to reach the authors or join the user group.
 
 <table>
   <tr>

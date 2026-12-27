@@ -85,7 +85,7 @@ my-workbench-pack.nomiplugin (zip)
 4. **按需文件监听、有界 Hook 池与前端短路机制**：
    - `filewatch` 由启用的 `file:*` Hook 或 `filewatch` Bot 触发监听需求，无需求时暂停扫描；生命周期异步 Hook 通过 `4-worker / 64-slot` 有界协程池与 `5s` 单次超时隔离执行，WASM Hook 按模块 SHA-256 复用已编译实例。
    - `prompt:beforeBuild` 与 `prompt:afterBuild` 统一接入托管与非托管对话路径：无启用规则时执行 `0-RPC` 本地短路，任意规则返回 `blocked` 时通过 `PromptHookBlockedError` 硬阻断发送。
-   - 统一联邦市场预置官方只读源 `Cookieboty/nomi-characters` 与 `Cookieboty/nomi-themes`（均采用无 `dist/` 冲突、零依赖校验/脚手架与 CI 自动发布的 PR 友好结构）。应用启动时后台异步预拉取目录并缓存至 `userData/plugins/marketplace-cache.json`，首次引导、主题设置、角色设置与工作台插件市场均可直接展示远端列表并就地一键安装；模板同时支持「安装体验」与「下载模板包」，并保留离线内置模板导出兜底。
+   - 统一联邦市场预置官方只读源 `nomi-agents/nomi-characters` 与 `nomi-agents/nomi-themes`（均采用无 `dist/` 冲突、零依赖校验/脚手架与 CI 自动发布的 PR 友好结构）。应用启动时后台异步预拉取目录并缓存至 `userData/plugins/marketplace-cache.json`，首次引导、主题设置、角色设置与工作台插件市场均可直接展示远端列表并就地一键安装；模板同时支持「安装体验」与「下载模板包」，并保留离线内置模板导出兜底。
 
 5. **插件包提交与回滚**：
    - 内核先在独立的 `installed/<id>@<packageRevision>/` 目录准备插件包，其中 `packageRevision` 是内部生成的标识。原子替换 `registry.json` 后才发布新版本和授权状态。注册表写入失败时保留原版本并清理本次候选目录。

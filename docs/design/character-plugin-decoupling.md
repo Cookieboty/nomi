@@ -12,9 +12,9 @@
    - 主仓库 `nomi-ai` 与安装包不再内置官方角色 `Nomi·诺米`、`characters/nomi/`、`rive/nomi-complete/` 或 `nomi-preset.jpg`。
    - 主仓库仅保留角色引擎（`@nomi-ai/avatar-runtime`）、角色契约（`@nomi-ai/character-contract` / `internal/core/companion/charcontract`）以及极小的契约测试夹具 `characters/test-dummy`（不打入安装包）。
    - 产品品牌层（`Nomi` 应用名、`com.cookieboty.nomi`、几何 `N` + 星光 Logo 与应用/托盘图标）继续留在主仓库（见 [BRAND.md](../BRAND.md)）。
-2. **独立官方角色仓库 `Cookieboty/nomi-characters`**：
-   - 官方角色 `com.nomi.character.nomi` 的源码、Rive 工程源文件、语音合成脚本与三套创作者模板独立拆分至 `Cookieboty/nomi-characters` 仓库，通过 GitHub Release `catalog` 发布索引 `catalog.json` 与 `.nomiplugin` / 模板归档包。
-   - 主程序插件市场默认预置官方只读联邦源：`https://github.com/Cookieboty/nomi-characters/releases/download/catalog/catalog.json`（可通过环境变量 `NOMI_CHARACTER_CATALOG_URL` 覆盖）。
+2. **独立官方角色仓库 `nomi-agents/nomi-characters`**：
+   - 官方角色 `com.nomi.character.nomi` 的源码、Rive 工程源文件、语音合成脚本与三套创作者模板独立拆分至 `nomi-agents/nomi-characters` 仓库，通过 GitHub Release `catalog` 发布索引 `catalog.json` 与 `.nomiplugin` / 模板归档包。
+   - 主程序插件市场默认预置官方只读联邦源：`https://github.com/nomi-agents/nomi-characters/releases/download/catalog/catalog.json`（可通过环境变量 `NOMI_CHARACTER_CATALOG_URL` 覆盖）。
 3. **单插件整包自包含（Offline-Ready）**：
    - 官方角色包 `com.nomi.character.nomi.nomiplugin` 同时内嵌静态低功耗立绘（`character/static/character.svg`）、完整 Rive 动画（`character/rive/character.riv`）、中文预录语音（`character/voice/zh/`）以及配套主题背景（`backgrounds/nomi-preset.jpg` + `backgrounds/nomi-preset.json`）。
    - 安装后离线即用；默认低功耗静态模式与 Rive 动画模式共用同一插件包，切换零二次下载；彻底下线旧的独立远程 `.riv` 下载器（`characterassets`）。
@@ -87,9 +87,9 @@ com.nomi.character.nomi.nomiplugin (zip)
 
 应用启动时后台异步预拉取已启用市场源并缓存至 `userData/plugins/marketplace-cache.json`（广播 `plugins.marketplaceCatalogChanged`）。首次引导（Onboarding）与「设置 → 通用 → 桌面角色」可直接展示远端角色列表并支持一键安装启用；模板条目支持「安装体验」与「下载模板包」双路径。
 
-### 4.2 社区 PR 友好仓库规范（`Cookieboty/nomi-characters`）
+### 4.2 社区 PR 友好仓库规范（`nomi-agents/nomi-characters`）
 
-与 `Cookieboty/nomi-themes` 保持同构：仓库内按一目录一插件组织（`plugins/<id>/`、`templates/<id>/`），`.gitignore` 忽略 `dist/` 与 `catalog.json` 以消除多人 PR 合并冲突；提供零依赖脚本 `scripts/{init,validate,pack,build-catalog}.mjs`、中英 `CONTRIBUTING.md`、`PULL_REQUEST_TEMPLATE.md`，以及 `ci.yml`（PR 自动校验）和 `publish-catalog.yml`（合入 `main` 后动态打包并发布至 `catalog` Release）。
+与 `nomi-agents/nomi-themes` 保持同构：仓库内按一目录一插件组织（`plugins/<id>/`、`templates/<id>/`），`.gitignore` 忽略 `dist/` 与 `catalog.json` 以消除多人 PR 合并冲突；提供零依赖脚本 `scripts/{init,validate,pack,build-catalog}.mjs`、中英 `CONTRIBUTING.md`、`PULL_REQUEST_TEMPLATE.md`，以及 `ci.yml`（PR 自动校验）和 `publish-catalog.yml`（合入 `main` 后动态打包并发布至 `catalog` Release）。
 
 ### 4.3 三档创作者模板与离线导出
 

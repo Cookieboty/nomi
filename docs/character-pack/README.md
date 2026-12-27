@@ -1,7 +1,7 @@
 # Character pack（插件化角色包）
 
 自 Zero-Character Core 演进起，主仓库与默认安装包**不再内置**任何桌面角色（默认无角色态）。
-官方角色 `Nomi·诺米` 作为独立仓库 [`Cookieboty/nomi-characters`](https://github.com/Cookieboty/nomi-characters) 中的自包含 `.nomiplugin` 插件发布，用户按需从角色市场安装或从本地导入 `.nomiplugin`。
+官方角色 `Nomi·诺米` 作为独立仓库 [`nomi-agents/nomi-characters`](https://github.com/nomi-agents/nomi-characters) 中的自包含 `.nomiplugin` 插件发布，用户按需从角色市场安装或从本地导入 `.nomiplugin`。
 
 > **架构设计 → [character-plugin-decoupling.md](../design/character-plugin-decoupling.md)**
 > **制作与替换指南 → [REPLACING.md](./REPLACING.md)**

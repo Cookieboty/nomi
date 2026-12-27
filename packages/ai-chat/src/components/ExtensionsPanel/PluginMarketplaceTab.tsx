@@ -39,7 +39,7 @@ import { confirmDialog } from '../ConfirmDialog';
 import styles from './PluginMarketplaceTab.module.css';
 
 const PLUGIN_GUIDE_URL =
-  'https://github.com/Cookieboty/nomi/blob/main/docs/integrations/provider-plugins.md';
+  'https://github.com/nomi-agents/nomi/blob/main/docs/integrations/provider-plugins.md';
 
 function LibraryCard({ query = '' }: { query?: string }) {
   const { plugin, enabled, safeMode } = useLibraryPlugin();

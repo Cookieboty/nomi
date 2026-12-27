@@ -5,7 +5,7 @@ Freeze list for a character pack shipped inside a `.nomiplugin` package (or an o
 
 The main Nomi repository ships **no built-in character** (Zero-Character Core). The official
 character `Nomi·诺米` is distributed as the standalone plugin `com.nomi.character.nomi` from
-`Cookieboty/nomi-characters`.
+`nomi-agents/nomi-characters`.
 
 Plugin authoring and import steps: [`REPLACING.md`](./REPLACING.md).
 Architecture overview: [`../design/character-plugin-decoupling.md`](../design/character-plugin-decoupling.md).

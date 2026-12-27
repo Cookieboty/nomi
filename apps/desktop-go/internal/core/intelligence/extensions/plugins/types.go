@@ -7,8 +7,8 @@ import (
 )
 
 const (
-	// DefaultCatalogURL 是插件市场的远端目录索引地址（GitHub Release `plugins` 预发布）。
-	DefaultCatalogURL = "https://github.com/Cookieboty/nomi/releases/download/plugins/catalog.json"
+	// DefaultCatalogURL 是插件市场的远端目录索引地址（nomi-agents/nomi-plugins Release `catalog`）。
+	DefaultCatalogURL = "https://github.com/nomi-agents/nomi-plugins/releases/download/catalog/catalog.json"
 	// RawGitHubBaseURL 用于按精确 40 位 Commit SHA 拉取外部仓库插件文件。
 	RawGitHubBaseURL = "https://raw.githubusercontent.com"
 

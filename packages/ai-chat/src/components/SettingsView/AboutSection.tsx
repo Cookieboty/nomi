@@ -37,7 +37,7 @@ import {
 
 const ContributorCardsModal = lazy(() => import('./ContributorCardsModal'));
 
-export const REPO_URL = 'https://github.com/Cookieboty/nomi';
+export const REPO_URL = 'https://github.com/nomi-agents/nomi';
 const ISSUES_URL = `${REPO_URL}/issues`;
 const STAR_DISMISS_KEY = 'ai-chat:about:starDismissed';
 

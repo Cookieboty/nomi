@@ -24,7 +24,7 @@ import { findBareChineseName, findCharacterLeaks } from './lib/characterLeak.mjs
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 
-/** 产品品牌模块：本来就该有产品名（官方角色包已移至独立仓库 Cookieboty/nomi-characters） */
+/** 产品品牌模块：本来就该有产品名（官方角色包已移至独立仓库 nomi-agents/nomi-characters） */
 export const OWNERS = ['characters/nomi/', 'packages/types/src/brand.ts'];
 
 /**

@@ -5,9 +5,9 @@ platform: linux
 version: ${VERSION}
 section: utils
 priority: optional
-maintainer: Cookieboty <noreply@github.com>
-vendor: Cookieboty
-homepage: https://github.com/Cookieboty/nomi
+maintainer: Nomi Agents <noreply@github.com>
+vendor: Nomi Agents
+homepage: https://github.com/nomi-agents/nomi
 license: MIT
 description: Nomi desktop AI assistant
 depends:
