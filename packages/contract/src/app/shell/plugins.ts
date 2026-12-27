@@ -101,6 +101,7 @@ export const InstalledPlugin = z.object({
   settings: z.record(z.string(), z.unknown()).optional(),
   runtimeRevision: z.string(),
   marketplaceSourceId: z.string().optional(),
+  installOrigin: z.enum(['marketplace', 'local-import', 'builtin', 'dev']).optional(),
   requiresMarketplaceInstall: z.boolean().optional(),
   installedAt: z.number().int(),
   grantedPermissions: z.array(z.string()).optional(),
@@ -148,6 +149,7 @@ export const PluginMarketplaceSource = z.object({
   url: z.string(),
   enabled: z.boolean(),
   allowLoopback: z.boolean(),
+  builtin: z.boolean().optional(),
   updatedAt: z.number().int(),
 });
 
@@ -162,6 +164,17 @@ export const PluginMarketplaceCatalogEntry = z.object({
   tags: z.array(z.string()).optional(),
   tier: z.string().optional(),
   sourceId: z.string(),
+  kind: z
+    .enum(['character', 'character-template', 'theme', 'theme-template', 'workbench', 'agent'])
+    .optional(),
+  previewUrl: z.string().optional(),
+  characterMode: z.enum(['rive', 'sprite', 'static']).optional(),
+  themeBase: z.enum(['light', 'dark', 'adaptive']).optional(),
+  swatch: z.tuple([z.string(), z.string(), z.string(), z.string()]).optional(),
+  packageBytes: z.number().int().nonnegative().optional(),
+  capabilities: z.array(z.string()).optional(),
+  license: z.string().optional(),
+  templateFormat: z.enum(['nomiplugin', 'starter-zip']).optional(),
 });
 
 export const PluginMarketplaceSourceStatus = z.object({
@@ -179,6 +192,10 @@ export const PluginInstallMarketplaceInput = z.object({
   sourceId: z.string().min(1).max(64),
   pluginId: z.string().min(1).max(64),
   version: z.string().max(32).optional(),
+});
+
+export const ThemeExportTemplateInput = z.object({
+  mode: z.enum(['palette', 'workbench-suite', 'sandboxed-pro']),
 });
 
 export const PluginMountOpenInput = z.object({

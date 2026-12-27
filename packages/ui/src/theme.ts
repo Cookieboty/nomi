@@ -18,8 +18,7 @@ import {
   type ThemeBase,
 } from './customTheme';
 
-export type ThemeId =
-  'light' | 'dark' | 'sunset' | 'obsidian' | 'charcoal' | 'crystal' | 'alabaster';
+export type ThemeId = 'light' | 'dark' | 'obsidian' | 'alabaster';
 /** 自定义主题：`custom:<id>`，定义由主进程（Go 内核）存储并随主题状态一起广播 */
 export type CustomThemePref = `custom:${string}`;
 export type ThemePref = ThemeId | 'system' | 'image' | CustomThemePref;
@@ -47,24 +46,6 @@ export const THEMES: ThemeInfo[] = [
     swatch: ['#09090b', '#111114', '#e6e6eb', '#68a2ff'],
   },
   {
-    id: 'charcoal',
-    name: 'ui.mascot-theme.theme-charcoal',
-    desc: 'ui.mascot-theme.theme-charcoal-desc',
-    swatch: ['#191816', '#23221f', '#eceae4', '#d9875e'],
-  },
-  {
-    id: 'crystal',
-    name: 'ui.mascot-theme.theme-crystal',
-    desc: 'ui.mascot-theme.theme-crystal-desc',
-    swatch: ['#f6f7f9', '#ffffff', '#181a1f', '#2563eb'],
-  },
-  {
-    id: 'sunset',
-    name: 'ui.mascot-theme.sunset-orange-default',
-    desc: 'ui.mascot-theme.warm-cream-with-sunset-orange-the-signature-theme',
-    swatch: ['#fff8f1', '#ffffff', '#3f332d', '#c45425'],
-  },
-  {
     id: 'system',
     name: 'ui.mascot-theme.follow-system',
     desc: 'ui.mascot-theme.follow-system-light-dark',
@@ -85,23 +66,18 @@ const ACCENT_KEY = 'cd.theme.accentTone';
 /** 当前自定义主题的定义缓存（启动时先注入，避免闪一下基底主题） */
 const CUSTOM_KEY = 'cd.theme.custom';
 const STYLE_ID = 'cd-custom-theme';
-const THEME_IDS: ThemeId[] = [
-  'light',
-  'dark',
-  'sunset',
-  'obsidian',
-  'charcoal',
-  'crystal',
-  'alabaster',
-];
+const THEME_IDS: ThemeId[] = ['light', 'dark', 'obsidian', 'alabaster'];
 const ACCENT_TONES: AccentTone[] = ['theme', 'follow-model', 'cobalt', 'iris', 'amber', 'mono'];
-/** 历史与收敛后被合并的旧主题 id，老配置自动迁移到最接近的新精品主题 */
+/** 历史与已迁出至主题市场的主题 id，未安装对应插件时按明暗极性平滑回退 */
 const LEGACY_THEME: Record<string, ThemeId> = {
   paper: 'alabaster',
   cream: 'alabaster',
-  mist: 'crystal',
-  ink: 'charcoal',
+  mist: 'alabaster',
+  crystal: 'alabaster',
+  sunset: 'alabaster',
+  ink: 'obsidian',
   graphite: 'obsidian',
+  charcoal: 'obsidian',
 };
 const MIGRATED_BASE_PREF: Partial<Record<ThemePref, ThemeId>> = {
   light: 'alabaster',
@@ -198,7 +174,7 @@ function paint(): void {
   paintCustom(
     el,
     preview?.def ?? state.custom ?? null,
-    resolved === 'dark' || resolved === 'obsidian' || resolved === 'charcoal' ? 'dark' : 'light',
+    resolved === 'dark' || resolved === 'obsidian' ? 'dark' : 'light',
   );
 }
 

@@ -10,9 +10,8 @@ import type { PaneNavDirection } from '../../utils/terminalSplit';
 function isDarkTheme(): boolean {
   const el = document.documentElement;
   const theme = el.getAttribute('data-theme');
-  if (theme === 'dark' || theme === 'obsidian' || theme === 'charcoal') return true;
-  if (theme === 'light' || theme === 'sunset' || theme === 'crystal' || theme === 'alabaster')
-    return false;
+  if (theme === 'dark' || theme === 'obsidian') return true;
+  if (theme === 'light' || theme === 'alabaster') return false;
   const scheme = getComputedStyle(el).colorScheme;
   return scheme.includes('dark');
 }

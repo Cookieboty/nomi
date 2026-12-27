@@ -99,6 +99,13 @@ export const shellProcedures = {
     output: z.string().nullable(),
     surfaces: CHAT,
   },
+  /** 离线导出三档主题创作模板（palette / workbench-suite / sandboxed-pro） */
+  'theme.exportTemplate': {
+    kind: 'mutation',
+    input: P.ThemeExportTemplateInput,
+    output: z.string().nullable(),
+    surfaces: CHAT_AND_SETTINGS,
+  },
 
   // ---- locale（i18n/LocaleService）----
   'locale.get': { kind: 'query', input: v, output: S.LocaleState },
@@ -857,10 +864,30 @@ export const shellProcedures = {
     output: P.PluginMarketplaceCatalogOutput,
     surfaces: CHAT_AND_SETTINGS,
   },
+  'plugins.refreshMarketplaceCatalog': {
+    kind: 'mutation',
+    input: v,
+    output: P.PluginMarketplaceCatalogOutput,
+    surfaces: CHAT_AND_SETTINGS,
+  },
   'plugins.installFromMarketplace': {
     kind: 'mutation',
     input: P.PluginInstallMarketplaceInput,
     output: P.InstalledPlugin,
+    surfaces: CHAT_AND_SETTINGS,
+    dangerous: true,
+  },
+  'plugins.downloadMarketplaceArchive': {
+    kind: 'mutation',
+    input: P.PluginInstallMarketplaceInput,
+    output: z.string().nullable(),
+    surfaces: CHAT_AND_SETTINGS,
+    dangerous: true,
+  },
+  'plugins.importLocal': {
+    kind: 'mutation',
+    input: v,
+    output: P.InstalledPlugin.nullable(),
     surfaces: CHAT_AND_SETTINGS,
     dangerous: true,
   },
@@ -1085,6 +1112,7 @@ export const shellEvents = {
   /** 手机控制面的状态变了（开关 / 监听 / 配对 / 设备）：整份状态，没有口令 */
   'mobileCp.changed': S.MobileCpState,
   'plugins.changed': z.array(P.InstalledPlugin),
+  'plugins.marketplaceCatalogChanged': P.PluginMarketplaceCatalogOutput,
   'workbench.changed': W.WorkbenchState,
   'customAgents.changed': z.array(A.CustomAgent),
   'extAgents.changed': z.array(A.ExternalAgentDriver),
@@ -1106,6 +1134,7 @@ export const shellEventSurfaces = {
   'sideTerminal.exit': ['chat'],
   'mobileCp.changed': ['chat', 'settings'],
   'plugins.changed': ['chat', 'mascot'],
+  'plugins.marketplaceCatalogChanged': ['chat'],
   'workbench.changed': ['chat', 'mascot'],
   'customAgents.changed': ['chat'],
   'extAgents.changed': ['chat'],

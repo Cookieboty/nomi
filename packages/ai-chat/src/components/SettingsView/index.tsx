@@ -173,13 +173,17 @@ export const SettingsView: React.FC<Props> = ({
                   id="settings-appearance"
                   data-testid="settings-appearance"
                 >
-                  <ThemeSettings onOpenStudio={(studioTab) => go('studio', studioTab)} />
+                  <ThemeSettings
+                    onOpenStudio={(studioTab) => go('studio', studioTab)}
+                    onOpenThemeMarket={() => go('studio', 'plugins')}
+                  />
                   <ConversationFontSizeSettings />
                   <TranscriptViewSettings />
                   <AppIconSettings />
                 </SettingsGroup>
                 <StartupSettings
                   language={<LanguageSettings />}
+                  onOpenCharacterMarket={() => go('studio', 'plugins')}
                   mascotSize={(shown) => (
                     <>
                       <MascotSizeSettings disabled={!shown} />

@@ -11,16 +11,19 @@ import (
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/foundation/utils"
 )
 
-var ThemeIDs = []string{"light", "dark", "sunset", "obsidian", "charcoal", "crystal", "alabaster"}
+var ThemeIDs = []string{"light", "dark", "obsidian", "alabaster"}
 
 const DefaultTheme = "alabaster"
 
 var legacy = map[string]string{
 	"paper":    "alabaster",
 	"cream":    "alabaster",
-	"mist":     "crystal",
-	"ink":      "charcoal",
+	"mist":     "alabaster",
+	"crystal":  "alabaster",
+	"sunset":   "alabaster",
+	"ink":      "obsidian",
 	"graphite": "obsidian",
+	"charcoal": "obsidian",
 }
 
 var migratedBase = map[string]string{
@@ -39,11 +42,12 @@ type Service struct {
 	mu   sync.Mutex
 	file string
 	// dir：自定义主题目录（theme.json 同级的 themes/）；assetDir：背景图（userData/chat/themes，经 chat-asset://themes/ 给视图）
-	dir      string
-	assetDir string
-	customs  map[string]Custom
-	pref     string
-	isDark   func() bool
+	dir          string
+	assetDir     string
+	customs      map[string]Custom
+	pluginThemes map[string]Custom
+	pref         string
+	isDark       func() bool
 	// appearance：原生外观钩子（SetAppearanceHook）
 	appearance func(mode string)
 	emit       func(State)
@@ -53,7 +57,8 @@ func New(file string, isDark func() bool, emit func(State)) *Service {
 	root := filepath.Dir(file)
 	s := &Service{
 		file: file, dir: filepath.Join(root, "themes"), assetDir: filepath.Join(root, "chat", "themes"),
-		pref: DefaultTheme, isDark: isDark, emit: emit,
+		pluginThemes: map[string]Custom{},
+		pref:         DefaultTheme, isDark: isDark, emit: emit,
 	}
 	if isDark == nil {
 		s.isDark = func() bool { return false }
@@ -81,12 +86,15 @@ func New(file string, isDark func() bool, emit func(State)) *Service {
 	return s
 }
 
-// normalize：在 Normalize 之上再要求自定义主题存在
+// normalize：在 Normalize 之上再要求自定义主题（或内存中的插件主题）存在
 func (s *Service) normalize(v any) string {
 	n := Normalize(v)
 	if IsCustomPref(n) {
-		if _, ok := s.customs[n[len(CustomPrefix):]]; !ok {
-			return ""
+		id := n[len(CustomPrefix):]
+		if _, ok := s.customs[id]; !ok {
+			if _, okp := s.pluginThemes[id]; !okp {
+				return ""
+			}
 		}
 	}
 	return n
@@ -112,10 +120,13 @@ func Normalize(v any) string {
 }
 
 // darkThemes = DARK_THEMES
-var darkThemes = map[string]bool{"dark": true, "obsidian": true, "charcoal": true}
+var darkThemes = map[string]bool{"dark": true, "obsidian": true}
 
 // AppearanceFor = appearanceFor：所选主题对应的原生窗口外观；「跟随系统」交还给系统
 func AppearanceFor(pref string) string {
+	if n := Normalize(pref); n != "" {
+		pref = n
+	}
 	if pref == "system" {
 		return "system"
 	}
@@ -149,13 +160,27 @@ func (s *Service) syncAppearance() {
 	s.appearance(mode)
 }
 
-// activeCustom：当前选的自定义主题（调用方持锁）
+// activeCustom：当前选的自定义主题或插件主题（调用方持锁）
 func (s *Service) activeCustom() (Custom, bool) {
 	if !IsCustomPref(s.pref) {
 		return Custom{}, false
 	}
-	c, ok := s.customs[s.pref[len(CustomPrefix):]]
+	id := s.pref[len(CustomPrefix):]
+	if c, ok := s.customs[id]; ok {
+		return c, true
+	}
+	c, ok := s.pluginThemes[id]
 	return c, ok
+}
+
+// ActivePluginID returns the plugin ID owning the currently active theme, or "" for core/user themes.
+func (s *Service) ActivePluginID() string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if c, ok := s.activeCustom(); ok {
+		return c.PluginID
+	}
+	return ""
 }
 
 func Resolve(pref string, dark bool) string {

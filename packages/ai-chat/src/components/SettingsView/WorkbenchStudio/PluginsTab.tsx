@@ -1,10 +1,14 @@
-import { t, useLocale } from '@nomi-ai/ui';
+import { Badge, Button, Icon, SettingsGroup, t, useLocale } from '@nomi-ai/ui';
+import { IconDownload, IconFolderOpen } from '@tabler/icons-react';
 import React, { useMemo, useState, useSyncExternalStore } from 'react';
 
 import { LIBRARY_ID } from '../../../contexts/ArtifactLibrary';
 import {
+  exportCharacterTemplate,
+  exportThemeTemplate,
   getInstalledPlugins,
   grantPlugin,
+  importLocalPlugin,
   reloadPlugin,
   setPluginEnabled,
   subscribePlugins,
@@ -61,6 +65,8 @@ export const PluginsTab: React.FC<Props> = ({ wb, go }) => {
   const plugins = useSyncExternalStore(subscribePlugins, getInstalledPlugins);
   const locale = useLocale();
   const [errorMsg, setErrorMsg] = useState('');
+  const [statusMsg, setStatusMsg] = useState('');
+  const [busyAction, setBusyAction] = useState(false);
 
   const installed = useMemo(() => new Map(plugins.map((p) => [p.id, p])), [plugins]);
 
@@ -114,9 +120,78 @@ export const PluginsTab: React.FC<Props> = ({ wb, go }) => {
     if (ok) await uninstallPlugin(p.id);
   };
 
+  const handleImportLocal = async () => {
+    setErrorMsg('');
+    setStatusMsg('');
+    setBusyAction(true);
+    try {
+      const p = await importLocalPlugin();
+      if (p) {
+        setStatusMsg(
+          p.enabled
+            ? t('ui.chat-settings.plugin-market-active', p.id, p.manifest.version)
+            : t('ui.chat-settings.plugin-market-inactive', p.id, p.manifest.version),
+        );
+      }
+    } catch (e) {
+      setErrorMsg(formatPluginError(e));
+    } finally {
+      setBusyAction(false);
+    }
+  };
+
+  const handleExportTemplate = async (mode: 'static' | 'sprite' | 'rive') => {
+    setErrorMsg('');
+    setStatusMsg('');
+    setBusyAction(true);
+    try {
+      const saved = await exportCharacterTemplate(mode);
+      if (saved) setStatusMsg(t('ui.chat-settings.character-template-exported', saved));
+    } catch (e) {
+      setErrorMsg(formatPluginError(e));
+    } finally {
+      setBusyAction(false);
+    }
+  };
+
+  const handleExportThemeTemplate = async (
+    mode: 'palette' | 'workbench-suite' | 'sandboxed-pro',
+  ) => {
+    setErrorMsg('');
+    setStatusMsg('');
+    setBusyAction(true);
+    try {
+      const saved = await exportThemeTemplate(mode);
+      if (saved) setStatusMsg(t('ui.chat-settings.theme-template-exported', saved));
+    } catch (e) {
+      setErrorMsg(formatPluginError(e));
+    } finally {
+      setBusyAction(false);
+    }
+  };
+
   return (
     <div className={styles.cardList}>
       {errorMsg ? <p className={styles.errorText}>{errorMsg}</p> : null}
+      {statusMsg ? (
+        <p role="status" className={styles.cardSub}>
+          {statusMsg}
+        </p>
+      ) : null}
+
+      <div className={styles.toolbar}>
+        <span className={styles.cardSub}>{t('ui.chat-settings.plugin-local-import-hint')}</span>
+        <Button
+          size="sm"
+          variant="secondary"
+          disabled={busyAction}
+          data-testid="plugins-import-local"
+          onClick={() => void handleImportLocal()}
+        >
+          <Icon icon={IconFolderOpen} size={14} />
+          {t('ui.chat-settings.plugin-import-local')}
+        </Button>
+      </div>
 
       {plugins
         .filter((p) => !p.builtin || p.id !== LIBRARY_ID)
@@ -139,6 +214,101 @@ export const PluginsTab: React.FC<Props> = ({ wb, go }) => {
         formatError={formatPluginError}
         go={go}
       />
+
+      <SettingsGroup
+        title={t('ui.chat-settings.character-templates-title')}
+        description={t('ui.chat-settings.character-templates-desc')}
+      >
+        {(
+          [
+            {
+              mode: 'static',
+              titleKey: 'ui.chat-settings.character-template-static-title',
+              descKey: 'ui.chat-settings.character-template-static-desc',
+            },
+            {
+              mode: 'sprite',
+              titleKey: 'ui.chat-settings.character-template-sprite-title',
+              descKey: 'ui.chat-settings.character-template-sprite-desc',
+            },
+            {
+              mode: 'rive',
+              titleKey: 'ui.chat-settings.character-template-rive-title',
+              descKey: 'ui.chat-settings.character-template-rive-desc',
+            },
+          ] as const
+        ).map(({ mode, titleKey, descKey }) => (
+          <div key={mode} className={styles.card}>
+            <div className={styles.cardHeader}>
+              <div>
+                <div className={styles.cardTitle}>
+                  <span>{t(titleKey)}</span>
+                  <Badge tone="neutral">{mode}</Badge>
+                </div>
+                <div className={styles.cardSub}>{t(descKey)}</div>
+              </div>
+              <Button
+                size="sm"
+                variant="secondary"
+                disabled={busyAction}
+                data-testid={`character-template-export-${mode}`}
+                onClick={() => void handleExportTemplate(mode)}
+              >
+                <Icon icon={IconDownload} size={14} />
+                {t('ui.chat-settings.character-template-export-btn')}
+              </Button>
+            </div>
+          </div>
+        ))}
+      </SettingsGroup>
+
+      <SettingsGroup
+        title={t('ui.chat-settings.theme-templates-title')}
+        description={t('ui.chat-settings.theme-templates-desc')}
+      >
+        {(
+          [
+            {
+              mode: 'palette',
+              titleKey: 'ui.chat-settings.theme-template-palette-title',
+              descKey: 'ui.chat-settings.theme-template-palette-desc',
+            },
+            {
+              mode: 'workbench-suite',
+              titleKey: 'ui.chat-settings.theme-template-suite-title',
+              descKey: 'ui.chat-settings.theme-template-suite-desc',
+            },
+            {
+              mode: 'sandboxed-pro',
+              titleKey: 'ui.chat-settings.theme-template-pro-title',
+              descKey: 'ui.chat-settings.theme-template-pro-desc',
+            },
+          ] as const
+        ).map(({ mode, titleKey, descKey }) => (
+          <div key={mode} className={styles.card}>
+            <div className={styles.cardHeader}>
+              <div>
+                <div className={styles.cardTitle}>
+                  <span>{t(titleKey)}</span>
+                  <Badge tone="neutral">{mode}</Badge>
+                </div>
+                <div className={styles.cardSub}>{t(descKey)}</div>
+              </div>
+              <Button
+                size="sm"
+                variant="secondary"
+                disabled={busyAction}
+                data-testid={`theme-template-export-${mode}`}
+                onClick={() => void handleExportThemeTemplate(mode)}
+              >
+                <Icon icon={IconDownload} size={14} />
+                {t('ui.chat-settings.character-template-export-btn')}
+              </Button>
+            </div>
+          </div>
+        ))}
+      </SettingsGroup>
+
       <PluginExportGroup wb={wb} onError={setErrorMsg} formatError={formatPluginError} />
     </div>
   );

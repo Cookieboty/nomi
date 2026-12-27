@@ -1,4 +1,3 @@
-import { repoPath } from '@nomi-ai/repo-paths';
 import type * as UiModule from '@nomi-ai/ui';
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 
@@ -57,6 +56,16 @@ beforeEach(() => {
   h.muted = false;
   promptVoice = true;
   h.play.mockClear();
+  installMascotHost({
+    'tts.promptVoice': () => promptVoice,
+    'character.getActivePack': () =>
+      packSnapshot({
+        source: 'plugin',
+        id: 'nomi',
+        mode: 'rive',
+        voiceBaseUrl: './character/voice/zh/',
+      }),
+  });
   vi.stubGlobal(
     'fetch',
     vi.fn(async () => ({ ok: true, json: async () => manifest })),
@@ -65,6 +74,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  resetMascotHost();
   vi.unstubAllGlobals();
 });
 
@@ -129,49 +139,8 @@ describe('promptClips', () => {
   });
 });
 
-describe('bundled manifest', () => {
-  it('has a file for every clip and covers the variable-line hints', async () => {
-    const fs = await import('node:fs');
-    const path = await import('node:path');
-    const dir = repoPath('characters/nomi/voice/zh');
-    const m = JSON.parse(fs.readFileSync(path.join(dir, 'manifest.json'), 'utf8')) as {
-      voice: string;
-      idSchema?: string;
-      clips: Array<{ id?: string; key: string; i18nKey?: string; file: string }>;
-    };
-    expect(m.voice).toBe('zh-CN-XiaoyiNeural');
-    expect(m.idSchema).toBe('stable-v1');
-    for (const c of m.clips) expect(fs.existsSync(path.join(dir, c.file))).toBe(true);
-    const ids = new Set(m.clips.map((c) => c.id || c.key));
-    for (const k of Object.values(CLIP_HINTS)) expect(ids.has(k)).toBe(true);
-    const i18n = new Set(m.clips.map((c) => c.i18nKey).filter(Boolean));
-    expect(i18n.has('ui.voice-mascot.canvas-not-found-can-t-take-a-screenshot')).toBe(true);
-  });
-});
-
-describe('legacyClipIds rename mapping', () => {
-  it('maps every legacy i18n key to a stable id present in the bundled manifest', async () => {
-    const fs = await import('node:fs');
-    const path = await import('node:path');
-    const legacy = JSON.parse(
-      fs.readFileSync(path.resolve(__dirname, '../../src/mascot/voice/legacyClipIds.json'), 'utf8'),
-    ) as { byLegacyKey: Record<string, string> };
-    const dir = repoPath('characters/nomi/voice/zh');
-    const m = JSON.parse(fs.readFileSync(path.join(dir, 'manifest.json'), 'utf8')) as {
-      clips: Array<{ id?: string; key: string }>;
-    };
-    const ids = new Set(m.clips.map((c) => c.id || c.key));
-    const missing: string[] = [];
-    for (const [legacyKey, id] of Object.entries(legacy.byLegacyKey)) {
-      if (!ids.has(id)) missing.push(`${legacyKey} → ${id}`);
-    }
-    expect(missing).toEqual([]);
-    expect(Object.keys(legacy.byLegacyKey).length).toBeGreaterThan(50);
-  });
-});
-
 describe('Scheme B overlay voice', () => {
-  it('loads the overlay manifest and plays for the built-in model slot', async () => {
+  it('loads the overlay manifest and plays for the active overlay model', async () => {
     const fetchMock = vi.fn(async () => ({ ok: true, json: async () => manifest }));
     vi.stubGlobal('fetch', fetchMock);
     vi.stubGlobal('window', {});
@@ -179,16 +148,15 @@ describe('Scheme B overlay voice', () => {
       'tts.promptVoice': () => true,
       'character.getActivePack': () =>
         packSnapshot({
-          source: 'userData',
+          source: 'plugin',
           id: 'alt',
           mode: 'static',
           voiceBaseUrl: 'character-pack://pack/voice/zh/',
         }),
     });
     onTestFinished(resetMascotHost);
-    const r = await playPromptClip('ui.cli-monitor.okay', { modelName: 'nomi' });
+    const r = await playPromptClip('ui.cli-monitor.okay', { modelName: 'alt' });
     expect(r).toBe('played');
-    // Manifest fetch waits for the overlay, so index and clip share the overlay base.
     expect(fetchMock).toHaveBeenCalledWith('character-pack://pack/voice/zh/manifest.json');
     expect(h.play.mock.calls[0][0]).toBe('character-pack://pack/voice/zh/ack-okay.mp3');
   });

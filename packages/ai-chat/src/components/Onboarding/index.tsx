@@ -24,6 +24,7 @@ import {
   SegmentedControl,
   THEMES,
   currentTheme,
+  customThemePref,
   getLocale,
   getLocalePref,
   setLocalePref,
@@ -56,10 +57,28 @@ import {
   IconSparkles as Sparkles,
   type TablerIcon as IconGlyph,
 } from '@tabler/icons-react';
-import React, { useCallback, useEffect, useRef, useState, type CSSProperties } from 'react';
+import React, {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+  type CSSProperties,
+} from 'react';
 
 import { useNomiModelStatus } from '../../hooks/useNomiModelStatus';
-import { characterName, useCharacterName } from '../../services/characterName';
+import { characterName, useCharacterName, useHasCharacter } from '../../services/characterName';
+import { listCustomThemes } from '../../services/customThemes';
+import {
+  ensureMarketplaceCatalog,
+  getInstalledPlugins,
+  getMarketplaceCatalog,
+  installFromMarketplace,
+  subscribeMarketplaceCatalog,
+  subscribePlugins,
+  type PluginMarketplaceCatalogEntry,
+} from '../../services/plugins';
 import { startupClient, type StartupView } from '../../services/startupClient';
 import { requestOpenFleet } from '../../services/workbenchNav';
 import { isImeComposing } from '../../utils/keyboard';
@@ -292,6 +311,7 @@ export const Onboarding: React.FC<{ onDone: (skipped: boolean) => void }> = ({ o
   const step = STEPS[i]!;
   // 角色名到达 / 变化时重新渲染（标题与桌面角色台词里有它）
   useCharacterName();
+  const hasCharacter = useHasCharacter();
   const model = useNomiModelStatus();
   const modelReady = model === 'ready';
   const [lang, setLang] = useState<LocalePref>(getLocalePref);
@@ -307,6 +327,53 @@ export const Onboarding: React.FC<{ onDone: (skipped: boolean) => void }> = ({ o
   const cli = useCliInstall(setCliError, { layer: 'top' });
   // 启动方式：默认打开工作台，桌面角色关着。点选即写入设置。
   const [startup, setStartup] = useState<StartupView>('main');
+  const catalog = useSyncExternalStore(subscribeMarketplaceCatalog, getMarketplaceCatalog);
+  const installedPlugins = useSyncExternalStore(subscribePlugins, getInstalledPlugins);
+  const [installingMarketId, setInstallingMarketId] = useState<string | null>(null);
+  useEffect(() => {
+    void ensureMarketplaceCatalog(false);
+  }, []);
+  const installedIds = useMemo(
+    () => new Set(installedPlugins.map((p) => p.id)),
+    [installedPlugins],
+  );
+  const remoteThemes = useMemo(
+    () => catalog.entries.filter((e) => e.kind === 'theme' && !installedIds.has(e.id)),
+    [catalog.entries, installedIds],
+  );
+  const remoteCharacters = useMemo(
+    () => catalog.entries.filter((e) => e.kind === 'character' && !installedIds.has(e.id)),
+    [catalog.entries, installedIds],
+  );
+  const installRemoteTheme = async (entry: PluginMarketplaceCatalogEntry) => {
+    if (installingMarketId) return;
+    setInstallingMarketId(entry.id);
+    try {
+      await installFromMarketplace(entry.sourceId, entry.id, entry.version);
+      const list = await listCustomThemes().catch(() => []);
+      const created = list.find((c) => c.pluginId === entry.id);
+      if (created) {
+        const pref = customThemePref(created.id);
+        setThemeSel(pref);
+        await setTheme(pref);
+      }
+    } catch {
+      /* user can retry from settings */
+    } finally {
+      setInstallingMarketId(null);
+    }
+  };
+  const installRemoteCharacter = async (entry: PluginMarketplaceCatalogEntry) => {
+    if (installingMarketId) return;
+    setInstallingMarketId(entry.id);
+    try {
+      await installFromMarketplace(entry.sourceId, entry.id, entry.version);
+    } catch {
+      /* user can retry from settings */
+    } finally {
+      setInstallingMarketId(null);
+    }
+  };
   /** 「关于我」里引导那一段中认不出的行（手改的、换语言前写的）：重写时原样保留 */
   const keepLines = useRef<string[]>([]);
   const loaded = useRef<Promise<void> | null>(null);
@@ -496,20 +563,13 @@ export const Onboarding: React.FC<{ onDone: (skipped: boolean) => void }> = ({ o
     switch (step) {
       case 'welcome': {
         // 第一排：跟随系统、浅色、深色；第二排：亮色主题；第三排：暗色主题
-        const order: readonly ThemePref[] = [
-          'system',
-          'alabaster',
-          'obsidian',
-          'charcoal',
-          'crystal',
-          'sunset',
-          'image',
-        ];
+        const order: readonly ThemePref[] = ['system', 'alabaster', 'obsidian', 'image'];
         const themes = [...THEMES].sort((a, b) => {
           const ia = order.indexOf(a.id);
           const ib = order.indexOf(b.id);
           return (ia === -1 ? order.length : ia) - (ib === -1 ? order.length : ib);
         });
+        const curLang = getLocale();
         return (
           <>
             <Group title={t('ui.voice-mascot.language')}>
@@ -549,6 +609,35 @@ export const Onboarding: React.FC<{ onDone: (skipped: boolean) => void }> = ({ o
                     }}
                   />
                 ))}
+                {remoteThemes.map((entry, idx) => {
+                  const title =
+                    entry.name[curLang.startsWith('zh') ? 'zh' : 'en'] ||
+                    entry.name.en ||
+                    entry.name.zh ||
+                    entry.id;
+                  const sw: [string, string, string, string] = entry.swatch ?? [
+                    entry.themeBase === 'dark' ? '#141414' : '#faf9f6',
+                    entry.themeBase === 'dark' ? '#1f1f1f' : '#ffffff',
+                    entry.themeBase === 'dark' ? '#f2f2f2' : '#211d19',
+                    '#2563eb',
+                  ];
+                  return (
+                    <ThemeChoice
+                      key={`remote-${entry.id}`}
+                      className={styles.themeChoice}
+                      style={stagger(themes.length + idx)}
+                      selected={false}
+                      testId={`onb-theme-remote-${entry.id}`}
+                      label={
+                        installingMarketId === entry.id
+                          ? t('ui.foundation.getting-started-installing')
+                          : title
+                      }
+                      preview={<ThemeMiniature swatch={sw} />}
+                      onPick={() => void installRemoteTheme(entry)}
+                    />
+                  );
+                })}
               </div>
               {theme === 'image' && (
                 <div className={styles.revealPanel}>
@@ -752,39 +841,76 @@ export const Onboarding: React.FC<{ onDone: (skipped: boolean) => void }> = ({ o
                 })}
               </div>
             </Group>
-            <Group title={t('ui.mascot-theme.startup-mode')} id="onb-startup-label">
-              <div
-                className={`${styles.options} ${styles.optionsPair}`}
-                role="radiogroup"
-                aria-labelledby="onb-startup-label"
-              >
-                {STARTUPS.map((x, idx) => (
-                  <OptionCard
-                    key={x.id}
-                    compact
-                    hideCheck
-                    role="radio"
-                    index={idx}
-                    on={startup === x.id}
-                    testId={`onb-startup-${x.id}`}
-                    title={x.label()}
-                    hint={x.hint()}
-                    icon={
-                      <Icon icon={x.id === 'main' ? LayoutPanelLeft : BotMessageSquare} size={16} />
-                    }
-                    onClick={() => {
-                      const prev = startup;
-                      setStartup(x.id);
-                      void startupClient.set(x.id).then(async (saved) => {
-                        const view = saved ?? prev;
-                        setStartup(view);
-                        if (view === 'main') await startupClient.setShowMascot(false);
-                      });
-                    }}
-                  />
-                ))}
-              </div>
-            </Group>
+            {!hasCharacter && remoteCharacters.length > 0 && (
+              <Group title={t('ui.mascot-theme.the-mascot')} id="onb-character-market-label">
+                <ul className={styles.list}>
+                  {remoteCharacters.map((entry, idx) => {
+                    const langKey = getLocale().startsWith('zh') ? 'zh' : 'en';
+                    const title = entry.name[langKey] || entry.name.en || entry.name.zh || entry.id;
+                    return (
+                      <li
+                        key={entry.id}
+                        className={styles.listRow}
+                        style={stagger(idx)}
+                        data-testid={`onb-character-remote-${entry.id}`}
+                        onPointerMove={trackSpotlight}
+                      >
+                        <span className={styles.listName}>{title}</span>
+                        <Button
+                          size="sm"
+                          variant="secondary"
+                          disabled={!!installingMarketId}
+                          data-testid={`onb-character-install-${entry.id}`}
+                          onClick={() => void installRemoteCharacter(entry)}
+                        >
+                          {installingMarketId === entry.id
+                            ? t('ui.foundation.getting-started-installing')
+                            : t('ui.chat-settings.plugin-market-install')}
+                        </Button>
+                      </li>
+                    );
+                  })}
+                </ul>
+              </Group>
+            )}
+            {hasCharacter && (
+              <Group title={t('ui.mascot-theme.startup-mode')} id="onb-startup-label">
+                <div
+                  className={`${styles.options} ${styles.optionsPair}`}
+                  role="radiogroup"
+                  aria-labelledby="onb-startup-label"
+                >
+                  {STARTUPS.map((x, idx) => (
+                    <OptionCard
+                      key={x.id}
+                      compact
+                      hideCheck
+                      role="radio"
+                      index={idx}
+                      on={startup === x.id}
+                      testId={`onb-startup-${x.id}`}
+                      title={x.label()}
+                      hint={x.hint()}
+                      icon={
+                        <Icon
+                          icon={x.id === 'main' ? LayoutPanelLeft : BotMessageSquare}
+                          size={16}
+                        />
+                      }
+                      onClick={() => {
+                        const prev = startup;
+                        setStartup(x.id);
+                        void startupClient.set(x.id).then(async (saved) => {
+                          const view = saved ?? prev;
+                          setStartup(view);
+                          if (view === 'main') await startupClient.setShowMascot(false);
+                        });
+                      }}
+                    />
+                  ))}
+                </div>
+              </Group>
+            )}
             <div className={styles.personaEcho} aria-hidden onPointerMove={trackSpotlight}>
               <EndpointIcon backend="nomi" size={18} decorative className={styles.echoLogo} />
               <div className={styles.echoTags}>

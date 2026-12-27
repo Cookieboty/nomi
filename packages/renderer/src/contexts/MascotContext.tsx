@@ -10,6 +10,13 @@ import type { ReactNode } from 'react';
 
 import { lipSyncStore } from '@/ai/lipSyncStore';
 import { clearSelectedModel, loadCatalog, pickModel, type MascotModel } from '@/mascot/catalog';
+import {
+  getCharacterId,
+  getCharacterMode,
+  getOverlay,
+  hasActiveCharacter,
+  subscribeCharacterPackOverlay,
+} from '@/mascot/characterConfig';
 import { setActiveCharacter } from '@/mascot/characterVoice';
 
 export interface MascotConfig {
@@ -169,13 +176,40 @@ export const MascotProvider: React.FC<{ children: ReactNode; config: MascotConfi
 
   useEffect(() => {
     let alive = true;
-    // 旧版本可能记着商店 / 导入的角色：已不再支持，清掉，始终用 Nomi
     clearSelectedModel();
+    let bundledModels: MascotModel[] = [];
+    const syncModels = () => {
+      if (!alive) return;
+      const overlay = getOverlay();
+      if (overlay && overlay.source !== 'none' && overlay.id) {
+        const synthesized: MascotModel = {
+          name: overlay.id,
+          displayName: overlay.displayName?.zh || overlay.displayName?.en || overlay.id,
+          path: overlay.spriteManifestUrl || './character/manifest.json',
+          author: '',
+          license: 'MIT',
+          source: overlay.source,
+          tags: [overlay.mode || getCharacterMode()],
+        };
+        rawDispatch({ type: 'SET_MODEL_LIST', payload: [synthesized] });
+        return;
+      }
+      if (!hasActiveCharacter()) {
+        rawDispatch({ type: 'SET_MODEL_LIST', payload: [] });
+        return;
+      }
+      const id = getCharacterId();
+      const matched = bundledModels.find((m) => m.name === id);
+      rawDispatch({ type: 'SET_MODEL_LIST', payload: matched ? [matched] : bundledModels });
+    };
+    const offPack = subscribeCharacterPackOverlay(syncModels);
     void loadCatalog(fetch).then((models) => {
-      if (alive) rawDispatch({ type: 'SET_MODEL_LIST', payload: models });
+      bundledModels = models;
+      syncModels();
     });
     return () => {
       alive = false;
+      offPack();
       if (timerRef.current) clearTimeout(timerRef.current);
     };
   }, []);

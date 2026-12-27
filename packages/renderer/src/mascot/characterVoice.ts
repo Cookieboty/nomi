@@ -23,14 +23,16 @@ const OVERRIDE_KEY = 'mascot.characterVoice.v1';
  * Built-in softer defaults keyed by the bundled pack id (manifest.defaults). Keyed statically —
  * the Scheme B overlay settles asynchronously; lookups go through isActivePackModel instead.
  */
-const PACK_ID = BUNDLED_PACK.id;
-export const CHARACTER_VOICE_DEFAULTS: Record<string, ModelVoiceConfig> = {
-  [PACK_ID]: {
-    voiceHint: BUNDLED_PACK.defaults.voiceHint || 'xiaoxiao',
-    rate: BUNDLED_PACK.defaults.voiceRate ?? 0.92,
-    pitch: BUNDLED_PACK.defaults.voicePitch ?? 1.1,
-  },
-};
+const PACK_ID = BUNDLED_PACK?.id ?? '';
+export const CHARACTER_VOICE_DEFAULTS: Record<string, ModelVoiceConfig> = BUNDLED_PACK
+  ? {
+      [PACK_ID]: {
+        voiceHint: BUNDLED_PACK.defaults.voiceHint || 'xiaoxiao',
+        rate: BUNDLED_PACK.defaults.voiceRate ?? 0.92,
+        pitch: BUNDLED_PACK.defaults.voicePitch ?? 1.1,
+      },
+    }
+  : {};
 
 /** fallbacks for user-imported / store models (no bundled defaults besides Nomi) */
 export const SOFT_2D_VOICE: ModelVoiceConfig = { voiceHint: 'xiaoxiao', rate: 0.9, pitch: 1.08 };
@@ -88,7 +90,8 @@ export function defaultsForCharacter(
 ): ModelVoiceConfig {
   if (modelName && CHARACTER_VOICE_DEFAULTS[modelName])
     return { ...CHARACTER_VOICE_DEFAULTS[modelName] };
-  if (isActivePackModel(modelName)) return { ...CHARACTER_VOICE_DEFAULTS[PACK_ID] };
+  if (PACK_ID && isActivePackModel(modelName) && CHARACTER_VOICE_DEFAULTS[PACK_ID])
+    return { ...CHARACTER_VOICE_DEFAULTS[PACK_ID] };
   if (tags?.includes('sprite') || tags?.includes('soft') || tags?.includes('2d'))
     return { ...SOFT_2D_VOICE };
   return { ...GENERIC_VOICE };

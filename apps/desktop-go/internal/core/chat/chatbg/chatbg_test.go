@@ -33,7 +33,7 @@ func TestSanitizeParity(t *testing.T) {
 
 func TestServiceFlow(t *testing.T) {
 	ud := t.TempDir()
-	preset := filepath.Join(ud, "assets", "backgrounds", "nomi-preset.jpg")
+	preset := filepath.Join(ud, "assets", "backgrounds", "default-preset.jpg")
 	_ = os.MkdirAll(filepath.Dir(preset), 0o755)
 	_ = os.WriteFile(preset, []byte("x"), 0o644)
 	var events int

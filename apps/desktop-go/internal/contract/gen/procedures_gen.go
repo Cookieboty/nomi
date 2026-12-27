@@ -13,7 +13,7 @@ type Procedure struct {
 	Surfaces  []string
 }
 
-// 合计 690：mutation 494 / query 192 / stream 4
+// 合计 697：mutation 500 / query 193 / stream 4
 var Procedures = []Procedure{
 	{Name: "agents.scan", Kind: "mutation", Dangerous: false, Surfaces: []string{"chat", "settings"}},
 	{Name: "agents.setSettings", Kind: "mutation", Dangerous: false, Surfaces: []string{"chat", "settings"}},
@@ -92,7 +92,10 @@ var Procedures = []Procedure{
 	{Name: "browserWindow.sync", Kind: "mutation", Dangerous: false, Surfaces: []string{"chat"}},
 	{Name: "character.assets", Kind: "query", Dangerous: false, Surfaces: nil},
 	{Name: "character.ensureAssets", Kind: "mutation", Dangerous: false, Surfaces: nil},
+	{Name: "character.exportTemplate", Kind: "mutation", Dangerous: false, Surfaces: []string{"chat"}},
 	{Name: "character.getActivePack", Kind: "query", Dangerous: false, Surfaces: nil},
+	{Name: "character.list", Kind: "query", Dangerous: false, Surfaces: []string{"chat"}},
+	{Name: "character.select", Kind: "mutation", Dangerous: false, Surfaces: []string{"chat"}},
 	{Name: "chatAssets.import", Kind: "mutation", Dangerous: false, Surfaces: []string{"chat"}},
 	{Name: "chatAssets.list", Kind: "query", Dangerous: false, Surfaces: []string{"chat"}},
 	{Name: "chatAssets.localImage", Kind: "query", Dangerous: false, Surfaces: []string{"chat"}},
@@ -490,14 +493,17 @@ var Procedures = []Procedure{
 	{Name: "persona.systemPrompt", Kind: "query", Dangerous: false, Surfaces: []string{"chat"}},
 	{Name: "plugins.bridgeCall", Kind: "mutation", Dangerous: false, Surfaces: []string{"chat", "settings"}},
 	{Name: "plugins.deleteMarketplaceSource", Kind: "mutation", Dangerous: false, Surfaces: []string{"chat", "settings"}},
+	{Name: "plugins.downloadMarketplaceArchive", Kind: "mutation", Dangerous: true, Surfaces: []string{"chat", "settings"}},
 	{Name: "plugins.exportBundle", Kind: "mutation", Dangerous: false, Surfaces: []string{"chat", "settings"}},
 	{Name: "plugins.grant", Kind: "mutation", Dangerous: true, Surfaces: []string{"chat", "settings"}},
+	{Name: "plugins.importLocal", Kind: "mutation", Dangerous: true, Surfaces: []string{"chat", "settings"}},
 	{Name: "plugins.installFromMarketplace", Kind: "mutation", Dangerous: true, Surfaces: []string{"chat", "settings"}},
 	{Name: "plugins.list", Kind: "query", Dangerous: false, Surfaces: nil},
 	{Name: "plugins.marketplaceCatalog", Kind: "query", Dangerous: false, Surfaces: []string{"chat", "settings"}},
 	{Name: "plugins.marketplaceSources", Kind: "query", Dangerous: false, Surfaces: []string{"chat", "settings"}},
 	{Name: "plugins.mountClose", Kind: "mutation", Dangerous: false, Surfaces: []string{"chat", "settings"}},
 	{Name: "plugins.mountOpen", Kind: "mutation", Dangerous: false, Surfaces: []string{"chat", "settings"}},
+	{Name: "plugins.refreshMarketplaceCatalog", Kind: "mutation", Dangerous: false, Surfaces: []string{"chat", "settings"}},
 	{Name: "plugins.reload", Kind: "mutation", Dangerous: false, Surfaces: []string{"chat", "settings"}},
 	{Name: "plugins.saveLoopbackMarketplaceSource", Kind: "mutation", Dangerous: true, Surfaces: []string{"chat", "settings"}},
 	{Name: "plugins.saveMarketplaceSource", Kind: "mutation", Dangerous: true, Surfaces: []string{"chat", "settings"}},
@@ -629,6 +635,7 @@ var Procedures = []Procedure{
 	{Name: "theme.customPickBackground", Kind: "mutation", Dangerous: false, Surfaces: []string{"chat"}},
 	{Name: "theme.customSave", Kind: "mutation", Dangerous: false, Surfaces: []string{"chat"}},
 	{Name: "theme.customTemplate", Kind: "mutation", Dangerous: false, Surfaces: []string{"chat"}},
+	{Name: "theme.exportTemplate", Kind: "mutation", Dangerous: false, Surfaces: []string{"chat", "settings"}},
 	{Name: "theme.get", Kind: "query", Dangerous: false, Surfaces: nil},
 	{Name: "theme.set", Kind: "mutation", Dangerous: false, Surfaces: nil},
 	{Name: "tts.getConfig", Kind: "query", Dangerous: false, Surfaces: []string{"chat"}},
@@ -734,6 +741,7 @@ var Events = []string{
 	"browserWindow.closed",
 	"browserWindow.loaded",
 	"character.assetsChanged",
+	"character.packChanged",
 	"chatAssets.changed",
 	"chatBg.changed",
 	"chatWindow.detachedChanged",
@@ -794,6 +802,7 @@ var Events = []string{
 	"onboarding.show",
 	"persona.changed",
 	"plugins.changed",
+	"plugins.marketplaceCatalogChanged",
 	"project.changed",
 	"providerLink.changed",
 	"providers.changed",
@@ -829,7 +838,7 @@ var Events = []string{
 }
 
 // Errors 是契约声明的业务错误码
-var Errors = []string{"UNAVAILABLE", "CONVERSATION_MANAGED", "RUNTIME_UNAVAILABLE", "RUNTIME_BUSY", "RUNTIME_STALE", "RUNTIME_REQUEST_TOO_LARGE", "RUNTIME_FAILED", "PROVIDER_LINK_FAILED", "CONVERSATION_NOT_FOUND", "ACCOUNT_NOT_FOUND", "ACCOUNT_IN_USE", "ACCOUNT_UNSUPPORTED", "ACCOUNT_UNKNOWN_LIVE", "ACCOUNT_EXTERNAL_BUSY", "PROJECT_NOT_FOUND", "PROJECT_FOLDER_DENIED", "FLEET_NOT_IDLE", "TERMINAL_CWD_DENIED", "TERMINAL_NOT_FOUND", "FLEET_CLOSE_DENIED", "FLEET_CLOSE_FAILED", "FLEET_CLOSE_UNVERIFIED", "FLEET_NOT_PAUSABLE", "CHECKPOINT_CWD_DENIED", "SWARM_NOT_FOUND", "SWARM_ALREADY_ACTIVE", "SWARM_NO_CLI", "SWARM_MERGE_CONFLICT", "SWARM_PEER_NOT_AUTHORIZED", "KB_DENIED", "KB_EMPTY", "KB_LOCAL_ONLY", "KB_USER_DENIED", "KB_OCR_MISSING", "MEM_BAD_SUMMARY", "MEM_SUMMARIZE_FAILED", "MEM_NOT_FOUND", "MEM_EMPTY", "SCHED_INVALID", "SCHED_NOT_FOUND", "SCHED_BUSY", "SCHED_EMPTY", "TASKS_NOT_FOUND", "TASKS_BAD_TRIGGER", "TASKS_BAD_GRANT", "TASKS_STORAGE_ERROR", "TASKS_IMAGE_UNAVAILABLE", "CONNECTIONS_NOT_FOUND", "CONNECTIONS_NEEDS_LOGIN", "CONNECTIONS_UNAVAILABLE", "CONNECTIONS_BAD_PARAMS", "CONNECTIONS_FAILED", "CONNECTIONS_DUPLICATE", "BOTS_NOT_FOUND", "BOTS_INVALID_DAG", "BOTS_BUDGET_EXCEEDED", "BLACKBOARDS_CONFLICT", "BLACKBOARDS_LEASE_HELD", "CONNECTORS_INVALID", "CHAT_BG_TOO_LARGE", "CHAT_BG_UNSUPPORTED", "ASSET_NOT_FOUND"}
+var Errors = []string{"UNAVAILABLE", "CONVERSATION_MANAGED", "RUNTIME_UNAVAILABLE", "RUNTIME_BUSY", "RUNTIME_STALE", "RUNTIME_REQUEST_TOO_LARGE", "RUNTIME_FAILED", "PROVIDER_LINK_FAILED", "CONVERSATION_NOT_FOUND", "ACCOUNT_NOT_FOUND", "ACCOUNT_IN_USE", "ACCOUNT_UNSUPPORTED", "ACCOUNT_UNKNOWN_LIVE", "ACCOUNT_EXTERNAL_BUSY", "PROJECT_NOT_FOUND", "PROJECT_FOLDER_DENIED", "FLEET_NOT_IDLE", "TERMINAL_CWD_DENIED", "TERMINAL_NOT_FOUND", "FLEET_CLOSE_DENIED", "FLEET_CLOSE_FAILED", "FLEET_CLOSE_UNVERIFIED", "FLEET_NOT_PAUSABLE", "CHECKPOINT_CWD_DENIED", "SWARM_NOT_FOUND", "SWARM_ALREADY_ACTIVE", "SWARM_NO_CLI", "SWARM_MERGE_CONFLICT", "SWARM_PEER_NOT_AUTHORIZED", "KB_DENIED", "KB_EMPTY", "KB_LOCAL_ONLY", "KB_USER_DENIED", "KB_OCR_MISSING", "MEM_BAD_SUMMARY", "MEM_SUMMARIZE_FAILED", "MEM_NOT_FOUND", "MEM_EMPTY", "SCHED_INVALID", "SCHED_NOT_FOUND", "SCHED_BUSY", "SCHED_EMPTY", "TASKS_NOT_FOUND", "TASKS_BAD_TRIGGER", "TASKS_BAD_GRANT", "TASKS_STORAGE_ERROR", "TASKS_IMAGE_UNAVAILABLE", "CONNECTIONS_NOT_FOUND", "CONNECTIONS_NEEDS_LOGIN", "CONNECTIONS_UNAVAILABLE", "CONNECTIONS_BAD_PARAMS", "CONNECTIONS_FAILED", "CONNECTIONS_DUPLICATE", "BOTS_NOT_FOUND", "BOTS_INVALID_DAG", "BOTS_BUDGET_EXCEEDED", "BLACKBOARDS_CONFLICT", "BLACKBOARDS_LEASE_HELD", "CONNECTORS_INVALID", "CHAT_BG_TOO_LARGE", "CHAT_BG_UNSUPPORTED", "ASSET_NOT_FOUND", "CHARACTER_NOT_INSTALLED"}
 
 // CallSpec 与 StreamSpec 将契约过程名与生成的输入/输出类型在编译期绑定
 type CallSpec[In, Out any] struct{ Name string }
@@ -912,7 +921,10 @@ var ProcBrowserWindowShow = CallSpec[BrowserWindowShowInputT, BrowserWindowShowO
 var ProcBrowserWindowSync = CallSpec[BrowserWindowSyncInputT, BrowserWindowSyncOutputT]{Name: "browserWindow.sync"}
 var ProcCharacterAssets = CallSpec[CharacterAssetsInputT, CharacterAssetsOutputT]{Name: "character.assets"}
 var ProcCharacterEnsureAssets = CallSpec[CharacterEnsureAssetsInputT, CharacterEnsureAssetsOutputT]{Name: "character.ensureAssets"}
+var ProcCharacterExportTemplate = CallSpec[CharacterExportTemplateInputT, CharacterExportTemplateOutputT]{Name: "character.exportTemplate"}
 var ProcCharacterGetActivePack = CallSpec[CharacterGetActivePackInputT, CharacterGetActivePackOutputT]{Name: "character.getActivePack"}
+var ProcCharacterList = CallSpec[CharacterListInputT, CharacterListOutputT]{Name: "character.list"}
+var ProcCharacterSelect = CallSpec[CharacterSelectInputT, CharacterSelectOutputT]{Name: "character.select"}
 var ProcChatAssetsImport = CallSpec[ChatAssetsImportInputT, ChatAssetsImportOutputT]{Name: "chatAssets.import"}
 var ProcChatAssetsList = CallSpec[ChatAssetsListInputT, ChatAssetsListOutputT]{Name: "chatAssets.list"}
 var ProcChatAssetsLocalImage = CallSpec[ChatAssetsLocalImageInputT, ChatAssetsLocalImageOutputT]{Name: "chatAssets.localImage"}
@@ -1310,14 +1322,17 @@ var ProcPersonaGet = CallSpec[PersonaGetInputT, PersonaGetOutputT]{Name: "person
 var ProcPersonaSystemPrompt = CallSpec[PersonaSystemPromptInputT, PersonaSystemPromptOutputT]{Name: "persona.systemPrompt"}
 var ProcPluginsBridgeCall = CallSpec[PluginsBridgeCallInputT, PluginsBridgeCallOutputT]{Name: "plugins.bridgeCall"}
 var ProcPluginsDeleteMarketplaceSource = CallSpec[PluginsDeleteMarketplaceSourceInputT, PluginsDeleteMarketplaceSourceOutputT]{Name: "plugins.deleteMarketplaceSource"}
+var ProcPluginsDownloadMarketplaceArchive = CallSpec[PluginsDownloadMarketplaceArchiveInputT, PluginsDownloadMarketplaceArchiveOutputT]{Name: "plugins.downloadMarketplaceArchive"}
 var ProcPluginsExportBundle = CallSpec[PluginsExportBundleInputT, PluginsExportBundleOutputT]{Name: "plugins.exportBundle"}
 var ProcPluginsGrant = CallSpec[PluginsGrantInputT, PluginsGrantOutputT]{Name: "plugins.grant"}
+var ProcPluginsImportLocal = CallSpec[PluginsImportLocalInputT, PluginsImportLocalOutputT]{Name: "plugins.importLocal"}
 var ProcPluginsInstallFromMarketplace = CallSpec[PluginsInstallFromMarketplaceInputT, PluginsInstallFromMarketplaceOutputT]{Name: "plugins.installFromMarketplace"}
 var ProcPluginsList = CallSpec[PluginsListInputT, PluginsListOutputT]{Name: "plugins.list"}
 var ProcPluginsMarketplaceCatalog = CallSpec[PluginsMarketplaceCatalogInputT, PluginsMarketplaceCatalogOutputT]{Name: "plugins.marketplaceCatalog"}
 var ProcPluginsMarketplaceSources = CallSpec[PluginsMarketplaceSourcesInputT, PluginsMarketplaceSourcesOutputT]{Name: "plugins.marketplaceSources"}
 var ProcPluginsMountClose = CallSpec[PluginsMountCloseInputT, PluginsMountCloseOutputT]{Name: "plugins.mountClose"}
 var ProcPluginsMountOpen = CallSpec[PluginsMountOpenInputT, PluginsMountOpenOutputT]{Name: "plugins.mountOpen"}
+var ProcPluginsRefreshMarketplaceCatalog = CallSpec[PluginsRefreshMarketplaceCatalogInputT, PluginsRefreshMarketplaceCatalogOutputT]{Name: "plugins.refreshMarketplaceCatalog"}
 var ProcPluginsReload = CallSpec[PluginsReloadInputT, PluginsReloadOutputT]{Name: "plugins.reload"}
 var ProcPluginsSaveLoopbackMarketplaceSource = CallSpec[PluginsSaveLoopbackMarketplaceSourceInputT, PluginsSaveLoopbackMarketplaceSourceOutputT]{Name: "plugins.saveLoopbackMarketplaceSource"}
 var ProcPluginsSaveMarketplaceSource = CallSpec[PluginsSaveMarketplaceSourceInputT, PluginsSaveMarketplaceSourceOutputT]{Name: "plugins.saveMarketplaceSource"}
@@ -1449,6 +1464,7 @@ var ProcThemeCustomList = CallSpec[ThemeCustomListInputT, ThemeCustomListOutputT
 var ProcThemeCustomPickBackground = CallSpec[ThemeCustomPickBackgroundInputT, ThemeCustomPickBackgroundOutputT]{Name: "theme.customPickBackground"}
 var ProcThemeCustomSave = CallSpec[ThemeCustomSaveInputT, ThemeCustomSaveOutputT]{Name: "theme.customSave"}
 var ProcThemeCustomTemplate = CallSpec[ThemeCustomTemplateInputT, ThemeCustomTemplateOutputT]{Name: "theme.customTemplate"}
+var ProcThemeExportTemplate = CallSpec[ThemeExportTemplateInputT, ThemeExportTemplateOutputT]{Name: "theme.exportTemplate"}
 var ProcThemeGet = CallSpec[ThemeGetInputT, ThemeGetOutputT]{Name: "theme.get"}
 var ProcThemeSet = CallSpec[ThemeSetInputT, ThemeSetOutputT]{Name: "theme.set"}
 var ProcTtsGetConfig = CallSpec[TtsGetConfigInputT, TtsGetConfigOutputT]{Name: "tts.getConfig"}
@@ -1605,7 +1621,10 @@ var SpecNames = map[string]string{
 	"ProcBrowserWindowSync":                    "browserWindow.sync",
 	"ProcCharacterAssets":                      "character.assets",
 	"ProcCharacterEnsureAssets":                "character.ensureAssets",
+	"ProcCharacterExportTemplate":              "character.exportTemplate",
 	"ProcCharacterGetActivePack":               "character.getActivePack",
+	"ProcCharacterList":                        "character.list",
+	"ProcCharacterSelect":                      "character.select",
 	"ProcChatAssetsImport":                     "chatAssets.import",
 	"ProcChatAssetsList":                       "chatAssets.list",
 	"ProcChatAssetsLocalImage":                 "chatAssets.localImage",
@@ -2003,14 +2022,17 @@ var SpecNames = map[string]string{
 	"ProcPersonaSystemPrompt":                  "persona.systemPrompt",
 	"ProcPluginsBridgeCall":                    "plugins.bridgeCall",
 	"ProcPluginsDeleteMarketplaceSource":       "plugins.deleteMarketplaceSource",
+	"ProcPluginsDownloadMarketplaceArchive":    "plugins.downloadMarketplaceArchive",
 	"ProcPluginsExportBundle":                  "plugins.exportBundle",
 	"ProcPluginsGrant":                         "plugins.grant",
+	"ProcPluginsImportLocal":                   "plugins.importLocal",
 	"ProcPluginsInstallFromMarketplace":        "plugins.installFromMarketplace",
 	"ProcPluginsList":                          "plugins.list",
 	"ProcPluginsMarketplaceCatalog":            "plugins.marketplaceCatalog",
 	"ProcPluginsMarketplaceSources":            "plugins.marketplaceSources",
 	"ProcPluginsMountClose":                    "plugins.mountClose",
 	"ProcPluginsMountOpen":                     "plugins.mountOpen",
+	"ProcPluginsRefreshMarketplaceCatalog":     "plugins.refreshMarketplaceCatalog",
 	"ProcPluginsReload":                        "plugins.reload",
 	"ProcPluginsSaveLoopbackMarketplaceSource": "plugins.saveLoopbackMarketplaceSource",
 	"ProcPluginsSaveMarketplaceSource":         "plugins.saveMarketplaceSource",
@@ -2142,6 +2164,7 @@ var SpecNames = map[string]string{
 	"ProcThemeCustomPickBackground":            "theme.customPickBackground",
 	"ProcThemeCustomSave":                      "theme.customSave",
 	"ProcThemeCustomTemplate":                  "theme.customTemplate",
+	"ProcThemeExportTemplate":                  "theme.exportTemplate",
 	"ProcThemeGet":                             "theme.get",
 	"ProcThemeSet":                             "theme.set",
 	"ProcTtsGetConfig":                         "tts.getConfig",

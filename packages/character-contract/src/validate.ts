@@ -216,14 +216,22 @@ function dirOf(rel: string | undefined, fallback: string): string {
   return (rel && normalizePackPath(rel)) || fallback;
 }
 
-/** 静态立绘：声明路径优先（目录时取其下 character.webp），其次约定的 webp / png。 */
+/** 静态立绘：声明路径优先（目录时取其下 character.{webp,png,svg}），其次约定的 webp / png / svg。 */
 function resolveStatic(files: Set<string>, declared: string | undefined): string | null {
   const candidates: Array<string | null> = [];
   if (declared) {
     const d = normalizePackPath(declared);
-    if (d) candidates.push(/\.(webp|png)$/i.test(d) ? d : joinPackPath(d, 'character.webp'));
+    if (d) {
+      if (/\.(webp|png|svg)$/i.test(d)) candidates.push(d);
+      else
+        candidates.push(
+          joinPackPath(d, 'character.webp'),
+          joinPackPath(d, 'character.png'),
+          joinPackPath(d, 'character.svg'),
+        );
+    }
   }
-  candidates.push('static/character.webp', 'static/character.png');
+  candidates.push('static/character.webp', 'static/character.png', 'static/character.svg');
   return candidates.find((c): c is string => !!c && files.has(c)) ?? null;
 }
 
@@ -418,32 +426,42 @@ export function validatePack(src: PackSource, opts: ValidatePackOptions = {}): V
   const mode = manifest.assets.mode;
   const assets = manifest.assets;
 
-  // ── onboarding ──────────────────────────────────────────────────────────
+  // ── onboarding (optional) ───────────────────────────────────────────────
   const onboardingDir = dirOf(assets.onboarding, 'onboarding');
-  for (const f of ONBOARDING_FILES) {
-    const rel = `${onboardingDir}/${f}`;
-    if (!files.has(rel)) sink('error', 'onboarding-missing', rel, `missing ${rel}`);
+  const hasAnyOnboarding = [...files].some((f) => f.startsWith(`${onboardingDir}/`));
+  if (assets.onboarding !== undefined || hasAnyOnboarding) {
+    for (const f of ONBOARDING_FILES) {
+      const rel = `${onboardingDir}/${f}`;
+      if (!files.has(rel)) sink('warning', 'onboarding-missing', rel, `missing ${rel}`);
+    }
   }
 
   // ── engine assets ───────────────────────────────────────────────────────
   let rive: string | null = null;
   let spriteManifest: string | null = null;
-  let staticRel: string | null = null;
+  const staticRel: string | null = resolveStatic(files, assets.static);
   const spriteDir = dirOf(assets.sprite, 'sprite');
   const spriteManifestRel = `${spriteDir}/manifest.json`;
   if (files.has(spriteManifestRel)) spriteManifest = spriteManifestRel;
 
   if (mode === 'static') {
-    staticRel = resolveStatic(files, assets.static);
     if (!staticRel) {
       sink(
         'error',
         'asset-missing',
         assets.static ?? 'static/character.webp',
-        'static mode requires static/character.webp (or .png)',
+        'static mode requires static/character.webp (or .png / .svg)',
       );
     }
   } else {
+    if (assets.static && !staticRel) {
+      sink(
+        'warning',
+        'fallback-asset-missing',
+        assets.static,
+        `declared static art missing: ${assets.static}`,
+      );
+    }
     if (mode === 'rive' || assets.rive) {
       const riveRel =
         normalizePackPath(assets.rive ?? 'rive/character.riv') ?? 'rive/character.riv';

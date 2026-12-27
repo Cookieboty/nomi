@@ -28,7 +28,6 @@ on:
       - 'apps/desktop-go/**'
       # 视图（packages/renderer、ai-chat）与契约内嵌进 Go 程序
       - 'packages/**'
-      - 'characters/nomi/**'
       - 'apps/desktop-go/assets/**'
       - '.github/workflows/desktop-go-package.yml'
 permissions:

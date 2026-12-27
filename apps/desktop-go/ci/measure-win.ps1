@@ -1,4 +1,4 @@
-# CI 内存测量（Windows）。用法：measure-win.ps1 -Bin <exe> -Out <dir>
+﻿# CI 内存测量（Windows）。用法：measure-win.ps1 -Bin <exe> -Out <dir>
 # 口径：私有工作集（Win32_PerfFormattedData_PerfProc_Process.WorkingSetPrivate）+ PrivateMemorySize64（提交的私有内存）+ WorkingSet64，整棵进程树。
 param([string]$Bin, [string]$Out)
 $Mode = 'app'
@@ -33,10 +33,13 @@ function Snap($label) {
 Get-CimInstance Win32_OperatingSystem | Select-Object TotalVisibleMemorySize, FreePhysicalMemory | Out-File "$Out\$Mode-mem-before.txt"
 & {
   $env:NOMI_POC_CTL = $ctl
-  # 官方角色的 .riv 是远程素材（不随构建发）：测 Rive 前把仓库里的文件按内核缓存格式放进 userData，不依赖外网
+  # 官方角色的 .riv 是远程素材（不随构建发）：脚本存在时把仓库里的文件按内核缓存格式放进 userData，不依赖外网
   $repo = (git rev-parse --show-toplevel)
-  node (Join-Path $repo 'scripts/character/seed-remote-cache.mjs') (Join-Path $env:APPDATA 'Nomi')
-  if ($LASTEXITCODE -ne 0) { Write-Host '::warning::seed rive cache failed' }
+  $seedScript = Join-Path $repo 'scripts/character/seed-remote-cache.mjs'
+  if (Test-Path $seedScript) {
+    node $seedScript (Join-Path $env:APPDATA 'Nomi')
+    if ($LASTEXITCODE -ne 0) { Write-Host '::warning::seed rive cache failed' }
+  }
 }
 # 新安装默认不显示桌面角色：测量沿用「启动即显示角色」的口径，与以前的数据可比
 $ud = Join-Path $env:APPDATA 'Nomi'

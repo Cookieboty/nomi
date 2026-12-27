@@ -211,16 +211,23 @@ func TestReadPackDirSyncDetectsPointer(t *testing.T) {
 	}
 }
 
-// 官方包：没拉取 LFS 时（文件只是指针）照样通过校验，且 .riv 声明为远程。
-func TestOfficialPackPointerPassesValidation(t *testing.T) {
+// 远程 Rive 声明为 LFS 指针时照样通过校验，且 .riv 保留在 assets.remote。
+func TestRemoteRivePointerPassesValidation(t *testing.T) {
 	dir := t.TempDir()
-	copyTree(t, repotest.RepoPath("characters/nomi"), dir)
+	copyTree(t, repotest.RepoPath("characters/test-dummy"), dir)
+	if err := os.MkdirAll(filepath.Join(dir, "rive"), 0o755); err != nil {
+		t.Fatal(err)
+	}
 	if err := os.WriteFile(filepath.Join(dir, "rive/character.riv"), []byte(lfsPointer), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	r := ValidatePackDirSync(dir, ValidateOptions{RequireCompleteVoice: true})
+	manifest := `{"schema":1,"id":"remote-rive-test","contractVersion":1,"assets":{"mode":"rive","rive":"rive/character.riv","static":"static/character.webp","remote":["rive"]}}`
+	if err := os.WriteFile(filepath.Join(dir, "manifest.json"), []byte(manifest), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	r := ValidatePackDirSync(dir, ValidateOptions{})
 	if !r.OK {
-		t.Fatalf("官方包在 pointer checkout 应通过：%v", errorCodes(r))
+		t.Fatalf("远程 rive 包在 pointer checkout 应通过：%v", errorCodes(r))
 	}
 	remote, _ := jsGet(jsGet(r.Pack, "assets"), "remote").([]any)
 	if len(remote) != 1 || remote[0] != "rive" {

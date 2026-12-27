@@ -1,21 +1,18 @@
 /**
- * Vite plugin: serve / emit the selected character pack (CHARACTER_PACK or characters/nomi).
+ * Vite plugin: serve / emit the selected character pack (`CHARACTER_PACK`), or nothing
+ * (Zero-Character Core) when `CHARACTER_PACK` is unset.
  *
- * The pack is read in place — nothing in the source tree is overwritten:
- *   - dev: files are served under `/character/…` straight from the pack directory;
- *   - build: files are emitted into `dist/character/…` (electron-builder ships renderer/dist as
- *     resources/renderer, so the packaged app's built-in pack is resources/renderer/character).
- *
- * `scope: 'all'` (renderer) ships the whole pack, exposes `virtual:character-pack` (the normalized
- * pack data), `virtual:character-static-art` (the selected pack's low-resource static art, see
- * `staticArtModule`) and the bundled `assets/models/model-list.json`. `scope: 'onboarding'`
- * (ai-chat) ships only the onboarding illustrations, at `character/onboarding/<file>`.
+ * When `dir === null` (default build):
+ *   - `virtual:character-pack` exports `null`;
+ *   - `virtual:character-static-art` exports `null`;
+ *   - no `character/*` files are emitted;
+ *   - `assets/models/model-list.json` is emitted as an empty list (`{ models: [], version: "4.0.0" }`).
  */
 import { createReadStream, readFileSync } from 'node:fs';
-import { extname, join, sep } from 'node:path';
+import { extname, join } from 'node:path';
 
-import { isOfficialPack, listPackFiles, loadPack, modelListFor, remoteFilesOf } from './pack.mjs';
-import { DEFAULT_PACK_STATIC_ART, selectedPackDir } from './paths.mjs';
+import { listPackFiles, loadPack, modelListFor, remoteFilesOf } from './pack.mjs';
+import { selectedPackDir } from './paths.mjs';
 
 export const VIRTUAL_ID = 'virtual:character-pack';
 const RESOLVED_ID = `\0${VIRTUAL_ID}`;
@@ -30,6 +27,7 @@ const MIME = {
   '.webp': 'image/webp',
   '.png': 'image/png',
   '.jpg': 'image/jpeg',
+  '.svg': 'image/svg+xml',
   '.mp3': 'audio/mpeg',
   '.wav': 'audio/wav',
   '.md': 'text/markdown; charset=utf-8',
@@ -55,44 +53,41 @@ export function packModuleData(pack) {
 }
 
 /**
- * `virtual:character-static-art`: the static art the desktop character shows when the renderer
- * setting is `svg` (the default), as a URL — or null when the selected pack has none, in which case
- * the view keeps the pack's own mode. It always belongs to the selected pack, never to another one:
- *   - a static pack: its own static image (`./character/<assets.static>`);
- *   - the official pack (Rive): its SVG static art, emitted as a separate asset (`?url`);
- *   - any other pack: null.
+ * `virtual:character-static-art`: the static art URL for the built-in pack, or null when no pack
+ * is bundled or the pack has no static art.
  */
-export function staticArtModule(dir, pack) {
-  if (pack.assets.static) {
+export function staticArtModule(_dir, pack) {
+  if (pack?.assets?.static) {
     return `export default ${JSON.stringify(`./${PACK_URL_PREFIX}${pack.assets.static}`)};\n`;
-  }
-  if (isOfficialPack(dir)) {
-    const file = DEFAULT_PACK_STATIC_ART.split(sep).join('/');
-    return `export { default } from ${JSON.stringify(`${file}?url`)};\n`;
   }
   return 'export default null;\n';
 }
 
 /**
  * pack-relative path → published path (under `character/`). Remote assets (manifest
- * `assets.remote`, e.g. the official .riv) are not shipped: the kernel downloads them on demand.
+ * `assets.remote`) are not shipped.
  */
 export function publishedFiles(dir, pack, scope) {
+  if (!dir || !pack) return [];
+  const all = listPackFiles(dir);
   if (scope === 'onboarding') {
-    return ONBOARDING.map((f) => [`${pack.assets.onboardingDir}/${f}`, `onboarding/${f}`]);
+    const fileSet = new Set(all);
+    return ONBOARDING.map((f) => [`${pack.assets.onboardingDir}/${f}`, `onboarding/${f}`]).filter(
+      ([src]) => fileSet.has(src),
+    );
   }
   const remote = new Set(remoteFilesOf(pack).map((r) => r.rel));
-  return listPackFiles(dir)
-    .filter((f) => !remote.has(f))
-    .map((f) => [f, f]);
+  return all.filter((f) => !remote.has(f)).map((f) => [f, f]);
 }
 
-/** @param {{ scope?: 'all' | 'onboarding', packDir?: string }} [opts] */
+const EMPTY_MODEL_LIST = { models: [], version: '4.0.0' };
+
+/** @param {{ scope?: 'all' | 'onboarding', packDir?: string | null }} [opts] */
 export function characterPackPlugin(opts = {}) {
   const scope = opts.scope ?? 'all';
-  const dir = opts.packDir ?? selectedPackDir();
+  const dir = opts.packDir !== undefined ? opts.packDir : selectedPackDir();
   let loaded = null;
-  const load = () => (loaded ??= loadPack(dir));
+  const load = () => (loaded ??= dir ? loadPack(dir) : Promise.resolve({ dir: null, pack: null }));
 
   return {
     name: 'nomi-character-pack',
@@ -104,18 +99,18 @@ export function characterPackPlugin(opts = {}) {
     async load(id) {
       if (id === RESOLVED_STATIC_ART_ID) {
         const { pack } = await load();
-        this.addWatchFile(join(dir, 'manifest.json'));
+        if (dir) this.addWatchFile(join(dir, 'manifest.json'));
         return staticArtModule(dir, pack);
       }
       if (id !== RESOLVED_ID) return null;
       const { pack } = await load();
+      if (!pack || !dir) return 'export default null;\n';
       for (const f of ['manifest.json', 'persona.json', 'mapping.json']) {
         this.addWatchFile(join(dir, f));
       }
       return `export default ${JSON.stringify(packModuleData(pack))};\n`;
     },
     configureServer(server) {
-      // 开发服务器带 base 时（Go 宿主开发态 /mascot/、/chat/）请求路径带前缀；Electron 开发态 base 为 /
       const base = server.config.base || '/';
       server.middlewares.use(async (req, res, next) => {
         let url = decodeURIComponent((req.url ?? '').split('?')[0] ?? '');
@@ -124,10 +119,10 @@ export function characterPackPlugin(opts = {}) {
           const { pack } = await load();
           if (scope === 'all' && url === `/${MODEL_LIST}`) {
             res.setHeader('Content-Type', 'application/json');
-            res.end(JSON.stringify(modelListFor(pack)));
+            res.end(JSON.stringify(pack ? modelListFor(pack) : EMPTY_MODEL_LIST));
             return;
           }
-          if (!url.startsWith(`/${PACK_URL_PREFIX}`)) return next();
+          if (!pack || !dir || !url.startsWith(`/${PACK_URL_PREFIX}`)) return next();
           const wanted = url.slice(PACK_URL_PREFIX.length + 1);
           const hit = publishedFiles(dir, pack, scope).find(([, out]) => out === wanted);
           if (!hit) return next();
@@ -140,18 +135,20 @@ export function characterPackPlugin(opts = {}) {
     },
     async generateBundle() {
       const { pack } = await load();
-      for (const [src, out] of publishedFiles(dir, pack, scope)) {
-        this.emitFile({
-          type: 'asset',
-          fileName: `${PACK_URL_PREFIX}${out}`,
-          source: readFileSync(join(dir, ...src.split('/'))),
-        });
+      if (pack && dir) {
+        for (const [src, out] of publishedFiles(dir, pack, scope)) {
+          this.emitFile({
+            type: 'asset',
+            fileName: `${PACK_URL_PREFIX}${out}`,
+            source: readFileSync(join(dir, ...src.split('/'))),
+          });
+        }
       }
       if (scope === 'all') {
         this.emitFile({
           type: 'asset',
           fileName: MODEL_LIST,
-          source: `${JSON.stringify(modelListFor(pack), null, 2)}\n`,
+          source: `${JSON.stringify(pack ? modelListFor(pack) : EMPTY_MODEL_LIST, null, 2)}\n`,
         });
       }
     },

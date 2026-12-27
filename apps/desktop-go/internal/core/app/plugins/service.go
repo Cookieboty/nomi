@@ -45,6 +45,7 @@ type InstalledPlugin = pluginport.InstalledPlugin
 type registryEntry struct {
 	MarketplaceSourceID string         `json:"marketplaceSourceId,omitempty"`
 	MarketplaceURL      string         `json:"marketplaceUrl,omitempty"`
+	InstallOrigin       string         `json:"installOrigin,omitempty"`
 	PackageSHA256       string         `json:"packageSha256,omitempty"`
 	TreeSHA256          string         `json:"treeSha256,omitempty"`
 	PackageRevision     string         `json:"packageRevision,omitempty"`
@@ -82,6 +83,12 @@ type Service struct {
 	bridge          *BridgeRouter
 	safeMode        atomic.Bool
 	logFn           func(string, ...any)
+	charValidator   func(dir string) error
+	builtinSources  []MarketplaceSource
+	catalogMu       sync.Mutex
+	catalogCache    *MarketplaceCatalogResult
+	catalogCachedAt time.Time
+	onCatalogChange func(MarketplaceCatalogResult)
 }
 
 func New(root string, onChange func([]InstalledPlugin)) *Service {
@@ -219,7 +226,7 @@ func (s *Service) load() {
 			continue
 		}
 		entry.ID = id
-		if s.marketplaceOnly && !entry.fromMarketplace() {
+		if s.marketplaceOnly && !entry.isTrustedArchive() {
 			// Older registries cannot prove where a package came from. Keep user
 			// data and the uninstall path, but never activate it or inherit grants.
 			entry.Enabled = false
@@ -256,6 +263,31 @@ func (entry registryEntry) fromMarketplace() bool {
 	return entry.DevPath == "" && entry.PackageRevision != "" &&
 		marketplaceIDRe.MatchString(entry.MarketplaceSourceID) && entry.MarketplaceURL != "" &&
 		isHexSha256(entry.PackageSHA256) && isHexSha256(entry.TreeSHA256)
+}
+
+func (entry registryEntry) fromLocalImport() bool {
+	return entry.InstallOrigin == InstallOriginLocalImport &&
+		entry.DevPath == "" && entry.PackageRevision != "" &&
+		isHexSha256(entry.PackageSHA256) && isHexSha256(entry.TreeSHA256)
+}
+
+func (entry registryEntry) isTrustedArchive() bool {
+	return entry.fromMarketplace() || entry.fromLocalImport()
+}
+
+func (entry registryEntry) effectiveOrigin() string {
+	switch {
+	case entry.Builtin:
+		return InstallOriginBuiltin
+	case entry.DevPath != "":
+		return InstallOriginDev
+	case entry.InstallOrigin == InstallOriginLocalImport:
+		return InstallOriginLocalImport
+	case entry.fromMarketplace():
+		return InstallOriginMarketplace
+	default:
+		return ""
+	}
 }
 
 func computeDirTreeSHA256(dir string) (string, error) {
@@ -417,6 +449,7 @@ func (s *Service) loadOne(entry registryEntry) InstalledPlugin {
 		Builtin:             entry.Builtin,
 		RuntimeRevision:     uuid.NewString(),
 		MarketplaceSourceID: entry.MarketplaceSourceID,
+		InstallOrigin:       entry.effectiveOrigin(),
 		ID:                  entry.ID,
 		Enabled:             entry.Enabled,
 		Settings:            cloneSettings(entry.Settings),
@@ -425,7 +458,7 @@ func (s *Service) loadOne(entry registryEntry) InstalledPlugin {
 		GrantedAt:           entry.GrantedAt,
 		Tier:                TierSafe,
 	}
-	if s.marketplaceOnly && !entry.fromMarketplace() && !(entry.Builtin && entry.BuiltinDir != "") {
+	if s.marketplaceOnly && !entry.isTrustedArchive() && !(entry.Builtin && entry.BuiltinDir != "") {
 		p.Enabled = false
 		p.RequiresMarketplaceInstall = true
 		p.Manifest = Manifest{SchemaVersion: CurrentSchemaVersion, ID: entry.ID,

@@ -6,7 +6,7 @@ import { readdirSync } from 'node:fs';
 import { join } from 'node:path';
 
 import { loadContract } from './contract.mjs';
-import { DEFAULT_PACK_DIR, rel } from './paths.mjs';
+import { rel } from './paths.mjs';
 
 export function formatIssues(result) {
   const lines = [];
@@ -15,9 +15,9 @@ export function formatIssues(result) {
   return lines.join('\n');
 }
 
-/** The official pack must ship every contract voice clip. */
-export function isOfficialPack(dir) {
-  return join(dir) === join(DEFAULT_PACK_DIR);
+/** No official pack is bundled inside the main repository. */
+export function isOfficialPack(_dir) {
+  return false;
 }
 
 /**

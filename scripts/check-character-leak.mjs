@@ -24,7 +24,7 @@ import { findBareChineseName, findCharacterLeaks } from './lib/characterLeak.mjs
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 
-/** 官方角色包与产品品牌模块：本来就该有官方名 */
+/** 产品品牌模块：本来就该有产品名（官方角色包已移至独立仓库 Cookieboty/nomi-characters） */
 export const OWNERS = ['characters/nomi/', 'packages/types/src/brand.ts'];
 
 /**
@@ -33,31 +33,14 @@ export const OWNERS = ['characters/nomi/', 'packages/types/src/brand.ts'];
  */
 export const ALLOW = [];
 
-/** 官方角色包（扫单独的「诺米」） */
+/** 官方角色包（已移出主仓；仅在目录存在时扫描单独的「诺米」，便于单测验证规则） */
 export const OFFICIAL_PACK = 'characters/nomi/';
 
 /**
- * 官方角色包里允许单独出现「诺米」的行：`file`（相对仓库根）+ `contains`（该行包含的文本）+ `reason`。
+ * 官方角色包里允许单独出现「诺米」的行。主仓已无该目录，默认留空。
  * @type {{ file: string; contains: string; reason: string }[]}
  */
-export const BARE_ALLOW = [
-  {
-    file: 'characters/nomi/locales/zh.json',
-    contains: '"wakePhrase": "你好，诺米"',
-    reason: '唤醒词是用户说出口的话，不是界面文案；语音识别按读音「诺米」匹配，改了就唤不醒',
-  },
-  {
-    file: 'characters/nomi/persona.json',
-    contains: '"systemPromptIdentity": "你是 Nomi（诺米），',
-    reason:
-      '发给模型的身份句，不是界面文案；要与 2.0.5 发出的系统提示逐字一致（core personaService 测试钉住）',
-  },
-  {
-    file: 'characters/nomi/voice/zh/manifest.json',
-    contains: '"spoken_text": ',
-    reason: '预录语音的合成输入（scripts/voice/gen.py 把 Nomi 读作「诺米」），运行时不读也不显示',
-  },
-];
+export const BARE_ALLOW = [];
 
 const SCAN_DIRS = ['src', 'config', 'public'];
 const SCAN_PKG_FILES = ['index.html'];

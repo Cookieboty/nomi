@@ -23,19 +23,32 @@ describe('validatePack — new-shape static pack', () => {
     expect(codes(res.warnings)).not.toContain('persona-missing');
   });
 
-  it('reports missing onboarding art and static image as errors', () => {
+  it('warns on missing onboarding art when partial, and errors on missing static image', () => {
     const entries = staticPack();
     delete entries['onboarding/privacy.webp'];
     delete entries['static/character.webp'];
     const res = validatePack(createPackSource(entries));
     expect(res.ok).toBe(false);
     expect(res.pack).toBeNull();
-    expect(res.errors.map((e) => [e.code, e.file])).toEqual(
-      expect.arrayContaining([
-        ['onboarding-missing', 'onboarding/privacy.webp'],
-        ['asset-missing', 'static/character.webp'],
-      ]),
+    expect(res.warnings.map((w) => [w.code, w.file])).toEqual(
+      expect.arrayContaining([['onboarding-missing', 'onboarding/privacy.webp']]),
     );
+    expect(res.errors.map((e) => [e.code, e.file])).toEqual(
+      expect.arrayContaining([['asset-missing', 'static/character.webp']]),
+    );
+  });
+
+  it('allows omitting onboarding entirely and supports static/character.svg', () => {
+    const entries = staticPack();
+    for (const key of Object.keys(entries)) {
+      if (key.startsWith('onboarding/')) delete entries[key];
+    }
+    delete entries['static/character.webp'];
+    entries['static/character.svg'] = '<svg xmlns="http://www.w3.org/2000/svg"></svg>';
+    const res = validatePack(createPackSource(entries));
+    expect(res.ok).toBe(true);
+    expect(res.pack?.assets.static).toBe('static/character.svg');
+    expect(codes(res.warnings)).not.toContain('onboarding-missing');
   });
 
   it('falls back to static/character.png', () => {
@@ -228,9 +241,9 @@ describe('validatePack — legacy rive pack', () => {
       expect.arrayContaining(['asset-too-small', 'voice-manifest-missing']),
     );
     // structural errors stay errors
-    delete entries['onboarding/welcome.webp'];
+    delete entries['rive/character.riv'];
     const broken = validatePack(createPackSource(entries, sizes), { lenient: true });
-    expect(codes(broken.errors)).toEqual(['onboarding-missing']);
+    expect(codes(broken.errors)).toEqual(['asset-missing']);
   });
 
   it('a missing fallback asset (not the main mode) has its own code', () => {

@@ -318,17 +318,58 @@ func rewriteBackgroundPluginMedia(pluginID string, raw []byte) string {
 	return string(out)
 }
 
+func rewriteThemePluginMedia(pluginID, dir string, raw []byte) string {
+	var th map[string]any
+	if err := json.Unmarshal(raw, &th); err != nil {
+		return string(raw)
+	}
+	bg, ok := th["background"].(map[string]any)
+	if !ok {
+		return string(raw)
+	}
+	img, _ := bg["image"].(string)
+	img = strings.TrimSpace(img)
+	if img == "" || strings.HasPrefix(img, "plugin://") || strings.HasPrefix(img, "chat-asset://") || strings.HasPrefix(img, "http://") || strings.HasPrefix(img, "https://") || strings.HasPrefix(img, "data:") {
+		return string(raw)
+	}
+	clean, ok := resolveSafeFileCleanEntry(dir, img)
+	if !ok {
+		return string(raw)
+	}
+	bg["image"] = "plugin://" + pluginID + "/" + clean
+	out, err := json.Marshal(th)
+	if err != nil {
+		return string(raw)
+	}
+	return string(out)
+}
+
+func resolvePluginPreviewURL(pluginID, dir string) string {
+	for _, cand := range []string{"preview.webp", "preview.png", "preview.svg"} {
+		if clean, ok := resolveSafeFileCleanEntry(dir, cand); ok {
+			return "plugin://" + pluginID + "/" + clean
+		}
+	}
+	return ""
+}
+
 // ActiveThemeAssets returns theme JSON contributed by enabled plugins.
 func (s *Service) ActiveThemeAssets() []PluginThemeAsset {
 	snaps := s.snapshotEnabledContrib(func(m Manifest) bool { return len(m.Contributes.Themes) > 0 })
 	var out []PluginThemeAsset
 	for _, sn := range snaps {
+		previewURL := resolvePluginPreviewURL(sn.id, sn.dir)
 		for _, rel := range sn.manifest.Contributes.Themes {
 			_, data, ok := resolveSafeAssetFile(sn.dir, rel)
 			if !ok {
 				continue
 			}
-			out = append(out, PluginThemeAsset{PluginID: sn.id, Entry: rel, RawJSON: string(data)})
+			out = append(out, PluginThemeAsset{
+				PluginID:   sn.id,
+				Entry:      rel,
+				RawJSON:    rewriteThemePluginMedia(sn.id, sn.dir, data),
+				PreviewURL: previewURL,
+			})
 		}
 	}
 	return out
@@ -416,12 +457,26 @@ func (s *Service) ActiveCharacterAssets() []PluginCharacterAsset {
 	snaps := s.snapshotEnabledContrib(func(m Manifest) bool { return len(m.Contributes.Characters) > 0 })
 	var out []PluginCharacterAsset
 	for _, sn := range snaps {
+		previewURL := ""
+		for _, cand := range []string{"preview.webp", "preview.png", "preview.svg"} {
+			if clean, ok := resolveSafeFileCleanEntry(sn.dir, cand); ok {
+				previewURL = "plugin://" + sn.id + "/" + clean
+				break
+			}
+		}
 		for _, rel := range sn.manifest.Contributes.Characters {
 			realTarget, ok := resolveSafeAssetDir(sn.dir, rel)
 			if !ok {
 				continue
 			}
-			out = append(out, PluginCharacterAsset{PluginID: sn.id, Entry: rel, AbsPath: realTarget})
+			out = append(out, PluginCharacterAsset{
+				PluginID:   sn.id,
+				Entry:      rel,
+				AbsPath:    realTarget,
+				PreviewURL: previewURL,
+				Version:    sn.manifest.Version,
+				Author:     sn.manifest.Author,
+			})
 		}
 	}
 	return out

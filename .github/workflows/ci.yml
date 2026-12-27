@@ -75,18 +75,14 @@ jobs:
         if: matrix.os == 'ubuntu-latest'
         run: pnpm check:i18n
 
-      - name: Character name leak check (official character only in characters/nomi and brand)
+      - name: Character name leak check (official character name restricted to brand module)
         if: matrix.os == 'ubuntu-latest'
         run: pnpm check:character-leak
-
-      - name: Character pack contract (official characters/nomi)
-        if: matrix.os == 'ubuntu-latest'
-        run: pnpm character:check
 
       - name: Character pack contract (test-dummy and static demo packs)
         if: matrix.os == 'ubuntu-latest'
         run: |
-          node scripts/character/check.mjs characters/test-dummy
+          pnpm character:check
           node scripts/character/check.mjs examples/static-demo.pack
 
       - name: Plugin catalog contract

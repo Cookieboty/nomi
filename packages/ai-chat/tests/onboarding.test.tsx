@@ -214,22 +214,14 @@ describe('first-launch onboarding', () => {
       Array.from(
         screen.getByTestId('onboarding').querySelectorAll('[data-testid^="onb-theme-"]'),
       ).map((el) => el.getAttribute('data-testid')),
-    ).toEqual([
-      'onb-theme-system',
-      'onb-theme-alabaster',
-      'onb-theme-obsidian',
-      'onb-theme-charcoal',
-      'onb-theme-crystal',
-      'onb-theme-sunset',
-      'onb-theme-image',
-    ]);
+    ).toEqual(['onb-theme-system', 'onb-theme-alabaster', 'onb-theme-obsidian', 'onb-theme-image']);
 
     act(() => fireEvent.click(screen.getByTestId('onb-lang-en')));
     expect(getLocale()).toBe('en');
     expect(screen.getByTestId('onboarding-next').textContent).toMatch(/^Next(?:⌘|Ctrl)↵$/);
     act(() => fireEvent.click(screen.getByTestId('onb-lang-zh-CN')));
     expect(screen.getByTestId('onb-theme-alabaster')).toBeTruthy();
-    expect(screen.getByTestId('onb-theme-sunset')).toBeTruthy();
+    expect(screen.getByTestId('onb-theme-obsidian')).toBeTruthy();
     act(() => fireEvent.click(screen.getByTestId('onb-theme-system')));
     expect(currentTheme().pref).toBe('system');
     fireEvent.click(screen.getByTestId('onboarding-next'));

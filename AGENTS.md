@@ -6,23 +6,23 @@
 
 pnpm 9 + Turborepo monorepo。桌面应用只有 Go 版（`apps/desktop-go`：Go 内核 + Wails v3 外壳，2.2.0 起 Electron 版已删除）；视图（React 19 + Vite）在 `packages/` 里，构建产物内嵌进 Go 程序。Node ≥ 22.12（CI 用 24），Go 见 `apps/desktop-go/go.mod`。
 
-| 路径                                                 | 内容                                                                                                                                                             |
-| ---------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `apps/desktop-go`                                    | 桌面应用：Go 内核（`internal/*`：AI 运行时与供应商、统一网关、agent 插件与驱动、记忆、知识库、日程、语音等）+ Wails 壳，见 `apps/desktop-go/README.md`           |
-| `apps/desktop-go/internal/gateway`                   | 统一网关：四种协议的请求 IR 与流式互转，见 `docs/development/gateway.md`                                                                                         |
-| `apps/desktop-go/internal/contract`                  | 契约服务端（回环 WebSocket + 一次性 token），处理函数在 `internal/core/<域>handlers`                                                                             |
-| `apps/desktop-go/assets`、`character-pack-resources` | 应用图标、托盘图标、背景等只读资源（打包进 resources）                                                                                                           |
-| `packages/renderer`                                  | 桌面角色窗口：透明窗口、气泡、工具栏，`src/avatar` 把契约事件接到 avatar-runtime                                                                                 |
-| `packages/avatar-runtime`                            | 角色引擎（纯浏览器，不依赖契约 / ui）：渲染后端、表情动作、命中区与互动，角色包见 `docs/character-pack/`                                                         |
-| `packages/ai-chat`                                   | 对话窗口：对话、设置、引导、功能面板                                                                                                                             |
-| `packages/ai-sdk-client`                             | 视图侧 AI 客户端（基于 `@nomi-ai/contract/app`）与窗口共享的契约传输（`installGoHostTransport`）                                                                 |
-| `packages/contract`                                  | 视图与内核之间的 API 契约（自研 `defineContract`、类型化 client、WebSocket 传输），Go 侧经 `scripts/go-contract/gen.mjs` 生成，见 `docs/development/contract.md` |
-| `packages/character-contract`                        | 角色包契约：manifest / persona / mapping 的 schema、校验与迁移，见 `docs/character-pack/CONTRACT.md`                                                             |
-| `packages/cli-catalog`                               | 内置 agent 的清单与界面信息（纯数据，视图用）；`BuiltinCliId` 由 `gen:ids` 生成                                                                                  |
-| `packages/ui`                                        | 设计令牌、主题、组件                                                                                                                                             |
-| `packages/i18n`、`packages/voice`、`packages/types`  | 界面文案与翻译（Go 内核内嵌一份 `internal/core/i18n/locales` 副本）、语音、共享类型                                                                              |
-| `packages/repo-paths`                                | 测试与脚本里拼仓库内路径（`repoPath('characters/nomi')`），不写跨出所在包的 `../`（`scripts/__tests__/repo-paths.test.ts` 会拦）；Go 测试用 `repotest.RepoPath`  |
-| `scripts/`                                           | doctor、许可与 i18n 检查、角色包、mock CLI（`scripts/mock-cli`）、release 脚本                                                                                   |
+| 路径                                                 | 内容                                                                                                                                                                  |
+| ---------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `apps/desktop-go`                                    | 桌面应用：Go 内核（`internal/*`：AI 运行时与供应商、统一网关、agent 插件与驱动、记忆、知识库、日程、语音等）+ Wails 壳，见 `apps/desktop-go/README.md`                |
+| `apps/desktop-go/internal/gateway`                   | 统一网关：四种协议的请求 IR 与流式互转，见 `docs/development/gateway.md`                                                                                              |
+| `apps/desktop-go/internal/contract`                  | 契约服务端（回环 WebSocket + 一次性 token），处理函数在 `internal/core/<域>handlers`                                                                                  |
+| `apps/desktop-go/assets`、`character-pack-resources` | 应用图标、托盘图标、背景等只读资源（打包进 resources）                                                                                                                |
+| `packages/renderer`                                  | 桌面角色窗口：透明窗口、气泡、工具栏，`src/avatar` 把契约事件接到 avatar-runtime                                                                                      |
+| `packages/avatar-runtime`                            | 角色引擎（纯浏览器，不依赖契约 / ui）：渲染后端、表情动作、命中区与互动，角色包见 `docs/character-pack/`                                                              |
+| `packages/ai-chat`                                   | 对话窗口：对话、设置、引导、功能面板                                                                                                                                  |
+| `packages/ai-sdk-client`                             | 视图侧 AI 客户端（基于 `@nomi-ai/contract/app`）与窗口共享的契约传输（`installGoHostTransport`）                                                                      |
+| `packages/contract`                                  | 视图与内核之间的 API 契约（自研 `defineContract`、类型化 client、WebSocket 传输），Go 侧经 `scripts/go-contract/gen.mjs` 生成，见 `docs/development/contract.md`      |
+| `packages/character-contract`                        | 角色包契约：manifest / persona / mapping 的 schema、校验与迁移，见 `docs/character-pack/CONTRACT.md`                                                                  |
+| `packages/cli-catalog`                               | 内置 agent 的清单与界面信息（纯数据，视图用）；`BuiltinCliId` 由 `gen:ids` 生成                                                                                       |
+| `packages/ui`                                        | 设计令牌、主题、组件                                                                                                                                                  |
+| `packages/i18n`、`packages/voice`、`packages/types`  | 界面文案与翻译（Go 内核内嵌一份 `internal/core/i18n/locales` 副本）、语音、共享类型                                                                                   |
+| `packages/repo-paths`                                | 测试与脚本里拼仓库内路径（`repoPath('characters/test-dummy')`），不写跨出所在包的 `../`（`scripts/__tests__/repo-paths.test.ts` 会拦）；Go 测试用 `repotest.RepoPath` |
+| `scripts/`                                           | doctor、许可与 i18n 检查、角色包、mock CLI（`scripts/mock-cli`）、release 脚本                                                                                        |
 
 ## 命令
 
@@ -38,7 +38,7 @@ cd apps/desktop-go && go vet ./... && go test ./...   # Go 内核测试（macOS 
 node scripts/go-contract/gen.mjs --check   # 改了 packages/contract 后检查 Go 侧生成的契约（先 pnpm --filter @nomi-ai/contract build）
 pnpm package             # 本机打安装包（apps/desktop-go/packaging/package.sh <平台>）
 pnpm check:i18n          # 所有中文文案都有英文翻译（Go 源码里用到的 key 也算）
-pnpm check:character-leak  # 官方角色名（诺米 / 角色语境的 Nomi）只在 characters/nomi 与 brand 里
+pnpm check:character-leak  # 官方角色名只在产品品牌模块之外禁止泄漏（官方角色已拆为独立插件）
 pnpm check:licenses      # 依赖与素材只允许开源许可
 pnpm changeset           # 用户可见的改动加 changeset；pnpm changelog:check
 ```

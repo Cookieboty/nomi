@@ -96,7 +96,9 @@ function loadManifest(): Promise<ClipIndex | null> {
       try {
         // The cached index must match the base clips are played from — wait for the overlay.
         await ensureCharacterPackOverlay();
-        const res = await fetch(`${getPromptClipBase()}manifest.json`);
+        const base = getPromptClipBase();
+        if (!base) return null;
+        const res = await fetch(`${base}manifest.json`);
         if (!res.ok) return null;
         const m = (await res.json()) as Manifest;
         return indexClips(m.clips ?? []);
@@ -175,6 +177,8 @@ export async function playPromptClip(
   opts: PlayPromptClipOptions,
 ): Promise<PromptClipResult> {
   if (opts.clip === null) return 'none';
+  if (getLocale() !== 'zh-CN' || isMascotMuted()) return 'none';
+  await ensureCharacterPackOverlay();
   if (!promptClipsApplicable(opts.modelName)) return 'none';
   const clips = await loadManifest();
   if (!clips) return 'none';

@@ -1,13 +1,13 @@
 import { execFileSync } from 'node:child_process';
 import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join, sep } from 'node:path';
+import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { describe, expect, it } from 'vitest';
 
 import { loadPack, modelListFor } from '../character/pack.mjs';
-import { DEFAULT_PACK_DIR, DEFAULT_PACK_STATIC_ART, selectedPackDir } from '../character/paths.mjs';
+import { selectedPackDir } from '../character/paths.mjs';
 import { packModuleData, publishedFiles, staticArtModule } from '../character/vite-plugin.mjs';
 
 const root = join(fileURLToPath(import.meta.url), '..', '..', '..');
@@ -21,21 +21,15 @@ function run(script: string, env: Record<string, string> = {}, args: string[] = 
 }
 
 describe('character pack scripts', () => {
-  it('check passes on the official pack characters/nomi (default)', () => {
-    const out = run('check.mjs');
-    expect(out).toContain('characters/nomi');
-    expect(out).toContain('OK');
-  });
-
-  it('check passes on the test-dummy and the static-demo packs', () => {
-    expect(run('check.mjs', {}, ['characters/test-dummy'])).toContain('mode=static');
+  it('check defaults to characters/test-dummy and passes on static-demo', () => {
+    expect(run('check.mjs')).toContain('mode=static');
     const out = run('check.mjs', {}, ['examples/static-demo.pack']);
     expect(out).toContain('mode=static');
     expect(out).toContain('OK');
   });
 
-  it('apply only validates the selected pack and writes nothing', () => {
-    expect(run('apply.mjs')).toMatch(/characters\/nomi id=nomi mode=rive/);
+  it('apply reports zero-character build by default and validates CHARACTER_PACK when set', () => {
+    expect(run('apply.mjs')).toContain('zero-character build');
     expect(run('apply.mjs', { CHARACTER_PACK: 'characters/test-dummy' })).toMatch(
       /id=test-dummy mode=static/,
     );
@@ -58,19 +52,12 @@ describe('character pack scripts', () => {
 });
 
 describe('pack selection and build data', () => {
-  it('defaults to characters/nomi and honours CHARACTER_PACK', () => {
-    expect(selectedPackDir({})).toBe(DEFAULT_PACK_DIR);
+  it('defaults to null (Zero-Character Core) and honours CHARACTER_PACK', () => {
+    expect(selectedPackDir({})).toBeNull();
     expect(selectedPackDir({ CHARACTER_PACK: 'characters/test-dummy' })).toBe(
       join(root, 'characters/test-dummy'),
     );
     expect(() => selectedPackDir({ CHARACTER_PACK: 'characters/nope' })).toThrow(/not found/);
-  });
-
-  it('the official persona is read from the pack (identity only, one per language)', async () => {
-    const { pack } = await loadPack(DEFAULT_PACK_DIR);
-    expect(pack.persona.systemPromptIdentity).toContain('Nomi');
-    expect(pack.persona.systemPromptIdentity).not.toContain('简洁');
-    expect(pack.locales.en.persona.systemPromptIdentity).toMatch(/^You are Nomi/);
   });
 
   it('renderer data and model list come from the selected pack', async () => {
@@ -84,67 +71,13 @@ describe('pack selection and build data', () => {
     expect(JSON.stringify(list)).not.toMatch(/Nomi|诺米/);
   });
 
-  it('the official model list: 2.0.5’s entry without the layered sprite (removed in 2.0.8)', async () => {
-    const { pack } = await loadPack(DEFAULT_PACK_DIR);
-    expect(modelListFor(pack)).toEqual({
-      models: [
-        {
-          name: 'nomi',
-          displayName: 'Nomi·诺米',
-          description: 'Nomi·诺米（默认角色，2D 表情立绘）',
-          // 2.0.8 起官方包不带分层 sprite（Rive 失败时回到静态立绘）：没有缩略图，path 退回包的 manifest
-          path: './character/manifest.json',
-          author: 'Nomi-ai project owner (AI-generated)',
-          license: 'MIT',
-          source: 'https://github.com/Cookieboty/nomi/blob/main/docs/BRAND.md',
-          tags: ['default', '2d', 'soft', 'brand'],
-          config: { voice: { voiceHint: 'xiaoxiao', rate: 0.92, pitch: 1.1 } },
-        },
-      ],
-      lastUpdated: '2026-10-13T00:00:00Z',
-      version: '3.0.0',
-    });
-  });
-
-  it('the svg renderer’s static art belongs to the selected pack only (#193)', async () => {
-    // 静态包：它自己的立绘
+  it('staticArtModule emits the pack static art or null when none is bundled', async () => {
     const dummyDir = join(root, 'characters/test-dummy');
     const { pack: dummy } = await loadPack(dummyDir);
     expect(staticArtModule(dummyDir, dummy)).toBe(
       'export default "./character/static/character.webp";\n',
     );
-    // 官方包：它的 SVG 立绘（单独的资源）
-    const { pack: official } = await loadPack(DEFAULT_PACK_DIR);
-    expect(existsSync(DEFAULT_PACK_STATIC_ART)).toBe(true);
-    expect(staticArtModule(DEFAULT_PACK_DIR, official)).toBe(
-      `export { default } from ${JSON.stringify(`${DEFAULT_PACK_STATIC_ART.split(sep).join('/')}?url`)};\n`,
-    );
-    // 其它没有静态立绘的包（这里是官方包的内容放在别的目录）：没有，按包自己的模式渲染
-    expect(staticArtModule(join(root, 'characters/other'), official)).toBe(
-      'export default null;\n',
-    );
-  });
-
-  it('the official pack declares no hitboxes (Rive touch uses the geometry heuristic)', async () => {
-    const { pack } = await loadPack(DEFAULT_PACK_DIR);
-    expect(pack.layout.hitboxes).toBeUndefined();
-    expect(pack.layout.bubbleAnchor).toBeUndefined();
-    expect(packModuleData(pack).layout.hitboxes).toBeUndefined();
-  });
-
-  it('ai-chat ships only the onboarding illustrations at a fixed path', async () => {
-    const { pack } = await loadPack(DEFAULT_PACK_DIR);
-    expect(publishedFiles(DEFAULT_PACK_DIR, pack, 'onboarding')).toEqual([
-      ['onboarding/welcome.webp', 'onboarding/welcome.webp'],
-      ['onboarding/profile.webp', 'onboarding/profile.webp'],
-      ['onboarding/provider.webp', 'onboarding/provider.webp'],
-      ['onboarding/privacy.webp', 'onboarding/privacy.webp'],
-    ]);
-    const all = publishedFiles(DEFAULT_PACK_DIR, pack, 'all').map(([src]) => src);
-    expect(all).toEqual(expect.arrayContaining(['manifest.json', 'mapping.json']));
-    expect(all.some((f) => f.startsWith('sprite/'))).toBe(false);
-    // 远程素材（manifest assets.remote）不进构建：内核按远程角色目录下载
-    expect(pack.assets.remote).toEqual(['rive']);
-    expect(all).not.toContain('rive/character.riv');
+    expect(staticArtModule(null, null)).toBe('export default null;\n');
+    expect(publishedFiles(null, null, 'all')).toEqual([]);
   });
 });

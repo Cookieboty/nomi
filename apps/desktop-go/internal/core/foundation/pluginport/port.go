@@ -123,9 +123,10 @@ type PluginHookAsset struct {
 }
 
 type PluginThemeAsset struct {
-	PluginID string `json:"pluginId"`
-	Entry    string `json:"entry"`
-	RawJSON  string `json:"rawJson"`
+	PluginID   string `json:"pluginId"`
+	Entry      string `json:"entry"`
+	RawJSON    string `json:"rawJson"`
+	PreviewURL string `json:"previewUrl,omitempty"`
 }
 
 type PluginBackgroundAsset struct {
@@ -156,9 +157,12 @@ type PluginMcpAsset struct {
 }
 
 type PluginCharacterAsset struct {
-	PluginID string `json:"pluginId"`
-	Entry    string `json:"entry"`
-	AbsPath  string `json:"absPath"`
+	PluginID   string `json:"pluginId"`
+	Entry      string `json:"entry"`
+	AbsPath    string `json:"absPath"`
+	PreviewURL string `json:"previewUrl,omitempty"`
+	Version    string `json:"version,omitempty"`
+	Author     string `json:"author,omitempty"`
 }
 
 type PluginBotAsset struct {
@@ -177,6 +181,7 @@ type InstalledPlugin struct {
 	Builtin                    bool                `json:"builtin,omitempty"`
 	RuntimeRevision            string              `json:"runtimeRevision"`
 	MarketplaceSourceID        string              `json:"marketplaceSourceId,omitempty"`
+	InstallOrigin              string              `json:"installOrigin,omitempty"`
 	RequiresMarketplaceInstall bool                `json:"requiresMarketplaceInstall,omitempty"`
 	ID                         string              `json:"id"`
 	Manifest                   Manifest            `json:"manifest"`

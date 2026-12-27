@@ -41,7 +41,7 @@ function packMapping(id: string): PackMapping {
   return mappingSchema.parse(raw);
 }
 
-const NOMI = packMapping('nomi');
+const NOMI = DEFAULT_AVATAR_MAPPING;
 
 /** C3 之前到达后端的动作名 → 现在发的语义手势 */
 const LEGACY_GESTURES: Record<string, string> = {
@@ -110,7 +110,7 @@ afterEach(() => {
   resetMoodForTests();
 });
 
-describe('official pack mapping (characters/nomi/mapping.json)', () => {
+describe('default avatar mapping (DEFAULT_AVATAR_MAPPING)', () => {
   it('equals the engine default mapping (packs without mapping.json behave like Nomi)', () => {
     expect(NOMI).toEqual(DEFAULT_AVATAR_MAPPING);
   });
@@ -124,7 +124,6 @@ describe('official pack mapping (characters/nomi/mapping.json)', () => {
   it('maps every emotion that had an expression before C3; the rest are ignored', () => {
     for (const e of MASCOT_EXPRESSIONS) expect(NOMI.emotions?.[e], e).toBe(e);
     const unmapped = SEMANTIC_EMOTIONS.filter((e) => !NOMI.emotions?.[e]);
-    // 没有对应表情的语义情绪：以前 avatar_emotion 直接拒绝，现在经映射忽略，行为相同
     expect(unmapped).toEqual(['shy', 'confused', 'sleepy']);
   });
 

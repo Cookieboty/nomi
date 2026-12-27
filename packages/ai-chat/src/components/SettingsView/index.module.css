@@ -724,3 +724,10 @@
 .navItem:active {
   background: var(--cd-color-nav-pressed);
 }
+
+.characterActions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--cd-space-2);
+}

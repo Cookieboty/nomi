@@ -41,21 +41,31 @@ type MarketplaceSource struct {
 	URL           string `json:"url"`
 	Enabled       bool   `json:"enabled"`
 	AllowLoopback bool   `json:"allowLoopback"`
+	Builtin       bool   `json:"builtin,omitempty"`
 	UpdatedAt     int64  `json:"updatedAt"`
 }
 
 // MarketplaceCatalogEntry represents one installable plugin listed by a marketplace source.
 type MarketplaceCatalogEntry struct {
-	ID          string            `json:"id"`
-	Version     string            `json:"version"`
-	Name        map[string]string `json:"name"`
-	Description map[string]string `json:"description,omitempty"`
-	Author      string            `json:"author,omitempty"`
-	DownloadURL string            `json:"downloadUrl"`
-	Sha256      string            `json:"sha256"`
-	Tags        []string          `json:"tags,omitempty"`
-	Tier        string            `json:"tier,omitempty"`
-	SourceID    string            `json:"sourceId"`
+	ID             string            `json:"id"`
+	Version        string            `json:"version"`
+	Name           map[string]string `json:"name"`
+	Description    map[string]string `json:"description,omitempty"`
+	Author         string            `json:"author,omitempty"`
+	DownloadURL    string            `json:"downloadUrl"`
+	Sha256         string            `json:"sha256"`
+	Tags           []string          `json:"tags,omitempty"`
+	Tier           string            `json:"tier,omitempty"`
+	SourceID       string            `json:"sourceId"`
+	Kind           string            `json:"kind,omitempty"`
+	PreviewURL     string            `json:"previewUrl,omitempty"`
+	CharacterMode  string            `json:"characterMode,omitempty"`
+	ThemeBase      string            `json:"themeBase,omitempty"`
+	Swatch         []string          `json:"swatch,omitempty"`
+	PackageBytes   int64             `json:"packageBytes,omitempty"`
+	Capabilities   []string          `json:"capabilities,omitempty"`
+	License        string            `json:"license,omitempty"`
+	TemplateFormat string            `json:"templateFormat,omitempty"`
 }
 
 // MarketplaceSourceStatus captures per-source catalog fetch outcomes.
@@ -241,28 +251,79 @@ func newMarketplaceHTTPClient(allowLoopback bool, timeout time.Duration) *http.C
 	}
 }
 
-func (s *Service) loadMarketplacesLocked() []MarketplaceSource {
-	raw, err := os.ReadFile(s.marketplacesPath())
-	if err != nil {
-		return []MarketplaceSource{}
+// SetBuiltinMarketplaceSources configures official read-only catalog sources seeded at runtime
+// (kept opt-in so unit tests using plugins.New remain offline and hermetic).
+func (s *Service) SetBuiltinMarketplaceSources(sources []MarketplaceSource) {
+	if s == nil {
+		return
 	}
-	var store persistedMarketplaces
-	if err := json.Unmarshal(raw, &store); err != nil {
-		return []MarketplaceSource{}
-	}
-	out := make([]MarketplaceSource, 0, len(store.Sources))
-	for i := range store.Sources {
-		src := store.Sources[i]
+	s.mu.Lock()
+	cp := make([]MarketplaceSource, 0, len(sources))
+	for _, src := range sources {
 		if sanitizeMarketplaceSource(&src) {
-			out = append(out, src)
+			src.Builtin = true
+			cp = append(cp, src)
 		}
 	}
-	sort.Slice(out, func(i, j int) bool { return out[i].ID < out[j].ID })
+	s.builtinSources = cp
+	s.mu.Unlock()
+}
+
+func (s *Service) isBuiltinSourceLocked(id string) bool {
+	norm := strings.ToLower(strings.TrimSpace(id))
+	for _, b := range s.builtinSources {
+		if b.ID == norm {
+			return true
+		}
+	}
+	return false
+}
+
+func (s *Service) loadMarketplacesLocked() []MarketplaceSource {
+	byID := make(map[string]MarketplaceSource)
+	for _, b := range s.builtinSources {
+		byID[b.ID] = b
+	}
+	if raw, err := os.ReadFile(s.marketplacesPath()); err == nil {
+		var store persistedMarketplaces
+		if err := json.Unmarshal(raw, &store); err == nil {
+			for i := range store.Sources {
+				src := store.Sources[i]
+				if b, isBuiltin := byID[strings.ToLower(strings.TrimSpace(src.ID))]; isBuiltin {
+					b.Enabled = src.Enabled
+					if src.UpdatedAt > 0 {
+						b.UpdatedAt = src.UpdatedAt
+					}
+					byID[b.ID] = b
+					continue
+				}
+				src.Builtin = false
+				if sanitizeMarketplaceSource(&src) {
+					byID[src.ID] = src
+				}
+			}
+		}
+	}
+	out := make([]MarketplaceSource, 0, len(byID))
+	for _, src := range byID {
+		out = append(out, src)
+	}
+	sort.Slice(out, func(i, j int) bool {
+		if out[i].Builtin != out[j].Builtin {
+			return out[i].Builtin
+		}
+		return out[i].ID < out[j].ID
+	})
 	return out
 }
 
 func (s *Service) saveMarketplacesLocked(sources []MarketplaceSource) error {
-	sort.Slice(sources, func(i, j int) bool { return sources[i].ID < sources[j].ID })
+	sort.Slice(sources, func(i, j int) bool {
+		if sources[i].Builtin != sources[j].Builtin {
+			return sources[i].Builtin
+		}
+		return sources[i].ID < sources[j].ID
+	})
 	data, err := json.MarshalIndent(persistedMarketplaces{Sources: sources}, "", "  ")
 	if err != nil {
 		return err
@@ -278,14 +339,30 @@ func (s *Service) MarketplaceSources() []MarketplaceSource {
 }
 
 // SaveMarketplaceSource creates or updates a marketplace registry source.
+// For built-in official sources, only the Enabled toggle may be changed.
 func (s *Service) SaveMarketplaceSource(input MarketplaceSource) (MarketplaceSource, error) {
 	input.UpdatedAt = time.Now().UnixMilli()
+	normID := strings.ToLower(strings.TrimSpace(input.ID))
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.isBuiltinSourceLocked(normID) {
+		sources := s.loadMarketplacesLocked()
+		for i := range sources {
+			if sources[i].ID == normID {
+				sources[i].Enabled = input.Enabled
+				sources[i].UpdatedAt = input.UpdatedAt
+				if err := s.saveMarketplacesLocked(sources); err != nil {
+					return MarketplaceSource{}, err
+				}
+				return sources[i], nil
+			}
+		}
+	}
+	input.Builtin = false
 	if !sanitizeMarketplaceSource(&input) {
 		return MarketplaceSource{}, ErrInvalidMarketplace
 	}
 
-	s.mu.Lock()
-	defer s.mu.Unlock()
 	sources := s.loadMarketplacesLocked()
 	replaced := false
 	for i := range sources {
@@ -309,6 +386,9 @@ func (s *Service) DeleteMarketplaceSource(id string) error {
 	norm := strings.ToLower(strings.TrimSpace(id))
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	if s.isBuiltinSourceLocked(norm) {
+		return ErrInvalidMarketplace
+	}
 	sources := s.loadMarketplacesLocked()
 	next := make([]MarketplaceSource, 0, len(sources))
 	found := false
@@ -438,6 +518,9 @@ func decodeCatalogPayload(body []byte, sourceID string, allowLoopback bool) []Ma
 		}
 		item.Sha256 = sha
 		item.SourceID = sourceID
+		if item.PreviewURL != "" && isBlockedMarketplaceURL(item.PreviewURL, allowLoopback) {
+			item.PreviewURL = ""
+		}
 		out = append(out, item)
 	}
 	return out

@@ -54,11 +54,11 @@ beforeEach(() => {
   clearStub();
 });
 
-describe('bundled pack', () => {
-  it('yields no hitboxes, so touch keeps the geometry heuristic (as on 2.0.5)', async () => {
-    expect(BUNDLED_PACK.layout.hitboxes).toBeUndefined();
+describe('bundled pack (Zero-Character Core)', () => {
+  it('ships no bundled pack by default and yields no hitboxes', async () => {
+    expect(BUNDLED_PACK).toBeNull();
     expect(getHitboxes()).toBeNull();
-    await ensureCharacterPackOverlay(); // no Electron bridge → stays on the bundled pack
+    await ensureCharacterPackOverlay();
     expect(getHitboxes()).toBeNull();
   });
 });
@@ -81,7 +81,7 @@ describe('Scheme B overlay readiness', () => {
 
     const probe = await screen.findByTestId('probe');
     expect(probe.getAttribute('data-ready')).toBe('false');
-    expect(probe.getAttribute('data-mode')).toBe('rive');
+    expect(probe.getAttribute('data-mode')).toBe('static');
 
     await act(async () => {
       resolveActive({
@@ -125,9 +125,9 @@ describe('Scheme B overlay readiness', () => {
     expect(cfg.stateMachine).toBe('AltSM');
   });
 
-  it('keeps the built-in model slot active for an overlay with a different id', async () => {
+  it('keeps the active plugin/overlay model slot active', async () => {
     stubGetActive(async () => ({
-      source: 'userData',
+      source: 'plugin',
       id: 'alt',
       mode: 'rive',
       riveUrl: 'character-pack://pack/rive/character.riv',
@@ -138,9 +138,8 @@ describe('Scheme B overlay readiness', () => {
       rive: null,
     }));
     await ensureCharacterPackOverlay();
-    // model-list.json still names the built-in slot "nomi" at runtime
-    expect(isActivePackModel('nomi')).toBe(true);
     expect(isActivePackModel('alt')).toBe(true);
+    expect(isActivePackModel('nomi')).toBe(false);
     expect(isActivePackModel('someone-else')).toBe(false);
     expect(isActivePackModel(null)).toBe(false);
   });
@@ -164,7 +163,7 @@ describe('Scheme B overlay readiness', () => {
   });
 
   it('reads character copy from the overlay pack only (no fallback to the bundled lines)', async () => {
-    expect(characterLine('greet-welcome-back')).toBeTruthy();
+    expect(characterLine('greet-welcome-back')).toBeUndefined();
     stubGetActive(async () => ({
       source: 'userData',
       id: 'test-dummy',
@@ -185,13 +184,9 @@ describe('Scheme B overlay readiness', () => {
     ]);
   });
 
-  it('names the figure after the active character, never the official one', async () => {
-    // 内置包（这次构建打进去的包）的人设名
-    // 简称（官方包「Nomi」），全名（官方包「Nomi·诺米」）只在第一次提到时用（docs/BRAND.md）
-    expect(characterName()).toBe(
-      BUNDLED_PACK.persona?.shortName ?? BUNDLED_PACK.persona?.displayName,
-    );
-    expect(characterFullName()).toBe(BUNDLED_PACK.persona?.displayName);
+  it('names the figure after the active character, empty when no pack is loaded', async () => {
+    expect(characterName()).toBe('');
+    expect(characterFullName()).toBe('');
     stubGetActive(async () => ({
       source: 'userData',
       id: 'test-dummy',

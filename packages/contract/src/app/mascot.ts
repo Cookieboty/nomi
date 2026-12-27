@@ -167,10 +167,16 @@ export const CharacterAssetsState = z.looseObject({
   error: z.string().nullish(),
 });
 
-/** 当前角色包快照 —— electron `CharacterPackActiveSnapshot`（随角色包契约演进，未知字段透传） */
+/** 当前角色包快照（随角色包契约演进，未知字段透传） */
 export const CharacterPackSnapshot = z.looseObject({
-  source: z.enum(['userData', 'resources', 'builtin']),
+  source: z.enum(['userData', 'plugin', 'resources', 'builtin', 'none']),
   id: z.string().nullable(),
+  /** 当前角色所在插件 ID（source === 'plugin' 时非空） */
+  pluginId: z.string().nullable().optional(),
+  /** 角色唯一标识（如 "com.nomi.character.nomi:nomi" 或 "userData:custom"） */
+  uid: z.string().nullable().optional(),
+  /** 角色缩略预览图 URL（若有） */
+  previewUrl: z.string().nullable().optional(),
   mode: z.string().nullable(),
   /** 角色全名（第一次提到时用） */
   displayName: z.object({ zh: z.string(), en: z.string() }).nullable(),
@@ -225,6 +231,28 @@ export const CharacterPackSnapshot = z.looseObject({
     .nullable()
     .optional(),
   reason: z.string().optional(),
+});
+
+/** 已安装的可用角色条目（来自 userData 覆盖 / 已启用插件 / 可选 OEM 内置包） */
+export const InstalledCharacterItem = z.object({
+  uid: z.string(),
+  source: z.enum(['userData', 'plugin', 'resources', 'builtin']),
+  pluginId: z.string().nullable(),
+  characterId: z.string(),
+  displayName: z.object({ zh: z.string(), en: z.string() }),
+  shortName: z.object({ zh: z.string(), en: z.string() }),
+  mode: z.enum(['rive', 'sprite', 'static']),
+  hasStatic: z.boolean(),
+  hasRive: z.boolean(),
+  hasVoice: z.boolean(),
+  previewUrl: z.string().nullable(),
+  version: z.string().nullable().optional(),
+  author: z.string().nullable().optional(),
+});
+
+export const CharacterListOutput = z.object({
+  activeUid: z.string().nullable(),
+  items: z.array(InstalledCharacterItem),
 });
 
 /** 角色人设 —— types `Persona` */
@@ -493,7 +521,28 @@ export const mascotProcedures = {
     kind: 'query',
     input: z.void(),
     output: CharacterPackSnapshot,
-    description: 'character-pack:get-active — 当前角色包快照（运行时覆盖包 / 内置包）',
+    description: 'character-pack:get-active — 当前角色包快照（覆盖包 / 插件角色 / 内置包 / none）',
+  },
+  'character.list': {
+    kind: 'query',
+    input: z.void(),
+    output: CharacterListOutput,
+    surfaces: CHAT,
+    description: '列出所有可用角色包及当前激活角色 UID',
+  },
+  'character.select': {
+    kind: 'mutation',
+    input: z.object({ uid: z.string().nullable() }),
+    output: CharacterPackSnapshot,
+    surfaces: CHAT,
+    description: '切换当前激活的角色（null 清空选择，有候选时回退首个）',
+  },
+  'character.exportTemplate': {
+    kind: 'mutation',
+    input: z.object({ mode: z.enum(['static', 'sprite', 'rive']) }),
+    output: z.string().nullable(),
+    surfaces: CHAT,
+    description: '弹出系统保存框并导出指定模式的角色插件创作模板 zip',
   },
   'persona.get': {
     kind: 'query',
@@ -741,6 +790,8 @@ export const mascotEvents = {
   'mascot.rendererChanged': MascotRenderer,
   /** 远程素材状态变化（下载进度、就绪、失败） */
   'character.assetsChanged': CharacterAssetsState,
+  /** 当前激活角色包变化（安装/切换/卸载/重载） */
+  'character.packChanged': CharacterPackSnapshot,
   /** mascot:cursor（~30Hz，只在光标移动时） */
   'mascot.cursor': MascotCursorEvent,
   /** mascot:body（运动中每帧，静止时 ~2Hz） */
@@ -775,6 +826,7 @@ export const mascotEventSurfaces = {
   'window.mouseEnter': ['mascot'],
   'window.mouseLeave': ['mascot'],
   'chatAssets.changed': ['chat'],
+  'character.packChanged': ['chat', 'mascot'],
 } as const satisfies Partial<Record<keyof typeof mascotEvents, readonly Surface[]>>;
 
 /** 业务错误码（UPPER_SNAKE_CASE，不得与其他域重名）；处理函数用 `ctx.fail(code, message)` 抛出 */
@@ -785,6 +837,8 @@ export const mascotErrors = [
   'CHAT_BG_UNSUPPORTED',
   /** chatAssets.update：素材库里没有这个文件 */
   'ASSET_NOT_FOUND',
+  /** character.select：指定角色不存在或未启用 */
+  'CHARACTER_NOT_INSTALLED',
 ] as const satisfies readonly string[];
 
 export type MascotProcedureName = keyof typeof mascotProcedures & string;

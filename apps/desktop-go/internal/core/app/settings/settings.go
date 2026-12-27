@@ -10,7 +10,8 @@ import (
 )
 
 type MascotSettings struct {
-	Renderer string `json:"renderer"` // "svg" | "rive"
+	Renderer        string `json:"renderer"`                  // "svg" | "rive"
+	ActiveCharacter string `json:"activeCharacter,omitempty"` // "<pluginId>:<characterId>"
 }
 
 type File struct {
@@ -68,6 +69,13 @@ func (s *Store) SetMascotRenderer(r string) error {
 	return s.save()
 }
 
+func (s *Store) SetActiveCharacter(uid string) error {
+	s.mu.Lock()
+	s.data.Mascot.ActiveCharacter = uid
+	s.mu.Unlock()
+	return s.save()
+}
+
 func (s *Store) save() error {
 	s.mu.Lock()
 	m := map[string]any{}
@@ -80,6 +88,11 @@ func (s *Store) save() error {
 		nm[k] = v
 	}
 	nm["renderer"] = s.data.Mascot.Renderer
+	if s.data.Mascot.ActiveCharacter != "" {
+		nm["activeCharacter"] = s.data.Mascot.ActiveCharacter
+	} else {
+		delete(nm, "activeCharacter")
+	}
 	m["mascot"] = nm
 	s.raw = m
 	b, _ := json.MarshalIndent(m, "", "  ")

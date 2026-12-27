@@ -59,8 +59,18 @@ import {
   deleteCustomTheme,
   exportThemePack,
   listCustomThemes,
+  saveCustomTheme,
   themeErrorText,
 } from '../../services/customThemes';
+import {
+  ensureMarketplaceCatalog,
+  getInstalledPlugins,
+  getMarketplaceCatalog,
+  installFromMarketplace,
+  subscribeMarketplaceCatalog,
+  subscribePlugins,
+  type PluginMarketplaceCatalogEntry,
+} from '../../services/plugins';
 import { getWorkbenchState, subscribeWorkbench } from '../../services/workbench';
 import { confirmDialog } from '../ConfirmDialog';
 import { ThemeChoice, ThemeMiniature } from '../ThemeChoice';
@@ -100,9 +110,6 @@ export function orderThemes(pref: ThemePref, customs: CustomThemeDef[] = []): Th
 const resolvedBaseLabel = (resolved: ThemeState['resolved']): string => {
   if (resolved === 'alabaster') return tr('ui.mascot-theme.theme-alabaster');
   if (resolved === 'obsidian') return tr('ui.mascot-theme.theme-obsidian');
-  if (resolved === 'charcoal') return tr('ui.mascot-theme.theme-charcoal');
-  if (resolved === 'crystal') return tr('ui.mascot-theme.theme-crystal');
-  if (resolved === 'sunset') return tr('ui.mascot-theme.sunset-orange-default');
   if (resolved === 'light') return tr('ui.mascot-theme.theme-light');
   return tr('ui.mascot-theme.theme-dark');
 };
@@ -178,20 +185,30 @@ type Notice = { text: string; error: boolean; testId?: string } | null;
 
 export interface ThemeSettingsProps {
   onOpenStudio?: (tab?: 'layout' | 'backgrounds') => void;
+  onOpenThemeMarket?: () => void;
 }
 
-export const ThemeSettings: React.FC<ThemeSettingsProps> = ({ onOpenStudio }) => {
+export const ThemeSettings: React.FC<ThemeSettingsProps> = ({
+  onOpenStudio,
+  onOpenThemeMarket,
+}) => {
   const cur = useThemeState();
   const lang = getLocale();
   const wb = useSyncExternalStore(subscribeWorkbench, getWorkbenchState);
+  const catalog = useSyncExternalStore(subscribeMarketplaceCatalog, getMarketplaceCatalog);
+  const installedPlugins = useSyncExternalStore(subscribePlugins, getInstalledPlugins);
   const [background, setBackground] = useState<ChatBackgroundState>(getChatBackground);
   useEffect(() => subscribeChatBackground(setBackground), []);
   const [customs, setCustoms] = useState<CustomThemeDef[]>([]);
+  const [installingId, setInstallingId] = useState<string | null>(null);
   const reload = useCallback(
     () => void listCustomThemes().then(setCustoms, () => setCustoms([])),
     [],
   );
   useEffect(reload, [reload]);
+  useEffect(() => {
+    void ensureMarketplaceCatalog(false);
+  }, []);
 
   const [notice, setNotice] = useState<Notice>(null);
   const [editor, setEditor] = useState<EditorState>(null);
@@ -269,6 +286,59 @@ export const ThemeSettings: React.FC<ThemeSettingsProps> = ({ onOpenStudio }) =>
     }, fail('ui.chat-settings.theme-delete-failed'));
   };
 
+  const onFork = async (def: CustomThemeDef) => {
+    setNotice(null);
+    try {
+      const baseName = customThemeName(def, lang);
+      const copy = await saveCustomTheme({
+        name: {
+          zh: `${def.name.zh || baseName}（副本）`,
+          en: `${def.name.en || baseName} (Copy)`,
+        },
+        author: def.author,
+        base: def.base,
+        seeds: def.seeds,
+        ...(def.tokens ? { tokens: def.tokens } : {}),
+        ...(def.variants ? { variants: def.variants } : {}),
+      });
+      reload();
+      await setTheme(customThemePref(copy.id));
+      setNotice({
+        text: tr('ui.chat-settings.theme-forked', customThemeName(copy, lang)),
+        error: false,
+      });
+    } catch (e) {
+      fail('ui.chat-settings.theme-fork-failed')(e);
+    }
+  };
+
+  const remoteThemes = useMemo(() => {
+    const installedIds = new Set(installedPlugins.map((p) => p.id));
+    return catalog.entries.filter((e) => e.kind === 'theme' && !installedIds.has(e.id));
+  }, [catalog.entries, installedPlugins]);
+
+  const onInstallRemoteTheme = async (entry: PluginMarketplaceCatalogEntry) => {
+    if (installingId) return;
+    setNotice(null);
+    setInstallingId(entry.id);
+    try {
+      const prevIds = new Set(customs.map((c) => c.id));
+      await installFromMarketplace(entry.sourceId, entry.id, entry.version);
+      const updated = await listCustomThemes().catch(() => []);
+      setCustoms(updated);
+      const created = updated.find((c) => c.pluginId === entry.id || !prevIds.has(c.id));
+      if (created) {
+        await setTheme(customThemePref(created.id));
+      }
+      const title = entry.name[lang.startsWith('zh') ? 'zh' : 'en'] || entry.name.en || entry.id;
+      setNotice({ text: tr('ui.chat-settings.theme-market-installed', title), error: false });
+    } catch (e) {
+      fail('ui.chat-settings.theme-market-install-failed')(e);
+    } finally {
+      setInstallingId(null);
+    }
+  };
+
   return (
     <div className={styles.themeBlock} data-testid="theme-settings" id="settings-theme">
       <SettingRow title={tr('ui.chat-settings.theme')} description={description}>
@@ -295,6 +365,16 @@ export const ThemeSettings: React.FC<ThemeSettingsProps> = ({ onOpenStudio }) =>
             <Icon icon={Upload} size={14} />
             {tr('ui.chat-settings.import-theme-pack')}
           </Button>
+          {onOpenThemeMarket && (
+            <Button
+              size="sm"
+              variant="ghost"
+              onClick={onOpenThemeMarket}
+              data-testid="theme-open-market"
+            >
+              {tr('ui.chat-settings.theme-open-market')}
+            </Button>
+          )}
         </div>
       </SettingRow>
 
@@ -336,38 +416,104 @@ export const ThemeSettings: React.FC<ThemeSettingsProps> = ({ onOpenStudio }) =>
       {active && (
         <SettingRow
           title={customThemeName(active, lang)}
-          description={tr('ui.chat-settings.theme-custom-actions-desc')}
+          description={
+            active.pluginId
+              ? tr('ui.chat-settings.theme-plugin-readonly-desc', active.pluginId)
+              : tr('ui.chat-settings.theme-custom-actions-desc')
+          }
           data-testid="custom-theme-actions"
         >
           <div className={styles.themeHeaderActions}>
-            <Button
-              size="sm"
-              onClick={() => setEditor({ initial: active })}
-              data-testid="theme-edit"
-            >
-              <Icon icon={Pencil} size={14} />
-              {tr('ui.foundation.edit')}
-            </Button>
-            <Button
-              size="sm"
-              variant="ghost"
-              onClick={() => onExport(active)}
-              data-testid="theme-export"
-            >
-              <Icon icon={Download} size={14} />
-              {tr('ui.chat-settings.export-theme-pack')}
-            </Button>
-            <Button
-              size="sm"
-              variant="ghost"
-              onClick={() => void onDelete(active)}
-              data-testid="theme-delete"
-            >
-              <Icon icon={Trash2} size={14} />
-              {tr('ui.foundation.delete')}
-            </Button>
+            {active.pluginId ? (
+              <>
+                <Button size="sm" onClick={() => void onFork(active)} data-testid="theme-fork">
+                  {tr('ui.chat-settings.theme-fork')}
+                </Button>
+                {onOpenThemeMarket && (
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    onClick={onOpenThemeMarket}
+                    data-testid="theme-manage-plugin"
+                  >
+                    {tr('ui.chat-settings.theme-manage-plugin')}
+                  </Button>
+                )}
+              </>
+            ) : (
+              <>
+                <Button
+                  size="sm"
+                  onClick={() => setEditor({ initial: active })}
+                  data-testid="theme-edit"
+                >
+                  <Icon icon={Pencil} size={14} />
+                  {tr('ui.foundation.edit')}
+                </Button>
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  onClick={() => onExport(active)}
+                  data-testid="theme-export"
+                >
+                  <Icon icon={Download} size={14} />
+                  {tr('ui.chat-settings.export-theme-pack')}
+                </Button>
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  onClick={() => void onDelete(active)}
+                  data-testid="theme-delete"
+                >
+                  <Icon icon={Trash2} size={14} />
+                  {tr('ui.foundation.delete')}
+                </Button>
+              </>
+            )}
           </div>
         </SettingRow>
+      )}
+      {remoteThemes.length > 0 && (
+        <div className={styles.themesWell} data-testid="theme-market-inline">
+          <div className={styles.themes}>
+            {remoteThemes.map((entry) => {
+              const title =
+                entry.name[lang.startsWith('zh') ? 'zh' : 'en'] ||
+                entry.name.en ||
+                entry.name.zh ||
+                entry.id;
+              const sw: [string, string, string, string] = entry.swatch ?? [
+                entry.themeBase === 'dark' ? '#141414' : '#faf9f6',
+                entry.themeBase === 'dark' ? '#1f1f1f' : '#ffffff',
+                entry.themeBase === 'dark' ? '#f2f2f2' : '#211d19',
+                '#2563eb',
+              ];
+              return (
+                <ThemeChoice
+                  key={`${entry.sourceId}:${entry.id}`}
+                  label={
+                    installingId === entry.id
+                      ? tr('ui.foundation.getting-started-installing')
+                      : title
+                  }
+                  selected={false}
+                  description={tr('ui.chat-settings.theme-market-click-install', title)}
+                  testId={`theme-remote-${entry.id}`}
+                  onPick={() => void onInstallRemoteTheme(entry)}
+                  labelIcon={<Icon icon={Download} size={12} />}
+                  preview={
+                    <ThemeMiniature
+                      swatch={sw}
+                      style={
+                        entry.previewUrl ? { backgroundImage: cssUrl(entry.previewUrl) } : undefined
+                      }
+                    />
+                  }
+                />
+              );
+            })}
+          </div>
+        </div>
       )}
       {cur.pref === 'image' && <ChatBackgroundSettings />}
 

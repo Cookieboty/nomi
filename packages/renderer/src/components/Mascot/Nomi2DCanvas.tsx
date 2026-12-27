@@ -7,7 +7,13 @@ import { currentAvatarCharacter, resolveBundledAsset } from '../../avatar/charac
 import { avatarEvents } from '../../avatar/events';
 import { handleAvatarInteraction, reportAvatarEvent } from '../../avatar/interaction';
 import { createMascotWindowHost } from '../../avatar/windowHost';
-import { getOverlay, useCharacterPackReady } from '../../mascot/characterConfig';
+import {
+  getCharacterPackEpoch,
+  getOverlay,
+  hasActiveCharacter,
+  subscribeCharacterPackOverlay,
+  useCharacterPackReady,
+} from '../../mascot/characterConfig';
 import {
   bundledRiveIsRemote,
   loadStaticArtUrl,
@@ -24,26 +30,36 @@ export interface Nomi2DCanvasProps {
 const DEV = process.env.NODE_ENV === 'development';
 
 /**
- * Mascot window → avatar-runtime adapter: waits for the Scheme B overlay so mode / asset URLs are
- * final before first paint, then mounts `AvatarStage` with the window's event hub, the contract
- * window host (click-through / drag; only inside the host's mascot window, not in a browser preview), the bubble /
- * speech handler for interaction output and the semantic reporter (touched / clicked / scene → AI).
+ * Mascot window → avatar-runtime adapter: waits for the active character pack snapshot
+ * (plugin / userData overlay / optional OEM bundled pack), mounts `AvatarStage`, and
+ * live-swaps whenever `character.packChanged` fires.
  */
 export const Nomi2DCanvas: React.FC<Nomi2DCanvasProps> = ({ manifestPath }) => {
   const overlayReady = useCharacterPackReady();
+  const [packEpoch, setPackEpoch] = useState(getCharacterPackEpoch);
+  useEffect(() => subscribeCharacterPackOverlay(() => setPackEpoch(getCharacterPackEpoch())), []);
   const renderer = useMascotRenderer();
-  // 内置包的 .riv 是远程素材时：选了 Rive 也要等内核下载好（就绪前按静态立绘显示）
-  const remoteRive = overlayReady && !getOverlay() && bundledRiveIsRemote();
+  const active = overlayReady && hasActiveCharacter();
+  const overlay = getOverlay();
+  const remoteRive = active && !overlay && bundledRiveIsRemote();
   const riveUrl = useRemoteRiveUrl(remoteRive && renderer === 'rive');
   const wantStatic = renderer === 'svg' || (renderer === 'rive' && remoteRive && !riveUrl);
-  // 内置包的静态立绘：静态显示用它，Rive 加载失败时也回到它（avatar-runtime AvatarCanvas）
-  const staticArt = useStaticArt(overlayReady && !getOverlay());
+  const staticArt = useStaticArt(active && !overlay);
   const character = useMemo(() => {
-    if (!overlayReady || !renderer) return null;
+    void packEpoch;
+    if (!overlayReady || !renderer || !hasActiveCharacter()) return null;
     const base = currentAvatarCharacter(manifestPath);
-    if (getOverlay()) return base;
-    // 立绘地址到位前不挂角色（免得角色中途换素材、Rive 重新加载）。包没有静态立绘（'none'）或加载失败时
-    // 按包自己的模式，不换成别的包的立绘
+    if (overlay) {
+      // Self-contained Rive plugin packs also carry static/character.svg: use it in default svg mode!
+      if (renderer === 'svg' && overlay.mode === 'rive' && overlay.staticUrl) {
+        return {
+          ...base,
+          mode: 'static' as const,
+          assets: { ...base.assets, static: overlay.staticUrl },
+        };
+      }
+      return base;
+    }
     const art = staticArt === 'failed' || staticArt === 'none' ? null : staticArt;
     if (art === null && staticArt !== 'failed' && staticArt !== 'none') return null;
     if (wantStatic && art) {
@@ -57,7 +73,7 @@ export const Nomi2DCanvas: React.FC<Nomi2DCanvasProps> = ({ manifestPath }) => {
         ...(art ? { static: art } : {}),
       },
     };
-  }, [overlayReady, renderer, wantStatic, riveUrl, staticArt, manifestPath]);
+  }, [overlayReady, packEpoch, overlay, renderer, wantStatic, riveUrl, staticArt, manifestPath]);
   const windowHost = useMemo<AvatarWindowHost | null>(
     () => (hasWindowHost() ? createMascotWindowHost() : null),
     [],
@@ -79,10 +95,6 @@ export const Nomi2DCanvas: React.FC<Nomi2DCanvasProps> = ({ manifestPath }) => {
   );
 };
 
-/**
- * 内置包的静态立绘地址（只在需要时加载）；包没有静态立绘为 'none'，加载失败为 'failed'，
- * 这两种情况调用方都按包自己的模式渲染
- */
 function useStaticArt(wanted: boolean): string | 'none' | 'failed' | null {
   const [url, setUrl] = useState<string | 'none' | 'failed' | null>(null);
   useEffect(() => {

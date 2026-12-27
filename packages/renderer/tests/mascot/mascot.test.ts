@@ -40,18 +40,15 @@ describe('catalog', () => {
     expect(pickModel(list, null)?.name).toBe('a');
   });
 
-  it('bundles only the selected pack (generated from characters/nomi, no VRM)', async () => {
+  it('bundles only the selected pack (generated from characters/test-dummy, no VRM)', async () => {
     const { pathToFileURL } = await import('node:url');
-    // 普通 .mjs 构建脚本，没有类型声明
     const { loadPack, modelListFor } = await import(
       pathToFileURL(repoPath('scripts/character/pack.mjs')).href
     );
-    const { pack } = await loadPack(repoPath('characters/nomi'));
+    const { pack } = await loadPack(repoPath('characters/test-dummy'));
     const list = parseCatalog(modelListFor(pack));
-    expect(list.map((m) => m.name)).toEqual(['nomi']);
-    expect(list[0].license).toBe('MIT'); // owner-provided, AI-generated
-    // 2.0.8 起官方包不带分层 sprite：path 退回包的 manifest（Rive 失败时回到静态立绘）
-    expect(list[0].path).toBe('./character/manifest.json');
+    expect(list.map((m) => m.name)).toEqual(['test-dummy']);
+    expect(list[0].license).toBe('CC0-1.0');
     expect(list.some((m) => m.path.endsWith('.vrm'))).toBe(false);
   });
 });
@@ -116,15 +113,15 @@ describe('MascotContext reducer', () => {
 });
 
 describe('misc', () => {
-  it('has greetings and mouseover tips (text from the character pack)', () => {
-    expect(characterLine(greetingFor(8))).toMatch(/早上好/);
+  it('resolves character line ids safely (empty when no pack is bundled)', () => {
     expect(MOUSEOVER_TIPS.length).toBeGreaterThan(0);
-    // every line id the mascot uses exists in the bundled pack, in both languages
-    for (const id of CHARACTER_LINE_IDS) {
-      expect(BUNDLED_PACK.locales.zh?.lines?.[id]).toBeTruthy();
-      expect(BUNDLED_PACK.locales.en?.lines?.[id]).toBeTruthy();
+    expect(CHARACTER_LINE_IDS.has('tip-ask-me-anything')).toBe(true);
+    expect(greetingFor(8)).toBeTruthy();
+    if (BUNDLED_PACK) {
+      expect(bubbleText('tip-ask-me-anything')).toBe(characterLine('tip-ask-me-anything'));
+    } else {
+      expect(characterLine('tip-ask-me-anything')).toBeUndefined();
+      expect(bubbleText('tip-ask-me-anything')).toBe('');
     }
-    // a UI catalog key is still translated, character lines never go through the catalog
-    expect(bubbleText('tip-ask-me-anything')).toBe(characterLine('tip-ask-me-anything'));
   });
 });

@@ -259,6 +259,23 @@ export const PluginMarketplaceTab: React.FC<PluginMarketplaceTabProps> = ({
 
   return (
     <div className={styles.stack} data-testid="plugin-marketplace">
+      {onOpenWorkbenchPlugins && (
+        <section className={styles.card} data-testid="goto-character-workbench-market">
+          <div className={styles.cardHead}>
+            <Icon icon={Puzzle} size={20} />
+            <div className={styles.titleWrap}>
+              <div className={styles.titleRow}>
+                <span className={styles.name}>{tr('ui.chat-settings.character-open-market')}</span>
+                <Badge tone="accent">.nomiplugin</Badge>
+              </div>
+              <p className={styles.desc}>{tr('ui.chat-settings.plugin-local-import-hint')}</p>
+            </div>
+            <Button size="sm" variant="primary" onClick={onOpenWorkbenchPlugins}>
+              {tr('ui.chat-settings.character-open-market')}
+            </Button>
+          </div>
+        </section>
+      )}
       <div className={styles.toolbar}>
         <Input
           size="sm"

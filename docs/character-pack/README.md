@@ -1,51 +1,43 @@
-# Character pack（单角色整包换肤）
+# Character pack（插件化角色包）
 
-产品一次只带 **一套** 完整角色。官方角色 Nomi 也只是一个普通角色包：[`characters/nomi`](../../characters/nomi)。
-换肤 = 构建时选另一个包（`CHARACTER_PACK=<dir>`），或运行时放一个覆盖包；仓库里的文件不会被改写。
+自 Zero-Character Core 演进起，主仓库与默认安装包**不再内置**任何桌面角色（默认无角色态）。
+官方角色 `Nomi·诺米` 作为独立仓库 [`Cookieboty/nomi-characters`](https://github.com/Cookieboty/nomi-characters) 中的自包含 `.nomiplugin` 插件发布，用户按需从角色市场安装或从本地导入 `.nomiplugin`。
 
-> **第三方 / fork 请先读 → [REPLACING.md](./REPLACING.md)**（新建包、校验、构建、运行时覆盖、远程素材）。
+> **架构设计 → [character-plugin-decoupling.md](../design/character-plugin-decoupling.md)**
+> **制作与替换指南 → [REPLACING.md](./REPLACING.md)**
 
 ## 快速开始
 
 ```bash
-# 校验官方包 characters/nomi（官方包要求语音完整）
+# 校验契约夹具包 characters/test-dummy（默认）
 pnpm character:check
 
-# 校验任意包
-pnpm character:check -- characters/test-dummy
+# 校验任意本地角色包目录
+pnpm character:check -- ../my-character.pack
 
-# 从模板新建一个包（static 模式、占位图）
+# 从模板新建一个 static 角色包目录
 pnpm character:init -- ../my-character.pack my-character
 
-# 构建前预检：校验将要打进安装包的包（只读，不改任何文件）
-CHARACTER_PACK=../my-character.pack pnpm character:apply
+# 零角色构建（默认：不内嵌任何角色与静态立绘）
+pnpm build
 
-# 用这个包构建（renderer / ai-chat 直接读包）
+# 可选 OEM 单角色定制构建（构建期直接打包指定角色包）
 CHARACTER_PACK=../my-character.pack pnpm build
 ```
 
 ## 设计要点
 
-1. **默认包 = `characters/nomi`**：没有 `CHARACTER_PACK` 时构建官方 Nomi。官方包与第三方包走同一条加载与校验路径。
-2. **构建期**：`scripts/character/vite-plugin.mjs` 读所选包——开发态在 `/character/…` 直接提供包内文件，构建时输出到
-   `renderer/dist/character/`（整包）与 `ai-chat/dist/character/onboarding/`（引导插画）；同时生成
-   `assets/models/model-list.json` 和 `virtual:character-pack`（规范化后的包数据）。不再原地覆盖任何路径，也没有
-   `character.generated.json`。
-3. **运行时**：`CharacterPackService` 按 `userData/character-pack` → `resources/character-pack` → 内置包解析，第一个
-   通过 `validatePack`（`@nomi-ai/character-contract`）的包生效。内置包在安装包里是 `resources/renderer/character`，
-   开发态是仓库里的 `CHARACTER_PACK` 或 `characters/nomi`。
-4. **人设与角色文案跟着包走**：`persona.json` + `locales/{zh,en}.json`。系统提示的身份段、问候、诺米的提示语都从
-   当前包读；`pnpm check:i18n` 检查每个包的 zh / en 一致。
-5. 单角色；无商店 / 切换 UI；UI 主题、`appId`、产品名不进包。
-6. 区域 id 为 `hem`（不再用 `skirt`）；voice clip 使用稳定 id（见
-   [`voice-ids.json`](../../packages/character-contract/voice-ids.json)），旧 key 别名保留一版。
-7. 体积大的素材可以声明为远程（`assets.remote`），用到时由应用下载；官方包的 `.riv` 就是远程素材。
-8. `static` 模式为一等公民；替身包 [`characters/test-dummy`](../../characters/test-dummy) 用它验证「换了角色就不再出现 Nomi」。
+1. **零内置角色默认构建**：未设置 `CHARACTER_PACK` 时，Vite 插件输出空角色数据（`virtual:character-pack` / `virtual:character-static-art` 均为 `null`），安装包不包含任何角色立绘、语音或 Rive 文件。
+2. **`.nomiplugin` 自包含插件**：角色插件把 `static/`（支持 `.webp` / `.png` / `.svg`）、`rive/character.riv`、`voice/` 与配套 `backgrounds/` 全部打包在同一个 `.nomiplugin` 中，安装后离线即用。
+3. **三档角色模板与本地导入**：应用内提供 `static` / `sprite` / `rive` 三档离线模板导出（`character.exportTemplate`）与原生文件选择框安全导入（`plugins.importLocal`）。
+4. **多角色候选池与热切换**：`character.Service` 汇总已启用插件贡献的角色（`userData/character-pack` 覆盖优先）；支持 `character.list` / `character.select` 与 `character.packChanged` 零重启热切换。
+5. **契约减负**：`onboarding/*.webp` 已改为可选；`mode: "rive"` 允许同时提供 `assets.static` 作为默认低功耗静态立绘；无硬编码 `Nomi-full` / `NomiFull` 默认值。
+6. **主仓夹具**：主仓仅保留极小的 CC0 替身包 [`characters/test-dummy`](../../characters/test-dummy) 用于契约测试与 `pnpm build:stand-in` 泄漏检查。
 
 ## 文档
 
-- **[REPLACING.md](./REPLACING.md) — 第三方换肤 / 替换指南（从这里开始）**
+- **[REPLACING.md](./REPLACING.md) — 制作 / 导入 / OEM 定制角色包指南**
 - [CONTRACT.md](./CONTRACT.md) — 契约说明
-- [contract.json](../../packages/character-contract/contract.json) / [voice-ids.json](../../packages/character-contract/voice-ids.json) — 机器可读契约（`@nomi-ai/character-contract`，含 schema、`validatePack` 与迁移函数）
+- [contract.json](../../packages/character-contract/contract.json) / [voice-ids.json](../../packages/character-contract/voice-ids.json) — 机器可读契约（`@nomi-ai/character-contract`）
 - [designer-checklist.md](./designer-checklist.md) — 设计师检查表
-- 包：`characters/nomi`（官方）、`characters/test-dummy`（替身）、`examples/static-demo.pack`（静图示范）
+- 夹具与示例：`characters/test-dummy`（替身测试包）、`examples/static-demo.pack`（静图示范）

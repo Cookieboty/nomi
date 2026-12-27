@@ -28,6 +28,9 @@ function names(): { displayName: string; shortName: string } {
       shortName: (overlay.shortName && pick(overlay.shortName)) || displayName,
     };
   }
+  if (!BUNDLED_PACK) {
+    return { displayName: '', shortName: '' };
+  }
   const zh = personaNames({
     displayName: BUNDLED_PACK.persona?.displayName || BUNDLED_PACK.id,
     ...(BUNDLED_PACK.persona?.shortName ? { shortName: BUNDLED_PACK.persona.shortName } : {}),

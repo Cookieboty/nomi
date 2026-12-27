@@ -3594,13 +3594,28 @@ func (x CharacterEnsureAssetsOutput) MarshalJSON() ([]byte, error) {
 	return marshalLooseJSON(plain(x), x.Extra)
 }
 
-// CharacterGetActivePackOutputSource 枚举：userData | resources | builtin
+// CharacterExportTemplateInputMode 枚举：static | sprite | rive
+type CharacterExportTemplateInputMode = string
+
+const (
+	CharacterExportTemplateInputModeStatic CharacterExportTemplateInputMode = "static"
+	CharacterExportTemplateInputModeSprite CharacterExportTemplateInputMode = "sprite"
+	CharacterExportTemplateInputModeRive   CharacterExportTemplateInputMode = "rive"
+)
+
+type CharacterExportTemplateInput struct {
+	Mode CharacterExportTemplateInputMode `json:"mode"`
+}
+
+// CharacterGetActivePackOutputSource 枚举：userData | plugin | resources | builtin | none
 type CharacterGetActivePackOutputSource = string
 
 const (
 	CharacterGetActivePackOutputSourceUserData  CharacterGetActivePackOutputSource = "userData"
+	CharacterGetActivePackOutputSourcePlugin    CharacterGetActivePackOutputSource = "plugin"
 	CharacterGetActivePackOutputSourceResources CharacterGetActivePackOutputSource = "resources"
 	CharacterGetActivePackOutputSourceBuiltin   CharacterGetActivePackOutputSource = "builtin"
+	CharacterGetActivePackOutputSourceNone      CharacterGetActivePackOutputSource = "none"
 )
 
 type CharacterGetActivePackOutputDisplayName struct {
@@ -3650,6 +3665,9 @@ type CharacterGetActivePackOutputLocalesValue struct {
 type CharacterGetActivePackOutput struct {
 	Source            CharacterGetActivePackOutputSource                  `json:"source"`
 	Id                *string                                             `json:"id"`
+	PluginId          *string                                             `json:"pluginId,omitempty"`
+	Uid               *string                                             `json:"uid,omitempty"`
+	PreviewUrl        *string                                             `json:"previewUrl,omitempty"`
 	Mode              *string                                             `json:"mode"`
 	DisplayName       *CharacterGetActivePackOutputDisplayName            `json:"displayName"`
 	ShortName         *CharacterGetActivePackOutputShortName              `json:"shortName,omitempty"`
@@ -3670,11 +3688,125 @@ type CharacterGetActivePackOutput struct {
 
 func (x *CharacterGetActivePackOutput) UnmarshalJSON(data []byte) error {
 	type plain CharacterGetActivePackOutput
-	return unmarshalLooseJSON(data, (*plain)(x), &x.Extra, "source", "id", "mode", "displayName", "shortName", "assetBaseUrl", "onboarding", "voiceBaseUrl", "riveUrl", "staticUrl", "spriteManifestUrl", "hitboxes", "rive", "mapping", "expressions", "locales", "reason")
+	return unmarshalLooseJSON(data, (*plain)(x), &x.Extra, "source", "id", "pluginId", "uid", "previewUrl", "mode", "displayName", "shortName", "assetBaseUrl", "onboarding", "voiceBaseUrl", "riveUrl", "staticUrl", "spriteManifestUrl", "hitboxes", "rive", "mapping", "expressions", "locales", "reason")
 }
 
 func (x CharacterGetActivePackOutput) MarshalJSON() ([]byte, error) {
 	type plain CharacterGetActivePackOutput
+	return marshalLooseJSON(plain(x), x.Extra)
+}
+
+// CharacterListOutputItemsItemSource 枚举：userData | plugin | resources | builtin
+type CharacterListOutputItemsItemSource = string
+
+const (
+	CharacterListOutputItemsItemSourceUserData  CharacterListOutputItemsItemSource = "userData"
+	CharacterListOutputItemsItemSourcePlugin    CharacterListOutputItemsItemSource = "plugin"
+	CharacterListOutputItemsItemSourceResources CharacterListOutputItemsItemSource = "resources"
+	CharacterListOutputItemsItemSourceBuiltin   CharacterListOutputItemsItemSource = "builtin"
+)
+
+type CharacterListOutputItemsItemDisplayName = CharacterGetActivePackOutputDisplayName
+
+type CharacterListOutputItemsItemShortName = CharacterGetActivePackOutputDisplayName
+
+// CharacterListOutputItemsItemMode 枚举：rive | sprite | static
+type CharacterListOutputItemsItemMode = string
+
+const (
+	CharacterListOutputItemsItemModeRive   CharacterListOutputItemsItemMode = "rive"
+	CharacterListOutputItemsItemModeSprite CharacterListOutputItemsItemMode = "sprite"
+	CharacterListOutputItemsItemModeStatic CharacterListOutputItemsItemMode = "static"
+)
+
+type CharacterListOutputItemsItem struct {
+	Uid         string                                  `json:"uid"`
+	Source      CharacterListOutputItemsItemSource      `json:"source"`
+	PluginId    *string                                 `json:"pluginId"`
+	CharacterId string                                  `json:"characterId"`
+	DisplayName CharacterListOutputItemsItemDisplayName `json:"displayName"`
+	ShortName   CharacterListOutputItemsItemShortName   `json:"shortName"`
+	Mode        CharacterListOutputItemsItemMode        `json:"mode"`
+	HasStatic   bool                                    `json:"hasStatic"`
+	HasRive     bool                                    `json:"hasRive"`
+	HasVoice    bool                                    `json:"hasVoice"`
+	PreviewUrl  *string                                 `json:"previewUrl"`
+	Version     *string                                 `json:"version,omitempty"`
+	Author      *string                                 `json:"author,omitempty"`
+}
+
+type CharacterListOutput struct {
+	ActiveUid *string                        `json:"activeUid"`
+	Items     []CharacterListOutputItemsItem `json:"items"`
+}
+
+type CharacterSelectInput struct {
+	Uid *string `json:"uid"`
+}
+
+// CharacterSelectOutputSource 枚举：userData | plugin | resources | builtin | none
+type CharacterSelectOutputSource = string
+
+const (
+	CharacterSelectOutputSourceUserData  CharacterSelectOutputSource = "userData"
+	CharacterSelectOutputSourcePlugin    CharacterSelectOutputSource = "plugin"
+	CharacterSelectOutputSourceResources CharacterSelectOutputSource = "resources"
+	CharacterSelectOutputSourceBuiltin   CharacterSelectOutputSource = "builtin"
+	CharacterSelectOutputSourceNone      CharacterSelectOutputSource = "none"
+)
+
+type CharacterSelectOutputDisplayName = CharacterGetActivePackOutputDisplayName
+
+type CharacterSelectOutputShortName = CharacterGetActivePackOutputDisplayName
+
+type CharacterSelectOutputOnboarding = CharacterGetActivePackOutputOnboarding
+
+type CharacterSelectOutputHitboxesRegionsValue = CharacterGetActivePackOutputHitboxesRegionsValue
+
+type CharacterSelectOutputHitboxesBubbleAnchor = BotsCreateInputWorkflowsItemPlaybookNodesItemPosition
+
+type CharacterSelectOutputHitboxes struct {
+	Regions      map[string]CharacterSelectOutputHitboxesRegionsValue `json:"regions"`
+	BubbleAnchor *CharacterSelectOutputHitboxesBubbleAnchor           `json:"bubbleAnchor,omitempty"`
+}
+
+type CharacterSelectOutputRive = CharacterGetActivePackOutputRive
+
+type CharacterSelectOutputMapping = CharacterGetActivePackOutputMapping
+
+type CharacterSelectOutputLocalesValue = CharacterGetActivePackOutputLocalesValue
+
+type CharacterSelectOutput struct {
+	Source            CharacterSelectOutputSource                  `json:"source"`
+	Id                *string                                      `json:"id"`
+	PluginId          *string                                      `json:"pluginId,omitempty"`
+	Uid               *string                                      `json:"uid,omitempty"`
+	PreviewUrl        *string                                      `json:"previewUrl,omitempty"`
+	Mode              *string                                      `json:"mode"`
+	DisplayName       *CharacterSelectOutputDisplayName            `json:"displayName"`
+	ShortName         *CharacterSelectOutputShortName              `json:"shortName,omitempty"`
+	AssetBaseUrl      *string                                      `json:"assetBaseUrl"`
+	Onboarding        *CharacterSelectOutputOnboarding             `json:"onboarding"`
+	VoiceBaseUrl      *string                                      `json:"voiceBaseUrl"`
+	RiveUrl           *string                                      `json:"riveUrl"`
+	StaticUrl         *string                                      `json:"staticUrl"`
+	SpriteManifestUrl *string                                      `json:"spriteManifestUrl"`
+	Hitboxes          *CharacterSelectOutputHitboxes               `json:"hitboxes"`
+	Rive              *CharacterSelectOutputRive                   `json:"rive"`
+	Mapping           *CharacterSelectOutputMapping                `json:"mapping,omitempty"`
+	Expressions       []string                                     `json:"expressions,omitempty"`
+	Locales           map[string]CharacterSelectOutputLocalesValue `json:"locales,omitempty"`
+	Reason            *string                                      `json:"reason,omitempty"`
+	Extra             map[string]json.RawMessage                   `json:"-"`
+}
+
+func (x *CharacterSelectOutput) UnmarshalJSON(data []byte) error {
+	type plain CharacterSelectOutput
+	return unmarshalLooseJSON(data, (*plain)(x), &x.Extra, "source", "id", "pluginId", "uid", "previewUrl", "mode", "displayName", "shortName", "assetBaseUrl", "onboarding", "voiceBaseUrl", "riveUrl", "staticUrl", "spriteManifestUrl", "hitboxes", "rive", "mapping", "expressions", "locales", "reason")
+}
+
+func (x CharacterSelectOutput) MarshalJSON() ([]byte, error) {
+	type plain CharacterSelectOutput
 	return marshalLooseJSON(plain(x), x.Extra)
 }
 
@@ -20205,6 +20337,12 @@ type PluginsBridgeCallOutput struct {
 
 type PluginsDeleteMarketplaceSourceInput = BlackboardsDeleteInput
 
+type PluginsDownloadMarketplaceArchiveInput struct {
+	SourceId string  `json:"sourceId"`
+	PluginId string  `json:"pluginId"`
+	Version  *string `json:"version,omitempty"`
+}
+
 type PluginsExportBundleInput struct {
 	Id                     string            `json:"id"`
 	Version                string            `json:"version"`
@@ -20315,6 +20453,16 @@ const (
 	PluginsGrantOutputTierNative    PluginsGrantOutputTier = "native"
 )
 
+// PluginsGrantOutputInstallOrigin 枚举：marketplace | local-import | builtin | dev
+type PluginsGrantOutputInstallOrigin = string
+
+const (
+	PluginsGrantOutputInstallOriginMarketplace PluginsGrantOutputInstallOrigin = "marketplace"
+	PluginsGrantOutputInstallOriginLocalImport PluginsGrantOutputInstallOrigin = "local-import"
+	PluginsGrantOutputInstallOriginBuiltin     PluginsGrantOutputInstallOrigin = "builtin"
+	PluginsGrantOutputInstallOriginDev         PluginsGrantOutputInstallOrigin = "dev"
+)
+
 type PluginsGrantOutputResolvedStylesItem struct {
 	Path string `json:"path"`
 	Code string `json:"code"`
@@ -20349,6 +20497,7 @@ type PluginsGrantOutput struct {
 	Settings                   map[string]any                          `json:"settings,omitempty"`
 	RuntimeRevision            string                                  `json:"runtimeRevision"`
 	MarketplaceSourceId        *string                                 `json:"marketplaceSourceId,omitempty"`
+	InstallOrigin              *PluginsGrantOutputInstallOrigin        `json:"installOrigin,omitempty"`
 	RequiresMarketplaceInstall *bool                                   `json:"requiresMarketplaceInstall,omitempty"`
 	InstalledAt                int64                                   `json:"installedAt"`
 	GrantedPermissions         []string                                `json:"grantedPermissions,omitempty"`
@@ -20359,11 +20508,119 @@ type PluginsGrantOutput struct {
 	ResolvedStudios            []PluginsGrantOutputResolvedStudiosItem `json:"resolvedStudios,omitempty"`
 }
 
-type PluginsInstallFromMarketplaceInput struct {
-	SourceId string  `json:"sourceId"`
-	PluginId string  `json:"pluginId"`
-	Version  *string `json:"version,omitempty"`
+// PluginsImportLocalOutputManifestContributesAgentsItemType 枚举：custom | acp | http
+type PluginsImportLocalOutputManifestContributesAgentsItemType = string
+
+const (
+	PluginsImportLocalOutputManifestContributesAgentsItemTypeCustom PluginsImportLocalOutputManifestContributesAgentsItemType = "custom"
+	PluginsImportLocalOutputManifestContributesAgentsItemTypeAcp    PluginsImportLocalOutputManifestContributesAgentsItemType = "acp"
+	PluginsImportLocalOutputManifestContributesAgentsItemTypeHttp   PluginsImportLocalOutputManifestContributesAgentsItemType = "http"
+)
+
+type PluginsImportLocalOutputManifestContributesAgentsItem struct {
+	Type  PluginsImportLocalOutputManifestContributesAgentsItemType `json:"type"`
+	Entry string                                                    `json:"entry"`
 }
+
+// PluginsImportLocalOutputManifestContributesHooksItemRuntime 枚举：declarative | wasm | process | http
+type PluginsImportLocalOutputManifestContributesHooksItemRuntime = string
+
+const (
+	PluginsImportLocalOutputManifestContributesHooksItemRuntimeDeclarative PluginsImportLocalOutputManifestContributesHooksItemRuntime = "declarative"
+	PluginsImportLocalOutputManifestContributesHooksItemRuntimeWasm        PluginsImportLocalOutputManifestContributesHooksItemRuntime = "wasm"
+	PluginsImportLocalOutputManifestContributesHooksItemRuntimeProcess     PluginsImportLocalOutputManifestContributesHooksItemRuntime = "process"
+	PluginsImportLocalOutputManifestContributesHooksItemRuntimeHttp        PluginsImportLocalOutputManifestContributesHooksItemRuntime = "http"
+)
+
+type PluginsImportLocalOutputManifestContributesHooksItem struct {
+	Event   string                                                      `json:"event"`
+	Runtime PluginsImportLocalOutputManifestContributesHooksItemRuntime `json:"runtime"`
+	Entry   string                                                      `json:"entry"`
+}
+
+type PluginsImportLocalOutputManifestContributesUiSlotsItem = PluginsGrantOutputManifestContributesUiSlotsItem
+
+type PluginsImportLocalOutputManifestContributesStudiosItem = PluginsGrantOutputManifestContributesStudiosItem
+
+type PluginsImportLocalOutputManifestContributesCommandsItem = PluginsGrantOutputManifestContributesCommandsItem
+
+type PluginsImportLocalOutputManifestContributes struct {
+	Themes      []string                                                  `json:"themes,omitempty"`
+	Styles      []string                                                  `json:"styles,omitempty"`
+	Backgrounds []string                                                  `json:"backgrounds,omitempty"`
+	Layouts     []string                                                  `json:"layouts,omitempty"`
+	Characters  []string                                                  `json:"characters,omitempty"`
+	Agents      []PluginsImportLocalOutputManifestContributesAgentsItem   `json:"agents,omitempty"`
+	Skills      []string                                                  `json:"skills,omitempty"`
+	McpServers  []string                                                  `json:"mcpServers,omitempty"`
+	Hooks       []PluginsImportLocalOutputManifestContributesHooksItem    `json:"hooks,omitempty"`
+	UiSlots     []PluginsImportLocalOutputManifestContributesUiSlotsItem  `json:"uiSlots,omitempty"`
+	Bots        []string                                                  `json:"bots,omitempty"`
+	Connectors  []string                                                  `json:"connectors,omitempty"`
+	Studios     []PluginsImportLocalOutputManifestContributesStudiosItem  `json:"studios,omitempty"`
+	Commands    []PluginsImportLocalOutputManifestContributesCommandsItem `json:"commands,omitempty"`
+}
+
+type PluginsImportLocalOutputManifest struct {
+	SchemaVersion    int64                                        `json:"schemaVersion"`
+	Id               string                                       `json:"id"`
+	Version          string                                       `json:"version"`
+	BridgeApiVersion *string                                      `json:"bridgeApiVersion,omitempty"`
+	Name             map[string]string                            `json:"name"`
+	Description      map[string]string                            `json:"description,omitempty"`
+	Author           *string                                      `json:"author,omitempty"`
+	MinNomiVersion   *string                                      `json:"minNomiVersion,omitempty"`
+	Permissions      []string                                     `json:"permissions,omitempty"`
+	SettingsSchema   map[string]any                               `json:"settingsSchema,omitempty"`
+	Contributes      *PluginsImportLocalOutputManifestContributes `json:"contributes,omitempty"`
+}
+
+// PluginsImportLocalOutputTier 枚举：safe | sandboxed | native
+type PluginsImportLocalOutputTier = string
+
+const (
+	PluginsImportLocalOutputTierSafe      PluginsImportLocalOutputTier = "safe"
+	PluginsImportLocalOutputTierSandboxed PluginsImportLocalOutputTier = "sandboxed"
+	PluginsImportLocalOutputTierNative    PluginsImportLocalOutputTier = "native"
+)
+
+// PluginsImportLocalOutputInstallOrigin 枚举：marketplace | local-import | builtin | dev
+type PluginsImportLocalOutputInstallOrigin = string
+
+const (
+	PluginsImportLocalOutputInstallOriginMarketplace PluginsImportLocalOutputInstallOrigin = "marketplace"
+	PluginsImportLocalOutputInstallOriginLocalImport PluginsImportLocalOutputInstallOrigin = "local-import"
+	PluginsImportLocalOutputInstallOriginBuiltin     PluginsImportLocalOutputInstallOrigin = "builtin"
+	PluginsImportLocalOutputInstallOriginDev         PluginsImportLocalOutputInstallOrigin = "dev"
+)
+
+type PluginsImportLocalOutputResolvedStylesItem = PluginsGrantOutputResolvedStylesItem
+
+type PluginsImportLocalOutputResolvedUISlotsItem = PluginsGrantOutputResolvedUISlotsItem
+
+type PluginsImportLocalOutputResolvedStudiosItem = PluginsGrantOutputResolvedStudiosItem
+
+type PluginsImportLocalOutput struct {
+	Builtin                    *bool                                         `json:"builtin,omitempty"`
+	Id                         string                                        `json:"id"`
+	Manifest                   PluginsImportLocalOutputManifest              `json:"manifest"`
+	Enabled                    bool                                          `json:"enabled"`
+	Tier                       PluginsImportLocalOutputTier                  `json:"tier"`
+	Settings                   map[string]any                                `json:"settings,omitempty"`
+	RuntimeRevision            string                                        `json:"runtimeRevision"`
+	MarketplaceSourceId        *string                                       `json:"marketplaceSourceId,omitempty"`
+	InstallOrigin              *PluginsImportLocalOutputInstallOrigin        `json:"installOrigin,omitempty"`
+	RequiresMarketplaceInstall *bool                                         `json:"requiresMarketplaceInstall,omitempty"`
+	InstalledAt                int64                                         `json:"installedAt"`
+	GrantedPermissions         []string                                      `json:"grantedPermissions,omitempty"`
+	GrantedAt                  *int64                                        `json:"grantedAt,omitempty"`
+	Error                      *string                                       `json:"error,omitempty"`
+	ResolvedStyles             []PluginsImportLocalOutputResolvedStylesItem  `json:"resolvedStyles,omitempty"`
+	ResolvedUISlots            []PluginsImportLocalOutputResolvedUISlotsItem `json:"resolvedUISlots,omitempty"`
+	ResolvedStudios            []PluginsImportLocalOutputResolvedStudiosItem `json:"resolvedStudios,omitempty"`
+}
+
+type PluginsInstallFromMarketplaceInput = PluginsDownloadMarketplaceArchiveInput
 
 // PluginsInstallFromMarketplaceOutputManifestContributesAgentsItemType 枚举：custom | acp | http
 type PluginsInstallFromMarketplaceOutputManifestContributesAgentsItemType = string
@@ -20441,6 +20698,16 @@ const (
 	PluginsInstallFromMarketplaceOutputTierNative    PluginsInstallFromMarketplaceOutputTier = "native"
 )
 
+// PluginsInstallFromMarketplaceOutputInstallOrigin 枚举：marketplace | local-import | builtin | dev
+type PluginsInstallFromMarketplaceOutputInstallOrigin = string
+
+const (
+	PluginsInstallFromMarketplaceOutputInstallOriginMarketplace PluginsInstallFromMarketplaceOutputInstallOrigin = "marketplace"
+	PluginsInstallFromMarketplaceOutputInstallOriginLocalImport PluginsInstallFromMarketplaceOutputInstallOrigin = "local-import"
+	PluginsInstallFromMarketplaceOutputInstallOriginBuiltin     PluginsInstallFromMarketplaceOutputInstallOrigin = "builtin"
+	PluginsInstallFromMarketplaceOutputInstallOriginDev         PluginsInstallFromMarketplaceOutputInstallOrigin = "dev"
+)
+
 type PluginsInstallFromMarketplaceOutputResolvedStylesItem = PluginsGrantOutputResolvedStylesItem
 
 type PluginsInstallFromMarketplaceOutputResolvedUISlotsItem = PluginsGrantOutputResolvedUISlotsItem
@@ -20456,6 +20723,7 @@ type PluginsInstallFromMarketplaceOutput struct {
 	Settings                   map[string]any                                           `json:"settings,omitempty"`
 	RuntimeRevision            string                                                   `json:"runtimeRevision"`
 	MarketplaceSourceId        *string                                                  `json:"marketplaceSourceId,omitempty"`
+	InstallOrigin              *PluginsInstallFromMarketplaceOutputInstallOrigin        `json:"installOrigin,omitempty"`
 	RequiresMarketplaceInstall *bool                                                    `json:"requiresMarketplaceInstall,omitempty"`
 	InstalledAt                int64                                                    `json:"installedAt"`
 	GrantedPermissions         []string                                                 `json:"grantedPermissions,omitempty"`
@@ -20542,6 +20810,16 @@ const (
 	PluginsListOutputItemTierNative    PluginsListOutputItemTier = "native"
 )
 
+// PluginsListOutputItemInstallOrigin 枚举：marketplace | local-import | builtin | dev
+type PluginsListOutputItemInstallOrigin = string
+
+const (
+	PluginsListOutputItemInstallOriginMarketplace PluginsListOutputItemInstallOrigin = "marketplace"
+	PluginsListOutputItemInstallOriginLocalImport PluginsListOutputItemInstallOrigin = "local-import"
+	PluginsListOutputItemInstallOriginBuiltin     PluginsListOutputItemInstallOrigin = "builtin"
+	PluginsListOutputItemInstallOriginDev         PluginsListOutputItemInstallOrigin = "dev"
+)
+
 type PluginsListOutputItemResolvedStylesItem = PluginsGrantOutputResolvedStylesItem
 
 type PluginsListOutputItemResolvedUISlotsItem = PluginsGrantOutputResolvedUISlotsItem
@@ -20557,6 +20835,7 @@ type PluginsListOutputItem struct {
 	Settings                   map[string]any                             `json:"settings,omitempty"`
 	RuntimeRevision            string                                     `json:"runtimeRevision"`
 	MarketplaceSourceId        *string                                    `json:"marketplaceSourceId,omitempty"`
+	InstallOrigin              *PluginsListOutputItemInstallOrigin        `json:"installOrigin,omitempty"`
 	RequiresMarketplaceInstall *bool                                      `json:"requiresMarketplaceInstall,omitempty"`
 	InstalledAt                int64                                      `json:"installedAt"`
 	GrantedPermissions         []string                                   `json:"grantedPermissions,omitempty"`
@@ -20567,17 +20846,64 @@ type PluginsListOutputItem struct {
 	ResolvedStudios            []PluginsListOutputItemResolvedStudiosItem `json:"resolvedStudios,omitempty"`
 }
 
+// PluginsMarketplaceCatalogOutputEntriesItemKind 枚举：character | character-template | theme | theme-template | workbench | agent
+type PluginsMarketplaceCatalogOutputEntriesItemKind = string
+
+const (
+	PluginsMarketplaceCatalogOutputEntriesItemKindCharacter         PluginsMarketplaceCatalogOutputEntriesItemKind = "character"
+	PluginsMarketplaceCatalogOutputEntriesItemKindCharacterTemplate PluginsMarketplaceCatalogOutputEntriesItemKind = "character-template"
+	PluginsMarketplaceCatalogOutputEntriesItemKindTheme             PluginsMarketplaceCatalogOutputEntriesItemKind = "theme"
+	PluginsMarketplaceCatalogOutputEntriesItemKindThemeTemplate     PluginsMarketplaceCatalogOutputEntriesItemKind = "theme-template"
+	PluginsMarketplaceCatalogOutputEntriesItemKindWorkbench         PluginsMarketplaceCatalogOutputEntriesItemKind = "workbench"
+	PluginsMarketplaceCatalogOutputEntriesItemKindAgent             PluginsMarketplaceCatalogOutputEntriesItemKind = "agent"
+)
+
+// PluginsMarketplaceCatalogOutputEntriesItemCharacterMode 枚举：rive | sprite | static
+type PluginsMarketplaceCatalogOutputEntriesItemCharacterMode = string
+
+const (
+	PluginsMarketplaceCatalogOutputEntriesItemCharacterModeRive   PluginsMarketplaceCatalogOutputEntriesItemCharacterMode = "rive"
+	PluginsMarketplaceCatalogOutputEntriesItemCharacterModeSprite PluginsMarketplaceCatalogOutputEntriesItemCharacterMode = "sprite"
+	PluginsMarketplaceCatalogOutputEntriesItemCharacterModeStatic PluginsMarketplaceCatalogOutputEntriesItemCharacterMode = "static"
+)
+
+// PluginsMarketplaceCatalogOutputEntriesItemThemeBase 枚举：light | dark | adaptive
+type PluginsMarketplaceCatalogOutputEntriesItemThemeBase = string
+
+const (
+	PluginsMarketplaceCatalogOutputEntriesItemThemeBaseLight    PluginsMarketplaceCatalogOutputEntriesItemThemeBase = "light"
+	PluginsMarketplaceCatalogOutputEntriesItemThemeBaseDark     PluginsMarketplaceCatalogOutputEntriesItemThemeBase = "dark"
+	PluginsMarketplaceCatalogOutputEntriesItemThemeBaseAdaptive PluginsMarketplaceCatalogOutputEntriesItemThemeBase = "adaptive"
+)
+
+// PluginsMarketplaceCatalogOutputEntriesItemTemplateFormat 枚举：nomiplugin | starter-zip
+type PluginsMarketplaceCatalogOutputEntriesItemTemplateFormat = string
+
+const (
+	PluginsMarketplaceCatalogOutputEntriesItemTemplateFormatNomiplugin PluginsMarketplaceCatalogOutputEntriesItemTemplateFormat = "nomiplugin"
+	PluginsMarketplaceCatalogOutputEntriesItemTemplateFormatStarterZip PluginsMarketplaceCatalogOutputEntriesItemTemplateFormat = "starter-zip"
+)
+
 type PluginsMarketplaceCatalogOutputEntriesItem struct {
-	Id          string            `json:"id"`
-	Version     string            `json:"version"`
-	Name        map[string]string `json:"name"`
-	Description map[string]string `json:"description,omitempty"`
-	Author      *string           `json:"author,omitempty"`
-	DownloadUrl string            `json:"downloadUrl"`
-	Sha256      string            `json:"sha256"`
-	Tags        []string          `json:"tags,omitempty"`
-	Tier        *string           `json:"tier,omitempty"`
-	SourceId    string            `json:"sourceId"`
+	Id             string                                                    `json:"id"`
+	Version        string                                                    `json:"version"`
+	Name           map[string]string                                         `json:"name"`
+	Description    map[string]string                                         `json:"description,omitempty"`
+	Author         *string                                                   `json:"author,omitempty"`
+	DownloadUrl    string                                                    `json:"downloadUrl"`
+	Sha256         string                                                    `json:"sha256"`
+	Tags           []string                                                  `json:"tags,omitempty"`
+	Tier           *string                                                   `json:"tier,omitempty"`
+	SourceId       string                                                    `json:"sourceId"`
+	Kind           *PluginsMarketplaceCatalogOutputEntriesItemKind           `json:"kind,omitempty"`
+	PreviewUrl     *string                                                   `json:"previewUrl,omitempty"`
+	CharacterMode  *PluginsMarketplaceCatalogOutputEntriesItemCharacterMode  `json:"characterMode,omitempty"`
+	ThemeBase      *PluginsMarketplaceCatalogOutputEntriesItemThemeBase      `json:"themeBase,omitempty"`
+	Swatch         json.RawMessage                                           `json:"swatch,omitempty"`
+	PackageBytes   *int64                                                    `json:"packageBytes,omitempty"`
+	Capabilities   []string                                                  `json:"capabilities,omitempty"`
+	License        *string                                                   `json:"license,omitempty"`
+	TemplateFormat *PluginsMarketplaceCatalogOutputEntriesItemTemplateFormat `json:"templateFormat,omitempty"`
 }
 
 type PluginsMarketplaceCatalogOutputSourcesItem struct {
@@ -20597,6 +20923,7 @@ type PluginsMarketplaceSourcesOutputItem struct {
 	Url           string `json:"url"`
 	Enabled       bool   `json:"enabled"`
 	AllowLoopback bool   `json:"allowLoopback"`
+	Builtin       *bool  `json:"builtin,omitempty"`
 	UpdatedAt     int64  `json:"updatedAt"`
 }
 
@@ -20614,6 +20941,73 @@ type PluginsMountOpenInput struct {
 	ProjectId       *string `json:"projectId,omitempty"`
 	SessionId       *string `json:"sessionId,omitempty"`
 	StudioType      *string `json:"studioType,omitempty"`
+}
+
+// PluginsRefreshMarketplaceCatalogOutputEntriesItemKind 枚举：character | character-template | theme | theme-template | workbench | agent
+type PluginsRefreshMarketplaceCatalogOutputEntriesItemKind = string
+
+const (
+	PluginsRefreshMarketplaceCatalogOutputEntriesItemKindCharacter         PluginsRefreshMarketplaceCatalogOutputEntriesItemKind = "character"
+	PluginsRefreshMarketplaceCatalogOutputEntriesItemKindCharacterTemplate PluginsRefreshMarketplaceCatalogOutputEntriesItemKind = "character-template"
+	PluginsRefreshMarketplaceCatalogOutputEntriesItemKindTheme             PluginsRefreshMarketplaceCatalogOutputEntriesItemKind = "theme"
+	PluginsRefreshMarketplaceCatalogOutputEntriesItemKindThemeTemplate     PluginsRefreshMarketplaceCatalogOutputEntriesItemKind = "theme-template"
+	PluginsRefreshMarketplaceCatalogOutputEntriesItemKindWorkbench         PluginsRefreshMarketplaceCatalogOutputEntriesItemKind = "workbench"
+	PluginsRefreshMarketplaceCatalogOutputEntriesItemKindAgent             PluginsRefreshMarketplaceCatalogOutputEntriesItemKind = "agent"
+)
+
+// PluginsRefreshMarketplaceCatalogOutputEntriesItemCharacterMode 枚举：rive | sprite | static
+type PluginsRefreshMarketplaceCatalogOutputEntriesItemCharacterMode = string
+
+const (
+	PluginsRefreshMarketplaceCatalogOutputEntriesItemCharacterModeRive   PluginsRefreshMarketplaceCatalogOutputEntriesItemCharacterMode = "rive"
+	PluginsRefreshMarketplaceCatalogOutputEntriesItemCharacterModeSprite PluginsRefreshMarketplaceCatalogOutputEntriesItemCharacterMode = "sprite"
+	PluginsRefreshMarketplaceCatalogOutputEntriesItemCharacterModeStatic PluginsRefreshMarketplaceCatalogOutputEntriesItemCharacterMode = "static"
+)
+
+// PluginsRefreshMarketplaceCatalogOutputEntriesItemThemeBase 枚举：light | dark | adaptive
+type PluginsRefreshMarketplaceCatalogOutputEntriesItemThemeBase = string
+
+const (
+	PluginsRefreshMarketplaceCatalogOutputEntriesItemThemeBaseLight    PluginsRefreshMarketplaceCatalogOutputEntriesItemThemeBase = "light"
+	PluginsRefreshMarketplaceCatalogOutputEntriesItemThemeBaseDark     PluginsRefreshMarketplaceCatalogOutputEntriesItemThemeBase = "dark"
+	PluginsRefreshMarketplaceCatalogOutputEntriesItemThemeBaseAdaptive PluginsRefreshMarketplaceCatalogOutputEntriesItemThemeBase = "adaptive"
+)
+
+// PluginsRefreshMarketplaceCatalogOutputEntriesItemTemplateFormat 枚举：nomiplugin | starter-zip
+type PluginsRefreshMarketplaceCatalogOutputEntriesItemTemplateFormat = string
+
+const (
+	PluginsRefreshMarketplaceCatalogOutputEntriesItemTemplateFormatNomiplugin PluginsRefreshMarketplaceCatalogOutputEntriesItemTemplateFormat = "nomiplugin"
+	PluginsRefreshMarketplaceCatalogOutputEntriesItemTemplateFormatStarterZip PluginsRefreshMarketplaceCatalogOutputEntriesItemTemplateFormat = "starter-zip"
+)
+
+type PluginsRefreshMarketplaceCatalogOutputEntriesItem struct {
+	Id             string                                                           `json:"id"`
+	Version        string                                                           `json:"version"`
+	Name           map[string]string                                                `json:"name"`
+	Description    map[string]string                                                `json:"description,omitempty"`
+	Author         *string                                                          `json:"author,omitempty"`
+	DownloadUrl    string                                                           `json:"downloadUrl"`
+	Sha256         string                                                           `json:"sha256"`
+	Tags           []string                                                         `json:"tags,omitempty"`
+	Tier           *string                                                          `json:"tier,omitempty"`
+	SourceId       string                                                           `json:"sourceId"`
+	Kind           *PluginsRefreshMarketplaceCatalogOutputEntriesItemKind           `json:"kind,omitempty"`
+	PreviewUrl     *string                                                          `json:"previewUrl,omitempty"`
+	CharacterMode  *PluginsRefreshMarketplaceCatalogOutputEntriesItemCharacterMode  `json:"characterMode,omitempty"`
+	ThemeBase      *PluginsRefreshMarketplaceCatalogOutputEntriesItemThemeBase      `json:"themeBase,omitempty"`
+	Swatch         json.RawMessage                                                  `json:"swatch,omitempty"`
+	PackageBytes   *int64                                                           `json:"packageBytes,omitempty"`
+	Capabilities   []string                                                         `json:"capabilities,omitempty"`
+	License        *string                                                          `json:"license,omitempty"`
+	TemplateFormat *PluginsRefreshMarketplaceCatalogOutputEntriesItemTemplateFormat `json:"templateFormat,omitempty"`
+}
+
+type PluginsRefreshMarketplaceCatalogOutputSourcesItem = PluginsMarketplaceCatalogOutputSourcesItem
+
+type PluginsRefreshMarketplaceCatalogOutput struct {
+	Entries []PluginsRefreshMarketplaceCatalogOutputEntriesItem `json:"entries"`
+	Sources []PluginsRefreshMarketplaceCatalogOutputSourcesItem `json:"sources"`
 }
 
 type PluginsReloadInput = BlackboardsDeleteInput
@@ -20694,6 +21088,16 @@ const (
 	PluginsReloadOutputTierNative    PluginsReloadOutputTier = "native"
 )
 
+// PluginsReloadOutputInstallOrigin 枚举：marketplace | local-import | builtin | dev
+type PluginsReloadOutputInstallOrigin = string
+
+const (
+	PluginsReloadOutputInstallOriginMarketplace PluginsReloadOutputInstallOrigin = "marketplace"
+	PluginsReloadOutputInstallOriginLocalImport PluginsReloadOutputInstallOrigin = "local-import"
+	PluginsReloadOutputInstallOriginBuiltin     PluginsReloadOutputInstallOrigin = "builtin"
+	PluginsReloadOutputInstallOriginDev         PluginsReloadOutputInstallOrigin = "dev"
+)
+
 type PluginsReloadOutputResolvedStylesItem = PluginsGrantOutputResolvedStylesItem
 
 type PluginsReloadOutputResolvedUISlotsItem = PluginsGrantOutputResolvedUISlotsItem
@@ -20709,6 +21113,7 @@ type PluginsReloadOutput struct {
 	Settings                   map[string]any                           `json:"settings,omitempty"`
 	RuntimeRevision            string                                   `json:"runtimeRevision"`
 	MarketplaceSourceId        *string                                  `json:"marketplaceSourceId,omitempty"`
+	InstallOrigin              *PluginsReloadOutputInstallOrigin        `json:"installOrigin,omitempty"`
 	RequiresMarketplaceInstall *bool                                    `json:"requiresMarketplaceInstall,omitempty"`
 	InstalledAt                int64                                    `json:"installedAt"`
 	GrantedPermissions         []string                                 `json:"grantedPermissions,omitempty"`
@@ -20805,6 +21210,16 @@ const (
 	PluginsSetEnabledOutputTierNative    PluginsSetEnabledOutputTier = "native"
 )
 
+// PluginsSetEnabledOutputInstallOrigin 枚举：marketplace | local-import | builtin | dev
+type PluginsSetEnabledOutputInstallOrigin = string
+
+const (
+	PluginsSetEnabledOutputInstallOriginMarketplace PluginsSetEnabledOutputInstallOrigin = "marketplace"
+	PluginsSetEnabledOutputInstallOriginLocalImport PluginsSetEnabledOutputInstallOrigin = "local-import"
+	PluginsSetEnabledOutputInstallOriginBuiltin     PluginsSetEnabledOutputInstallOrigin = "builtin"
+	PluginsSetEnabledOutputInstallOriginDev         PluginsSetEnabledOutputInstallOrigin = "dev"
+)
+
 type PluginsSetEnabledOutputResolvedStylesItem = PluginsGrantOutputResolvedStylesItem
 
 type PluginsSetEnabledOutputResolvedUISlotsItem = PluginsGrantOutputResolvedUISlotsItem
@@ -20820,6 +21235,7 @@ type PluginsSetEnabledOutput struct {
 	Settings                   map[string]any                               `json:"settings,omitempty"`
 	RuntimeRevision            string                                       `json:"runtimeRevision"`
 	MarketplaceSourceId        *string                                      `json:"marketplaceSourceId,omitempty"`
+	InstallOrigin              *PluginsSetEnabledOutputInstallOrigin        `json:"installOrigin,omitempty"`
 	RequiresMarketplaceInstall *bool                                        `json:"requiresMarketplaceInstall,omitempty"`
 	InstalledAt                int64                                        `json:"installedAt"`
 	GrantedPermissions         []string                                     `json:"grantedPermissions,omitempty"`
@@ -20911,6 +21327,16 @@ const (
 	PluginsSetSettingsOutputTierNative    PluginsSetSettingsOutputTier = "native"
 )
 
+// PluginsSetSettingsOutputInstallOrigin 枚举：marketplace | local-import | builtin | dev
+type PluginsSetSettingsOutputInstallOrigin = string
+
+const (
+	PluginsSetSettingsOutputInstallOriginMarketplace PluginsSetSettingsOutputInstallOrigin = "marketplace"
+	PluginsSetSettingsOutputInstallOriginLocalImport PluginsSetSettingsOutputInstallOrigin = "local-import"
+	PluginsSetSettingsOutputInstallOriginBuiltin     PluginsSetSettingsOutputInstallOrigin = "builtin"
+	PluginsSetSettingsOutputInstallOriginDev         PluginsSetSettingsOutputInstallOrigin = "dev"
+)
+
 type PluginsSetSettingsOutputResolvedStylesItem = PluginsGrantOutputResolvedStylesItem
 
 type PluginsSetSettingsOutputResolvedUISlotsItem = PluginsGrantOutputResolvedUISlotsItem
@@ -20926,6 +21352,7 @@ type PluginsSetSettingsOutput struct {
 	Settings                   map[string]any                                `json:"settings,omitempty"`
 	RuntimeRevision            string                                        `json:"runtimeRevision"`
 	MarketplaceSourceId        *string                                       `json:"marketplaceSourceId,omitempty"`
+	InstallOrigin              *PluginsSetSettingsOutputInstallOrigin        `json:"installOrigin,omitempty"`
 	RequiresMarketplaceInstall *bool                                         `json:"requiresMarketplaceInstall,omitempty"`
 	InstalledAt                int64                                         `json:"installedAt"`
 	GrantedPermissions         []string                                      `json:"grantedPermissions,omitempty"`
@@ -27192,12 +27619,15 @@ type ThemeCustomImportOutput struct {
 	Tokens     map[string]string                               `json:"tokens,omitempty"`
 	Variants   map[string]ThemeCustomImportOutputVariantsValue `json:"variants,omitempty"`
 	Background *ThemeCustomImportOutputBackground              `json:"background,omitempty"`
+	PluginId   *string                                         `json:"pluginId,omitempty"`
+	Entry      *string                                         `json:"entry,omitempty"`
+	PreviewUrl *string                                         `json:"previewUrl,omitempty"`
 	Extra      map[string]json.RawMessage                      `json:"-"`
 }
 
 func (x *ThemeCustomImportOutput) UnmarshalJSON(data []byte) error {
 	type plain ThemeCustomImportOutput
-	return unmarshalLooseJSON(data, (*plain)(x), &x.Extra, "id", "format", "name", "author", "base", "seeds", "tokens", "variants", "background")
+	return unmarshalLooseJSON(data, (*plain)(x), &x.Extra, "id", "format", "name", "author", "base", "seeds", "tokens", "variants", "background", "pluginId", "entry", "previewUrl")
 }
 
 func (x ThemeCustomImportOutput) MarshalJSON() ([]byte, error) {
@@ -27229,12 +27659,15 @@ type ThemeCustomImportDataOutput struct {
 	Tokens     map[string]string                                   `json:"tokens,omitempty"`
 	Variants   map[string]ThemeCustomImportDataOutputVariantsValue `json:"variants,omitempty"`
 	Background *ThemeCustomImportDataOutputBackground              `json:"background,omitempty"`
+	PluginId   *string                                             `json:"pluginId,omitempty"`
+	Entry      *string                                             `json:"entry,omitempty"`
+	PreviewUrl *string                                             `json:"previewUrl,omitempty"`
 	Extra      map[string]json.RawMessage                          `json:"-"`
 }
 
 func (x *ThemeCustomImportDataOutput) UnmarshalJSON(data []byte) error {
 	type plain ThemeCustomImportDataOutput
-	return unmarshalLooseJSON(data, (*plain)(x), &x.Extra, "id", "format", "name", "author", "base", "seeds", "tokens", "variants", "background")
+	return unmarshalLooseJSON(data, (*plain)(x), &x.Extra, "id", "format", "name", "author", "base", "seeds", "tokens", "variants", "background", "pluginId", "entry", "previewUrl")
 }
 
 func (x ThemeCustomImportDataOutput) MarshalJSON() ([]byte, error) {
@@ -27264,12 +27697,15 @@ type ThemeCustomListOutputItem struct {
 	Tokens     map[string]string                                 `json:"tokens,omitempty"`
 	Variants   map[string]ThemeCustomListOutputItemVariantsValue `json:"variants,omitempty"`
 	Background *ThemeCustomListOutputItemBackground              `json:"background,omitempty"`
+	PluginId   *string                                           `json:"pluginId,omitempty"`
+	Entry      *string                                           `json:"entry,omitempty"`
+	PreviewUrl *string                                           `json:"previewUrl,omitempty"`
 	Extra      map[string]json.RawMessage                        `json:"-"`
 }
 
 func (x *ThemeCustomListOutputItem) UnmarshalJSON(data []byte) error {
 	type plain ThemeCustomListOutputItem
-	return unmarshalLooseJSON(data, (*plain)(x), &x.Extra, "id", "format", "name", "author", "base", "seeds", "tokens", "variants", "background")
+	return unmarshalLooseJSON(data, (*plain)(x), &x.Extra, "id", "format", "name", "author", "base", "seeds", "tokens", "variants", "background", "pluginId", "entry", "previewUrl")
 }
 
 func (x ThemeCustomListOutputItem) MarshalJSON() ([]byte, error) {
@@ -27314,12 +27750,15 @@ type ThemeCustomSaveOutput struct {
 	Tokens     map[string]string                             `json:"tokens,omitempty"`
 	Variants   map[string]ThemeCustomSaveOutputVariantsValue `json:"variants,omitempty"`
 	Background *ThemeCustomSaveOutputBackground              `json:"background,omitempty"`
+	PluginId   *string                                       `json:"pluginId,omitempty"`
+	Entry      *string                                       `json:"entry,omitempty"`
+	PreviewUrl *string                                       `json:"previewUrl,omitempty"`
 	Extra      map[string]json.RawMessage                    `json:"-"`
 }
 
 func (x *ThemeCustomSaveOutput) UnmarshalJSON(data []byte) error {
 	type plain ThemeCustomSaveOutput
-	return unmarshalLooseJSON(data, (*plain)(x), &x.Extra, "id", "format", "name", "author", "base", "seeds", "tokens", "variants", "background")
+	return unmarshalLooseJSON(data, (*plain)(x), &x.Extra, "id", "format", "name", "author", "base", "seeds", "tokens", "variants", "background", "pluginId", "entry", "previewUrl")
 }
 
 func (x ThemeCustomSaveOutput) MarshalJSON() ([]byte, error) {
@@ -27327,16 +27766,26 @@ func (x ThemeCustomSaveOutput) MarshalJSON() ([]byte, error) {
 	return marshalLooseJSON(plain(x), x.Extra)
 }
 
-// ThemeGetOutputResolved 枚举：light | dark | sunset | obsidian | charcoal | crystal | alabaster
+// ThemeExportTemplateInputMode 枚举：palette | workbench-suite | sandboxed-pro
+type ThemeExportTemplateInputMode = string
+
+const (
+	ThemeExportTemplateInputModePalette        ThemeExportTemplateInputMode = "palette"
+	ThemeExportTemplateInputModeWorkbenchSuite ThemeExportTemplateInputMode = "workbench-suite"
+	ThemeExportTemplateInputModeSandboxedPro   ThemeExportTemplateInputMode = "sandboxed-pro"
+)
+
+type ThemeExportTemplateInput struct {
+	Mode ThemeExportTemplateInputMode `json:"mode"`
+}
+
+// ThemeGetOutputResolved 枚举：light | dark | obsidian | alabaster
 type ThemeGetOutputResolved = string
 
 const (
 	ThemeGetOutputResolvedLight     ThemeGetOutputResolved = "light"
 	ThemeGetOutputResolvedDark      ThemeGetOutputResolved = "dark"
-	ThemeGetOutputResolvedSunset    ThemeGetOutputResolved = "sunset"
 	ThemeGetOutputResolvedObsidian  ThemeGetOutputResolved = "obsidian"
-	ThemeGetOutputResolvedCharcoal  ThemeGetOutputResolved = "charcoal"
-	ThemeGetOutputResolvedCrystal   ThemeGetOutputResolved = "crystal"
 	ThemeGetOutputResolvedAlabaster ThemeGetOutputResolved = "alabaster"
 )
 
@@ -27362,12 +27811,15 @@ type ThemeGetOutputCustom struct {
 	Tokens     map[string]string                            `json:"tokens,omitempty"`
 	Variants   map[string]ThemeGetOutputCustomVariantsValue `json:"variants,omitempty"`
 	Background *ThemeGetOutputCustomBackground              `json:"background,omitempty"`
+	PluginId   *string                                      `json:"pluginId,omitempty"`
+	Entry      *string                                      `json:"entry,omitempty"`
+	PreviewUrl *string                                      `json:"previewUrl,omitempty"`
 	Extra      map[string]json.RawMessage                   `json:"-"`
 }
 
 func (x *ThemeGetOutputCustom) UnmarshalJSON(data []byte) error {
 	type plain ThemeGetOutputCustom
-	return unmarshalLooseJSON(data, (*plain)(x), &x.Extra, "id", "format", "name", "author", "base", "seeds", "tokens", "variants", "background")
+	return unmarshalLooseJSON(data, (*plain)(x), &x.Extra, "id", "format", "name", "author", "base", "seeds", "tokens", "variants", "background", "pluginId", "entry", "previewUrl")
 }
 
 func (x ThemeGetOutputCustom) MarshalJSON() ([]byte, error) {
@@ -27394,16 +27846,13 @@ func (x ThemeGetOutput) MarshalJSON() ([]byte, error) {
 
 type ThemeSetInput = LocaleSetInput
 
-// ThemeSetOutputResolved 枚举：light | dark | sunset | obsidian | charcoal | crystal | alabaster
+// ThemeSetOutputResolved 枚举：light | dark | obsidian | alabaster
 type ThemeSetOutputResolved = string
 
 const (
 	ThemeSetOutputResolvedLight     ThemeSetOutputResolved = "light"
 	ThemeSetOutputResolvedDark      ThemeSetOutputResolved = "dark"
-	ThemeSetOutputResolvedSunset    ThemeSetOutputResolved = "sunset"
 	ThemeSetOutputResolvedObsidian  ThemeSetOutputResolved = "obsidian"
-	ThemeSetOutputResolvedCharcoal  ThemeSetOutputResolved = "charcoal"
-	ThemeSetOutputResolvedCrystal   ThemeSetOutputResolved = "crystal"
 	ThemeSetOutputResolvedAlabaster ThemeSetOutputResolved = "alabaster"
 )
 
@@ -27429,12 +27878,15 @@ type ThemeSetOutputCustom struct {
 	Tokens     map[string]string                            `json:"tokens,omitempty"`
 	Variants   map[string]ThemeSetOutputCustomVariantsValue `json:"variants,omitempty"`
 	Background *ThemeSetOutputCustomBackground              `json:"background,omitempty"`
+	PluginId   *string                                      `json:"pluginId,omitempty"`
+	Entry      *string                                      `json:"entry,omitempty"`
+	PreviewUrl *string                                      `json:"previewUrl,omitempty"`
 	Extra      map[string]json.RawMessage                   `json:"-"`
 }
 
 func (x *ThemeSetOutputCustom) UnmarshalJSON(data []byte) error {
 	type plain ThemeSetOutputCustom
-	return unmarshalLooseJSON(data, (*plain)(x), &x.Extra, "id", "format", "name", "author", "base", "seeds", "tokens", "variants", "background")
+	return unmarshalLooseJSON(data, (*plain)(x), &x.Extra, "id", "format", "name", "author", "base", "seeds", "tokens", "variants", "background", "pluginId", "entry", "previewUrl")
 }
 
 func (x ThemeSetOutputCustom) MarshalJSON() ([]byte, error) {
@@ -31369,6 +31821,72 @@ func (x EventCharacterAssetsChanged) MarshalJSON() ([]byte, error) {
 	return marshalLooseJSON(plain(x), x.Extra)
 }
 
+// EventCharacterPackChangedSource 枚举：userData | plugin | resources | builtin | none
+type EventCharacterPackChangedSource = string
+
+const (
+	EventCharacterPackChangedSourceUserData  EventCharacterPackChangedSource = "userData"
+	EventCharacterPackChangedSourcePlugin    EventCharacterPackChangedSource = "plugin"
+	EventCharacterPackChangedSourceResources EventCharacterPackChangedSource = "resources"
+	EventCharacterPackChangedSourceBuiltin   EventCharacterPackChangedSource = "builtin"
+	EventCharacterPackChangedSourceNone      EventCharacterPackChangedSource = "none"
+)
+
+type EventCharacterPackChangedDisplayName = CharacterGetActivePackOutputDisplayName
+
+type EventCharacterPackChangedShortName = CharacterGetActivePackOutputDisplayName
+
+type EventCharacterPackChangedOnboarding = CharacterGetActivePackOutputOnboarding
+
+type EventCharacterPackChangedHitboxesRegionsValue = CharacterGetActivePackOutputHitboxesRegionsValue
+
+type EventCharacterPackChangedHitboxesBubbleAnchor = BotsCreateInputWorkflowsItemPlaybookNodesItemPosition
+
+type EventCharacterPackChangedHitboxes struct {
+	Regions      map[string]EventCharacterPackChangedHitboxesRegionsValue `json:"regions"`
+	BubbleAnchor *EventCharacterPackChangedHitboxesBubbleAnchor           `json:"bubbleAnchor,omitempty"`
+}
+
+type EventCharacterPackChangedRive = CharacterGetActivePackOutputRive
+
+type EventCharacterPackChangedMapping = CharacterGetActivePackOutputMapping
+
+type EventCharacterPackChangedLocalesValue = CharacterGetActivePackOutputLocalesValue
+
+type EventCharacterPackChanged struct {
+	Source            EventCharacterPackChangedSource                  `json:"source"`
+	Id                *string                                          `json:"id"`
+	PluginId          *string                                          `json:"pluginId,omitempty"`
+	Uid               *string                                          `json:"uid,omitempty"`
+	PreviewUrl        *string                                          `json:"previewUrl,omitempty"`
+	Mode              *string                                          `json:"mode"`
+	DisplayName       *EventCharacterPackChangedDisplayName            `json:"displayName"`
+	ShortName         *EventCharacterPackChangedShortName              `json:"shortName,omitempty"`
+	AssetBaseUrl      *string                                          `json:"assetBaseUrl"`
+	Onboarding        *EventCharacterPackChangedOnboarding             `json:"onboarding"`
+	VoiceBaseUrl      *string                                          `json:"voiceBaseUrl"`
+	RiveUrl           *string                                          `json:"riveUrl"`
+	StaticUrl         *string                                          `json:"staticUrl"`
+	SpriteManifestUrl *string                                          `json:"spriteManifestUrl"`
+	Hitboxes          *EventCharacterPackChangedHitboxes               `json:"hitboxes"`
+	Rive              *EventCharacterPackChangedRive                   `json:"rive"`
+	Mapping           *EventCharacterPackChangedMapping                `json:"mapping,omitempty"`
+	Expressions       []string                                         `json:"expressions,omitempty"`
+	Locales           map[string]EventCharacterPackChangedLocalesValue `json:"locales,omitempty"`
+	Reason            *string                                          `json:"reason,omitempty"`
+	Extra             map[string]json.RawMessage                       `json:"-"`
+}
+
+func (x *EventCharacterPackChanged) UnmarshalJSON(data []byte) error {
+	type plain EventCharacterPackChanged
+	return unmarshalLooseJSON(data, (*plain)(x), &x.Extra, "source", "id", "pluginId", "uid", "previewUrl", "mode", "displayName", "shortName", "assetBaseUrl", "onboarding", "voiceBaseUrl", "riveUrl", "staticUrl", "spriteManifestUrl", "hitboxes", "rive", "mapping", "expressions", "locales", "reason")
+}
+
+func (x EventCharacterPackChanged) MarshalJSON() ([]byte, error) {
+	type plain EventCharacterPackChanged
+	return marshalLooseJSON(plain(x), x.Extra)
+}
+
 type EventChatBgChanged = ChatBgGetOutput
 
 type EventChatWindowDockRequest struct {
@@ -32981,6 +33499,16 @@ const (
 	EventPluginsChangedItemTierNative    EventPluginsChangedItemTier = "native"
 )
 
+// EventPluginsChangedItemInstallOrigin 枚举：marketplace | local-import | builtin | dev
+type EventPluginsChangedItemInstallOrigin = string
+
+const (
+	EventPluginsChangedItemInstallOriginMarketplace EventPluginsChangedItemInstallOrigin = "marketplace"
+	EventPluginsChangedItemInstallOriginLocalImport EventPluginsChangedItemInstallOrigin = "local-import"
+	EventPluginsChangedItemInstallOriginBuiltin     EventPluginsChangedItemInstallOrigin = "builtin"
+	EventPluginsChangedItemInstallOriginDev         EventPluginsChangedItemInstallOrigin = "dev"
+)
+
 type EventPluginsChangedItemResolvedStylesItem = PluginsGrantOutputResolvedStylesItem
 
 type EventPluginsChangedItemResolvedUISlotsItem = PluginsGrantOutputResolvedUISlotsItem
@@ -32996,6 +33524,7 @@ type EventPluginsChangedItem struct {
 	Settings                   map[string]any                               `json:"settings,omitempty"`
 	RuntimeRevision            string                                       `json:"runtimeRevision"`
 	MarketplaceSourceId        *string                                      `json:"marketplaceSourceId,omitempty"`
+	InstallOrigin              *EventPluginsChangedItemInstallOrigin        `json:"installOrigin,omitempty"`
 	RequiresMarketplaceInstall *bool                                        `json:"requiresMarketplaceInstall,omitempty"`
 	InstalledAt                int64                                        `json:"installedAt"`
 	GrantedPermissions         []string                                     `json:"grantedPermissions,omitempty"`
@@ -33004,6 +33533,73 @@ type EventPluginsChangedItem struct {
 	ResolvedStyles             []EventPluginsChangedItemResolvedStylesItem  `json:"resolvedStyles,omitempty"`
 	ResolvedUISlots            []EventPluginsChangedItemResolvedUISlotsItem `json:"resolvedUISlots,omitempty"`
 	ResolvedStudios            []EventPluginsChangedItemResolvedStudiosItem `json:"resolvedStudios,omitempty"`
+}
+
+// EventPluginsMarketplaceCatalogChangedEntriesItemKind 枚举：character | character-template | theme | theme-template | workbench | agent
+type EventPluginsMarketplaceCatalogChangedEntriesItemKind = string
+
+const (
+	EventPluginsMarketplaceCatalogChangedEntriesItemKindCharacter         EventPluginsMarketplaceCatalogChangedEntriesItemKind = "character"
+	EventPluginsMarketplaceCatalogChangedEntriesItemKindCharacterTemplate EventPluginsMarketplaceCatalogChangedEntriesItemKind = "character-template"
+	EventPluginsMarketplaceCatalogChangedEntriesItemKindTheme             EventPluginsMarketplaceCatalogChangedEntriesItemKind = "theme"
+	EventPluginsMarketplaceCatalogChangedEntriesItemKindThemeTemplate     EventPluginsMarketplaceCatalogChangedEntriesItemKind = "theme-template"
+	EventPluginsMarketplaceCatalogChangedEntriesItemKindWorkbench         EventPluginsMarketplaceCatalogChangedEntriesItemKind = "workbench"
+	EventPluginsMarketplaceCatalogChangedEntriesItemKindAgent             EventPluginsMarketplaceCatalogChangedEntriesItemKind = "agent"
+)
+
+// EventPluginsMarketplaceCatalogChangedEntriesItemCharacterMode 枚举：rive | sprite | static
+type EventPluginsMarketplaceCatalogChangedEntriesItemCharacterMode = string
+
+const (
+	EventPluginsMarketplaceCatalogChangedEntriesItemCharacterModeRive   EventPluginsMarketplaceCatalogChangedEntriesItemCharacterMode = "rive"
+	EventPluginsMarketplaceCatalogChangedEntriesItemCharacterModeSprite EventPluginsMarketplaceCatalogChangedEntriesItemCharacterMode = "sprite"
+	EventPluginsMarketplaceCatalogChangedEntriesItemCharacterModeStatic EventPluginsMarketplaceCatalogChangedEntriesItemCharacterMode = "static"
+)
+
+// EventPluginsMarketplaceCatalogChangedEntriesItemThemeBase 枚举：light | dark | adaptive
+type EventPluginsMarketplaceCatalogChangedEntriesItemThemeBase = string
+
+const (
+	EventPluginsMarketplaceCatalogChangedEntriesItemThemeBaseLight    EventPluginsMarketplaceCatalogChangedEntriesItemThemeBase = "light"
+	EventPluginsMarketplaceCatalogChangedEntriesItemThemeBaseDark     EventPluginsMarketplaceCatalogChangedEntriesItemThemeBase = "dark"
+	EventPluginsMarketplaceCatalogChangedEntriesItemThemeBaseAdaptive EventPluginsMarketplaceCatalogChangedEntriesItemThemeBase = "adaptive"
+)
+
+// EventPluginsMarketplaceCatalogChangedEntriesItemTemplateFormat 枚举：nomiplugin | starter-zip
+type EventPluginsMarketplaceCatalogChangedEntriesItemTemplateFormat = string
+
+const (
+	EventPluginsMarketplaceCatalogChangedEntriesItemTemplateFormatNomiplugin EventPluginsMarketplaceCatalogChangedEntriesItemTemplateFormat = "nomiplugin"
+	EventPluginsMarketplaceCatalogChangedEntriesItemTemplateFormatStarterZip EventPluginsMarketplaceCatalogChangedEntriesItemTemplateFormat = "starter-zip"
+)
+
+type EventPluginsMarketplaceCatalogChangedEntriesItem struct {
+	Id             string                                                          `json:"id"`
+	Version        string                                                          `json:"version"`
+	Name           map[string]string                                               `json:"name"`
+	Description    map[string]string                                               `json:"description,omitempty"`
+	Author         *string                                                         `json:"author,omitempty"`
+	DownloadUrl    string                                                          `json:"downloadUrl"`
+	Sha256         string                                                          `json:"sha256"`
+	Tags           []string                                                        `json:"tags,omitempty"`
+	Tier           *string                                                         `json:"tier,omitempty"`
+	SourceId       string                                                          `json:"sourceId"`
+	Kind           *EventPluginsMarketplaceCatalogChangedEntriesItemKind           `json:"kind,omitempty"`
+	PreviewUrl     *string                                                         `json:"previewUrl,omitempty"`
+	CharacterMode  *EventPluginsMarketplaceCatalogChangedEntriesItemCharacterMode  `json:"characterMode,omitempty"`
+	ThemeBase      *EventPluginsMarketplaceCatalogChangedEntriesItemThemeBase      `json:"themeBase,omitempty"`
+	Swatch         json.RawMessage                                                 `json:"swatch,omitempty"`
+	PackageBytes   *int64                                                          `json:"packageBytes,omitempty"`
+	Capabilities   []string                                                        `json:"capabilities,omitempty"`
+	License        *string                                                         `json:"license,omitempty"`
+	TemplateFormat *EventPluginsMarketplaceCatalogChangedEntriesItemTemplateFormat `json:"templateFormat,omitempty"`
+}
+
+type EventPluginsMarketplaceCatalogChangedSourcesItem = PluginsMarketplaceCatalogOutputSourcesItem
+
+type EventPluginsMarketplaceCatalogChanged struct {
+	Entries []EventPluginsMarketplaceCatalogChangedEntriesItem `json:"entries"`
+	Sources []EventPluginsMarketplaceCatalogChangedSourcesItem `json:"sources"`
 }
 
 // EventProjectChangedItemColor 枚举：blue | purple | green | amber | rose | teal | orange | slate
@@ -33567,16 +34163,13 @@ type EventTasksLive struct {
 	Event     EventTasksLiveEvent `json:"event"`
 }
 
-// EventThemeChangedResolved 枚举：light | dark | sunset | obsidian | charcoal | crystal | alabaster
+// EventThemeChangedResolved 枚举：light | dark | obsidian | alabaster
 type EventThemeChangedResolved = string
 
 const (
 	EventThemeChangedResolvedLight     EventThemeChangedResolved = "light"
 	EventThemeChangedResolvedDark      EventThemeChangedResolved = "dark"
-	EventThemeChangedResolvedSunset    EventThemeChangedResolved = "sunset"
 	EventThemeChangedResolvedObsidian  EventThemeChangedResolved = "obsidian"
-	EventThemeChangedResolvedCharcoal  EventThemeChangedResolved = "charcoal"
-	EventThemeChangedResolvedCrystal   EventThemeChangedResolved = "crystal"
 	EventThemeChangedResolvedAlabaster EventThemeChangedResolved = "alabaster"
 )
 
@@ -33602,12 +34195,15 @@ type EventThemeChangedCustom struct {
 	Tokens     map[string]string                               `json:"tokens,omitempty"`
 	Variants   map[string]EventThemeChangedCustomVariantsValue `json:"variants,omitempty"`
 	Background *EventThemeChangedCustomBackground              `json:"background,omitempty"`
+	PluginId   *string                                         `json:"pluginId,omitempty"`
+	Entry      *string                                         `json:"entry,omitempty"`
+	PreviewUrl *string                                         `json:"previewUrl,omitempty"`
 	Extra      map[string]json.RawMessage                      `json:"-"`
 }
 
 func (x *EventThemeChangedCustom) UnmarshalJSON(data []byte) error {
 	type plain EventThemeChangedCustom
-	return unmarshalLooseJSON(data, (*plain)(x), &x.Extra, "id", "format", "name", "author", "base", "seeds", "tokens", "variants", "background")
+	return unmarshalLooseJSON(data, (*plain)(x), &x.Extra, "id", "format", "name", "author", "base", "seeds", "tokens", "variants", "background", "pluginId", "entry", "previewUrl")
 }
 
 func (x EventThemeChangedCustom) MarshalJSON() ([]byte, error) {
@@ -34244,9 +34840,21 @@ type CharacterAssetsOutputT = CharacterAssetsOutput
 type CharacterEnsureAssetsInputT = any
 type CharacterEnsureAssetsOutputT = CharacterEnsureAssetsOutput
 
+// CharacterExportTemplateInputT 是 character.exportTemplate 的入参
+type CharacterExportTemplateInputT = CharacterExportTemplateInput
+type CharacterExportTemplateOutputT = *string
+
 // CharacterGetActivePackInputT 是 character.getActivePack 的入参
 type CharacterGetActivePackInputT = any
 type CharacterGetActivePackOutputT = CharacterGetActivePackOutput
+
+// CharacterListInputT 是 character.list 的入参
+type CharacterListInputT = any
+type CharacterListOutputT = CharacterListOutput
+
+// CharacterSelectInputT 是 character.select 的入参
+type CharacterSelectInputT = CharacterSelectInput
+type CharacterSelectOutputT = CharacterSelectOutput
 
 // ChatAssetsImportInputT 是 chatAssets.import 的入参
 type ChatAssetsImportInputT = ChatAssetsImportInput
@@ -35836,6 +36444,10 @@ type PluginsBridgeCallOutputT = PluginsBridgeCallOutput
 type PluginsDeleteMarketplaceSourceInputT = PluginsDeleteMarketplaceSourceInput
 type PluginsDeleteMarketplaceSourceOutputT = any
 
+// PluginsDownloadMarketplaceArchiveInputT 是 plugins.downloadMarketplaceArchive 的入参
+type PluginsDownloadMarketplaceArchiveInputT = PluginsDownloadMarketplaceArchiveInput
+type PluginsDownloadMarketplaceArchiveOutputT = *string
+
 // PluginsExportBundleInputT 是 plugins.exportBundle 的入参
 type PluginsExportBundleInputT = PluginsExportBundleInput
 type PluginsExportBundleOutputT = *string
@@ -35843,6 +36455,10 @@ type PluginsExportBundleOutputT = *string
 // PluginsGrantInputT 是 plugins.grant 的入参
 type PluginsGrantInputT = PluginsGrantInput
 type PluginsGrantOutputT = PluginsGrantOutput
+
+// PluginsImportLocalInputT 是 plugins.importLocal 的入参
+type PluginsImportLocalInputT = any
+type PluginsImportLocalOutputT = *PluginsImportLocalOutput
 
 // PluginsInstallFromMarketplaceInputT 是 plugins.installFromMarketplace 的入参
 type PluginsInstallFromMarketplaceInputT = PluginsInstallFromMarketplaceInput
@@ -35867,6 +36483,10 @@ type PluginsMountCloseOutputT = any
 // PluginsMountOpenInputT 是 plugins.mountOpen 的入参
 type PluginsMountOpenInputT = PluginsMountOpenInput
 type PluginsMountOpenOutputT = any
+
+// PluginsRefreshMarketplaceCatalogInputT 是 plugins.refreshMarketplaceCatalog 的入参
+type PluginsRefreshMarketplaceCatalogInputT = any
+type PluginsRefreshMarketplaceCatalogOutputT = PluginsRefreshMarketplaceCatalogOutput
 
 // PluginsReloadInputT 是 plugins.reload 的入参
 type PluginsReloadInputT = PluginsReloadInput
@@ -36392,6 +37012,10 @@ type ThemeCustomSaveOutputT = ThemeCustomSaveOutput
 type ThemeCustomTemplateInputT = any
 type ThemeCustomTemplateOutputT = *string
 
+// ThemeExportTemplateInputT 是 theme.exportTemplate 的入参
+type ThemeExportTemplateInputT = ThemeExportTemplateInput
+type ThemeExportTemplateOutputT = *string
+
 // ThemeGetInputT 是 theme.get 的入参
 type ThemeGetInputT = any
 type ThemeGetOutputT = ThemeGetOutput
@@ -36720,6 +37344,7 @@ type EventBrowserWindowAssistT = EventBrowserWindowAssist
 type EventBrowserWindowClosedT = EventBrowserWindowClosed
 type EventBrowserWindowLoadedT = EventBrowserWindowLoaded
 type EventCharacterAssetsChangedT = EventCharacterAssetsChanged
+type EventCharacterPackChangedT = EventCharacterPackChanged
 type EventChatAssetsChangedT = any
 type EventChatBgChangedT = EventChatBgChanged
 type EventChatWindowDetachedChangedT = []string
@@ -36780,6 +37405,7 @@ type EventOnboardingProfileChangedT = EventOnboardingProfileChanged
 type EventOnboardingShowT = EventOnboardingShow
 type EventPersonaChangedT = EventPersonaChanged
 type EventPluginsChangedT = []EventPluginsChangedItem
+type EventPluginsMarketplaceCatalogChangedT = EventPluginsMarketplaceCatalogChanged
 type EventProjectChangedT = []EventProjectChangedItem
 type EventProviderLinkChangedT = []EventProviderLinkChangedItem
 type EventProvidersChangedT = EventProvidersChanged

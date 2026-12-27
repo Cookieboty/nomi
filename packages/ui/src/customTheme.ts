@@ -33,8 +33,12 @@ export interface CustomThemeDef {
   tokens?: Record<string, string>;
   /** 另一套明暗（键只能是与 base 相反的那个）：有就跟随系统在两套之间切换 */
   variants?: Partial<Record<ThemeBase, ThemeVariant>>;
-  /** 背景图（chat-asset://themes/…，由内核存放）与蒙版 */
+  /** 背景图（chat-asset://themes/… 或插件包内 plugin://…）与蒙版 */
   background?: ThemeBackground;
+  /** 插件贡献主题的只读来源元数据（未设表示用户自建 / 本地导入） */
+  pluginId?: string;
+  entry?: string;
+  previewUrl?: string;
 }
 
 export interface ThemeVariant {
@@ -419,12 +423,18 @@ const parseTokens = (raw: unknown): Record<string, string> | undefined => {
 const finite = (v: unknown, lo: number, hi: number, dflt: number) =>
   typeof v === 'number' && Number.isFinite(v) ? Math.min(hi, Math.max(lo, v)) : dflt;
 
-/** 背景图只认内核存放的 chat-asset://themes/<文件名> */
+/** 背景图只认内核存放的 chat-asset://themes/<文件名> 或受控插件资源 plugin://<id>/<路径> */
 export function parseThemeBackground(raw: unknown): ThemeBackground | undefined {
   const o = raw as Partial<ThemeBackground> | null | undefined;
   if (!o || typeof o.image !== 'string') return undefined;
-  if (!/^chat-asset:\/\/themes\/[a-z0-9-]{1,48}\.(?:png|jpe?g|webp)$/.test(o.image))
-    return undefined;
+  const isChatAsset = /^chat-asset:\/\/themes\/[a-z0-9-]{1,48}\.(?:png|jpe?g|webp)$/.test(o.image);
+  const isPluginAsset =
+    !o.image.includes('..') &&
+    !o.image.slice('plugin://'.length).includes('//') &&
+    /^plugin:\/\/[a-z0-9][a-z0-9._-]{1,63}\/[a-zA-Z0-9._/-]+\.(?:png|jpe?g|webp|svg)$/.test(
+      o.image,
+    );
+  if (!isChatAsset && !isPluginAsset) return undefined;
   return {
     image: o.image,
     blur: finite(o.blur, 0, 40, DEFAULT_THEME_BG.blur),
@@ -467,5 +477,8 @@ export function parseCustomTheme(v: unknown): CustomThemeDef | null {
         }
       : {}),
     ...(background ? { background } : {}),
+    ...(typeof o.pluginId === 'string' && o.pluginId ? { pluginId: o.pluginId } : {}),
+    ...(typeof o.entry === 'string' && o.entry ? { entry: o.entry } : {}),
+    ...(typeof o.previewUrl === 'string' && o.previewUrl ? { previewUrl: o.previewUrl } : {}),
   };
 }

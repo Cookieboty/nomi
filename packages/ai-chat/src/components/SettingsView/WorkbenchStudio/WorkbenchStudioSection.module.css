@@ -847,3 +847,11 @@
     transition: none;
   }
 }
+
+.marketPreview {
+  width: 40px;
+  height: 40px;
+  object-fit: cover;
+  border-radius: var(--cd-radius-sm);
+  flex-shrink: 0;
+}

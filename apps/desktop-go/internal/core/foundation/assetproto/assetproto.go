@@ -22,7 +22,7 @@ var imgMime = map[string]string{".png": "image/png", ".jpg": "image/jpeg", ".jpe
 var videoMime = map[string]string{".mp4": "video/mp4", ".webm": "video/webm", ".mov": "video/quicktime"}
 
 var packMime = map[string]string{
-	".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".webp": "image/webp", ".gif": "image/gif",
+	".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".webp": "image/webp", ".gif": "image/gif", ".svg": "image/svg+xml",
 	".mp3": "audio/mpeg", ".wav": "audio/wav", ".json": "application/json", ".riv": "application/octet-stream",
 	".md": "text/markdown; charset=utf-8",
 }
@@ -185,6 +185,10 @@ func serve(w http.ResponseWriter, file string, mime func(string) string) {
 	}
 	h := w.Header()
 	h.Set("Content-Type", mime(file))
+	h.Set("X-Content-Type-Options", "nosniff")
+	if strings.EqualFold(extname(file), ".svg") {
+		h.Set("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; img-src data:")
+	}
 	h.Set("Content-Length", strconv.Itoa(len(body)))
 	h.Set("Access-Control-Allow-Origin", "*")
 	h.Set("Cache-Control", "no-store")
@@ -260,5 +264,9 @@ func ServeBuiltinPack(w http.ResponseWriter, r *http.Request, root, escapedRel s
 		return
 	}
 	w.Header().Set("Content-Type", CharacterPackMimeFor(file))
+	w.Header().Set("X-Content-Type-Options", "nosniff")
+	if strings.EqualFold(extname(file), ".svg") {
+		w.Header().Set("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; img-src data:")
+	}
 	http.ServeContent(w, r, file, st.ModTime(), f)
 }

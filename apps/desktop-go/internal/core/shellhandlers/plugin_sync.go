@@ -18,7 +18,11 @@ func registerShellPluginConsumers(b *Bundle) {
 		b.Plugins.RegisterConsumer(b.Hooks.NewPluginConsumer(b.Plugins))
 	}
 	if b.Workbench != nil {
-		b.Plugins.RegisterConsumer(b.Workbench.NewPluginConsumer(b.Plugins))
+		var activeThemePlugin func() string
+		if b.Theme != nil {
+			activeThemePlugin = b.Theme.ActivePluginID
+		}
+		b.Plugins.RegisterConsumer(b.Workbench.NewPluginConsumer(b.Plugins, activeThemePlugin))
 	}
 	if b.Theme != nil {
 		b.Plugins.RegisterConsumer(b.Theme.NewPluginConsumer(b.Plugins))

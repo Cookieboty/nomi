@@ -45,6 +45,74 @@ let plugins: InstalledPlugin[] = [];
 let loadSeq = 0;
 const listeners = new Set<() => void>();
 
+let marketCatalog: PluginMarketplaceCatalogResult = { entries: [], sources: [] };
+let marketCatalogLoaded = false;
+let marketCatalogLoading = false;
+let marketCatalogPromise: Promise<PluginMarketplaceCatalogResult> | null = null;
+const marketCatalogListeners = new Set<() => void>();
+
+function emitMarketCatalog(): void {
+  for (const fn of marketCatalogListeners) fn();
+}
+
+export function getMarketplaceCatalog(): PluginMarketplaceCatalogResult {
+  return marketCatalog;
+}
+
+export function isMarketplaceCatalogLoaded(): boolean {
+  return marketCatalogLoaded;
+}
+
+export function isMarketplaceCatalogLoading(): boolean {
+  return marketCatalogLoading;
+}
+
+export function subscribeMarketplaceCatalog(fn: () => void): () => void {
+  marketCatalogListeners.add(fn);
+  return () => marketCatalogListeners.delete(fn);
+}
+
+export function resetMarketplaceCatalogForTests(): void {
+  marketCatalog = { entries: [], sources: [] };
+  marketCatalogLoaded = false;
+  marketCatalogLoading = false;
+  marketCatalogPromise = null;
+}
+
+export function ensureMarketplaceCatalog(
+  forceRefresh = false,
+): Promise<PluginMarketplaceCatalogResult> {
+  if (!hasTransport()) return Promise.resolve(marketCatalog);
+  if (!forceRefresh && marketCatalogLoaded && marketCatalog.entries.length > 0) {
+    return Promise.resolve(marketCatalog);
+  }
+  if (!forceRefresh && marketCatalogPromise) return marketCatalogPromise;
+  marketCatalogLoading = true;
+  emitMarketCatalog();
+  const req = (
+    forceRefresh
+      ? api.plugins.refreshMarketplaceCatalog().catch(() => api.plugins.marketplaceCatalog())
+      : api.plugins.marketplaceCatalog()
+  )
+    .then((res) => {
+      marketCatalog = res ?? { entries: [], sources: [] };
+      marketCatalogLoaded = true;
+      return marketCatalog;
+    })
+    .catch((err) => {
+      log.debug('marketplace catalog fetch unavailable', err);
+      marketCatalogLoaded = true;
+      return marketCatalog;
+    })
+    .finally(() => {
+      marketCatalogLoading = false;
+      marketCatalogPromise = null;
+      emitMarketCatalog();
+    });
+  marketCatalogPromise = req;
+  return req;
+}
+
 function emit(next: InstalledPlugin[]): void {
   const prev = plugins;
   plugins = next;
@@ -141,15 +209,23 @@ export async function refreshPlugins(): Promise<InstalledPlugin[]> {
 export function initPlugins(): () => void {
   if (!hasTransport()) return () => undefined;
   void refreshPlugins().catch((err) => log.debug('plugins.list unavailable', err));
+  void ensureMarketplaceCatalog(false);
   const offChanged = api.on('plugins.changed', (list) => {
     loadSeq += 1;
     emit(list);
   });
+  const offCatalog = api.on('plugins.marketplaceCatalogChanged', (cat) => {
+    marketCatalog = cat ?? { entries: [], sources: [] };
+    marketCatalogLoaded = true;
+    emitMarketCatalog();
+  });
   const offReconnect = onHostTransportReconnect(() => {
     void refreshPlugins().catch((err) => log.debug('plugins.list reconnect refresh failed', err));
+    void ensureMarketplaceCatalog(false);
   });
   return () => {
     offChanged();
+    offCatalog();
     offReconnect();
   };
 }
@@ -216,7 +292,32 @@ export async function deleteMarketplaceSource(id: string): Promise<void> {
 
 export async function fetchMarketplaceCatalog(): Promise<PluginMarketplaceCatalogResult> {
   if (!hasTransport()) return { entries: [], sources: [] };
-  return await api.plugins.marketplaceCatalog();
+  return await ensureMarketplaceCatalog(false);
+}
+
+export async function refreshMarketplaceCatalog(): Promise<PluginMarketplaceCatalogResult> {
+  if (!hasTransport()) return { entries: [], sources: [] };
+  return await ensureMarketplaceCatalog(true);
+}
+
+export async function downloadMarketplaceArchive(
+  sourceId: string,
+  pluginId: string,
+  version?: string,
+): Promise<string | null> {
+  if (!hasTransport()) return null;
+  return await api.plugins.downloadMarketplaceArchive({
+    sourceId,
+    pluginId,
+    ...(version ? { version } : {}),
+  });
+}
+
+export async function exportThemeTemplate(
+  mode: 'palette' | 'workbench-suite' | 'sandboxed-pro',
+): Promise<string | null> {
+  if (!hasTransport()) return null;
+  return await api.theme.exportTemplate({ mode });
 }
 
 export async function installFromMarketplace(
@@ -232,4 +333,18 @@ export async function installFromMarketplace(
   });
   await refreshPlugins();
   return p;
+}
+
+export async function importLocalPlugin(): Promise<InstalledPlugin | null> {
+  if (!hasTransport()) return null;
+  const p = await api.plugins.importLocal();
+  if (p) await refreshPlugins();
+  return p;
+}
+
+export async function exportCharacterTemplate(
+  mode: 'static' | 'sprite' | 'rive',
+): Promise<string | null> {
+  if (!hasTransport()) return null;
+  return await api.character.exportTemplate({ mode });
 }

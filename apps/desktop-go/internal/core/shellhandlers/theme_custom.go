@@ -144,4 +144,26 @@ func installCustomThemes(r *contract.Router, svc *theme.Service, dlg ThemeDialog
 		}
 		return &path, nil
 	})
+	contract.CallTyped(r, gen.ProcThemeExportTemplate, func(_ context.Context, _ contract.Caller, in gen.ThemeExportTemplateInputT) (gen.ThemeExportTemplateOutputT, error) {
+		if dlg.SaveFile == nil {
+			return nil, &contract.Error{Code: "UNAVAILABLE", Message: "no file dialog"}
+		}
+		data, defaultName, err := theme.BuildTemplateZip(string(in.Mode))
+		if err != nil {
+			return nil, themeError(err)
+		}
+		path, err := dlg.SaveFile(
+			i18n.T("ui.chat-settings.theme-template-export-title"),
+			defaultName,
+			i18n.T("ui.chat-settings.plugin-package"),
+			[]string{"nomiplugin", "zip"},
+		)
+		if err != nil || path == "" {
+			return noPath, err
+		}
+		if err := os.WriteFile(path, data, 0o644); err != nil {
+			return nil, err
+		}
+		return &path, nil
+	})
 }

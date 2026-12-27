@@ -2,8 +2,9 @@
 /**
  * Shared paths for character-pack tooling.
  *
- * The official character is an ordinary pack (characters/nomi). Builds read the selected pack
- * directly — `CHARACTER_PACK=<dir>` or the default — and never overwrite files in the tree.
+ * The main repository ships NO built-in character (Zero-Character Core).
+ * Builds only embed a character pack when `CHARACTER_PACK=<dir>` is explicitly provided
+ * (e.g. `pnpm build:stand-in` or OEM builds).
  */
 import { existsSync, statSync } from 'node:fs';
 import { dirname, join, relative, resolve } from 'node:path';
@@ -12,20 +13,9 @@ import { fileURLToPath } from 'node:url';
 const __dirname = dirname(fileURLToPath(import.meta.url));
 export const ROOT = resolve(__dirname, '../..');
 
-/** Top-level directory holding the in-repo packs (not workspace packages). */
+/** Top-level directory holding the in-repo contract fixture packs (not workspace packages). */
 export const CHARACTERS_DIR = join(ROOT, 'characters');
-export const DEFAULT_PACK_ID = 'nomi';
-export const DEFAULT_PACK_DIR = join(CHARACTERS_DIR, DEFAULT_PACK_ID);
 export const TEST_DUMMY_PACK_DIR = join(CHARACTERS_DIR, 'test-dummy');
-/**
- * The official pack's low-resource static art (the desktop character's default `svg` renderer).
- * It is the SVG rig's mother image, so it lives with the Rive sources rather than in the pack;
- * only builds of the official pack ship it (vite-plugin.mjs `staticArtModule`).
- */
-export const DEFAULT_PACK_STATIC_ART = join(
-  ROOT,
-  'rive/nomi-complete/reference/svg-rig/nomi-fullbody-mother.svg',
-);
 export const EXAMPLES_STATIC = join(ROOT, 'examples/static-demo.pack');
 
 /** Contract data: @nomi-ai/character-contract is the only source. */
@@ -40,10 +30,13 @@ export function resolvePackDir(input) {
   return p;
 }
 
-/** The pack a build ships: `CHARACTER_PACK` when set, otherwise characters/nomi. */
+/**
+ * The pack a build ships: `CHARACTER_PACK` when explicitly set, otherwise `null`
+ * (Zero-Character build: no built-in character assets are embedded).
+ */
 export function selectedPackDir(env = process.env) {
   const fromEnv = env.CHARACTER_PACK?.trim();
-  return fromEnv ? resolvePackDir(fromEnv) : DEFAULT_PACK_DIR;
+  return fromEnv ? resolvePackDir(fromEnv) : null;
 }
 
 export function rel(path) {

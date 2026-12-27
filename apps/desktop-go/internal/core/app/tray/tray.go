@@ -165,7 +165,9 @@ type Deps struct {
 	// Locked：Nomi 供应商锁定了对话模型（ProviderService overrideId）
 	Locked func() bool
 	// CharacterName：当前角色简称（人设，当前界面语言）
-	CharacterName                                 func() string
+	CharacterName func() string
+	// HasCharacter：是否安装了桌面角色包（nil 时默认 true 兼容旧调用）
+	HasCharacter                                  func() bool
 	OpenChat, OpenProviderPanel, OpenDesktopPanel func()
 	Gesture                                       func(name string)
 	OpenInteraction                               func()
@@ -225,9 +227,15 @@ func Menu(d Deps) []shell.MenuItem {
 	items = append(items,
 		shell.MenuItem{Label: t("electron.common.model-settings"), Click: call(d.OpenProviderPanel)},
 		shell.MenuItem{Label: t("electron.common.desktop-abilities-file-grants-activity-log"), Click: call(d.OpenDesktopPanel)},
-		shell.MenuItem{Separator: true},
-		shell.MenuItem{Label: d.TName("electron.common.nomi-motions", name), Submenu: motions},
-		shell.MenuItem{Label: t("electron.common.interaction-settings-click-through-gravity-stroll"), Click: call(d.OpenInteraction)},
+	)
+	if d.HasCharacter == nil || d.HasCharacter() {
+		items = append(items,
+			shell.MenuItem{Separator: true},
+			shell.MenuItem{Label: d.TName("electron.common.nomi-motions", name), Submenu: motions},
+			shell.MenuItem{Label: t("electron.common.interaction-settings-click-through-gravity-stroll"), Click: call(d.OpenInteraction)},
+		)
+	}
+	items = append(items,
 		shell.MenuItem{Separator: true},
 		shell.MenuItem{Label: t("electron.common.quit"), Click: call(d.Quit)},
 	)

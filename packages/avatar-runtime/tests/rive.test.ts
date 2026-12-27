@@ -1,8 +1,3 @@
-import { createHash } from 'node:crypto';
-import fs from 'node:fs';
-import path from 'node:path';
-
-import { repoPath, repoRoot } from '@nomi-ai/repo-paths';
 import { describe, expect, it, vi } from 'vitest';
 
 import {
@@ -14,27 +9,10 @@ import {
 import { RIVE_FLAG_KEY, isRiveExperimentEnabled } from '../src/riveFlag';
 
 /**
- * Git LFS：日常 CI 与打包不拉取 LFS（docs/development/git-lfs.md），checkout 里的 .riv / 参考立绘可能只是
- * 指针文本。读真二进制的用例在缺文件或是指针时跳过（`git lfs pull` 后本地照常跑），其余结构化检查照常。
- */
-const LFS_POINTER_PREFIX = 'version https://git-lfs.github.com/';
-
-function realAsset(path: string): Buffer | null {
-  let buf: Buffer;
-  try {
-    buf = fs.readFileSync(path);
-  } catch {
-    return null;
-  }
-  return buf.subarray(0, 64).toString('utf8').startsWith(LFS_POINTER_PREFIX) ? null : buf;
-}
-
-/**
  * Production Rive renderer (docs/brand/rive-complete.md) — guard rails:
  *  1. it is OFF unless explicitly opted in,
- *  2. the backend only fires known view-model triggers,
- *  3. SOURCE LOCK: the production scene embeds the supplied full-body mother
- *     and the SVG-backed full-body rig byte-for-byte.
+ *  2. the backend only fires known view-model triggers.
+ * (The official .riv binary and mother SVG live in the standalone character repository.)
  */
 describe('rive experiment flag', () => {
   it('is off by default and only on for ?rive=1 or the localStorage opt-in', () => {
@@ -97,15 +75,12 @@ describe('rive backend', () => {
     }
   });
 
-  it('exposes the authored leg clips (ROUND18 step/squat, ROUND26 walk/run) as native triggers baked into the .riv', () => {
+  it('exposes the authored leg clips (ROUND18 step/squat, ROUND26 walk/run) as native triggers', () => {
     const fire = vi.fn();
     const b = createRiveBackend(() => ({ trigger: (name) => ({ trigger: () => fire(name) }) }));
-    const riv = realAsset(repoPath('characters/nomi/rive/character.riv'));
     for (const clip of ['squat', 'step', 'walk', 'run']) {
       expect(b.playMotion(clip), clip).toBe(true);
       expect(fire).toHaveBeenLastCalledWith(clip);
-      if (riv)
-        expect(riv.includes(Buffer.from(`full.${clip}`)), `full.${clip} animation`).toBe(true);
     }
     expect(b.playMotion('crouch')).toBe(true);
     expect(fire).toHaveBeenLastCalledWith('squat');
@@ -156,55 +131,5 @@ describe('rive backend', () => {
     expect(nums.mouthOpen).toBe(0);
     expect(nums.viseme).toBe(0); // rest
     expect(fired).toContain('mouth-close');
-  });
-});
-
-const REPO = repoRoot();
-const RIV = repoPath('characters/nomi/rive/character.riv');
-const MOTHER_PNG = path.join(REPO, 'rive/nomi-complete/source-nomi-master.png');
-const MOTHER_SVG = path.join(REPO, 'rive/nomi-complete/reference/svg-rig/nomi-fullbody-mother.svg');
-// 没拉取 LFS 时 .riv 与 rive/** 下的参考立绘只是指针：这些「逐字节比对」的用例跳过
-const HAVE_SCENE = !!realAsset(RIV) && !!realAsset(MOTHER_SVG) && !!realAsset(MOTHER_PNG);
-
-const PNG_SIG = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
-const IEND = Buffer.from('IEND');
-
-/** every PNG stream embedded in a .riv (signature … IEND chunk + CRC) */
-function embeddedPngs(buf: Buffer): Buffer[] {
-  const out: Buffer[] = [];
-  let at = 0;
-  for (;;) {
-    const s = buf.indexOf(PNG_SIG, at);
-    if (s < 0) return out;
-    const e = buf.indexOf(IEND, s);
-    if (e < 0) return out;
-    out.push(buf.subarray(s, e + 8));
-    at = e + 8;
-  }
-}
-
-describe('source lock: production Rive scene', () => {
-  it.skipIf(!HAVE_SCENE)('embeds the supplied full-body mother byte for byte', () => {
-    const pngs = embeddedPngs(fs.readFileSync(RIV));
-    expect(pngs.length).toBeGreaterThanOrEqual(7);
-    const embedded = new Set(pngs.map((p) => createHash('sha256').update(p).digest('hex')));
-    for (const file of ['rive/nomi-complete/source-nomi-master.png']) {
-      const hash = createHash('sha256')
-        .update(fs.readFileSync(path.join(REPO, file)))
-        .digest('hex');
-      expect(embedded.has(hash), file).toBe(true);
-    }
-  });
-
-  it.skipIf(!HAVE_SCENE)('embeds the full-body mother SVG byte-for-byte', () => {
-    const riv = fs.readFileSync(RIV);
-    const svg = fs.readFileSync(
-      path.join(REPO, 'rive/nomi-complete/reference/svg-rig/nomi-fullbody-mother.svg'),
-    );
-    // The repo normalises text files to LF (.gitattributes `* text=auto eol=lf`), but the .riv
-    // was exported on a machine that checked the SVG out with CRLF line endings. Same bytes
-    // apart from the line terminators, so accept either form.
-    const svgCrlf = Buffer.from(svg.toString('latin1').replace(/\r?\n/g, '\r\n'), 'latin1');
-    expect(riv.includes(svg) || riv.includes(svgCrlf)).toBe(true);
   });
 });

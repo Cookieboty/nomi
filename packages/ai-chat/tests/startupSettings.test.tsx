@@ -210,4 +210,70 @@ describe('Settings → General → startup default view', () => {
       'false',
     );
   });
+
+  it('zero-character state: shows empty card and hides startup toggle & mascot switch', async () => {
+    stored = { defaultView: 'main', closeMain: 'hide', showMascot: false };
+    installFakeApi((ch: string) => {
+      if (ch === 'startup.get') return stored;
+      if (ch === 'character.list') return { activeUid: null, items: [] };
+      return null;
+    });
+    render(<StartupSettings onOpenCharacterMarket={vi.fn()} />);
+    await screen.findByTestId('settings-character-empty');
+    expect(screen.queryByTestId('settings-startup')).toBeNull();
+    expect(screen.queryByTestId('startup-show-mascot')).toBeNull();
+    expect(screen.getByTestId('settings-character-import')).toBeTruthy();
+    expect(screen.getByTestId('settings-character-open-market')).toBeTruthy();
+  });
+
+  it('multi-character pool: shows active selector and calls character.select', async () => {
+    stored = { defaultView: 'main', closeMain: 'hide', showMascot: true };
+    const picked: unknown[] = [];
+    installFakeApi((ch: string, input?: unknown) => {
+      if (ch === 'startup.get') return stored;
+      if (ch === 'character.list') {
+        return {
+          activeUid: 'p1:c1',
+          items: [
+            {
+              uid: 'p1:c1',
+              source: 'plugin',
+              pluginId: 'p1',
+              characterId: 'c1',
+              displayName: { zh: '角色甲', en: 'Char A' },
+              shortName: { zh: '甲', en: 'A' },
+              mode: 'static',
+              hasStatic: true,
+              hasRive: false,
+              hasVoice: false,
+              previewUrl: null,
+            },
+            {
+              uid: 'p2:c2',
+              source: 'plugin',
+              pluginId: 'p2',
+              characterId: 'c2',
+              displayName: { zh: '角色乙', en: 'Char B' },
+              shortName: { zh: '乙', en: 'B' },
+              mode: 'rive',
+              hasStatic: true,
+              hasRive: true,
+              hasVoice: false,
+              previewUrl: null,
+            },
+          ],
+        };
+      }
+      if (ch === 'character.select') {
+        picked.push(input);
+        return { source: 'plugin', id: 'c2' };
+      }
+      return null;
+    });
+    render(<StartupSettings />);
+    const row = await screen.findByTestId('settings-character-selector');
+    const select = row.querySelector('select')!;
+    fireEvent.change(select, { target: { value: 'p2:c2' } });
+    await waitFor(() => expect(picked).toEqual([{ uid: 'p2:c2' }]));
+  });
 });

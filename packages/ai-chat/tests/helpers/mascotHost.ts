@@ -69,13 +69,13 @@ export function mascotApiModule(): {
   return { api, hasTransport: () => state().client !== null, hostAssetUrl: (url: string) => url };
 }
 
-/** 角色包快照（`character.getActivePack` 的返回）：测试只写关心的字段，其余按内置包的空值补齐 */
+/** 角色包快照（`character.getActivePack` 的返回）：测试只写关心的字段，其余按空值补齐 */
 export function packSnapshot(partial: Record<string, unknown>): {
-  source: 'userData' | 'resources' | 'builtin';
+  source: 'userData' | 'plugin' | 'resources' | 'builtin' | 'none';
   [k: string]: unknown;
 } {
   return {
-    source: 'builtin',
+    source: 'none',
     id: null,
     mode: null,
     displayName: null,
@@ -89,5 +89,5 @@ export function packSnapshot(partial: Record<string, unknown>): {
     rive: null,
     locales: null,
     ...partial,
-  } as { source: 'userData' | 'resources' | 'builtin'; [k: string]: unknown };
+  } as { source: 'userData' | 'plugin' | 'resources' | 'builtin' | 'none'; [k: string]: unknown };
 }
