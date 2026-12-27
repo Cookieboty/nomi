@@ -48,7 +48,7 @@
       "disambiguatingDescription": "官网是 https://withnomi.app。Nomi·诺米是本地优先 Agent 工作台，不是 AI 伴侣 nomi.ai，也不是 withnomi.com、withnomi.io 或 app.withnomi.ai。",
       "logo": "https://withnomi.app/assets/brand/favicon-96.png",
       "sameAs": [
-        "https://github.com/Cookieboty/nomi",
+        "https://github.com/nomi-agents/nomi",
         "https://x.com/cookieboty0925"
       ]
     },
@@ -154,10 +154,10 @@
         <a href="../contributors.html" data-i18n="nav.contributors">贡献者</a>
         <a href="../sponsor.html" data-i18n="nav.sponsor">赞助者</a>
         <a class="nav-contact" href="../#contact" data-contact-open data-i18n="nav.contact">联系我们</a>
-        <a class="nav-github" href="https://github.com/Cookieboty/nomi" target="_blank" rel="noopener noreferrer">GitHub</a>
+        <a class="nav-github" href="https://github.com/nomi-agents/nomi" target="_blank" rel="noopener noreferrer">GitHub</a>
       </nav>
       <div class="header-actions">
-        <a class="header-icon-btn" href="https://github.com/Cookieboty/nomi" target="_blank" rel="noopener noreferrer" aria-label="GitHub"><svg viewBox="0 0 24 24" width="17" height="17" fill="currentColor" aria-hidden="true"><path d="M12 2a10 10 0 0 0-3.16 19.49c.5.09.68-.22.68-.48v-1.7c-2.78.6-3.37-1.34-3.37-1.34-.45-1.16-1.11-1.47-1.11-1.47-.91-.62.07-.6.07-.6 1 .07 1.53 1.03 1.53 1.03.9 1.52 2.34 1.08 2.91.83.09-.65.35-1.08.63-1.33-2.22-.25-4.55-1.11-4.55-4.94 0-1.09.39-1.98 1.03-2.68-.1-.25-.45-1.27.1-2.64 0 0 .84-.27 2.75 1.02a9.56 9.56 0 0 1 5 0c1.91-1.29 2.75-1.02 2.75-1.02.55 1.37.2 2.39.1 2.64.64.7 1.03 1.59 1.03 2.68 0 3.84-2.34 4.68-4.57 4.93.36.31.68.92.68 1.85v2.74c0 .27.18.58.69.48A10 10 0 0 0 12 2z"/></svg></a>
+        <a class="header-icon-btn" href="https://github.com/nomi-agents/nomi" target="_blank" rel="noopener noreferrer" aria-label="GitHub"><svg viewBox="0 0 24 24" width="17" height="17" fill="currentColor" aria-hidden="true"><path d="M12 2a10 10 0 0 0-3.16 19.49c.5.09.68-.22.68-.48v-1.7c-2.78.6-3.37-1.34-3.37-1.34-.45-1.16-1.11-1.47-1.11-1.47-.91-.62.07-.6.07-.6 1 .07 1.53 1.03 1.53 1.03.9 1.52 2.34 1.08 2.91.83.09-.65.35-1.08.63-1.33-2.22-.25-4.55-1.11-4.55-4.94 0-1.09.39-1.98 1.03-2.68-.1-.25-.45-1.27.1-2.64 0 0 .84-.27 2.75 1.02a9.56 9.56 0 0 1 5 0c1.91-1.29 2.75-1.02 2.75-1.02.55 1.37.2 2.39.1 2.64.64.7 1.03 1.59 1.03 2.68 0 3.84-2.34 4.68-4.57 4.93.36.31.68.92.68 1.85v2.74c0 .27.18.58.69.48A10 10 0 0 0 12 2z"/></svg></a>
         <div class="lang-toggle" role="group" aria-label="语言" data-i18n-aria-label="nav.lang">
           <a class="lang-btn" data-lang="en" href="../../docs/testing.html" hreflang="en" lang="en">EN</a>
           <a class="lang-btn is-active" aria-current="true" data-lang="zh" href="testing.html" hreflang="zh-CN" lang="zh-CN">中</a>
@@ -209,9 +209,9 @@ node scripts/check-bundle-budget.mjs [--strict]   # 首屏 JS / CSS 体积预算
 <p>体积预算按 <code>dist/index.html</code> 的入口 script + modulepreload + stylesheet 统计，并禁止语法高亮器出现在首屏 chunk。CI 里只报告（<code>::warning</code> 注解 + job summary，<code>continue-on-error</code>），不会变红；加 <code>--strict</code> 才失败。调高预算要在 PR 里写明原因。</p>
 <h2 id="ci"><a class="anchor" href="#ci" aria-hidden="true" tabindex="-1">#</a>CI</h2>
 <p>什么事件跑哪些 job 见 <a href="ci.html">CI 触发规则</a>。</p>
-<ul><li><code>ci.yml</code>：<code>quality</code>（普通 PR 只在 Ubuntu，带 <code>ci:full</code> 与 push <code>main</code> 时三平台）：许可、i18n、角色名扫描、角色包契约、前端规范、typecheck、lint、单元测试、构建、脚本测试；Ubuntu 上追加首屏体积预算报告（不阻塞）。PR 上另跑 <code>changeset status</code>。</li><li><code>desktop-go.yml</code>：三平台 <code>go vet</code> + <code>go test</code>，契约生成漂移检查，构建与体积、macOS 透明窗口验证、内存实测（只报告）； Ubuntu 上跑无头 E2E（<code>e2e</code> job，失败时上传 artifacts）。</li><li><code>desktop-go-package.yml</code>：安装包打包、安装验证、更新清单与 Release，见 <a href="https://github.com/Cookieboty/nomi/blob/main/docs/RELEASE.md" rel="noopener">RELEASE.md</a>。</li></ul>
+<ul><li><code>ci.yml</code>：<code>quality</code>（普通 PR 只在 Ubuntu，带 <code>ci:full</code> 与 push <code>main</code> 时三平台）：许可、i18n、角色名扫描、角色包契约、前端规范、typecheck、lint、单元测试、构建、脚本测试；Ubuntu 上追加首屏体积预算报告（不阻塞）。PR 上另跑 <code>changeset status</code>。</li><li><code>desktop-go.yml</code>：三平台 <code>go vet</code> + <code>go test</code>，契约生成漂移检查，构建与体积、macOS 透明窗口验证、内存实测（只报告）； Ubuntu 上跑无头 E2E（<code>e2e</code> job，失败时上传 artifacts）。</li><li><code>desktop-go-package.yml</code>：安装包打包、安装验证、更新清单与 Release，见 <a href="https://github.com/nomi-agents/nomi/blob/main/docs/RELEASE.md" rel="noopener">RELEASE.md</a>。</li></ul>
         </div>
-        <p class="docs-edit"><a href="https://github.com/Cookieboty/nomi/edit/main/docs/development/testing.md" rel="noopener">在 GitHub 上编辑此页</a></p>
+        <p class="docs-edit"><a href="https://github.com/nomi-agents/nomi/edit/main/docs/development/testing.md" rel="noopener">在 GitHub 上编辑此页</a></p>
         <nav class="docs-pager" aria-label="上一篇 / 下一篇"><a class="prev" href="building.html"><small>← 上一篇</small><span>构建与运行</span></a><a class="next" href="ci.html"><small>下一篇 →</small><span>CI</span></a></nav>
       </article>
       <nav class="docs-toc" aria-label="本页内容"><p class="docs-toc-title">本页内容</p><ul><li class="lv2"><a href="#无头-e2epnpm-teste2e">无头 E2E（pnpm test:e2e）</a></li><li class="lv2"><a href="#覆盖率">覆盖率</a></li><li class="lv2"><a href="#视图单测里的异步等做完不等时间">视图单测里的异步：等「做完」，不等时间</a></li><li class="lv2"><a href="#go-测试">Go 测试</a></li><li class="lv2"><a href="#角色名扫描">角色名扫描</a></li><li class="lv2"><a href="#体积预算">体积预算</a></li><li class="lv2"><a href="#ci">CI</a></li></ul><a class="docs-toc-top" href="#top">回到顶部 ↑</a></nav>
@@ -247,12 +247,12 @@ node scripts/check-bundle-budget.mjs [--strict]   # 首屏 JS / CSS 体积预算
         <div class="footer-col">
           <h4 data-i18n="s.footer.col.community">开源与支持</h4>
           <ul>
-            <li><a href="https://github.com/Cookieboty/nomi">Cookieboty/nomi</a></li>
-            <li><a href="https://github.com/Cookieboty/nomi/releases" data-i18n="s.footer.releases">全部发布版本</a></li>
-            <li><a href="https://github.com/Cookieboty/nomi/issues" data-i18n="s.footer.contact">反馈问题 (Issues)</a></li>
+            <li><a href="https://github.com/nomi-agents/nomi">nomi-agents/nomi</a></li>
+            <li><a href="https://github.com/nomi-agents/nomi/releases" data-i18n="s.footer.releases">全部发布版本</a></li>
+            <li><a href="https://github.com/nomi-agents/nomi/issues" data-i18n="s.footer.contact">反馈问题 (Issues)</a></li>
             <li><a href="../#contact" data-contact-open data-i18n="nav.contact">联系我们</a></li>
             <li><a href="../#contact" data-i18n="s.footer.wechat">微信用户群</a></li>
-            <li><a href="https://github.com/Cookieboty/nomi/blob/main/LICENSE" data-i18n="s.footer.license">MIT 开源许可</a></li>
+            <li><a href="https://github.com/nomi-agents/nomi/blob/main/LICENSE" data-i18n="s.footer.license">MIT 开源许可</a></li>
           </ul>
         </div>
       </div>

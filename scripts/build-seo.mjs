@@ -147,7 +147,7 @@ function schemas({ lang, title, description, pageUrl, crumbs, isHome, isDownload
       url: `${origin}/`,
       disambiguatingDescription: disambiguation(lang),
       logo: `${origin}/assets/brand/favicon-96.png`,
-      sameAs: ["https://github.com/Cookieboty/nomi", "https://x.com/cookieboty0925"],
+      sameAs: ["https://github.com/nomi-agents/nomi", "https://x.com/cookieboty0925"],
     },
     {
       "@type": "WebSite",
@@ -197,7 +197,7 @@ function schemas({ lang, title, description, pageUrl, crumbs, isHome, isDownload
       fileSize: "30MB",
       isAccessibleForFree: true,
       license: "https://opensource.org/license/mit",
-      codeRepository: "https://github.com/Cookieboty/nomi",
+      codeRepository: "https://github.com/nomi-agents/nomi",
       downloadUrl: url("download", lang),
       releaseNotes: url("changelog", lang),
       inLanguage: ["en", "zh-CN"],
@@ -513,7 +513,7 @@ outputs["llms.txt"] = `# Nomi (诺米)
 - Website (ZH): ${origin}/zh/
 - Names: Nomi·诺米, Nomi, 诺米, withnomi, withnomi.app
 - Not these sites: https://nomi.ai, https://withnomi.com, https://withnomi.io, https://app.withnomi.ai
-- Repository: https://github.com/Cookieboty/nomi
+- Repository: https://github.com/nomi-agents/nomi
 - Features: ${origin}/features.html (${origin}/zh/features.html)
 - Download (v${version}): ${origin}/download.html (${origin}/zh/download.html)
 - Changelog: ${origin}/changelog.html (${origin}/zh/changelog.html)
@@ -532,13 +532,13 @@ outputs["llms.txt"] = `# Nomi (诺米)
 - **Optional Desktop Character**: Off by default on fresh installs; every workbench capability works identically with it off.
 
 ## Installers (v${version})
-- Windows (64-bit): https://github.com/Cookieboty/nomi/releases/download/v${version}/Nomi-Setup-${version}.exe
-- macOS (Apple silicon): https://github.com/Cookieboty/nomi/releases/download/v${version}/Nomi-${version}-arm64.dmg
-- macOS (Intel): https://github.com/Cookieboty/nomi/releases/download/v${version}/Nomi-${version}.dmg
-- Linux (AppImage): https://github.com/Cookieboty/nomi/releases/download/v${version}/Nomi-${version}.AppImage
-- Linux (Debian/Ubuntu .deb): https://github.com/Cookieboty/nomi/releases/download/v${version}/nomi_${version}_amd64.deb
-- Android Companion (debug-signed ARM64 APK): https://github.com/Cookieboty/nomi/releases/download/v${version}/Nomi-${version}-android-arm64.apk
-- iOS Companion (unsigned IPA): https://github.com/Cookieboty/nomi/releases/download/v${version}/Nomi-${version}-ios-unsigned.ipa
+- Windows (64-bit): https://github.com/nomi-agents/nomi/releases/download/v${version}/Nomi-Setup-${version}.exe
+- macOS (Apple silicon): https://github.com/nomi-agents/nomi/releases/download/v${version}/Nomi-${version}-arm64.dmg
+- macOS (Intel): https://github.com/nomi-agents/nomi/releases/download/v${version}/Nomi-${version}.dmg
+- Linux (AppImage): https://github.com/nomi-agents/nomi/releases/download/v${version}/Nomi-${version}.AppImage
+- Linux (Debian/Ubuntu .deb): https://github.com/nomi-agents/nomi/releases/download/v${version}/nomi_${version}_amd64.deb
+- Android Companion (debug-signed ARM64 APK): https://github.com/nomi-agents/nomi/releases/download/v${version}/Nomi-${version}-android-arm64.apk
+- iOS Companion (unsigned IPA): https://github.com/nomi-agents/nomi/releases/download/v${version}/Nomi-${version}-ios-unsigned.ipa
 
 ## Documentation Index
 - [Docs Home (EN)](${origin}/docs.html) / [Docs Home (ZH)](${origin}/zh/docs.html)

@@ -48,7 +48,7 @@
       "disambiguatingDescription": "官网是 https://withnomi.app。Nomi·诺米是本地优先 Agent 工作台，不是 AI 伴侣 nomi.ai，也不是 withnomi.com、withnomi.io 或 app.withnomi.ai。",
       "logo": "https://withnomi.app/assets/brand/favicon-96.png",
       "sameAs": [
-        "https://github.com/Cookieboty/nomi",
+        "https://github.com/nomi-agents/nomi",
         "https://x.com/cookieboty0925"
       ]
     },
@@ -129,8 +129,8 @@
         "@id": "https://withnomi.app/#website"
       },
       "articleSection": "开发",
-      "dateModified": "2026-12-24",
-      "wordCount": 1025
+      "dateModified": "2026-12-27",
+      "wordCount": 1026
     }
   ]
 }</script>
@@ -154,10 +154,10 @@
         <a href="../contributors.html" data-i18n="nav.contributors">贡献者</a>
         <a href="../sponsor.html" data-i18n="nav.sponsor">赞助者</a>
         <a class="nav-contact" href="../#contact" data-contact-open data-i18n="nav.contact">联系我们</a>
-        <a class="nav-github" href="https://github.com/Cookieboty/nomi" target="_blank" rel="noopener noreferrer">GitHub</a>
+        <a class="nav-github" href="https://github.com/nomi-agents/nomi" target="_blank" rel="noopener noreferrer">GitHub</a>
       </nav>
       <div class="header-actions">
-        <a class="header-icon-btn" href="https://github.com/Cookieboty/nomi" target="_blank" rel="noopener noreferrer" aria-label="GitHub"><svg viewBox="0 0 24 24" width="17" height="17" fill="currentColor" aria-hidden="true"><path d="M12 2a10 10 0 0 0-3.16 19.49c.5.09.68-.22.68-.48v-1.7c-2.78.6-3.37-1.34-3.37-1.34-.45-1.16-1.11-1.47-1.11-1.47-.91-.62.07-.6.07-.6 1 .07 1.53 1.03 1.53 1.03.9 1.52 2.34 1.08 2.91.83.09-.65.35-1.08.63-1.33-2.22-.25-4.55-1.11-4.55-4.94 0-1.09.39-1.98 1.03-2.68-.1-.25-.45-1.27.1-2.64 0 0 .84-.27 2.75 1.02a9.56 9.56 0 0 1 5 0c1.91-1.29 2.75-1.02 2.75-1.02.55 1.37.2 2.39.1 2.64.64.7 1.03 1.59 1.03 2.68 0 3.84-2.34 4.68-4.57 4.93.36.31.68.92.68 1.85v2.74c0 .27.18.58.69.48A10 10 0 0 0 12 2z"/></svg></a>
+        <a class="header-icon-btn" href="https://github.com/nomi-agents/nomi" target="_blank" rel="noopener noreferrer" aria-label="GitHub"><svg viewBox="0 0 24 24" width="17" height="17" fill="currentColor" aria-hidden="true"><path d="M12 2a10 10 0 0 0-3.16 19.49c.5.09.68-.22.68-.48v-1.7c-2.78.6-3.37-1.34-3.37-1.34-.45-1.16-1.11-1.47-1.11-1.47-.91-.62.07-.6.07-.6 1 .07 1.53 1.03 1.53 1.03.9 1.52 2.34 1.08 2.91.83.09-.65.35-1.08.63-1.33-2.22-.25-4.55-1.11-4.55-4.94 0-1.09.39-1.98 1.03-2.68-.1-.25-.45-1.27.1-2.64 0 0 .84-.27 2.75 1.02a9.56 9.56 0 0 1 5 0c1.91-1.29 2.75-1.02 2.75-1.02.55 1.37.2 2.39.1 2.64.64.7 1.03 1.59 1.03 2.68 0 3.84-2.34 4.68-4.57 4.93.36.31.68.92.68 1.85v2.74c0 .27.18.58.69.48A10 10 0 0 0 12 2z"/></svg></a>
         <div class="lang-toggle" role="group" aria-label="语言" data-i18n-aria-label="nav.lang">
           <a class="lang-btn" data-lang="en" href="../../docs/ci.html" hreflang="en" lang="en">EN</a>
           <a class="lang-btn is-active" aria-current="true" data-lang="zh" href="ci.html" hreflang="zh-CN" lang="zh-CN">中</a>
@@ -181,7 +181,7 @@
         <p class="docs-desc">各 workflow 的触发规则与重试</p>
         
         <div class="doc">
-<div class="table"><table><thead><tr><th>Workflow</th><th>内容</th></tr></thead><tbody><tr><td><a href="https://github.com/Cookieboty/nomi/blob/main/.github/workflows/ci.yml" rel="noopener"><code>ci.yml</code></a></td><td>视图、共享包与仓库脚本：quality（许可、i18n、角色名扫描、typecheck / lint / 测试 / 构建）、changeset status</td></tr><tr><td><a href="https://github.com/Cookieboty/nomi/blob/main/.github/workflows/desktop-go.yml" rel="noopener"><code>desktop-go.yml</code></a></td><td>Go 内核：三平台 <code>go vet</code> / <code>go test -race</code>、契约漂移检查、构建与体积、macOS 透明窗口验证、内存实测（只报告）、Ubuntu 无头 E2E</td></tr><tr><td><a href="https://github.com/Cookieboty/nomi/blob/main/.github/workflows/desktop-go-package.yml" rel="noopener"><code>desktop-go-package.yml</code></a></td><td>安装包：三平台打包 + 安装 / 启动 / 签名验证 + <code>latest-go.json</code>；tag 上 draft → 自动发布 Release</td></tr></tbody></table></div>
+<div class="table"><table><thead><tr><th>Workflow</th><th>内容</th></tr></thead><tbody><tr><td><a href="https://github.com/nomi-agents/nomi/blob/main/.github/workflows/ci.yml" rel="noopener"><code>ci.yml</code></a></td><td>视图、共享包与仓库脚本：quality（许可、i18n、角色名扫描、typecheck / lint / 测试 / 构建）、changeset status</td></tr><tr><td><a href="https://github.com/nomi-agents/nomi/blob/main/.github/workflows/desktop-go.yml" rel="noopener"><code>desktop-go.yml</code></a></td><td>Go 内核：三平台 <code>go vet</code> / <code>go test -race</code>、契约漂移检查、构建与体积、macOS 透明窗口验证、内存实测（只报告）、Ubuntu 无头 E2E</td></tr><tr><td><a href="https://github.com/nomi-agents/nomi/blob/main/.github/workflows/desktop-go-package.yml" rel="noopener"><code>desktop-go-package.yml</code></a></td><td>安装包：三平台打包 + 安装 / 启动 / 签名验证 + <code>latest-go.json</code>；tag 上 draft → 自动发布 Release</td></tr></tbody></table></div>
 <h2 id="ciyml-触发矩阵"><a class="anchor" href="#ciyml-触发矩阵" aria-hidden="true" tabindex="-1">#</a><code>ci.yml</code> 触发矩阵</h2>
 <div class="table"><table><thead><tr><th>事件</th><th>quality</th><th>changeset status</th></tr></thead><tbody><tr><td>push <code>main</code></td><td>Ubuntu / macOS / Windows</td><td>—</td></tr><tr><td>push <code>feat/**</code> 等其它分支</td><td>不触发</td><td>不触发</td></tr><tr><td>PR → <code>main</code> / <code>feat/**</code></td><td><strong>仅 Ubuntu</strong></td><td>✓</td></tr><tr><td>PR 带 <code>ci:full</code> 标签</td><td>Ubuntu / macOS / Windows</td><td>✓</td></tr><tr><td><code>merge_group</code>（启用合并队列时）</td><td>Ubuntu / macOS / Windows</td><td>—</td></tr><tr><td><code>workflow_dispatch</code></td><td>Ubuntu / macOS / Windows</td><td>—</td></tr></tbody></table></div>
 <ul><li>quality = 许可检查、check:i18n、check:character-leak、角色包契约、check:frontend、typecheck / lint / 单元测试 / 构建、根脚本测试；其中与平台无关的静态检查、<code>typecheck</code> / <code>lint</code> 与 V8 覆盖率只在 Ubuntu 上跑一次，macOS / Windows 聚焦跨平台 <code>test</code> + <code>build</code> + <code>test:root</code>。</li><li>PR 的触发类型：<code>opened</code>、<code>synchronize</code>、<code>reopened</code>、<code>ready_for_review</code>、<code>labeled</code>。给 PR 加 <code>ci:full</code> 会立刻跑完整矩阵，之后每次推送也一直跑完整矩阵，直到去掉标签。加其它标签不跑任何 job。</li><li><code>push main</code> 和 PR 只改 <code>docs/**</code>、<code>*.md</code>、<code>.changeset/**</code> 时整个 workflow 不跑（<code>paths-ignore</code>）。</li><li>并发：同一 PR 的新 run 会取消旧 run；main、合并队列和手动触发的 run 不会被取消。</li></ul>
@@ -191,15 +191,15 @@
 <h2 id="什么时候加-cifull"><a class="anchor" href="#什么时候加-cifull" aria-hidden="true" tabindex="-1">#</a>什么时候加 <code>ci:full</code></h2>
 <p>改动涉及 Windows / macOS 平台差异、窗口 / 桌面角色、打包脚本，或想在合并前看到三平台 quality 和安装包时。合并进 <code>main</code> 后 push 也会跑一次。</p>
 <h2 id="分支保护"><a class="anchor" href="#分支保护" aria-hidden="true" tabindex="-1">#</a>分支保护</h2>
-<p>目前 <code>main</code> 没有分支保护 / 必需检查（<code>gh api repos/Cookieboty/nomi/branches/main/protection</code> → 404，也没有 ruleset），所以 <code>paths-ignore</code> 跳过整个 workflow 不会卡住合并。以后若给 <code>main</code> 加必需检查，要把 <code>paths-ignore</code> 改成 paths-filter job（让必需的 job 以 success / skipped 结束），否则只改文档的 PR 会一直等待必需检查。</p>
+<p>目前 <code>main</code> 没有分支保护 / 必需检查（<code>gh api repos/nomi-agents/nomi/branches/main/protection</code> → 404，也没有 ruleset），所以 <code>paths-ignore</code> 跳过整个 workflow 不会卡住合并。以后若给 <code>main</code> 加必需检查，要把 <code>paths-ignore</code> 改成 paths-filter job（让必需的 job 以 success / skipped 结束），否则只改文档的 PR 会一直等待必需检查。</p>
 <h2 id="重试规则--retries"><a class="anchor" href="#重试规则--retries" aria-hidden="true" tabindex="-1">#</a>重试规则 / Retries</h2>
 <p>只重试与代码无关的偶发失败，并且<strong>重试过的一定看得见</strong>；两次都失败才算失败。</p>
 <div class="table"><table><thead><tr><th>地方</th><th>规则</th></tr></thead><tbody><tr><td>Go 测试（<code>apps/desktop-go/ci/go-test.sh</code>）</td><td>失败的包只重跑一次。重试通过：<code>::warning::</code> + job summary 列出测试名；编译 / vet 失败不重试</td></tr><tr><td>Vitest 单元与集成测试（<code>vitest.base.ts</code> 及独立配置的包）</td><td>仅在 CI 下失败重试 1 次（Vitest 输出保留重试标注）；本地保持 <code>retry: 0</code></td></tr><tr><td>无头 E2E（<code>scripts/e2e/vitest.config.ts</code>）</td><td>仅在 CI 下失败重试 1 次（Vitest 输出保留重试标注）；本地保持 <code>retry: 0</code></td></tr><tr><td>上传产物</td><td>失败等 30 秒再传一次（GitHub 侧的 <code>ENOTFOUND</code> 等）</td></tr></tbody></table></div>
-<p>重试后才通过的测试仍要修：看 job summary 的 ⚠️ 段落。quality 的 turbo 用 <code>--continue=dependencies-successful</code>：一个包失败不停掉其它包，一轮报出全部失败。发版前本地先跑 <code>pnpm release:check</code>（见 <a href="https://github.com/Cookieboty/nomi/blob/main/docs/RELEASE.md" rel="noopener">RELEASE.md</a>）。</p>
+<p>重试后才通过的测试仍要修：看 job summary 的 ⚠️ 段落。quality 的 turbo 用 <code>--continue=dependencies-successful</code>：一个包失败不停掉其它包，一轮报出全部失败。发版前本地先跑 <code>pnpm release:check</code>（见 <a href="https://github.com/nomi-agents/nomi/blob/main/docs/RELEASE.md" rel="noopener">RELEASE.md</a>）。</p>
 <hr>
 <p><strong>English summary:</strong> <code>ci.yml</code> checks the views, shared packages and repo scripts; <code>desktop-go.yml</code> runs the Go tests and builds; <code>desktop-go-package.yml</code> builds and verifies installers and publishes Releases on <code>v*</code> tags. Pushes to <code>main</code> run the full matrix. PRs into <code>main</code> or <code>feat/**</code> run only the Linux <code>quality</code> job plus <code>changeset status</code>; add the <code>ci:full</code> label for the Windows / macOS matrix and installer builds. Docs-only and changeset-only PRs skip <code>ci.yml</code>. Newer PR runs cancel older ones; main runs are never cancelled.</p>
         </div>
-        <p class="docs-edit"><a href="https://github.com/Cookieboty/nomi/edit/main/docs/development/ci.md" rel="noopener">在 GitHub 上编辑此页</a></p>
+        <p class="docs-edit"><a href="https://github.com/nomi-agents/nomi/edit/main/docs/development/ci.md" rel="noopener">在 GitHub 上编辑此页</a></p>
         <nav class="docs-pager" aria-label="上一篇 / 下一篇"><a class="prev" href="testing.html"><small>← 上一篇</small><span>测试</span></a><a class="next" href="i18n.html"><small>下一篇 →</small><span>多语言</span></a></nav>
       </article>
       <nav class="docs-toc" aria-label="本页内容"><p class="docs-toc-title">本页内容</p><ul><li class="lv2"><a href="#ciyml-触发矩阵">ci.yml 触发矩阵</a></li><li class="lv2"><a href="#go-workflows">Go workflows</a></li><li class="lv2"><a href="#什么时候加-cifull">什么时候加 ci:full</a></li><li class="lv2"><a href="#分支保护">分支保护</a></li><li class="lv2"><a href="#重试规则--retries">重试规则 / Retries</a></li></ul><a class="docs-toc-top" href="#top">回到顶部 ↑</a></nav>
@@ -235,12 +235,12 @@
         <div class="footer-col">
           <h4 data-i18n="s.footer.col.community">开源与支持</h4>
           <ul>
-            <li><a href="https://github.com/Cookieboty/nomi">Cookieboty/nomi</a></li>
-            <li><a href="https://github.com/Cookieboty/nomi/releases" data-i18n="s.footer.releases">全部发布版本</a></li>
-            <li><a href="https://github.com/Cookieboty/nomi/issues" data-i18n="s.footer.contact">反馈问题 (Issues)</a></li>
+            <li><a href="https://github.com/nomi-agents/nomi">nomi-agents/nomi</a></li>
+            <li><a href="https://github.com/nomi-agents/nomi/releases" data-i18n="s.footer.releases">全部发布版本</a></li>
+            <li><a href="https://github.com/nomi-agents/nomi/issues" data-i18n="s.footer.contact">反馈问题 (Issues)</a></li>
             <li><a href="../#contact" data-contact-open data-i18n="nav.contact">联系我们</a></li>
             <li><a href="../#contact" data-i18n="s.footer.wechat">微信用户群</a></li>
-            <li><a href="https://github.com/Cookieboty/nomi/blob/main/LICENSE" data-i18n="s.footer.license">MIT 开源许可</a></li>
+            <li><a href="https://github.com/nomi-agents/nomi/blob/main/LICENSE" data-i18n="s.footer.license">MIT 开源许可</a></li>
           </ul>
         </div>
       </div>

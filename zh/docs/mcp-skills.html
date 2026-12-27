@@ -48,7 +48,7 @@
       "disambiguatingDescription": "官网是 https://withnomi.app。Nomi·诺米是本地优先 Agent 工作台，不是 AI 伴侣 nomi.ai，也不是 withnomi.com、withnomi.io 或 app.withnomi.ai。",
       "logo": "https://withnomi.app/assets/brand/favicon-96.png",
       "sameAs": [
-        "https://github.com/Cookieboty/nomi",
+        "https://github.com/nomi-agents/nomi",
         "https://x.com/cookieboty0925"
       ]
     },
@@ -154,10 +154,10 @@
         <a href="../contributors.html" data-i18n="nav.contributors">贡献者</a>
         <a href="../sponsor.html" data-i18n="nav.sponsor">赞助者</a>
         <a class="nav-contact" href="../#contact" data-contact-open data-i18n="nav.contact">联系我们</a>
-        <a class="nav-github" href="https://github.com/Cookieboty/nomi" target="_blank" rel="noopener noreferrer">GitHub</a>
+        <a class="nav-github" href="https://github.com/nomi-agents/nomi" target="_blank" rel="noopener noreferrer">GitHub</a>
       </nav>
       <div class="header-actions">
-        <a class="header-icon-btn" href="https://github.com/Cookieboty/nomi" target="_blank" rel="noopener noreferrer" aria-label="GitHub"><svg viewBox="0 0 24 24" width="17" height="17" fill="currentColor" aria-hidden="true"><path d="M12 2a10 10 0 0 0-3.16 19.49c.5.09.68-.22.68-.48v-1.7c-2.78.6-3.37-1.34-3.37-1.34-.45-1.16-1.11-1.47-1.11-1.47-.91-.62.07-.6.07-.6 1 .07 1.53 1.03 1.53 1.03.9 1.52 2.34 1.08 2.91.83.09-.65.35-1.08.63-1.33-2.22-.25-4.55-1.11-4.55-4.94 0-1.09.39-1.98 1.03-2.68-.1-.25-.45-1.27.1-2.64 0 0 .84-.27 2.75 1.02a9.56 9.56 0 0 1 5 0c1.91-1.29 2.75-1.02 2.75-1.02.55 1.37.2 2.39.1 2.64.64.7 1.03 1.59 1.03 2.68 0 3.84-2.34 4.68-4.57 4.93.36.31.68.92.68 1.85v2.74c0 .27.18.58.69.48A10 10 0 0 0 12 2z"/></svg></a>
+        <a class="header-icon-btn" href="https://github.com/nomi-agents/nomi" target="_blank" rel="noopener noreferrer" aria-label="GitHub"><svg viewBox="0 0 24 24" width="17" height="17" fill="currentColor" aria-hidden="true"><path d="M12 2a10 10 0 0 0-3.16 19.49c.5.09.68-.22.68-.48v-1.7c-2.78.6-3.37-1.34-3.37-1.34-.45-1.16-1.11-1.47-1.11-1.47-.91-.62.07-.6.07-.6 1 .07 1.53 1.03 1.53 1.03.9 1.52 2.34 1.08 2.91.83.09-.65.35-1.08.63-1.33-2.22-.25-4.55-1.11-4.55-4.94 0-1.09.39-1.98 1.03-2.68-.1-.25-.45-1.27.1-2.64 0 0 .84-.27 2.75 1.02a9.56 9.56 0 0 1 5 0c1.91-1.29 2.75-1.02 2.75-1.02.55 1.37.2 2.39.1 2.64.64.7 1.03 1.59 1.03 2.68 0 3.84-2.34 4.68-4.57 4.93.36.31.68.92.68 1.85v2.74c0 .27.18.58.69.48A10 10 0 0 0 12 2z"/></svg></a>
         <div class="lang-toggle" role="group" aria-label="语言" data-i18n-aria-label="nav.lang">
           <a class="lang-btn" data-lang="en" href="../../docs/mcp-skills.html" hreflang="en" lang="en">EN</a>
           <a class="lang-btn is-active" aria-current="true" data-lang="zh" href="mcp-skills.html" hreflang="zh-CN" lang="zh-CN">中</a>
@@ -191,7 +191,7 @@
 <h2 id="实现"><a class="anchor" href="#实现" aria-hidden="true" tabindex="-1">#</a>实现</h2>
 <ul><li>内核：<code>apps/desktop-go/internal/core/intelligence/extensions</code>（<code>mcpconfig.go</code>、<code>service.go</code>、<code>migrate.go</code>，OAuth 在 <code>oauth*.go</code>）。</li><li>OAuth 凭据按服务器加密保存在 <code>userData/extensions/oauth/</code>，系统安全存储不可用时不授权、不降级为明文。授权端点只接受公网 HTTPS（服务器本身在 <code>127.0.0.1</code> 时例外），解析出的每个地址都要求非内网，不跟随重定向；令牌只发给配置的服务器地址；浏览器回调只监听 <code>127.0.0.1</code>，校验 <code>state</code> 与 <code>iss</code>，只认一次，等待 180 秒。</li><li>配置保存在 <code>userData/extensions/mcp.json</code>；名称含 key / token / secret / password / auth / cookie / credential 的环境变量与请求头用系统安全存储加密，界面里打码显示，系统安全存储不可用时拒绝保存。</li><li>破坏性判断不完全相信服务器自报：本地命令服务器的非只读工具一律按破坏性处理，远程工具按危险命名（exec / delete / write / shell 等）推断。</li><li>也可以用环境变量 <code>MCP_SERVERS</code>（JSON 数组）提供服务器，它们在界面里只读显示，调用一律按「每次确认」。</li><li>技能保存在 <code>userData/skills/&lt;name&gt;/SKILL.md</code>；读取参考文件只限纯文本、不超过 64 KB、不越出技能目录。</li><li>视图：<code>packages/ai-chat/src/components/ExtensionsPanel</code>。</li></ul>
         </div>
-        <p class="docs-edit"><a href="https://github.com/Cookieboty/nomi/edit/main/docs/features/mcp-skills.md" rel="noopener">在 GitHub 上编辑此页</a></p>
+        <p class="docs-edit"><a href="https://github.com/nomi-agents/nomi/edit/main/docs/features/mcp-skills.md" rel="noopener">在 GitHub 上编辑此页</a></p>
         <nav class="docs-pager" aria-label="上一篇 / 下一篇"><a class="prev" href="local-models.html"><small>← 上一篇</small><span>本地模型</span></a><a class="next" href="automation.html"><small>下一篇 →</small><span>自动化与桌面能力</span></a></nav>
       </article>
       <nav class="docs-toc" aria-label="本页内容"><p class="docs-toc-title">本页内容</p><ul><li class="lv2"><a href="#mcp-服务器">MCP 服务器</a></li><li class="lv2"><a href="#技能skillmd">技能（SKILL.md）</a></li><li class="lv2"><a href="#从其他工具导入">从其他工具导入</a></li><li class="lv2"><a href="#实现">实现</a></li></ul><a class="docs-toc-top" href="#top">回到顶部 ↑</a></nav>
@@ -227,12 +227,12 @@
         <div class="footer-col">
           <h4 data-i18n="s.footer.col.community">开源与支持</h4>
           <ul>
-            <li><a href="https://github.com/Cookieboty/nomi">Cookieboty/nomi</a></li>
-            <li><a href="https://github.com/Cookieboty/nomi/releases" data-i18n="s.footer.releases">全部发布版本</a></li>
-            <li><a href="https://github.com/Cookieboty/nomi/issues" data-i18n="s.footer.contact">反馈问题 (Issues)</a></li>
+            <li><a href="https://github.com/nomi-agents/nomi">nomi-agents/nomi</a></li>
+            <li><a href="https://github.com/nomi-agents/nomi/releases" data-i18n="s.footer.releases">全部发布版本</a></li>
+            <li><a href="https://github.com/nomi-agents/nomi/issues" data-i18n="s.footer.contact">反馈问题 (Issues)</a></li>
             <li><a href="../#contact" data-contact-open data-i18n="nav.contact">联系我们</a></li>
             <li><a href="../#contact" data-i18n="s.footer.wechat">微信用户群</a></li>
-            <li><a href="https://github.com/Cookieboty/nomi/blob/main/LICENSE" data-i18n="s.footer.license">MIT 开源许可</a></li>
+            <li><a href="https://github.com/nomi-agents/nomi/blob/main/LICENSE" data-i18n="s.footer.license">MIT 开源许可</a></li>
           </ul>
         </div>
       </div>

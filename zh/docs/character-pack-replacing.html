@@ -48,7 +48,7 @@
       "disambiguatingDescription": "官网是 https://withnomi.app。Nomi·诺米是本地优先 Agent 工作台，不是 AI 伴侣 nomi.ai，也不是 withnomi.com、withnomi.io 或 app.withnomi.ai。",
       "logo": "https://withnomi.app/assets/brand/favicon-96.png",
       "sameAs": [
-        "https://github.com/Cookieboty/nomi",
+        "https://github.com/nomi-agents/nomi",
         "https://x.com/cookieboty0925"
       ]
     },
@@ -154,10 +154,10 @@
         <a href="../contributors.html" data-i18n="nav.contributors">贡献者</a>
         <a href="../sponsor.html" data-i18n="nav.sponsor">赞助者</a>
         <a class="nav-contact" href="../#contact" data-contact-open data-i18n="nav.contact">联系我们</a>
-        <a class="nav-github" href="https://github.com/Cookieboty/nomi" target="_blank" rel="noopener noreferrer">GitHub</a>
+        <a class="nav-github" href="https://github.com/nomi-agents/nomi" target="_blank" rel="noopener noreferrer">GitHub</a>
       </nav>
       <div class="header-actions">
-        <a class="header-icon-btn" href="https://github.com/Cookieboty/nomi" target="_blank" rel="noopener noreferrer" aria-label="GitHub"><svg viewBox="0 0 24 24" width="17" height="17" fill="currentColor" aria-hidden="true"><path d="M12 2a10 10 0 0 0-3.16 19.49c.5.09.68-.22.68-.48v-1.7c-2.78.6-3.37-1.34-3.37-1.34-.45-1.16-1.11-1.47-1.11-1.47-.91-.62.07-.6.07-.6 1 .07 1.53 1.03 1.53 1.03.9 1.52 2.34 1.08 2.91.83.09-.65.35-1.08.63-1.33-2.22-.25-4.55-1.11-4.55-4.94 0-1.09.39-1.98 1.03-2.68-.1-.25-.45-1.27.1-2.64 0 0 .84-.27 2.75 1.02a9.56 9.56 0 0 1 5 0c1.91-1.29 2.75-1.02 2.75-1.02.55 1.37.2 2.39.1 2.64.64.7 1.03 1.59 1.03 2.68 0 3.84-2.34 4.68-4.57 4.93.36.31.68.92.68 1.85v2.74c0 .27.18.58.69.48A10 10 0 0 0 12 2z"/></svg></a>
+        <a class="header-icon-btn" href="https://github.com/nomi-agents/nomi" target="_blank" rel="noopener noreferrer" aria-label="GitHub"><svg viewBox="0 0 24 24" width="17" height="17" fill="currentColor" aria-hidden="true"><path d="M12 2a10 10 0 0 0-3.16 19.49c.5.09.68-.22.68-.48v-1.7c-2.78.6-3.37-1.34-3.37-1.34-.45-1.16-1.11-1.47-1.11-1.47-.91-.62.07-.6.07-.6 1 .07 1.53 1.03 1.53 1.03.9 1.52 2.34 1.08 2.91.83.09-.65.35-1.08.63-1.33-2.22-.25-4.55-1.11-4.55-4.94 0-1.09.39-1.98 1.03-2.68-.1-.25-.45-1.27.1-2.64 0 0 .84-.27 2.75 1.02a9.56 9.56 0 0 1 5 0c1.91-1.29 2.75-1.02 2.75-1.02.55 1.37.2 2.39.1 2.64.64.7 1.03 1.59 1.03 2.68 0 3.84-2.34 4.68-4.57 4.93.36.31.68.92.68 1.85v2.74c0 .27.18.58.69.48A10 10 0 0 0 12 2z"/></svg></a>
         <div class="lang-toggle" role="group" aria-label="语言" data-i18n-aria-label="nav.lang">
           <a class="lang-btn" data-lang="en" href="../../docs/character-pack-replacing.html" hreflang="en" lang="en">EN</a>
           <a class="lang-btn is-active" aria-current="true" data-lang="zh" href="character-pack-replacing.html" hreflang="zh-CN" lang="zh-CN">中</a>
@@ -183,7 +183,7 @@
         <div class="doc">
 <p>面向白标、fork 作者与素材伙伴：用一整包自己的角色素材打出安装包，或在运行时覆盖内置角色。</p>
 <blockquote class="callout"><p>这不是运行时商店，也不是多角色切换 UI：一次只有一个角色生效。</p></blockquote>
-<p>完整契约见 <a href="character-pack-contract.html">CONTRACT.md</a> / <a href="https://github.com/Cookieboty/nomi/blob/main/packages/character-contract/contract.json" rel="noopener">contract.json</a>（<code>@nomi-ai/character-contract</code>）；设计师条目见 <a href="character-pack-checklist.html">designer-checklist.md</a>。</p>
+<p>完整契约见 <a href="character-pack-contract.html">CONTRACT.md</a> / <a href="https://github.com/nomi-agents/nomi/blob/main/packages/character-contract/contract.json" rel="noopener">contract.json</a>（<code>@nomi-ai/character-contract</code>）；设计师条目见 <a href="character-pack-checklist.html">designer-checklist.md</a>。</p>
 <hr>
 <h2 id="目标与边界"><a class="anchor" href="#目标与边界" aria-hidden="true" tabindex="-1">#</a>目标与边界</h2>
 <div class="table"><table><thead><tr><th>项</th><th>说明</th></tr></thead><tbody><tr><td>构建期</td><td><code>CHARACTER_PACK=&lt;dir&gt; pnpm build</code>：renderer / ai-chat 直接读这个包，产物内嵌你的角色</td></tr><tr><td>运行时</td><td>把完整包放到 <code>userData/character-pack</code> 或 <code>resources/character-pack</code>，覆盖内置包</td></tr><tr><td>官方路径</td><td><strong>未设置</strong> <code>CHARACTER_PACK</code> 时构建官方包 <code>characters/nomi</code>——它和你的包走同一条加载与校验路径</td></tr><tr><td>不改源树</td><td>构建与运行都直接读包，仓库里的文件不会被覆盖；试完换肤不需要「恢复官方树」</td></tr><tr><td>单角色</td><td>产品一次只带一套完整角色；无商店 / 切换 UI</td></tr></tbody></table></div>
@@ -244,7 +244,7 @@
 <h3 id="1-新建包"><a class="anchor" href="#1-新建包" aria-hidden="true" tabindex="-1">#</a>1. 新建包</h3>
 <div class="code" data-lang="bash"><pre><code>pnpm character:init -- ../my-character.pack my-character
 # 编辑 ../my-character.pack 内的立绘、onboarding、persona.json、locales/、manifest</code></pre></div>
-<p>需要 rive / 语音的完整示例，参考官方包 <code>characters/nomi</code>（品牌素材只能参考不能改，见 <a href="https://github.com/Cookieboty/nomi/blob/main/docs/BRAND.md#9-品牌锁" rel="noopener">品牌规范</a>）。</p>
+<p>需要 rive / 语音的完整示例，参考官方包 <code>characters/nomi</code>（品牌素材只能参考不能改，见 <a href="https://github.com/nomi-agents/nomi/blob/main/docs/BRAND.md#9-品牌锁" rel="noopener">品牌规范</a>）。</p>
 <h3 id="2-校验"><a class="anchor" href="#2-校验" aria-hidden="true" tabindex="-1">#</a>2. 校验</h3>
 <div class="code" data-lang="bash"><pre><code>pnpm character:check -- ../my-character.pack</code></pre></div>
 <p>期望：<code>OK</code>（static 无 voice 时允许 <code>voice/zh not provided</code> 警告）。错误必须清零。校验与运行时用的是同一个 <code>validatePack</code>（<code>@nomi-ai/character-contract</code>），check 通过的包运行时也能加载。</p>
@@ -271,7 +271,7 @@ CHARACTER_PACK=../my-character.pack pnpm build</code></pre></div>
 <ul><li>角色商店 / 多角色切换 UI</li><li>改 <code>appId</code> / 产品名 / 更新通道 / UI 主题</li></ul>
 <p>需要完整字段与动作 id 列表时，请读 <a href="character-pack-contract.html">CONTRACT.md</a>。</p>
         </div>
-        <p class="docs-edit"><a href="https://github.com/Cookieboty/nomi/edit/main/docs/character-pack/REPLACING.md" rel="noopener">在 GitHub 上编辑此页</a></p>
+        <p class="docs-edit"><a href="https://github.com/nomi-agents/nomi/edit/main/docs/character-pack/REPLACING.md" rel="noopener">在 GitHub 上编辑此页</a></p>
         <nav class="docs-pager" aria-label="上一篇 / 下一篇"><a class="prev" href="character-pack.html"><small>← 上一篇</small><span>角色包</span></a><a class="next" href="character-pack-contract.html"><small>下一篇 →</small><span>角色包契约</span></a></nav>
       </article>
       <nav class="docs-toc" aria-label="本页内容"><p class="docs-toc-title">本页内容</p><ul><li class="lv2"><a href="#目标与边界">目标与边界</a></li><li class="lv3"><a href="#包内有什么--没有什么">包内有什么 / 没有什么</a></li><li class="lv2"><a href="#三种模式怎么选">三种模式怎么选</a></li><li class="lv2"><a href="#最小-static-包清单">最小 static 包清单</a></li><li class="lv2"><a href="#推荐步骤">推荐步骤</a></li><li class="lv3"><a href="#1-新建包">1. 新建包</a></li><li class="lv3"><a href="#2-校验">2. 校验</a></li><li class="lv3"><a href="#3-构建">3. 构建</a></li><li class="lv3"><a href="#4-运行时覆盖不重新构建">4. 运行时覆盖（不重新构建）</a></li><li class="lv2"><a href="#远程素材">远程素材</a></li><li class="lv2"><a href="#命令速查">命令速查</a></li><li class="lv2"><a href="#本能力不做">本能力不做</a></li></ul><a class="docs-toc-top" href="#top">回到顶部 ↑</a></nav>
@@ -307,12 +307,12 @@ CHARACTER_PACK=../my-character.pack pnpm build</code></pre></div>
         <div class="footer-col">
           <h4 data-i18n="s.footer.col.community">开源与支持</h4>
           <ul>
-            <li><a href="https://github.com/Cookieboty/nomi">Cookieboty/nomi</a></li>
-            <li><a href="https://github.com/Cookieboty/nomi/releases" data-i18n="s.footer.releases">全部发布版本</a></li>
-            <li><a href="https://github.com/Cookieboty/nomi/issues" data-i18n="s.footer.contact">反馈问题 (Issues)</a></li>
+            <li><a href="https://github.com/nomi-agents/nomi">nomi-agents/nomi</a></li>
+            <li><a href="https://github.com/nomi-agents/nomi/releases" data-i18n="s.footer.releases">全部发布版本</a></li>
+            <li><a href="https://github.com/nomi-agents/nomi/issues" data-i18n="s.footer.contact">反馈问题 (Issues)</a></li>
             <li><a href="../#contact" data-contact-open data-i18n="nav.contact">联系我们</a></li>
             <li><a href="../#contact" data-i18n="s.footer.wechat">微信用户群</a></li>
-            <li><a href="https://github.com/Cookieboty/nomi/blob/main/LICENSE" data-i18n="s.footer.license">MIT 开源许可</a></li>
+            <li><a href="https://github.com/nomi-agents/nomi/blob/main/LICENSE" data-i18n="s.footer.license">MIT 开源许可</a></li>
           </ul>
         </div>
       </div>

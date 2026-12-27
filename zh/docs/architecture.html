@@ -48,7 +48,7 @@
       "disambiguatingDescription": "官网是 https://withnomi.app。Nomi·诺米是本地优先 Agent 工作台，不是 AI 伴侣 nomi.ai，也不是 withnomi.com、withnomi.io 或 app.withnomi.ai。",
       "logo": "https://withnomi.app/assets/brand/favicon-96.png",
       "sameAs": [
-        "https://github.com/Cookieboty/nomi",
+        "https://github.com/nomi-agents/nomi",
         "https://x.com/cookieboty0925"
       ]
     },
@@ -154,10 +154,10 @@
         <a href="../contributors.html" data-i18n="nav.contributors">贡献者</a>
         <a href="../sponsor.html" data-i18n="nav.sponsor">赞助者</a>
         <a class="nav-contact" href="../#contact" data-contact-open data-i18n="nav.contact">联系我们</a>
-        <a class="nav-github" href="https://github.com/Cookieboty/nomi" target="_blank" rel="noopener noreferrer">GitHub</a>
+        <a class="nav-github" href="https://github.com/nomi-agents/nomi" target="_blank" rel="noopener noreferrer">GitHub</a>
       </nav>
       <div class="header-actions">
-        <a class="header-icon-btn" href="https://github.com/Cookieboty/nomi" target="_blank" rel="noopener noreferrer" aria-label="GitHub"><svg viewBox="0 0 24 24" width="17" height="17" fill="currentColor" aria-hidden="true"><path d="M12 2a10 10 0 0 0-3.16 19.49c.5.09.68-.22.68-.48v-1.7c-2.78.6-3.37-1.34-3.37-1.34-.45-1.16-1.11-1.47-1.11-1.47-.91-.62.07-.6.07-.6 1 .07 1.53 1.03 1.53 1.03.9 1.52 2.34 1.08 2.91.83.09-.65.35-1.08.63-1.33-2.22-.25-4.55-1.11-4.55-4.94 0-1.09.39-1.98 1.03-2.68-.1-.25-.45-1.27.1-2.64 0 0 .84-.27 2.75 1.02a9.56 9.56 0 0 1 5 0c1.91-1.29 2.75-1.02 2.75-1.02.55 1.37.2 2.39.1 2.64.64.7 1.03 1.59 1.03 2.68 0 3.84-2.34 4.68-4.57 4.93.36.31.68.92.68 1.85v2.74c0 .27.18.58.69.48A10 10 0 0 0 12 2z"/></svg></a>
+        <a class="header-icon-btn" href="https://github.com/nomi-agents/nomi" target="_blank" rel="noopener noreferrer" aria-label="GitHub"><svg viewBox="0 0 24 24" width="17" height="17" fill="currentColor" aria-hidden="true"><path d="M12 2a10 10 0 0 0-3.16 19.49c.5.09.68-.22.68-.48v-1.7c-2.78.6-3.37-1.34-3.37-1.34-.45-1.16-1.11-1.47-1.11-1.47-.91-.62.07-.6.07-.6 1 .07 1.53 1.03 1.53 1.03.9 1.52 2.34 1.08 2.91.83.09-.65.35-1.08.63-1.33-2.22-.25-4.55-1.11-4.55-4.94 0-1.09.39-1.98 1.03-2.68-.1-.25-.45-1.27.1-2.64 0 0 .84-.27 2.75 1.02a9.56 9.56 0 0 1 5 0c1.91-1.29 2.75-1.02 2.75-1.02.55 1.37.2 2.39.1 2.64.64.7 1.03 1.59 1.03 2.68 0 3.84-2.34 4.68-4.57 4.93.36.31.68.92.68 1.85v2.74c0 .27.18.58.69.48A10 10 0 0 0 12 2z"/></svg></a>
         <div class="lang-toggle" role="group" aria-label="语言" data-i18n-aria-label="nav.lang">
           <a class="lang-btn" data-lang="en" href="../../docs/architecture.html" hreflang="en" lang="en">EN</a>
           <a class="lang-btn is-active" aria-current="true" data-lang="zh" href="architecture.html" hreflang="zh-CN" lang="zh-CN">中</a>
@@ -212,9 +212,9 @@
   gw --&gt; up</code></pre></div>
 <ul><li><strong>插件</strong>：<code>internal/clisdk</code> 定义契约（清单、能力接口、会话驱动、多选项权限回答）与四种会话驱动；<code>internal/cliplugins</code> 是五个内置插件。只有内置插件（不再支持用户添加的「外部 CLI」）；视图要的清单与界面信息在 <code>@nomi-ai/cli-catalog</code>。</li><li><strong>编排</strong>：<code>internal/core/coding/cli/harness</code> 管标签、持久化、来源（官方 / 第三方）、官方账号目录、回收与升级重启；协议细节都在驱动里，每个 CLI 的解析（流式、历史转录、模型目录、斜杠布局）在插件里。</li><li><strong>网关分层</strong>：请求方向经供应商适配器（<code>providers/</code>）和模型适配器（<code>models/</code>：目录、族规则、请求规则、错误修正器）；响应方向经规范化（<code>canonical/</code>，按 <code>spec/</code> 的协议规范表补齐与检测结束）、协议桥和客户端适配器（<code>clients/</code>）。路由计划在 <code>route/</code>。</li><li><strong>供应商存储</strong>：第三方供应商与 Key 只存在网关存储（<code>userData/gateway/store.json</code>，<code>internal/core/provider/gwstore</code>）；Nomi 对话、agent-tools、 summary 经网关解析模型。</li><li><strong>委派</strong>：Nomi 可把任务异步交给 agent 标签（<code>delegate_to_cli</code>，默认后台）；无并发冲突时直接在工作目录原地改写并配合文件裁决与按作用域租约锁定（<code>InPlaceTracker</code>），检测到同仓库存在其他活跃写者或跨不同基线分支时自动升级为 git worktree 隔离并在支持平台通过 CoW（APFS <code>cp -cR</code> / reflink）零拷贝挂载 gitignored 依赖目录；委派的标签与会话只在 Nomi 里看，同一种委派复用会话。见 <a href="dev-coding-agents.html">coding-agents.md</a>、<a href="security.html">security.md</a>（Python OS 沙箱：macOS <code>sandbox-exec</code> / Linux <code>bwrap</code>）。</li><li><strong>知识库索引与检查点</strong>：本地知识库检索（<code>internal/core/intelligence/knowledge</code>）使用纯 Go SQLite（<code>modernc.org/sqlite</code>，WAL + FTS5 + float32 BLOB 向量列）替代全量单 JSON 文件存储；工作区非侵入式检查点（<code>internal/core/coding/shadowgit</code>）在用户发轮前以独立 <code>GIT_DIR</code> 保存工作区锚点，支持状态预览与保留 <code>.gitignore</code> 私有文件的精确回滚。</li><li><strong>标签绑定</strong>：第三方标签每启动一个 CLI 进程，先签一个 <code>nomi-tab-</code> 令牌并向网关登记绑定（标签、代次、模型、思考深度）；网关按绑定解析模型，请求日志带标签 id；进程退出或标签关闭时作废。</li><li><strong>诊断</strong>：<code>internal/core/app/diagnostics</code> 管开关、CLI 子进程收发记录与诊断包导出；网关追踪按请求生成追踪 id（响应头 <code>x-nomi-trace-id</code>）。</li></ul>
 <h2 id="关键约定"><a class="anchor" href="#关键约定" aria-hidden="true" tabindex="-1">#</a>关键约定</h2>
-<ul><li><strong>数据</strong>：全部保存在 userData（macOS <code>~/Library/Application Support/Nomi</code>、Windows <code>%APPDATA%\Nomi</code>、Linux <code>~/.config/Nomi</code>）下按功能划分的目录； API Key 存系统钥匙串。视图不把业务数据存在 WebView 的 localStorage 里（只放界面偏好）：对话会话在内核的 <code>userData/conversations/</code> （<code>internal/core/chat/convstore</code>，契约 <code>conversations.*</code>，见 <a href="chat.html#会话保存在哪里">chat.md</a>），开发与打包的页面来源不同也看到同一份。</li><li><strong>网络与命令</strong>：外部请求经网关的网络守卫拦截本机 / 内网地址、DNS 钉 IP；执行命令做参数转义；私有文件以 0600 写入。Bot 内置浏览器后台运行与人工接管架构见 <a href="https://github.com/Cookieboty/nomi/blob/main/docs/development/browser-agent-runtime.md" rel="noopener">browser-agent-runtime.md</a>。</li><li><strong>日志</strong>：视图用 <code>@nomi-ai/ui</code> 的 <code>createLogger</code>，不直接用 <code>console.log</code>；Go 内核用 <code>internal/core/services</code> 的 logger。</li><li><strong>界面</strong>：CSS Modules + <code>var(--cd-*)</code> 设计令牌；功能面板懒加载；桌面角色 Rive 场景按需加载。</li><li><strong>i18n</strong>：包名 <code>@nomi-ai/i18n</code>；稳定 key 使用 <code>project.module.message</code> 格式；中文原文不能当 key。<code>pnpm check:i18n</code> 校验（Go 源码与内嵌 JSON 里用到的 key 也计入）；详见 <a href="i18n.html">i18n.md</a>。</li></ul>
+<ul><li><strong>数据</strong>：全部保存在 userData（macOS <code>~/Library/Application Support/Nomi</code>、Windows <code>%APPDATA%\Nomi</code>、Linux <code>~/.config/Nomi</code>）下按功能划分的目录； API Key 存系统钥匙串。视图不把业务数据存在 WebView 的 localStorage 里（只放界面偏好）：对话会话在内核的 <code>userData/conversations/</code> （<code>internal/core/chat/convstore</code>，契约 <code>conversations.*</code>，见 <a href="chat.html#会话保存在哪里">chat.md</a>），开发与打包的页面来源不同也看到同一份。</li><li><strong>网络与命令</strong>：外部请求经网关的网络守卫拦截本机 / 内网地址、DNS 钉 IP；执行命令做参数转义；私有文件以 0600 写入。Bot 内置浏览器后台运行与人工接管架构见 <a href="https://github.com/nomi-agents/nomi/blob/main/docs/development/browser-agent-runtime.md" rel="noopener">browser-agent-runtime.md</a>。</li><li><strong>日志</strong>：视图用 <code>@nomi-ai/ui</code> 的 <code>createLogger</code>，不直接用 <code>console.log</code>；Go 内核用 <code>internal/core/services</code> 的 logger。</li><li><strong>界面</strong>：CSS Modules + <code>var(--cd-*)</code> 设计令牌；功能面板懒加载；桌面角色 Rive 场景按需加载。</li><li><strong>i18n</strong>：包名 <code>@nomi-ai/i18n</code>；稳定 key 使用 <code>project.module.message</code> 格式；中文原文不能当 key。<code>pnpm check:i18n</code> 校验（Go 源码与内嵌 JSON 里用到的 key 也计入）；详见 <a href="i18n.html">i18n.md</a>。</li></ul>
         </div>
-        <p class="docs-edit"><a href="https://github.com/Cookieboty/nomi/edit/main/docs/development/architecture.md" rel="noopener">在 GitHub 上编辑此页</a></p>
+        <p class="docs-edit"><a href="https://github.com/nomi-agents/nomi/edit/main/docs/development/architecture.md" rel="noopener">在 GitHub 上编辑此页</a></p>
         <nav class="docs-pager" aria-label="上一篇 / 下一篇"><a class="prev" href="provider-link.html"><small>← 上一篇</small><span>供应商链接接入</span></a><a class="next" href="contract.html"><small>下一篇 →</small><span>应用契约</span></a></nav>
       </article>
       <nav class="docs-toc" aria-label="本页内容"><p class="docs-toc-title">本页内容</p><ul><li class="lv2"><a href="#进程与窗口">进程与窗口</a></li><li class="lv2"><a href="#包">包</a></li><li class="lv2"><a href="#agents-与统一网关">Agents 与统一网关</a></li><li class="lv2"><a href="#关键约定">关键约定</a></li></ul><a class="docs-toc-top" href="#top">回到顶部 ↑</a></nav>
@@ -250,12 +250,12 @@
         <div class="footer-col">
           <h4 data-i18n="s.footer.col.community">开源与支持</h4>
           <ul>
-            <li><a href="https://github.com/Cookieboty/nomi">Cookieboty/nomi</a></li>
-            <li><a href="https://github.com/Cookieboty/nomi/releases" data-i18n="s.footer.releases">全部发布版本</a></li>
-            <li><a href="https://github.com/Cookieboty/nomi/issues" data-i18n="s.footer.contact">反馈问题 (Issues)</a></li>
+            <li><a href="https://github.com/nomi-agents/nomi">nomi-agents/nomi</a></li>
+            <li><a href="https://github.com/nomi-agents/nomi/releases" data-i18n="s.footer.releases">全部发布版本</a></li>
+            <li><a href="https://github.com/nomi-agents/nomi/issues" data-i18n="s.footer.contact">反馈问题 (Issues)</a></li>
             <li><a href="../#contact" data-contact-open data-i18n="nav.contact">联系我们</a></li>
             <li><a href="../#contact" data-i18n="s.footer.wechat">微信用户群</a></li>
-            <li><a href="https://github.com/Cookieboty/nomi/blob/main/LICENSE" data-i18n="s.footer.license">MIT 开源许可</a></li>
+            <li><a href="https://github.com/nomi-agents/nomi/blob/main/LICENSE" data-i18n="s.footer.license">MIT 开源许可</a></li>
           </ul>
         </div>
       </div>

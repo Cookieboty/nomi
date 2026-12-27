@@ -48,7 +48,7 @@
       "disambiguatingDescription": "官网是 https://withnomi.app。Nomi·诺米是本地优先 Agent 工作台，不是 AI 伴侣 nomi.ai，也不是 withnomi.com、withnomi.io 或 app.withnomi.ai。",
       "logo": "https://withnomi.app/assets/brand/favicon-96.png",
       "sameAs": [
-        "https://github.com/Cookieboty/nomi",
+        "https://github.com/nomi-agents/nomi",
         "https://x.com/cookieboty0925"
       ]
     },
@@ -154,10 +154,10 @@
         <a href="../contributors.html" data-i18n="nav.contributors">贡献者</a>
         <a href="../sponsor.html" data-i18n="nav.sponsor">赞助者</a>
         <a class="nav-contact" href="../#contact" data-contact-open data-i18n="nav.contact">联系我们</a>
-        <a class="nav-github" href="https://github.com/Cookieboty/nomi" target="_blank" rel="noopener noreferrer">GitHub</a>
+        <a class="nav-github" href="https://github.com/nomi-agents/nomi" target="_blank" rel="noopener noreferrer">GitHub</a>
       </nav>
       <div class="header-actions">
-        <a class="header-icon-btn" href="https://github.com/Cookieboty/nomi" target="_blank" rel="noopener noreferrer" aria-label="GitHub"><svg viewBox="0 0 24 24" width="17" height="17" fill="currentColor" aria-hidden="true"><path d="M12 2a10 10 0 0 0-3.16 19.49c.5.09.68-.22.68-.48v-1.7c-2.78.6-3.37-1.34-3.37-1.34-.45-1.16-1.11-1.47-1.11-1.47-.91-.62.07-.6.07-.6 1 .07 1.53 1.03 1.53 1.03.9 1.52 2.34 1.08 2.91.83.09-.65.35-1.08.63-1.33-2.22-.25-4.55-1.11-4.55-4.94 0-1.09.39-1.98 1.03-2.68-.1-.25-.45-1.27.1-2.64 0 0 .84-.27 2.75 1.02a9.56 9.56 0 0 1 5 0c1.91-1.29 2.75-1.02 2.75-1.02.55 1.37.2 2.39.1 2.64.64.7 1.03 1.59 1.03 2.68 0 3.84-2.34 4.68-4.57 4.93.36.31.68.92.68 1.85v2.74c0 .27.18.58.69.48A10 10 0 0 0 12 2z"/></svg></a>
+        <a class="header-icon-btn" href="https://github.com/nomi-agents/nomi" target="_blank" rel="noopener noreferrer" aria-label="GitHub"><svg viewBox="0 0 24 24" width="17" height="17" fill="currentColor" aria-hidden="true"><path d="M12 2a10 10 0 0 0-3.16 19.49c.5.09.68-.22.68-.48v-1.7c-2.78.6-3.37-1.34-3.37-1.34-.45-1.16-1.11-1.47-1.11-1.47-.91-.62.07-.6.07-.6 1 .07 1.53 1.03 1.53 1.03.9 1.52 2.34 1.08 2.91.83.09-.65.35-1.08.63-1.33-2.22-.25-4.55-1.11-4.55-4.94 0-1.09.39-1.98 1.03-2.68-.1-.25-.45-1.27.1-2.64 0 0 .84-.27 2.75 1.02a9.56 9.56 0 0 1 5 0c1.91-1.29 2.75-1.02 2.75-1.02.55 1.37.2 2.39.1 2.64.64.7 1.03 1.59 1.03 2.68 0 3.84-2.34 4.68-4.57 4.93.36.31.68.92.68 1.85v2.74c0 .27.18.58.69.48A10 10 0 0 0 12 2z"/></svg></a>
         <div class="lang-toggle" role="group" aria-label="语言" data-i18n-aria-label="nav.lang">
           <a class="lang-btn" data-lang="en" href="../../docs/providers.html" hreflang="en" lang="en">EN</a>
           <a class="lang-btn is-active" aria-current="true" data-lang="zh" href="providers.html" hreflang="zh-CN" lang="zh-CN">中</a>
@@ -187,7 +187,7 @@
 <h2 id="添加第三方供应商"><a class="anchor" href="#添加第三方供应商" aria-hidden="true" tabindex="-1">#</a>添加第三方供应商</h2>
 <p>不用选协议：</p>
 <ol><li><strong>选来源</strong>：Nomi 内置预设仅包含官方模型厂商（如 DeepSeek、Kimi、智谱 GLM、通义千问、MiniMax、OpenAI、Anthropic、Gemini、xAI）、经审核的推荐赞助扩展位（空置时自动隐藏）、本机服务（Ollama、LM Studio），以及你从<strong>插件市场</strong>或<strong>本地目录</strong>安装的三方聚合平台扩展。也可以选择「从插件市场添加…」按需一键安装 <code>OpenRouter</code>、<code>SiliconFlow</code>、<code>OpenCode Go</code>、<code>Amux</code>、<code>RouterOne</code> 等社区插件，或直接选「自定义地址」。</li><li><strong>填凭据</strong>：可以一次粘贴多个 Key（每行一个，第一个是主 Key，其余按顺序作为备用）。自定义地址贴根地址、<code>/v1</code> 或完整的 <code>/v1/chat/completions</code> 都可以。服务不提供模型列表时，填一个测试用的模型。</li><li><strong>检测并保存</strong>：Nomi 同时检测 Anthropic Messages、OpenAI Responses、Chat Completions、Gemini 四种协议，逐条显示结果和失败原因，至少一种可用才能保存。拉到的模型默认启用预设推荐的那些，不能对话的模型（向量、语音等）列出来但不启用。</li></ol>
-<p>本机或局域网地址（Ollama、自建服务）要先确认才会访问：本机服务预设自动确认，自定义地址会询问。三方作者如需发布自己的供应商扩展或申请赞助扩展位，见 <a href="https://github.com/Cookieboty/nomi/blob/main/docs/integrations/provider-plugins.md" rel="noopener">第三方供应商插件与赞助扩展位指南</a>。</p>
+<p>本机或局域网地址（Ollama、自建服务）要先确认才会访问：本机服务预设自动确认，自定义地址会询问。三方作者如需发布自己的供应商扩展或申请赞助扩展位，见 <a href="https://github.com/nomi-agents/nomi/blob/main/docs/integrations/provider-plugins.md" rel="noopener">第三方供应商插件与赞助扩展位指南</a>。</p>
 <h2 id="从网页添加"><a class="anchor" href="#从网页添加" aria-hidden="true" tabindex="-1">#</a>从网页添加</h2>
 <p>支持 Nomi 链接的第三方供应商可以直接从它的网页添加：</p>
 <ul><li><strong>一键导入</strong>：在它的网页上点「添加到 Nomi」（<code>nomi://provider/import</code> 链接），Nomi 弹出确认框，显示名称、各协议地址、打码后的 Key 和模型数，点「添加」才保存。</li><li><strong>网页授权</strong>：点它网页上的「连接 Nomi」（<code>nomi://provider/connect</code>），或在「第三方供应商」页点「网页授权」填它的网址。确认后浏览器打开它的授权页，登录同意后回到 Nomi 再确认一次；Key 由 Nomi 直接向第三方供应商换取，不出现在链接里。</li></ul>
@@ -218,7 +218,7 @@
 <h2 id="实现"><a class="anchor" href="#实现" aria-hidden="true" tabindex="-1">#</a>实现</h2>
 <ul><li>网关：<a href="gateway.html">统一网关</a>，代码在 <code>apps/desktop-go/internal/gateway</code>（重试与回退 <code>server/retry.go</code>）。</li><li>供应商存储：<code>apps/desktop-go/internal/core/provider/gwstore</code>（<code>userData/gateway/</code>）；网页添加：<code>internal/core/provider/providerlink</code>；终端启动命令：<code>internal/core/coding/terminal</code>；用量：<code>internal/core/provider/usage</code>。</li><li>视图：<code>packages/ai-chat/src/components/ModelsPage</code>、<code>ProviderLink</code>、<code>UsagePanel</code>、<code>QualityPanel</code>。</li></ul>
         </div>
-        <p class="docs-edit"><a href="https://github.com/Cookieboty/nomi/edit/main/docs/features/providers.md" rel="noopener">在 GitHub 上编辑此页</a></p>
+        <p class="docs-edit"><a href="https://github.com/nomi-agents/nomi/edit/main/docs/features/providers.md" rel="noopener">在 GitHub 上编辑此页</a></p>
         <nav class="docs-pager" aria-label="上一篇 / 下一篇"><a class="prev" href="privacy-security.html"><small>← 上一篇</small><span>隐私与安全</span></a><a class="next" href="local-models.html"><small>下一篇 →</small><span>本地模型</span></a></nav>
       </article>
       <nav class="docs-toc" aria-label="本页内容"><p class="docs-toc-title">本页内容</p><ul><li class="lv2"><a href="#切换模型">切换模型</a></li><li class="lv2"><a href="#添加第三方供应商">添加第三方供应商</a></li><li class="lv2"><a href="#从网页添加">从网页添加</a></li><li class="lv2"><a href="#分配">分配</a></li><li class="lv2"><a href="#多-key重连与回退">多 Key、重连与回退</a></li><li class="lv2"><a href="#编辑供应商">编辑供应商</a></li><li class="lv2"><a href="#模型参数自动适配">模型参数自动适配</a></li><li class="lv2"><a href="#agents-用第三方模型">Agents 用第三方模型</a></li><li class="lv2"><a href="#终端启动命令">终端启动命令</a></li><li class="lv2"><a href="#用量与模型质量">用量与模型质量</a></li><li class="lv2"><a href="#安全">安全</a></li><li class="lv2"><a href="#环境变量">环境变量</a></li><li class="lv2"><a href="#实现">实现</a></li></ul><a class="docs-toc-top" href="#top">回到顶部 ↑</a></nav>
@@ -254,12 +254,12 @@
         <div class="footer-col">
           <h4 data-i18n="s.footer.col.community">开源与支持</h4>
           <ul>
-            <li><a href="https://github.com/Cookieboty/nomi">Cookieboty/nomi</a></li>
-            <li><a href="https://github.com/Cookieboty/nomi/releases" data-i18n="s.footer.releases">全部发布版本</a></li>
-            <li><a href="https://github.com/Cookieboty/nomi/issues" data-i18n="s.footer.contact">反馈问题 (Issues)</a></li>
+            <li><a href="https://github.com/nomi-agents/nomi">nomi-agents/nomi</a></li>
+            <li><a href="https://github.com/nomi-agents/nomi/releases" data-i18n="s.footer.releases">全部发布版本</a></li>
+            <li><a href="https://github.com/nomi-agents/nomi/issues" data-i18n="s.footer.contact">反馈问题 (Issues)</a></li>
             <li><a href="../#contact" data-contact-open data-i18n="nav.contact">联系我们</a></li>
             <li><a href="../#contact" data-i18n="s.footer.wechat">微信用户群</a></li>
-            <li><a href="https://github.com/Cookieboty/nomi/blob/main/LICENSE" data-i18n="s.footer.license">MIT 开源许可</a></li>
+            <li><a href="https://github.com/nomi-agents/nomi/blob/main/LICENSE" data-i18n="s.footer.license">MIT 开源许可</a></li>
           </ul>
         </div>
       </div>

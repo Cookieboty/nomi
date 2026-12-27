@@ -48,7 +48,7 @@
       "disambiguatingDescription": "官网是 https://withnomi.app。Nomi·诺米是本地优先 Agent 工作台，不是 AI 伴侣 nomi.ai，也不是 withnomi.com、withnomi.io 或 app.withnomi.ai。",
       "logo": "https://withnomi.app/assets/brand/favicon-96.png",
       "sameAs": [
-        "https://github.com/Cookieboty/nomi",
+        "https://github.com/nomi-agents/nomi",
         "https://x.com/cookieboty0925"
       ]
     },
@@ -154,10 +154,10 @@
         <a href="../contributors.html" data-i18n="nav.contributors">贡献者</a>
         <a href="../sponsor.html" data-i18n="nav.sponsor">赞助者</a>
         <a class="nav-contact" href="../#contact" data-contact-open data-i18n="nav.contact">联系我们</a>
-        <a class="nav-github" href="https://github.com/Cookieboty/nomi" target="_blank" rel="noopener noreferrer">GitHub</a>
+        <a class="nav-github" href="https://github.com/nomi-agents/nomi" target="_blank" rel="noopener noreferrer">GitHub</a>
       </nav>
       <div class="header-actions">
-        <a class="header-icon-btn" href="https://github.com/Cookieboty/nomi" target="_blank" rel="noopener noreferrer" aria-label="GitHub"><svg viewBox="0 0 24 24" width="17" height="17" fill="currentColor" aria-hidden="true"><path d="M12 2a10 10 0 0 0-3.16 19.49c.5.09.68-.22.68-.48v-1.7c-2.78.6-3.37-1.34-3.37-1.34-.45-1.16-1.11-1.47-1.11-1.47-.91-.62.07-.6.07-.6 1 .07 1.53 1.03 1.53 1.03.9 1.52 2.34 1.08 2.91.83.09-.65.35-1.08.63-1.33-2.22-.25-4.55-1.11-4.55-4.94 0-1.09.39-1.98 1.03-2.68-.1-.25-.45-1.27.1-2.64 0 0 .84-.27 2.75 1.02a9.56 9.56 0 0 1 5 0c1.91-1.29 2.75-1.02 2.75-1.02.55 1.37.2 2.39.1 2.64.64.7 1.03 1.59 1.03 2.68 0 3.84-2.34 4.68-4.57 4.93.36.31.68.92.68 1.85v2.74c0 .27.18.58.69.48A10 10 0 0 0 12 2z"/></svg></a>
+        <a class="header-icon-btn" href="https://github.com/nomi-agents/nomi" target="_blank" rel="noopener noreferrer" aria-label="GitHub"><svg viewBox="0 0 24 24" width="17" height="17" fill="currentColor" aria-hidden="true"><path d="M12 2a10 10 0 0 0-3.16 19.49c.5.09.68-.22.68-.48v-1.7c-2.78.6-3.37-1.34-3.37-1.34-.45-1.16-1.11-1.47-1.11-1.47-.91-.62.07-.6.07-.6 1 .07 1.53 1.03 1.53 1.03.9 1.52 2.34 1.08 2.91.83.09-.65.35-1.08.63-1.33-2.22-.25-4.55-1.11-4.55-4.94 0-1.09.39-1.98 1.03-2.68-.1-.25-.45-1.27.1-2.64 0 0 .84-.27 2.75 1.02a9.56 9.56 0 0 1 5 0c1.91-1.29 2.75-1.02 2.75-1.02.55 1.37.2 2.39.1 2.64.64.7 1.03 1.59 1.03 2.68 0 3.84-2.34 4.68-4.57 4.93.36.31.68.92.68 1.85v2.74c0 .27.18.58.69.48A10 10 0 0 0 12 2z"/></svg></a>
         <div class="lang-toggle" role="group" aria-label="语言" data-i18n-aria-label="nav.lang">
           <a class="lang-btn" data-lang="en" href="../../docs/privacy-security.html" hreflang="en" lang="en">EN</a>
           <a class="lang-btn is-active" aria-current="true" data-lang="zh" href="privacy-security.html" hreflang="zh-CN" lang="zh-CN">中</a>
@@ -190,7 +190,7 @@
 <p>API Key、云端识别的 Key、MCP 的密钥 / 令牌用系统安全存储加密；系统安全存储不可用时<strong>拒绝保存</strong>，不会降级成明文落盘。</p>
 <h2 id="手机连接可选默认关"><a class="anchor" href="#手机连接可选默认关" aria-hidden="true" tabindex="-1">#</a>手机连接（可选，默认关）</h2>
 <p>「设置 → 隐私与权限 → 手机」里的「允许手机连接」把手机变成电脑的第二块屏、一个遥控器。这是一个可选的本机控制服务，<strong>默认关</strong>。</p>
-<ul><li>没打开之前，这个服务只监听本机回环地址（<code>127.0.0.1</code>），局域网里的手机连不上。</li><li>打开后改听局域网（<code>0.0.0.0</code>），但<strong>每个连接都必须认证</strong>，靠配对密钥或配过对的手机自己的令牌；不存在「不认证」或「藏个网址当密码」的口子。</li><li>电脑和手机之间的连接<strong>一律加密</strong>（加密的 WebSocket），没有明文 HTTP 的口子，也不会在加密失败时退回明文。电脑用的是自己签发的证书，配对二维码里带着它的公钥指纹；电脑换地址后重签证书，指纹不变，已经配好的手机不用重新配对。</li><li><strong>手机端只有 Nomi 手机 App</strong>（不再有浏览器里的手机页面）：App 只认配对二维码里那个证书指纹，不用把电脑的证书装进手机，也不会弹「连接不安全」。指纹对不上就拒绝连接。</li><li>配对是一次性二维码 / 链接，约 5 分钟有效，配上的一刻即作废，重新生成会让上一条立刻失效。<strong>把这条链接当密码</strong>：不要粘进聊天、不要发给任何服务器或截图分享。</li><li>配上的手机，令牌只存在系统安全存储（iOS 钥匙串「仅本机」、Android Keystore，都不进备份）里；在同一个页面能看到已配对的手机，可以逐台撤销。关掉开关会断开所有手机并作废进行中的配对，已配对的记录还在，重新打开后原来的手机还能用原来的令牌连回来；在本页撤销过的令牌不能再用。</li><li>撤销别的手机只能在电脑上做：手机上只能撤掉它自己（App 里也只有「这台」有撤销按钮），一台手机不能把另一台踢下线。</li><li>手机只是第二块屏：会话、工具、文件系统、CLI 的登录都留在电脑上，手机拿不到供应商 API Key，也拿不到 CLI 的令牌；电脑要开着才能用。</li><li>默认只走局域网：只在同一个局域网里连，没有中转、没有推送；不支持 ngrok，也不把未认证的控制口暴露到公网；电脑不提供任何网页，手机只用 Nomi 手机 App 连。</li><li>局域网之外要连，用你自己搭的通道（Tailscale / Headscale / WireGuard / Cloudflare Tunnel / frp）并设置「对外公布的地址」，认证与公钥指纹都不变：见 <a href="https://github.com/Cookieboty/nomi/blob/main/docs/features/mobile-control-reachability.md" rel="noopener">手机连接的远程可达</a>。</li></ul>
+<ul><li>没打开之前，这个服务只监听本机回环地址（<code>127.0.0.1</code>），局域网里的手机连不上。</li><li>打开后改听局域网（<code>0.0.0.0</code>），但<strong>每个连接都必须认证</strong>，靠配对密钥或配过对的手机自己的令牌；不存在「不认证」或「藏个网址当密码」的口子。</li><li>电脑和手机之间的连接<strong>一律加密</strong>（加密的 WebSocket），没有明文 HTTP 的口子，也不会在加密失败时退回明文。电脑用的是自己签发的证书，配对二维码里带着它的公钥指纹；电脑换地址后重签证书，指纹不变，已经配好的手机不用重新配对。</li><li><strong>手机端只有 Nomi 手机 App</strong>（不再有浏览器里的手机页面）：App 只认配对二维码里那个证书指纹，不用把电脑的证书装进手机，也不会弹「连接不安全」。指纹对不上就拒绝连接。</li><li>配对是一次性二维码 / 链接，约 5 分钟有效，配上的一刻即作废，重新生成会让上一条立刻失效。<strong>把这条链接当密码</strong>：不要粘进聊天、不要发给任何服务器或截图分享。</li><li>配上的手机，令牌只存在系统安全存储（iOS 钥匙串「仅本机」、Android Keystore，都不进备份）里；在同一个页面能看到已配对的手机，可以逐台撤销。关掉开关会断开所有手机并作废进行中的配对，已配对的记录还在，重新打开后原来的手机还能用原来的令牌连回来；在本页撤销过的令牌不能再用。</li><li>撤销别的手机只能在电脑上做：手机上只能撤掉它自己（App 里也只有「这台」有撤销按钮），一台手机不能把另一台踢下线。</li><li>手机只是第二块屏：会话、工具、文件系统、CLI 的登录都留在电脑上，手机拿不到供应商 API Key，也拿不到 CLI 的令牌；电脑要开着才能用。</li><li>默认只走局域网：只在同一个局域网里连，没有中转、没有推送；不支持 ngrok，也不把未认证的控制口暴露到公网；电脑不提供任何网页，手机只用 Nomi 手机 App 连。</li><li>局域网之外要连，用你自己搭的通道（Tailscale / Headscale / WireGuard / Cloudflare Tunnel / frp）并设置「对外公布的地址」，认证与公钥指纹都不变：见 <a href="https://github.com/nomi-agents/nomi/blob/main/docs/features/mobile-control-reachability.md" rel="noopener">手机连接的远程可达</a>。</li></ul>
 <h2 id="仅本地模式"><a class="anchor" href="#仅本地模式" aria-hidden="true" tabindex="-1">#</a>仅本地模式</h2>
 <p>「设置 → Nomi → 桌面权限 → 云端与仅本地」里的「仅本地模型可读文件」：开启后，文件内容、图片、知识库片段、录音只会交给本机模型（如 Ollama、内置的 llama.cpp）；发给云端模型的这类请求会被拒绝。未开启时，某个云端模型第一次收到这类内容前会征得你的同意，已同意的模型列在同一页。「本机模型」页的「离线模式」也会打开它。对话中途换模型时，之前工具读到的文件、命令输出、网页内容会按新模型重新判断，不允许的换成占位后再发。分页读之前被截短的长输出、长任务里把较早步骤交给摘要模型时，也按那一次实际接收的模型重新判断：不允许时分页读被拒绝，摘要里换成占位。</p>
 <h2 id="外发保护"><a class="anchor" href="#外发保护" aria-hidden="true" tabindex="-1">#</a>外发保护</h2>
@@ -212,9 +212,9 @@
 <h2 id="应用安全"><a class="anchor" href="#应用安全" aria-hidden="true" tabindex="-1">#</a>应用安全</h2>
 <ul><li>界面与内核之间只经本机 <code>127.0.0.1</code> 上的连接通信（<strong>界面契约</strong>的 WebSocket），每个窗口一份一次性令牌，并校验来源；界面能调用的操作都在应用契约里逐项声明。这条一直不变，也不为手机放宽。</li><li>唯一的例外是上面默认关着的「允许手机连接」：它是另一个独立的控制端口，打开后才监听局域网，每次连接都要认证。除此之外没有别的端口对外。</li><li>诺米的气泡、灵动岛只以纯文本渲染。</li><li>访问外部地址前会检查并拒绝本机、局域网与其他内部地址（包括各种变形写法和 DNS 解析后的地址）；本机 / 局域网的模型服务要你先确认。</li></ul>
 <h2 id="实现"><a class="anchor" href="#实现" aria-hidden="true" tabindex="-1">#</a>实现</h2>
-<ul><li><a href="security.html">安全边界</a>、<a href="contract.html">应用契约</a>、手机控制面的<a href="https://github.com/Cookieboty/nomi/blob/main/docs/design/mobile-control-plane.md" rel="noopener">设计说明</a>。</li><li>内核：桌面权限 <code>apps/desktop-go/internal/core/workspace/desktop</code>，外发保护 <code>internal/gateway/privacy</code>，用量与额度 <code>internal/core/provider/usage</code>，诊断 <code>internal/core/app/diagnostics</code>，数据导出 <code>internal/core/intelligence/local/hub.go</code>，窗口令牌 <code>internal/contract/websocket.go</code>，手机控制面 <code>internal/core/app/mobilecp</code>。</li><li>视图：<code>packages/ai-chat/src/components/SettingsView</code>（<code>PrivacySection.tsx</code>、<code>PrivacyModeSettings.tsx</code>、<code>DiagnosticsSettings.tsx</code>、手机页 <code>MobileCpSettings.tsx</code>）、<code>DesktopPanel</code>。</li></ul>
+<ul><li><a href="security.html">安全边界</a>、<a href="contract.html">应用契约</a>、手机控制面的<a href="https://github.com/nomi-agents/nomi/blob/main/docs/design/mobile-control-plane.md" rel="noopener">设计说明</a>。</li><li>内核：桌面权限 <code>apps/desktop-go/internal/core/workspace/desktop</code>，外发保护 <code>internal/gateway/privacy</code>，用量与额度 <code>internal/core/provider/usage</code>，诊断 <code>internal/core/app/diagnostics</code>，数据导出 <code>internal/core/intelligence/local/hub.go</code>，窗口令牌 <code>internal/contract/websocket.go</code>，手机控制面 <code>internal/core/app/mobilecp</code>。</li><li>视图：<code>packages/ai-chat/src/components/SettingsView</code>（<code>PrivacySection.tsx</code>、<code>PrivacyModeSettings.tsx</code>、<code>DiagnosticsSettings.tsx</code>、手机页 <code>MobileCpSettings.tsx</code>）、<code>DesktopPanel</code>。</li></ul>
         </div>
-        <p class="docs-edit"><a href="https://github.com/Cookieboty/nomi/edit/main/docs/features/privacy-security.md" rel="noopener">在 GitHub 上编辑此页</a></p>
+        <p class="docs-edit"><a href="https://github.com/nomi-agents/nomi/edit/main/docs/features/privacy-security.md" rel="noopener">在 GitHub 上编辑此页</a></p>
         <nav class="docs-pager" aria-label="上一篇 / 下一篇"><a class="prev" href="slash-commands.html"><small>← 上一篇</small><span>斜杠命令</span></a><a class="next" href="providers.html"><small>下一篇 →</small><span>第三方供应商与模型</span></a></nav>
       </article>
       <nav class="docs-toc" aria-label="本页内容"><p class="docs-toc-title">本页内容</p><ul><li class="lv2"><a href="#数据保存在哪里">数据保存在哪里</a></li><li class="lv2"><a href="#手机连接可选默认关">手机连接（可选，默认关）</a></li><li class="lv2"><a href="#仅本地模式">仅本地模式</a></li><li class="lv2"><a href="#外发保护">外发保护</a></li><li class="lv2"><a href="#权限与确认">权限与确认</a></li><li class="lv2"><a href="#导出与清除">导出与清除</a></li><li class="lv2"><a href="#订阅额度与登录凭据">订阅额度与登录凭据</a></li><li class="lv2"><a href="#编程工具用量日志">编程工具用量日志</a></li><li class="lv2"><a href="#诊断日志">诊断日志</a></li><li class="lv2"><a href="#应用安全">应用安全</a></li><li class="lv2"><a href="#实现">实现</a></li></ul><a class="docs-toc-top" href="#top">回到顶部 ↑</a></nav>
@@ -250,12 +250,12 @@
         <div class="footer-col">
           <h4 data-i18n="s.footer.col.community">开源与支持</h4>
           <ul>
-            <li><a href="https://github.com/Cookieboty/nomi">Cookieboty/nomi</a></li>
-            <li><a href="https://github.com/Cookieboty/nomi/releases" data-i18n="s.footer.releases">全部发布版本</a></li>
-            <li><a href="https://github.com/Cookieboty/nomi/issues" data-i18n="s.footer.contact">反馈问题 (Issues)</a></li>
+            <li><a href="https://github.com/nomi-agents/nomi">nomi-agents/nomi</a></li>
+            <li><a href="https://github.com/nomi-agents/nomi/releases" data-i18n="s.footer.releases">全部发布版本</a></li>
+            <li><a href="https://github.com/nomi-agents/nomi/issues" data-i18n="s.footer.contact">反馈问题 (Issues)</a></li>
             <li><a href="../#contact" data-contact-open data-i18n="nav.contact">联系我们</a></li>
             <li><a href="../#contact" data-i18n="s.footer.wechat">微信用户群</a></li>
-            <li><a href="https://github.com/Cookieboty/nomi/blob/main/LICENSE" data-i18n="s.footer.license">MIT 开源许可</a></li>
+            <li><a href="https://github.com/nomi-agents/nomi/blob/main/LICENSE" data-i18n="s.footer.license">MIT 开源许可</a></li>
           </ul>
         </div>
       </div>

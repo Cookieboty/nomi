@@ -69,7 +69,7 @@ function isExcludedAccount(login, type, name) {
 }
 
 // src/types.ts
-var CARD_REPO = "Cookieboty/nomi-ai";
+var CARD_REPO = "nomi-agents/nomi";
 var CARD_SLOGAN = "\u8BA9\u6BCF\u4E00\u79CD AI \u80FD\u529B\uFF0C\u90FD\u4E3A\u4F60\u6240\u7528\u3002";
 var CARD_WIDTH = 750;
 var CARD_HEIGHT = 1050;
@@ -838,6 +838,26 @@ async function rasterizeSvgToPng(svg, width = CARD_SHARE_WIDTH, height = CARD_SH
     URL.revokeObjectURL(url);
   }
 }
+async function copyPngToClipboard(renderPng) {
+  const clipboard = typeof navigator !== "undefined" ? navigator.clipboard : void 0;
+  if (!clipboard || typeof clipboard.write !== "function" || typeof ClipboardItem !== "function") {
+    throw new Error("Clipboard image write is unavailable.");
+  }
+  const pngPromise = Promise.resolve().then(renderPng);
+  pngPromise.catch(() => void 0);
+  let item;
+  try {
+    item = new ClipboardItem({ "image/png": pngPromise });
+  } catch (err) {
+    if (err instanceof TypeError) {
+      const blob = await pngPromise;
+      await clipboard.write([new ClipboardItem({ "image/png": blob })]);
+      return;
+    }
+    throw err;
+  }
+  await clipboard.write([item]);
+}
 function triggerBlobDownload(blob, name) {
   const url = URL.createObjectURL(blob);
   const link = document.createElement("a");
@@ -884,10 +904,13 @@ function sanitizeCard(value) {
     serial: raw.serial
   };
 }
+var ACCEPTED_CARD_REPOS = /* @__PURE__ */ new Set([CARD_REPO, "Cookieboty/nomi", "Cookieboty/nomi-ai"]);
 function sanitizeEdition(value) {
   if (!value || typeof value !== "object") return null;
   const raw = value;
-  if (raw.repo !== CARD_REPO || !Array.isArray(raw.cards)) return null;
+  if (typeof raw.repo !== "string" || !ACCEPTED_CARD_REPOS.has(raw.repo) || !Array.isArray(raw.cards)) {
+    return null;
+  }
   if (typeof raw.editionYear !== "number" || !Number.isFinite(raw.editionYear)) return null;
   if (typeof raw.generatedAt !== "string") return null;
   const cards = raw.cards.flatMap((item) => {
@@ -1294,9 +1317,10 @@ async function downloadPng(host, card, theme, status) {
 }
 async function copyShareImage(host, card, theme, status) {
   try {
-    const svg = await renderStandaloneSvg(card, theme);
-    const png = await rasterizeSvgToPng(svg, CARD_SHARE_WIDTH, CARD_SHARE_HEIGHT);
-    await navigator.clipboard.write([new ClipboardItem({ "image/png": png })]);
+    await copyPngToClipboard(async () => {
+      const svg = await renderStandaloneSvg(card, theme);
+      return rasterizeSvgToPng(svg, CARD_SHARE_WIDTH, CARD_SHARE_HEIGHT);
+    });
     status.textContent = label(host, "copied-image", "Share image copied.");
   } catch {
     status.textContent = label(

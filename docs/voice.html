@@ -48,7 +48,7 @@
       "disambiguatingDescription": "Official website https://withnomi.app. Nomi·诺米 is a local-first agent workbench, not the AI companion nomi.ai, and not withnomi.com, withnomi.io, or app.withnomi.ai.",
       "logo": "https://withnomi.app/assets/brand/favicon-96.png",
       "sameAs": [
-        "https://github.com/Cookieboty/nomi",
+        "https://github.com/nomi-agents/nomi",
         "https://x.com/cookieboty0925"
       ]
     },
@@ -154,10 +154,10 @@
         <a href="../contributors.html" data-i18n="nav.contributors">Contributors</a>
         <a href="../sponsor.html" data-i18n="nav.sponsor">Sponsors</a>
         <a class="nav-contact" href="../#contact" data-contact-open data-i18n="nav.contact">Contact</a>
-        <a class="nav-github" href="https://github.com/Cookieboty/nomi" target="_blank" rel="noopener noreferrer">GitHub</a>
+        <a class="nav-github" href="https://github.com/nomi-agents/nomi" target="_blank" rel="noopener noreferrer">GitHub</a>
       </nav>
       <div class="header-actions">
-        <a class="header-icon-btn" href="https://github.com/Cookieboty/nomi" target="_blank" rel="noopener noreferrer" aria-label="GitHub"><svg viewBox="0 0 24 24" width="17" height="17" fill="currentColor" aria-hidden="true"><path d="M12 2a10 10 0 0 0-3.16 19.49c.5.09.68-.22.68-.48v-1.7c-2.78.6-3.37-1.34-3.37-1.34-.45-1.16-1.11-1.47-1.11-1.47-.91-.62.07-.6.07-.6 1 .07 1.53 1.03 1.53 1.03.9 1.52 2.34 1.08 2.91.83.09-.65.35-1.08.63-1.33-2.22-.25-4.55-1.11-4.55-4.94 0-1.09.39-1.98 1.03-2.68-.1-.25-.45-1.27.1-2.64 0 0 .84-.27 2.75 1.02a9.56 9.56 0 0 1 5 0c1.91-1.29 2.75-1.02 2.75-1.02.55 1.37.2 2.39.1 2.64.64.7 1.03 1.59 1.03 2.68 0 3.84-2.34 4.68-4.57 4.93.36.31.68.92.68 1.85v2.74c0 .27.18.58.69.48A10 10 0 0 0 12 2z"/></svg></a>
+        <a class="header-icon-btn" href="https://github.com/nomi-agents/nomi" target="_blank" rel="noopener noreferrer" aria-label="GitHub"><svg viewBox="0 0 24 24" width="17" height="17" fill="currentColor" aria-hidden="true"><path d="M12 2a10 10 0 0 0-3.16 19.49c.5.09.68-.22.68-.48v-1.7c-2.78.6-3.37-1.34-3.37-1.34-.45-1.16-1.11-1.47-1.11-1.47-.91-.62.07-.6.07-.6 1 .07 1.53 1.03 1.53 1.03.9 1.52 2.34 1.08 2.91.83.09-.65.35-1.08.63-1.33-2.22-.25-4.55-1.11-4.55-4.94 0-1.09.39-1.98 1.03-2.68-.1-.25-.45-1.27.1-2.64 0 0 .84-.27 2.75 1.02a9.56 9.56 0 0 1 5 0c1.91-1.29 2.75-1.02 2.75-1.02.55 1.37.2 2.39.1 2.64.64.7 1.03 1.59 1.03 2.68 0 3.84-2.34 4.68-4.57 4.93.36.31.68.92.68 1.85v2.74c0 .27.18.58.69.48A10 10 0 0 0 12 2z"/></svg></a>
         <div class="lang-toggle" role="group" aria-label="Language" data-i18n-aria-label="nav.lang">
           <a class="lang-btn is-active" aria-current="true" data-lang="en" href="voice.html" hreflang="en" lang="en">EN</a>
           <a class="lang-btn" data-lang="zh" href="../zh/docs/voice.html" hreflang="zh-CN" lang="zh-CN">中</a>
@@ -200,7 +200,7 @@
 <h2 id="implementation"><a class="anchor" href="#implementation" aria-hidden="true" tabindex="-1">#</a>Implementation</h2>
 <ul><li>UI: <code>packages/voice</code> (recording, VAD, wake word, settings panel); Nomi playback and lip-sync in <code>packages/renderer/src/mascot/tts/audioPlayback.ts</code>; pre-recorded clips in <code>packages/renderer/src/mascot/voice/promptClips.ts</code>; reply sentence splitting in <code>packages/ai-chat/src/services/replySpeech.ts</code>.</li><li>Core: recognition in <code>apps/desktop-go/internal/core/voice</code> (<code>whisper.go</code>, <code>cloudasr.go</code>, <code>volc.go</code>), TTS in <code>internal/core/tts</code> (the Edge client in <code>tts/edge/</code> is built in and does not require Microsoft Edge to be installed).</li><li>Pre-recorded clip generation script: <code>scripts/voice/gen.py</code> (requires <code>pip install edge-tts</code> and <code>ffmpeg</code>).</li></ul>
         </div>
-        <p class="docs-edit"><a href="https://github.com/Cookieboty/nomi/edit/main/docs/features/voice.md" rel="noopener">Edit this page on GitHub</a></p>
+        <p class="docs-edit"><a href="https://github.com/nomi-agents/nomi/edit/main/docs/features/voice.md" rel="noopener">Edit this page on GitHub</a></p>
         <nav class="docs-pager" aria-label="Previous / Next"><a class="prev" href="mascot.html"><small>← Previous</small><span>Desktop character</span></a><a class="next" href="dynamic-island.html"><small>Next →</small><span>Dynamic Island</span></a></nav>
       </article>
       <nav class="docs-toc" aria-label="On this page"><p class="docs-toc-title">On this page</p><ul><li class="lv2"><a href="#voice-input">Voice Input</a></li><li class="lv2"><a href="#wake-word-experimental-off-by-default">Wake Word (Experimental, Off by Default)</a></li><li class="lv2"><a href="#nomis-voice">Nomi's Voice</a></li><li class="lv3"><a href="#character-prompt-voice-on-by-default">Character Prompt Voice (On by Default)</a></li><li class="lv3"><a href="#real-time-tts-engine-default-edge-online-tts">Real-Time TTS Engine (Default: Edge Online TTS)</a></li><li class="lv3"><a href="#read-ai-replies-aloud-on-by-default">Read AI Replies Aloud (On by Default)</a></li><li class="lv2"><a href="#privacy">Privacy</a></li><li class="lv2"><a href="#implementation">Implementation</a></li></ul><a class="docs-toc-top" href="#top">Back to top ↑</a></nav>
@@ -236,12 +236,12 @@
         <div class="footer-col">
           <h4 data-i18n="s.footer.col.community">Open Source</h4>
           <ul>
-            <li><a href="https://github.com/Cookieboty/nomi">Cookieboty/nomi</a></li>
-            <li><a href="https://github.com/Cookieboty/nomi/releases" data-i18n="s.footer.releases">All releases</a></li>
-            <li><a href="https://github.com/Cookieboty/nomi/issues" data-i18n="s.footer.contact">Issues & feedback</a></li>
+            <li><a href="https://github.com/nomi-agents/nomi">nomi-agents/nomi</a></li>
+            <li><a href="https://github.com/nomi-agents/nomi/releases" data-i18n="s.footer.releases">All releases</a></li>
+            <li><a href="https://github.com/nomi-agents/nomi/issues" data-i18n="s.footer.contact">Issues & feedback</a></li>
             <li><a href="../#contact" data-contact-open data-i18n="nav.contact">Contact</a></li>
             <li><a href="../#contact" data-i18n="s.footer.wechat">WeChat group</a></li>
-            <li><a href="https://github.com/Cookieboty/nomi/blob/main/LICENSE" data-i18n="s.footer.license">MIT License</a></li>
+            <li><a href="https://github.com/nomi-agents/nomi/blob/main/LICENSE" data-i18n="s.footer.license">MIT License</a></li>
           </ul>
         </div>
       </div>

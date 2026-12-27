@@ -48,7 +48,7 @@
       "disambiguatingDescription": "Official website https://withnomi.app. Nomi·诺米 is a local-first agent workbench, not the AI companion nomi.ai, and not withnomi.com, withnomi.io, or app.withnomi.ai.",
       "logo": "https://withnomi.app/assets/brand/favicon-96.png",
       "sameAs": [
-        "https://github.com/Cookieboty/nomi",
+        "https://github.com/nomi-agents/nomi",
         "https://x.com/cookieboty0925"
       ]
     },
@@ -154,10 +154,10 @@
         <a href="../contributors.html" data-i18n="nav.contributors">Contributors</a>
         <a href="../sponsor.html" data-i18n="nav.sponsor">Sponsors</a>
         <a class="nav-contact" href="../#contact" data-contact-open data-i18n="nav.contact">Contact</a>
-        <a class="nav-github" href="https://github.com/Cookieboty/nomi" target="_blank" rel="noopener noreferrer">GitHub</a>
+        <a class="nav-github" href="https://github.com/nomi-agents/nomi" target="_blank" rel="noopener noreferrer">GitHub</a>
       </nav>
       <div class="header-actions">
-        <a class="header-icon-btn" href="https://github.com/Cookieboty/nomi" target="_blank" rel="noopener noreferrer" aria-label="GitHub"><svg viewBox="0 0 24 24" width="17" height="17" fill="currentColor" aria-hidden="true"><path d="M12 2a10 10 0 0 0-3.16 19.49c.5.09.68-.22.68-.48v-1.7c-2.78.6-3.37-1.34-3.37-1.34-.45-1.16-1.11-1.47-1.11-1.47-.91-.62.07-.6.07-.6 1 .07 1.53 1.03 1.53 1.03.9 1.52 2.34 1.08 2.91.83.09-.65.35-1.08.63-1.33-2.22-.25-4.55-1.11-4.55-4.94 0-1.09.39-1.98 1.03-2.68-.1-.25-.45-1.27.1-2.64 0 0 .84-.27 2.75 1.02a9.56 9.56 0 0 1 5 0c1.91-1.29 2.75-1.02 2.75-1.02.55 1.37.2 2.39.1 2.64.64.7 1.03 1.59 1.03 2.68 0 3.84-2.34 4.68-4.57 4.93.36.31.68.92.68 1.85v2.74c0 .27.18.58.69.48A10 10 0 0 0 12 2z"/></svg></a>
+        <a class="header-icon-btn" href="https://github.com/nomi-agents/nomi" target="_blank" rel="noopener noreferrer" aria-label="GitHub"><svg viewBox="0 0 24 24" width="17" height="17" fill="currentColor" aria-hidden="true"><path d="M12 2a10 10 0 0 0-3.16 19.49c.5.09.68-.22.68-.48v-1.7c-2.78.6-3.37-1.34-3.37-1.34-.45-1.16-1.11-1.47-1.11-1.47-.91-.62.07-.6.07-.6 1 .07 1.53 1.03 1.53 1.03.9 1.52 2.34 1.08 2.91.83.09-.65.35-1.08.63-1.33-2.22-.25-4.55-1.11-4.55-4.94 0-1.09.39-1.98 1.03-2.68-.1-.25-.45-1.27.1-2.64 0 0 .84-.27 2.75 1.02a9.56 9.56 0 0 1 5 0c1.91-1.29 2.75-1.02 2.75-1.02.55 1.37.2 2.39.1 2.64.64.7 1.03 1.59 1.03 2.68 0 3.84-2.34 4.68-4.57 4.93.36.31.68.92.68 1.85v2.74c0 .27.18.58.69.48A10 10 0 0 0 12 2z"/></svg></a>
         <div class="lang-toggle" role="group" aria-label="Language" data-i18n-aria-label="nav.lang">
           <a class="lang-btn is-active" aria-current="true" data-lang="en" href="architecture.html" hreflang="en" lang="en">EN</a>
           <a class="lang-btn" data-lang="zh" href="../zh/docs/architecture.html" hreflang="zh-CN" lang="zh-CN">中</a>
@@ -214,7 +214,7 @@
 <h2 id="key-conventions"><a class="anchor" href="#key-conventions" aria-hidden="true" tabindex="-1">#</a>Key Conventions</h2>
 <ul><li><strong>Data</strong>: All data is stored under <code>userData</code> (macOS <code>~/Library/Application Support/Nomi</code>, Windows <code>%APPDATA%\Nomi</code>, Linux <code>~/.config/Nomi</code>) in feature-specific directories; API keys are stored in the OS keychain. Views never store business data in WebView <code>localStorage</code> (only UI preferences): chat sessions live in the core's <code>userData/conversations/</code> (<code>internal/core/convstore</code>, contract <code>conversations.*</code>, see <a href="chat.html#where-conversations-are-stored">chat.md</a>), so dev and packaged builds share the same data regardless of page origin. On first launch, data is migrated from the legacy Electron directory (<code>internal/migrate</code>).</li><li><strong>Network and commands</strong>: Outbound requests pass through the gateway's network guard, which blocks localhost/private IP addresses and pins DNS resolutions. Command execution escapes arguments, and private files are written with mode <code>0600</code>.</li><li><strong>Logging</strong>: Views use <code>createLogger</code> from <code>@nomi-ai/ui</code> rather than <code>console.log</code>; Go core uses the logger from <code>internal/core/services</code>.</li><li><strong>UI</strong>: CSS Modules + <code>var(--cd-*)</code> design tokens; feature panels are lazy-loaded; desktop character Rive scenes are loaded on demand.</li><li><strong>i18n</strong>: Package <code>@nomi-ai/i18n</code>; stable keys follow the <code>project.module.message</code> format; raw Chinese strings cannot be used as keys. Verified by <code>pnpm check:i18n</code> (including keys referenced in Go source and embedded JSON); see <a href="i18n.html">i18n.md</a>.</li></ul>
         </div>
-        <p class="docs-edit"><a href="https://github.com/Cookieboty/nomi/edit/main/docs/development/architecture.md" rel="noopener">Edit this page on GitHub</a></p>
+        <p class="docs-edit"><a href="https://github.com/nomi-agents/nomi/edit/main/docs/development/architecture.md" rel="noopener">Edit this page on GitHub</a></p>
         <nav class="docs-pager" aria-label="Previous / Next"><a class="prev" href="provider-link.html"><small>← Previous</small><span>Provider links</span></a><a class="next" href="contract.html"><small>Next →</small><span>App contract</span></a></nav>
       </article>
       <nav class="docs-toc" aria-label="On this page"><p class="docs-toc-title">On this page</p><ul><li class="lv2"><a href="#processes-and-windows">Processes and Windows</a></li><li class="lv2"><a href="#packages">Packages</a></li><li class="lv2"><a href="#agents-and-unified-gateway">Agents and Unified Gateway</a></li><li class="lv2"><a href="#key-conventions">Key Conventions</a></li></ul><a class="docs-toc-top" href="#top">Back to top ↑</a></nav>
@@ -250,12 +250,12 @@
         <div class="footer-col">
           <h4 data-i18n="s.footer.col.community">Open Source</h4>
           <ul>
-            <li><a href="https://github.com/Cookieboty/nomi">Cookieboty/nomi</a></li>
-            <li><a href="https://github.com/Cookieboty/nomi/releases" data-i18n="s.footer.releases">All releases</a></li>
-            <li><a href="https://github.com/Cookieboty/nomi/issues" data-i18n="s.footer.contact">Issues & feedback</a></li>
+            <li><a href="https://github.com/nomi-agents/nomi">nomi-agents/nomi</a></li>
+            <li><a href="https://github.com/nomi-agents/nomi/releases" data-i18n="s.footer.releases">All releases</a></li>
+            <li><a href="https://github.com/nomi-agents/nomi/issues" data-i18n="s.footer.contact">Issues & feedback</a></li>
             <li><a href="../#contact" data-contact-open data-i18n="nav.contact">Contact</a></li>
             <li><a href="../#contact" data-i18n="s.footer.wechat">WeChat group</a></li>
-            <li><a href="https://github.com/Cookieboty/nomi/blob/main/LICENSE" data-i18n="s.footer.license">MIT License</a></li>
+            <li><a href="https://github.com/nomi-agents/nomi/blob/main/LICENSE" data-i18n="s.footer.license">MIT License</a></li>
           </ul>
         </div>
       </div>

@@ -48,7 +48,7 @@
       "disambiguatingDescription": "官网是 https://withnomi.app。Nomi·诺米是本地优先 Agent 工作台，不是 AI 伴侣 nomi.ai，也不是 withnomi.com、withnomi.io 或 app.withnomi.ai。",
       "logo": "https://withnomi.app/assets/brand/favicon-96.png",
       "sameAs": [
-        "https://github.com/Cookieboty/nomi",
+        "https://github.com/nomi-agents/nomi",
         "https://x.com/cookieboty0925"
       ]
     },
@@ -154,10 +154,10 @@
         <a href="../contributors.html" data-i18n="nav.contributors">贡献者</a>
         <a href="../sponsor.html" data-i18n="nav.sponsor">赞助者</a>
         <a class="nav-contact" href="../#contact" data-contact-open data-i18n="nav.contact">联系我们</a>
-        <a class="nav-github" href="https://github.com/Cookieboty/nomi" target="_blank" rel="noopener noreferrer">GitHub</a>
+        <a class="nav-github" href="https://github.com/nomi-agents/nomi" target="_blank" rel="noopener noreferrer">GitHub</a>
       </nav>
       <div class="header-actions">
-        <a class="header-icon-btn" href="https://github.com/Cookieboty/nomi" target="_blank" rel="noopener noreferrer" aria-label="GitHub"><svg viewBox="0 0 24 24" width="17" height="17" fill="currentColor" aria-hidden="true"><path d="M12 2a10 10 0 0 0-3.16 19.49c.5.09.68-.22.68-.48v-1.7c-2.78.6-3.37-1.34-3.37-1.34-.45-1.16-1.11-1.47-1.11-1.47-.91-.62.07-.6.07-.6 1 .07 1.53 1.03 1.53 1.03.9 1.52 2.34 1.08 2.91.83.09-.65.35-1.08.63-1.33-2.22-.25-4.55-1.11-4.55-4.94 0-1.09.39-1.98 1.03-2.68-.1-.25-.45-1.27.1-2.64 0 0 .84-.27 2.75 1.02a9.56 9.56 0 0 1 5 0c1.91-1.29 2.75-1.02 2.75-1.02.55 1.37.2 2.39.1 2.64.64.7 1.03 1.59 1.03 2.68 0 3.84-2.34 4.68-4.57 4.93.36.31.68.92.68 1.85v2.74c0 .27.18.58.69.48A10 10 0 0 0 12 2z"/></svg></a>
+        <a class="header-icon-btn" href="https://github.com/nomi-agents/nomi" target="_blank" rel="noopener noreferrer" aria-label="GitHub"><svg viewBox="0 0 24 24" width="17" height="17" fill="currentColor" aria-hidden="true"><path d="M12 2a10 10 0 0 0-3.16 19.49c.5.09.68-.22.68-.48v-1.7c-2.78.6-3.37-1.34-3.37-1.34-.45-1.16-1.11-1.47-1.11-1.47-.91-.62.07-.6.07-.6 1 .07 1.53 1.03 1.53 1.03.9 1.52 2.34 1.08 2.91.83.09-.65.35-1.08.63-1.33-2.22-.25-4.55-1.11-4.55-4.94 0-1.09.39-1.98 1.03-2.68-.1-.25-.45-1.27.1-2.64 0 0 .84-.27 2.75 1.02a9.56 9.56 0 0 1 5 0c1.91-1.29 2.75-1.02 2.75-1.02.55 1.37.2 2.39.1 2.64.64.7 1.03 1.59 1.03 2.68 0 3.84-2.34 4.68-4.57 4.93.36.31.68.92.68 1.85v2.74c0 .27.18.58.69.48A10 10 0 0 0 12 2z"/></svg></a>
         <div class="lang-toggle" role="group" aria-label="语言" data-i18n-aria-label="nav.lang">
           <a class="lang-btn" data-lang="en" href="../../docs/character-pack.html" hreflang="en" lang="en">EN</a>
           <a class="lang-btn is-active" aria-current="true" data-lang="zh" href="character-pack.html" hreflang="zh-CN" lang="zh-CN">中</a>
@@ -181,7 +181,7 @@
         <p class="docs-desc">单角色整包换肤：校验、构建、运行时覆盖</p>
         
         <div class="doc">
-<p>产品一次只带 <strong>一套</strong> 完整角色。官方角色 Nomi 也只是一个普通角色包：<a href="https://github.com/Cookieboty/nomi/tree/main/characters/nomi" rel="noopener"><code>characters/nomi</code></a>。换肤 = 构建时选另一个包（<code>CHARACTER_PACK=&lt;dir&gt;</code>），或运行时放一个覆盖包；仓库里的文件不会被改写。</p>
+<p>产品一次只带 <strong>一套</strong> 完整角色。官方角色 Nomi 也只是一个普通角色包：<a href="https://github.com/nomi-agents/nomi/tree/main/characters/nomi" rel="noopener"><code>characters/nomi</code></a>。换肤 = 构建时选另一个包（<code>CHARACTER_PACK=&lt;dir&gt;</code>），或运行时放一个覆盖包；仓库里的文件不会被改写。</p>
 <blockquote class="callout"><p><strong>第三方 / fork 请先读 → <a href="character-pack-replacing.html">REPLACING.md</a></strong>（新建包、校验、构建、运行时覆盖、远程素材）。</p></blockquote>
 <h2 id="快速开始"><a class="anchor" href="#快速开始" aria-hidden="true" tabindex="-1">#</a>快速开始</h2>
 <div class="code" data-lang="bash"><pre><code># 校验官方包 characters/nomi（官方包要求语音完整）
@@ -199,11 +199,11 @@ CHARACTER_PACK=../my-character.pack pnpm character:apply
 # 用这个包构建（renderer / ai-chat 直接读包）
 CHARACTER_PACK=../my-character.pack pnpm build</code></pre></div>
 <h2 id="设计要点"><a class="anchor" href="#设计要点" aria-hidden="true" tabindex="-1">#</a>设计要点</h2>
-<ol><li><strong>默认包 = <code>characters/nomi</code></strong>：没有 <code>CHARACTER_PACK</code> 时构建官方 Nomi。官方包与第三方包走同一条加载与校验路径。</li><li><strong>构建期</strong>：<code>scripts/character/vite-plugin.mjs</code> 读所选包——开发态在 <code>/character/…</code> 直接提供包内文件，构建时输出到 <code>renderer/dist/character/</code>（整包）与 <code>ai-chat/dist/character/onboarding/</code>（引导插画）；同时生成 <code>assets/models/model-list.json</code> 和 <code>virtual:character-pack</code>（规范化后的包数据）。不再原地覆盖任何路径，也没有 <code>character.generated.json</code>。</li><li><strong>运行时</strong>：<code>CharacterPackService</code> 按 <code>userData/character-pack</code> → <code>resources/character-pack</code> → 内置包解析，第一个通过 <code>validatePack</code>（<code>@nomi-ai/character-contract</code>）的包生效。内置包在安装包里是 <code>resources/renderer/character</code>，开发态是仓库里的 <code>CHARACTER_PACK</code> 或 <code>characters/nomi</code>。</li><li><strong>人设与角色文案跟着包走</strong>：<code>persona.json</code> + <code>locales/{zh,en}.json</code>。系统提示的身份段、问候、诺米的提示语都从当前包读；<code>pnpm check:i18n</code> 检查每个包的 zh / en 一致。</li><li>单角色；无商店 / 切换 UI；UI 主题、<code>appId</code>、产品名不进包。</li><li>区域 id 为 <code>hem</code>（不再用 <code>skirt</code>）；voice clip 使用稳定 id（见 <a href="https://github.com/Cookieboty/nomi/blob/main/packages/character-contract/voice-ids.json" rel="noopener"><code>voice-ids.json</code></a>），旧 key 别名保留一版。</li><li>体积大的素材可以声明为远程（<code>assets.remote</code>），用到时由应用下载；官方包的 <code>.riv</code> 就是远程素材。</li><li><code>static</code> 模式为一等公民；替身包 <a href="https://github.com/Cookieboty/nomi/tree/main/characters/test-dummy" rel="noopener"><code>characters/test-dummy</code></a> 用它验证「换了角色就不再出现 Nomi」。</li></ol>
+<ol><li><strong>默认包 = <code>characters/nomi</code></strong>：没有 <code>CHARACTER_PACK</code> 时构建官方 Nomi。官方包与第三方包走同一条加载与校验路径。</li><li><strong>构建期</strong>：<code>scripts/character/vite-plugin.mjs</code> 读所选包——开发态在 <code>/character/…</code> 直接提供包内文件，构建时输出到 <code>renderer/dist/character/</code>（整包）与 <code>ai-chat/dist/character/onboarding/</code>（引导插画）；同时生成 <code>assets/models/model-list.json</code> 和 <code>virtual:character-pack</code>（规范化后的包数据）。不再原地覆盖任何路径，也没有 <code>character.generated.json</code>。</li><li><strong>运行时</strong>：<code>CharacterPackService</code> 按 <code>userData/character-pack</code> → <code>resources/character-pack</code> → 内置包解析，第一个通过 <code>validatePack</code>（<code>@nomi-ai/character-contract</code>）的包生效。内置包在安装包里是 <code>resources/renderer/character</code>，开发态是仓库里的 <code>CHARACTER_PACK</code> 或 <code>characters/nomi</code>。</li><li><strong>人设与角色文案跟着包走</strong>：<code>persona.json</code> + <code>locales/{zh,en}.json</code>。系统提示的身份段、问候、诺米的提示语都从当前包读；<code>pnpm check:i18n</code> 检查每个包的 zh / en 一致。</li><li>单角色；无商店 / 切换 UI；UI 主题、<code>appId</code>、产品名不进包。</li><li>区域 id 为 <code>hem</code>（不再用 <code>skirt</code>）；voice clip 使用稳定 id（见 <a href="https://github.com/nomi-agents/nomi/blob/main/packages/character-contract/voice-ids.json" rel="noopener"><code>voice-ids.json</code></a>），旧 key 别名保留一版。</li><li>体积大的素材可以声明为远程（<code>assets.remote</code>），用到时由应用下载；官方包的 <code>.riv</code> 就是远程素材。</li><li><code>static</code> 模式为一等公民；替身包 <a href="https://github.com/nomi-agents/nomi/tree/main/characters/test-dummy" rel="noopener"><code>characters/test-dummy</code></a> 用它验证「换了角色就不再出现 Nomi」。</li></ol>
 <h2 id="文档"><a class="anchor" href="#文档" aria-hidden="true" tabindex="-1">#</a>文档</h2>
-<ul><li><strong><a href="character-pack-replacing.html">REPLACING.md</a> — 第三方换肤 / 替换指南（从这里开始）</strong></li><li><a href="character-pack-contract.html">CONTRACT.md</a> — 契约说明</li><li><a href="https://github.com/Cookieboty/nomi/blob/main/packages/character-contract/contract.json" rel="noopener">contract.json</a> / <a href="https://github.com/Cookieboty/nomi/blob/main/packages/character-contract/voice-ids.json" rel="noopener">voice-ids.json</a> — 机器可读契约（<code>@nomi-ai/character-contract</code>，含 schema、<code>validatePack</code> 与迁移函数）</li><li><a href="character-pack-checklist.html">designer-checklist.md</a> — 设计师检查表</li><li>包：<code>characters/nomi</code>（官方）、<code>characters/test-dummy</code>（替身）、<code>examples/static-demo.pack</code>（静图示范）</li></ul>
+<ul><li><strong><a href="character-pack-replacing.html">REPLACING.md</a> — 第三方换肤 / 替换指南（从这里开始）</strong></li><li><a href="character-pack-contract.html">CONTRACT.md</a> — 契约说明</li><li><a href="https://github.com/nomi-agents/nomi/blob/main/packages/character-contract/contract.json" rel="noopener">contract.json</a> / <a href="https://github.com/nomi-agents/nomi/blob/main/packages/character-contract/voice-ids.json" rel="noopener">voice-ids.json</a> — 机器可读契约（<code>@nomi-ai/character-contract</code>，含 schema、<code>validatePack</code> 与迁移函数）</li><li><a href="character-pack-checklist.html">designer-checklist.md</a> — 设计师检查表</li><li>包：<code>characters/nomi</code>（官方）、<code>characters/test-dummy</code>（替身）、<code>examples/static-demo.pack</code>（静图示范）</li></ul>
         </div>
-        <p class="docs-edit"><a href="https://github.com/Cookieboty/nomi/edit/main/docs/character-pack/README.md" rel="noopener">在 GitHub 上编辑此页</a></p>
+        <p class="docs-edit"><a href="https://github.com/nomi-agents/nomi/edit/main/docs/character-pack/README.md" rel="noopener">在 GitHub 上编辑此页</a></p>
         <nav class="docs-pager" aria-label="上一篇 / 下一篇"><a class="prev" href="auto-update.html"><small>← 上一篇</small><span>自动更新</span></a><a class="next" href="character-pack-replacing.html"><small>下一篇 →</small><span>替换官方角色</span></a></nav>
       </article>
       <nav class="docs-toc" aria-label="本页内容"><p class="docs-toc-title">本页内容</p><ul><li class="lv2"><a href="#快速开始">快速开始</a></li><li class="lv2"><a href="#设计要点">设计要点</a></li><li class="lv2"><a href="#文档">文档</a></li></ul><a class="docs-toc-top" href="#top">回到顶部 ↑</a></nav>
@@ -239,12 +239,12 @@ CHARACTER_PACK=../my-character.pack pnpm build</code></pre></div>
         <div class="footer-col">
           <h4 data-i18n="s.footer.col.community">开源与支持</h4>
           <ul>
-            <li><a href="https://github.com/Cookieboty/nomi">Cookieboty/nomi</a></li>
-            <li><a href="https://github.com/Cookieboty/nomi/releases" data-i18n="s.footer.releases">全部发布版本</a></li>
-            <li><a href="https://github.com/Cookieboty/nomi/issues" data-i18n="s.footer.contact">反馈问题 (Issues)</a></li>
+            <li><a href="https://github.com/nomi-agents/nomi">nomi-agents/nomi</a></li>
+            <li><a href="https://github.com/nomi-agents/nomi/releases" data-i18n="s.footer.releases">全部发布版本</a></li>
+            <li><a href="https://github.com/nomi-agents/nomi/issues" data-i18n="s.footer.contact">反馈问题 (Issues)</a></li>
             <li><a href="../#contact" data-contact-open data-i18n="nav.contact">联系我们</a></li>
             <li><a href="../#contact" data-i18n="s.footer.wechat">微信用户群</a></li>
-            <li><a href="https://github.com/Cookieboty/nomi/blob/main/LICENSE" data-i18n="s.footer.license">MIT 开源许可</a></li>
+            <li><a href="https://github.com/nomi-agents/nomi/blob/main/LICENSE" data-i18n="s.footer.license">MIT 开源许可</a></li>
           </ul>
         </div>
       </div>
