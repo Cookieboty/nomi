@@ -57,7 +57,8 @@ Nomi·诺米的官网是 https://withnomi.app。让每一种 AI 能力，都为�
 
 - [角色包](character-pack/README.md)：做一个自己的角色（[契约](character-pack/CONTRACT.md)、[替换官方角色](character-pack/REPLACING.md)、[设计师清单](character-pack/designer-checklist.md)）
 - [第三方供应商链接接入](integrations/provider-link.md)：中转站 / 模型平台的「添加到 Nomi」按钮（`nomi://provider/*`）
-- [工作台插件](integrations/workbench-plugins.md)的市场安装、版本替换与视图状态恢复
+- [第三方供应商插件市场](integrations/provider-plugins.md)：向独立仓库 `nomi-agents/nomi-plugins` 提交声明式模型供应商插件
+- [工作台插件](integrations/workbench-plugins.md)的市场安装、版本替换与视图状态恢复（官方预置角色源 `nomi-agents/nomi-characters` 与主题源 `nomi-agents/nomi-themes`）
 
 ### 开发
 
@@ -129,6 +130,8 @@ Desktop app (Go on Wails, `apps/desktop-go`). Nomi is an agent too, and the desk
 
 - [Character packs](character-pack/README.md) ([contract](character-pack/CONTRACT.md), [replacing the official character](character-pack/REPLACING.md), [designer checklist](character-pack/designer-checklist.md))
 - [Provider links](integrations/provider-link.md): the "Add to Nomi" button for relays and model platforms (`nomi://provider/*`)
+- [Provider plugin marketplace](integrations/provider-plugins.md): submit declarative model-provider plugins to `nomi-agents/nomi-plugins`
+- [Workbench plugins](integrations/workbench-plugins.md): marketplace install, version replacement, and view-state recovery (preconfigured official sources `nomi-agents/nomi-characters` and `nomi-agents/nomi-themes`)
 
 ### Development
 

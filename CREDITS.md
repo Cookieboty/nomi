@@ -7,7 +7,7 @@
 ## Nomi brand & external official character plugin
 
 - **Brand board, logo concept** — owner-provided, AI-generated, licensed by project owner (Cookieboty) for use in this repository under the MIT licence.
-- **Official desktop character `Nomi·诺米`** (static SVG, Rive animation, voice clips, onboarding illustrations, and `nomi-preset.jpg` background) — moved out of this repository into the standalone official character plugin repository [`Cookieboty/nomi-characters`](https://github.com/Cookieboty/nomi-characters) (`com.nomi.character.nomi.nomiplugin`).
+- **Official desktop character `Nomi·诺米`** (static SVG, Rive animation, voice clips, onboarding illustrations, and `nomi-preset.jpg` background) — moved out of this repository into the standalone official character plugin repository [`nomi-agents/nomi-characters`](https://github.com/nomi-agents/nomi-characters) (`com.nomi.character.nomi.nomiplugin`).
 - **Vector logo / app icons / tray icons** (`docs/brand/*.svg`, `apps/desktop-go/assets/`) — recreated as vectors from the brand board by Nomi-ai contributors; same terms.
 
 ## Bot avatars

@@ -24,6 +24,8 @@ pnpm 9 + Turborepo monorepo。桌面应用只有 Go 版（`apps/desktop-go`：Go
 | `packages/repo-paths`                                | 测试与脚本里拼仓库内路径（`repoPath('characters/test-dummy')`），不写跨出所在包的 `../`（`scripts/__tests__/repo-paths.test.ts` 会拦）；Go 测试用 `repotest.RepoPath` |
 | `scripts/`                                           | doctor、许可与 i18n 检查、角色包、mock CLI（`scripts/mock-cli`）、release 脚本                                                                                        |
 
+独立官方生态仓库（`nomi-agents`）：[`nomi-agents/nomi-characters`](https://github.com/nomi-agents/nomi-characters)（角色插件与模板）、[`nomi-agents/nomi-themes`](https://github.com/nomi-agents/nomi-themes)（主题与视觉套件）、[`nomi-agents/nomi-plugins`](https://github.com/nomi-agents/nomi-plugins)（声明式模型供应商插件）。
+
 ## 命令
 
 ```bash

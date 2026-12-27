@@ -43,10 +43,18 @@ Go 进程（apps/desktop-go）
 | `packages/contract`                   | 视图与内核之间的 API 契约（过程、事件、schema、版本握手、WebSocket 传输），见 [contract.md](contract.md)                                                                                                                           |
 | `packages/character-contract`         | 角色包契约：manifest、persona、mapping、locales 的 schema、校验与迁移，见 [character-pack](../character-pack/CONTRACT.md)                                                                                                          |
 | `packages/cli-catalog`                | 内置 agent 的清单与界面信息（纯数据，视图用）                                                                                                                                                                                      |
-| `packages/ui`                         | 设计令牌、4 套主题、通用组件与视图语言适配                                                                                                                                                                                         |
+| `packages/ui`                         | 设计令牌、内置明暗基座与图片主题（扩展主题发布于 `nomi-agents/nomi-themes`）、通用组件与视图语言适配                                                                                                                               |
 | `packages/i18n`（`@nomi-ai/i18n`）    | 统一多语言词典与运行时，按语言 / 项目 / 模块组织（`packages/i18n/src/locales`）；Go 内核内嵌一份副本；`pnpm check:i18n` + `keepZh` 见 [i18n.md](i18n.md)                                                                           |
 | `packages/voice`                      | 语音输入、VAD、唤醒词                                                                                                                                                                                                              |
 | `packages/types`                      | 共享类型与品牌常量                                                                                                                                                                                                                 |
+
+### 独立官方生态仓库（`nomi-agents`）
+
+| 仓库                                                                            | 内容                                                                                     |
+| ------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------- |
+| [`nomi-agents/nomi-characters`](https://github.com/nomi-agents/nomi-characters) | 官方桌面角色插件（`.nomiplugin`）、Rive 源文件与三套创作者模板（Static / Sprite / Rive） |
+| [`nomi-agents/nomi-themes`](https://github.com/nomi-agents/nomi-themes)         | 官方工作台主题、动态视觉套装与三档主题创作者模板                                         |
+| [`nomi-agents/nomi-plugins`](https://github.com/nomi-agents/nomi-plugins)       | 官方与社区声明式模型供应商插件、外部仓库 Commit 锁定指针（`catalog/`）与脚手架模板       |
 
 ## Agents 与统一网关
 

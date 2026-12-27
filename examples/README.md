@@ -1,6 +1,7 @@
 # Character pack examples
 
-官方角色是普通角色包，放在 [`characters/nomi`](../characters/nomi)；测试用替身包在
+官方角色 `Nomi·诺米` 已移出主仓，作为自包含 `.nomiplugin` 插件发布于
+[`nomi-agents/nomi-characters`](https://github.com/nomi-agents/nomi-characters)；测试用替身包在
 [`characters/test-dummy`](../characters/test-dummy)。这里只放示范包：
 
 | Pack                | Mode     | 用途                                                                                           |

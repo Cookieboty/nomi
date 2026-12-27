@@ -4,6 +4,8 @@
 
 ## 安装和替换
 
+Nomi 默认预置两个官方只读联邦市场源：[`nomi-agents/nomi-characters`](https://github.com/nomi-agents/nomi-characters) 与 [`nomi-agents/nomi-themes`](https://github.com/nomi-agents/nomi-themes)。应用启动时会在后台异步预拉取目录索引并缓存到 `userData/plugins/marketplace-cache.json`，同时支持直接从本地导入 `.nomiplugin` 归档包。
+
 1. 在设置中打开工作台插件市场。添加发布者提供的 HTTPS 目录地址，或加载已有目录。
 2. 选择插件并安装。沙箱和原生插件需要确认权限并启用。若旧插件尚未在任何目录发布，需要先让发布者提供目录。
 3. 后续可在同一目录下「重新安装」同一个版本，也可以选择另一个版本并确认「替换版本」。市场按需下载，校验 SHA-256、清单身份及入口文件。下载、校验或安装登记失败时保留原包。
