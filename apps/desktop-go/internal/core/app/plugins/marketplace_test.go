@@ -6,10 +6,15 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"io"
+	"net"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"strings"
 	"testing"
+
+	gwnet "github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/gateway/net"
 )
 
 func TestMarketplaceCatalogChecksumAndInstall(t *testing.T) {
@@ -388,5 +393,96 @@ func TestSaveMarketplaceSourceForcesAllowLoopbackFalseForNonLoopback(t *testing.
 	}
 	if saved.AllowLoopback {
 		t.Fatalf("non-loopback source must force AllowLoopback=false, got %+v", saved)
+	}
+}
+
+func TestMarketplaceCatalogViaFallbackProxyAndSSRFGuard(t *testing.T) {
+	for _, k := range []string{"HTTP_PROXY", "http_proxy", "HTTPS_PROXY", "https_proxy", "ALL_PROXY", "all_proxy", "NO_PROXY", "no_proxy"} {
+		t.Setenv(k, "")
+	}
+
+	var connectTarget string
+	proxySrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodConnect {
+			http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+			return
+		}
+		connectTarget = r.Host
+		hj, ok := w.(http.Hijacker)
+		if !ok {
+			http.Error(w, "hijack unsupported", http.StatusInternalServerError)
+			return
+		}
+		clientConn, _, err := hj.Hijack()
+		if err != nil {
+			return
+		}
+		_, _ = clientConn.Write([]byte("HTTP/1.1 200 Connection Established\r\n\r\n"))
+		targetConn, err := net.Dial("tcp", "127.0.0.1:0")
+		if err == nil {
+			_ = targetConn.Close()
+		}
+		// Immediately close tunnel to simulate proxy reachability without external network.
+		_ = clientConn.Close()
+		_, _ = io.Copy(io.Discard, clientConn)
+	}))
+	defer proxySrv.Close()
+
+	origFallback := gwnet.FallbackProxyEnv
+	t.Cleanup(func() { gwnet.FallbackProxyEnv = origFallback })
+	gwnet.FallbackProxyEnv = func() map[string]string {
+		return map[string]string{"HTTPS_PROXY": proxySrv.URL}
+	}
+
+	// Non-loopback host goes through the loopback fallback proxy instead of being rejected as SSRF.
+	dial := marketplaceDialContext(false)
+	conn, err := dial(context.Background(), "tcp", "example.com:443")
+	if conn != nil {
+		_ = conn.Close()
+	}
+	if errors.Is(err, ErrMarketplaceBlocked) {
+		t.Fatalf("fallback proxy tunnel was incorrectly blocked as SSRF: %v", err)
+	}
+	if connectTarget != "example.com:443" {
+		t.Fatalf("expected CONNECT example.com:443 through fallback proxy, got %q (err=%v)", connectTarget, err)
+	}
+
+	// Direct private / loopback targets must still be blocked even with a fallback proxy active.
+	for _, blockedAddr := range []string{"127.0.0.1:443", "10.0.0.1:443", "localhost:443"} {
+		if c, derr := dial(context.Background(), "tcp", blockedAddr); !errors.Is(derr, ErrMarketplaceBlocked) {
+			if c != nil {
+				_ = c.Close()
+			}
+			t.Fatalf("expected ErrMarketplaceBlocked for %s, got %v", blockedAddr, derr)
+		}
+	}
+}
+
+func TestSanitizeMarketplaceErrorStripsSignedQuery(t *testing.T) {
+	signedURL := "https://release-assets.githubusercontent.com/github-production-release-asset/12345/abc?sp=r&sig=secret&jwt=eyJsecret.token"
+	err := &url.Error{
+		Op:  "Get",
+		URL: signedURL,
+		Err: context.DeadlineExceeded,
+	}
+	got := SanitizeMarketplaceError(err)
+	if got != "release-assets.githubusercontent.com: connection timed out" {
+		t.Fatalf("unexpected sanitized timeout error: %q", got)
+	}
+	if strings.Contains(got, "jwt") || strings.Contains(got, "sig=") || strings.Contains(got, "?") {
+		t.Fatalf("sanitized error leaked query string: %q", got)
+	}
+
+	innerErr := &url.Error{
+		Op:  "Get",
+		URL: signedURL,
+		Err: errors.New("unexpected EOF while reading " + signedURL),
+	}
+	gotInner := SanitizeMarketplaceError(innerErr)
+	if strings.Contains(gotInner, "jwt") || strings.Contains(gotInner, "sig=") || strings.Contains(gotInner, "?") {
+		t.Fatalf("sanitized inner error leaked query string: %q", gotInner)
+	}
+	if !strings.HasPrefix(gotInner, "release-assets.githubusercontent.com: ") {
+		t.Fatalf("expected host prefix in sanitized error, got %q", gotInner)
 	}
 }

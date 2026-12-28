@@ -1,4 +1,4 @@
-import { Button, Icon, t } from '@nomi-ai/ui';
+import { Button, Icon, t, visibleCustomTheme } from '@nomi-ai/ui';
 import { IconLayoutNavbar } from '@tabler/icons-react';
 import React, { useEffect, useSyncExternalStore } from 'react';
 import { createPortal } from 'react-dom';
@@ -17,6 +17,15 @@ import './WorkbenchRuntime.css';
 import styles from './WorkbenchRuntime.module.css';
 
 const SNIPPET_ATTR = 'data-nomi-snippet';
+
+const subscribeVisibleTheme = (fn: () => void) => {
+  window.addEventListener('cd:theme-changed', fn);
+  window.addEventListener('cd:theme-preview-changed', fn);
+  return () => {
+    window.removeEventListener('cd:theme-changed', fn);
+    window.removeEventListener('cd:theme-preview-changed', fn);
+  };
+};
 
 /** 净化插件 CSS：剥离 @import、阻断外链 url()（仅放行 plugin://、workbench-asset://、data: 与同文档锚点 #），并将内部 url() 重写为宿主网关地址 */
 export function sanitizePluginCss(css: string, runtimeRevision?: string): string {
@@ -58,6 +67,8 @@ function clearInjectedStyles(): void {
 export const WorkbenchRuntime: React.FC = () => {
   const wb = useSyncExternalStore(subscribeWorkbench, getWorkbenchState);
   const plugins = useSyncExternalStore(subscribePlugins, getInstalledPlugins);
+  const activeCustomTheme = useSyncExternalStore(subscribeVisibleTheme, visibleCustomTheme);
+  const activeThemePluginId = activeCustomTheme?.pluginId?.trim() || '';
   const preset = activeWorkbenchPreset(wb);
 
   // 全局紧急安全模式热键：Ctrl+Shift+Alt+0（macOS Cmd+Shift+Alt+0）
@@ -92,6 +103,7 @@ export const WorkbenchRuntime: React.FC = () => {
       delete root.dataset.nomiHideRail;
       delete root.dataset.nomiHideSideWorkspace;
       delete root.dataset.nomiMaxWidth;
+      delete root.dataset.nomiGlassBlur;
       delete root.dataset.nomiSurfaceTranslucent;
       delete root.dataset.nomiRadiusCustom;
       root.style.removeProperty('--wb-glass-blur');
@@ -119,6 +131,7 @@ export const WorkbenchRuntime: React.FC = () => {
     setBoolAttr('nomiHideRail', preset.hideRail);
     setBoolAttr('nomiHideSideWorkspace', preset.hideSideWorkspace);
     setBoolAttr('nomiMaxWidth', preset.maxContentWidth > 0);
+    setBoolAttr('nomiGlassBlur', preset.glassBlur > 0);
     setBoolAttr('nomiSurfaceTranslucent', preset.surfaceOpacity < 0.999);
     setBoolAttr('nomiRadiusCustom', Math.abs(preset.radiusScale - 1) > 0.01);
 
@@ -168,6 +181,8 @@ export const WorkbenchRuntime: React.FC = () => {
     }
     for (const p of plugins) {
       if (!p.enabled || !p.resolvedStyles?.length) continue;
+      // 主题套装插件的样式仅在该插件主题激活/预览时注入，避免切回其他主题后残留样式。
+      if (p.manifest.contributes?.themes?.length && p.id !== activeThemePluginId) continue;
       for (const st of p.resolvedStyles) {
         if (!st.code.trim()) continue;
         entries.push({
@@ -190,7 +205,7 @@ export const WorkbenchRuntime: React.FC = () => {
     }
 
     return clearInjectedStyles;
-  }, [wb.safeMode, wb.cssSnippets, plugins]);
+  }, [wb.safeMode, wb.cssSnippets, plugins, activeThemePluginId]);
 
   if (typeof document === 'undefined') return null;
 

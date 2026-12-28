@@ -20,7 +20,7 @@ import {
 import { IconDownload, IconFolderOpen, IconSparkles } from '@tabler/icons-react';
 import React, { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from 'react';
 
-import { api, hasTransport } from '../../services/api';
+import { api, hasTransport, hostAssetUrl } from '../../services/api';
 import { characterName, characterPronoun, useCharacterName } from '../../services/characterName';
 import {
   ensureMarketplaceCatalog,
@@ -243,6 +243,12 @@ export const StartupSettings: React.FC<{
     const lang = locale.startsWith('zh') ? 'zh' : 'en';
     return (lang === 'en' ? it.displayName.en : it.displayName.zh) || it.characterId;
   };
+  const charModeLabel = (mode?: string) => {
+    if (mode === 'rive') return t('ui.workbench.market-char-mode-rive');
+    if (mode === 'sprite') return t('ui.workbench.market-char-mode-sprite');
+    if (mode === 'static') return t('ui.workbench.market-char-mode-static');
+    return mode || '';
+  };
 
   return (
     <>
@@ -346,6 +352,7 @@ export const StartupSettings: React.FC<{
                   {charList.items.length > 1 ? (
                     <Select
                       size="sm"
+                      className={base.characterSelect}
                       aria-label={t('ui.chat-settings.character-active')}
                       value={activeItem?.uid ?? ''}
                       options={charList.items.map((it) => ({
@@ -355,7 +362,9 @@ export const StartupSettings: React.FC<{
                       onChange={(e) => void handleSelectCharacter(e.target.value)}
                     />
                   ) : activeItem ? (
-                    <Badge tone="neutral">{`${itemLabel(activeItem)} · ${activeItem.mode}`}</Badge>
+                    <Badge tone="neutral">
+                      {`${itemLabel(activeItem)} · ${charModeLabel(activeItem.mode)}`}
+                    </Badge>
                   ) : null}
                   <Button
                     type="button"
@@ -407,38 +416,58 @@ export const StartupSettings: React.FC<{
             <div className={!showMascot ? base.subDim : undefined}>{mascotSize?.(showMascot)}</div>
           </>
         )}
-        {remoteCharacters.map((entry) => {
-          const langKey = locale.startsWith('zh') ? 'zh' : 'en';
-          const title = entry.name[langKey] || entry.name.en || entry.name.zh || entry.id;
-          return (
-            <SettingRow
-              key={`${entry.sourceId}:${entry.id}`}
-              data-testid={`settings-character-remote-${entry.id}`}
-              title={title}
-              description={[
-                entry.characterMode,
-                entry.license,
-                entry.description?.[langKey] || entry.description?.en || '',
-              ]
-                .filter(Boolean)
-                .join(' · ')}
-            >
-              <Button
-                type="button"
-                size="sm"
-                variant="secondary"
-                disabled={!!installingCharId}
-                data-testid={`settings-character-install-${entry.id}`}
-                onClick={() => void handleInstallRemoteChar(entry)}
-              >
-                <Icon icon={IconDownload} size={14} />
-                {installingCharId === entry.id
-                  ? t('ui.foundation.getting-started-installing')
-                  : t('ui.chat-settings.plugin-market-install')}
-              </Button>
-            </SettingRow>
-          );
-        })}
+        {remoteCharacters.length > 0 && (
+          <div className={base.remoteCharList}>
+            {remoteCharacters.slice(0, 2).map((entry) => {
+              const langKey = locale.startsWith('zh') ? 'zh' : 'en';
+              const title = entry.name[langKey] || entry.name.en || entry.name.zh || entry.id;
+              const modeLabel = charModeLabel(entry.characterMode);
+              const desc =
+                entry.description?.[langKey] || entry.description?.en || entry.license || '';
+              return (
+                <div
+                  key={`${entry.sourceId}:${entry.id}`}
+                  className={base.remoteCharCard}
+                  data-testid={`settings-character-remote-${entry.id}`}
+                >
+                  <span className={base.remoteCharAvatar} aria-hidden="true">
+                    {entry.previewUrl ? (
+                      <img src={hostAssetUrl(entry.previewUrl)} alt="" />
+                    ) : (
+                      <Icon icon={IconSparkles} size={20} />
+                    )}
+                  </span>
+                  <div className={base.remoteCharMeta}>
+                    <div className={base.remoteCharTitle}>
+                      <span className={base.remoteCharTitleText} title={title}>
+                        {title}
+                      </span>
+                      {modeLabel ? <Badge tone="neutral">{modeLabel}</Badge> : null}
+                    </div>
+                    {desc ? (
+                      <span className={base.remoteCharDesc} title={desc}>
+                        {desc}
+                      </span>
+                    ) : null}
+                  </div>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="secondary"
+                    disabled={!!installingCharId}
+                    data-testid={`settings-character-install-${entry.id}`}
+                    onClick={() => void handleInstallRemoteChar(entry)}
+                  >
+                    <Icon icon={IconDownload} size={14} />
+                    {installingCharId === entry.id
+                      ? t('ui.foundation.getting-started-installing')
+                      : t('ui.chat-settings.plugin-market-install')}
+                  </Button>
+                </div>
+              );
+            })}
+          </div>
+        )}
       </SettingsGroup>
     </>
   );

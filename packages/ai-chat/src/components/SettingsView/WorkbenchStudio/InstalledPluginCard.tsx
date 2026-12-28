@@ -1,4 +1,14 @@
-import { Badge, Icon, IconButton, Input, Select, SettingRow, Switch, t } from '@nomi-ai/ui';
+import {
+  Badge,
+  Icon,
+  IconButton,
+  Input,
+  Select,
+  SettingRow,
+  Switch,
+  Tooltip,
+  t,
+} from '@nomi-ai/ui';
 import { IconRefresh, IconTrash } from '@tabler/icons-react';
 import React from 'react';
 
@@ -38,6 +48,7 @@ export const InstalledPluginCard: React.FC<InstalledPluginCardProps> = ({
   const updateVal = (key: string, val: unknown) => {
     void setPluginSettings(p.id, { ...curSettings, [key]: val });
   };
+  const perms = p.manifest.permissions ?? [];
 
   return (
     <div className={styles.card} data-testid={`plugin-card-${p.id}`}>
@@ -50,6 +61,13 @@ export const InstalledPluginCard: React.FC<InstalledPluginCardProps> = ({
             >
               {tierText}
             </Badge>
+            {perms.length > 0 && (
+              <Tooltip content={perms.join(' · ')}>
+                <Badge tone="neutral">
+                  {t('ui.workbench.plugin-perms-count', String(perms.length))}
+                </Badge>
+              </Tooltip>
+            )}
             {p.requiresMarketplaceInstall && (
               <Badge tone="warning">{t('ui.chat-settings.plugin-market-required')}</Badge>
             )}
@@ -90,16 +108,6 @@ export const InstalledPluginCard: React.FC<InstalledPluginCardProps> = ({
       </div>
 
       {p.error ? <p className={styles.errorText}>{p.error}</p> : null}
-
-      {p.manifest.permissions?.length ? (
-        <div className={styles.permList}>
-          {p.manifest.permissions.map((perm) => (
-            <Badge key={perm} tone="neutral">
-              {perm}
-            </Badge>
-          ))}
-        </div>
-      ) : null}
 
       {props && Object.keys(props).length > 0 && (
         <div className={styles.valvesBox}>

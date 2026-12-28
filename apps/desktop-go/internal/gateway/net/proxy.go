@@ -216,3 +216,35 @@ type bufConn struct {
 }
 
 func (c *bufConn) Read(p []byte) (int, error) { return c.r.Read(p) }
+
+// DialThroughActiveProxy resolves the active proxy from process env or FallbackProxyEnv
+// and opens a tunnel to scheme://host:port when a proxy applies.
+// It returns (nil, false, nil) when no proxy applies (direct connection should be used).
+func DialThroughActiveProxy(ctx context.Context, d *gonet.Dialer, scheme, host string, port int) (gonet.Conn, bool, error) {
+	var ep *envProxy
+	if ProxyEnvActive(os.LookupEnv) {
+		ep = newEnvProxy(os.LookupEnv)
+	} else if FallbackProxyEnv != nil {
+		if m := FallbackProxyEnv(); len(m) > 0 {
+			ep = newEnvProxy(func(k string) (string, bool) {
+				v, ok := m[k]
+				return v, ok
+			})
+		}
+	}
+	if ep == nil {
+		return nil, false, nil
+	}
+	if ep.err != nil {
+		return nil, true, ep.err
+	}
+	px := ep.pick(scheme, host, port)
+	if px == nil {
+		return nil, false, nil
+	}
+	if d == nil {
+		d = &gonet.Dialer{Timeout: ConnectTimeout, KeepAlive: KeepAliveTimeout}
+	}
+	conn, err := dialViaProxy(ctx, d, px, gonet.JoinHostPort(host, strconv.Itoa(port)))
+	return conn, true, err
+}

@@ -13,7 +13,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useProjects } from '../../services/projects';
 
 import { BotAvatarPicker } from './BotAvatarPicker';
-import { BRAND_AVATAR_PRESETS } from './botAvatarPresets';
+import { defaultBoopAvatarId } from './botAvatarPresets';
 import styles from './BotCreateView.module.css';
 import {
   BOT_STARTER_EXAMPLES,
@@ -63,8 +63,7 @@ export const BotCreateView: React.FC<BotCreateViewProps> = ({
     roleRef.current?.focus();
   }, [focusKey]);
 
-  const defaultBrandIcon =
-    BRAND_AVATAR_PRESETS[existingCount % BRAND_AVATAR_PRESETS.length]?.id ?? 'nomi:0';
+  const defaultBrandIcon = defaultBoopAvatarId(existingCount);
 
   const { name, setName, botName, placeholder, exampleId, setExampleId, roleText, setRoleText } =
     useBotStarter(existingCount, initial);

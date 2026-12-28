@@ -215,7 +215,7 @@ func (s *Service) DownloadMarketplaceArchive(
 	if err != nil {
 		return nil, "", err
 	}
-	client := newMarketplaceHTTPClient(targetSrc.AllowLoopback, 30*time.Second)
+	client := newMarketplaceHTTPClient(targetSrc.AllowLoopback, 60*time.Second)
 	defer client.CloseIdleConnections()
 	resp, err := client.Do(req)
 	if err != nil {

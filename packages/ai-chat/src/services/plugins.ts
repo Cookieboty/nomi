@@ -51,6 +51,15 @@ let marketCatalogLoading = false;
 let marketCatalogPromise: Promise<PluginMarketplaceCatalogResult> | null = null;
 const marketCatalogListeners = new Set<() => void>();
 
+function normalizeCatalog(res: unknown): PluginMarketplaceCatalogResult {
+  const obj =
+    res && typeof res === 'object' ? (res as Partial<PluginMarketplaceCatalogResult>) : {};
+  return {
+    entries: Array.isArray(obj.entries) ? obj.entries : [],
+    sources: Array.isArray(obj.sources) ? obj.sources : [],
+  };
+}
+
 function emitMarketCatalog(): void {
   for (const fn of marketCatalogListeners) fn();
 }
@@ -95,7 +104,7 @@ export function ensureMarketplaceCatalog(
       : api.plugins.marketplaceCatalog()
   )
     .then((res) => {
-      marketCatalog = res ?? { entries: [], sources: [] };
+      marketCatalog = normalizeCatalog(res);
       marketCatalogLoaded = true;
       return marketCatalog;
     })
@@ -201,7 +210,7 @@ export async function refreshPlugins(): Promise<InstalledPlugin[]> {
   const seq = ++loadSeq;
   const list = await api.plugins.list();
   if (seq === loadSeq) {
-    emit(list);
+    emit(Array.isArray(list) ? list : []);
   }
   return plugins;
 }
@@ -215,7 +224,7 @@ export function initPlugins(): () => void {
     emit(list);
   });
   const offCatalog = api.on('plugins.marketplaceCatalogChanged', (cat) => {
-    marketCatalog = cat ?? { entries: [], sources: [] };
+    marketCatalog = normalizeCatalog(cat);
     marketCatalogLoaded = true;
     emitMarketCatalog();
   });
@@ -275,7 +284,8 @@ export async function exportPluginBundle(input: PluginExportBundleInput): Promis
 
 export async function listMarketplaceSources(): Promise<PluginMarketplaceSource[]> {
   if (!hasTransport()) return [];
-  return await api.plugins.marketplaceSources();
+  const res = await api.plugins.marketplaceSources();
+  return Array.isArray(res) ? res : [];
 }
 
 export async function saveMarketplaceSource(

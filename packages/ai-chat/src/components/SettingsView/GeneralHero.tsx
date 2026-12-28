@@ -142,7 +142,10 @@ const Cell: React.FC<{
   </button>
 );
 
-export const GeneralHero: React.FC<{ onOpenAbout: () => void }> = ({ onOpenAbout }) => {
+export const GeneralHero: React.FC<{
+  onOpenAbout: () => void;
+  onOpenAppearance?: () => void;
+}> = ({ onOpenAbout, onOpenAppearance }) => {
   const locale = useLocale();
   const pref = usePref();
   const [update] = useUpdateState();
@@ -173,7 +176,7 @@ export const GeneralHero: React.FC<{ onOpenAbout: () => void }> = ({ onOpenAbout
           label={t('ui.chat-settings.theme')}
           value={themeLabel(theme)}
           sub={t('ui.chat-settings.appearance-theme-icon-and-chat-background')}
-          onClick={() => jump('settings-appearance')}
+          onClick={() => (onOpenAppearance ? onOpenAppearance() : jump('settings-appearance'))}
           testId="settings-hero-theme"
         />
         <Cell

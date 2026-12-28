@@ -1304,10 +1304,14 @@ class S {
   String get botsDlqReplay => _t('重放任务', 'Replay');
   String get botsDlqDismiss => _t('归档忽略', 'Dismiss');
   String botsDlqRetries(int n) => _t('已重试 $n 次', '$n retries');
-  String get botsLedgerTitle => _t('实体账本', 'Entity Ledger');
-  String get botsLedgerEmpty => _t('实体账本为空', 'Ledger is empty');
+  String get botsLedgerTitle => _t('记录表', 'Records');
+  String get botsLedgerEmpty => _t('暂无记录', 'No records yet');
+  String get botsLedgerEmptyBody => _t(
+    '保存此 Bot 跨次运行需要记住的条目与进度，可在桌面端工作流中自动写入。',
+    'Stores items and statuses this Bot tracks across runs. Populated by workflow steps or on desktop.',
+  );
   String get botsLedgerSearchHint =>
-      _t('按实体键、标题或标签筛选…', 'Filter by key, title, or tag…');
+      _t('搜索编号、标题或标签…', 'Search ID, title, or tag…');
   String get botsBlackboardsTitle => _t('共享黑板', 'Blackboards');
   String get botsBlackboardsEmpty => _t('暂无共享黑板', 'No shared blackboards');
   String get botsLeasesTitle => _t('活跃租约', 'Active Leases');
@@ -1371,7 +1375,7 @@ class S {
     'agent' => _t('Agent 执行', 'Agent'),
     'connector_action' => _t('连接器动作', 'Connector'),
     'transform' => _t('确定性转换', 'Transform'),
-    'ledger_op' => _t('实体账本', 'Ledger'),
+    'ledger_op' => _t('读写记录', 'Records'),
     'blackboard_op' => _t('共享黑板', 'Blackboard'),
     'emit_event' => _t('发出事件', 'Emit Event'),
     _ => kind,

@@ -3,7 +3,9 @@
  * 令牌推导与套用在 @nomi-ai/ui 的 customTheme / theme。
  */
 import {
+  customThemePref,
   parseCustomTheme,
+  setTheme,
   type CustomThemeDef,
   type SeedKey,
   type ThemeBackground,
@@ -65,6 +67,16 @@ export const pickThemeBackground = (): Promise<string | null> => api.theme.custo
 /** 弹出保存框导出主题包；取消 → null，否则返回路径 */
 export const exportThemePack = (id: string): Promise<string | null> =>
   api.theme.customExport({ id });
+
+/** 查找插件贡献的首个自定义主题并立即设为当前生效主题 */
+export async function activatePluginTheme(pluginId: string): Promise<CustomThemeDef | null> {
+  const list = await listCustomThemes().catch(() => []);
+  const matched = list.find((th) => th.pluginId === pluginId) ?? null;
+  if (matched) {
+    await setTheme(customThemePref(matched.id));
+  }
+  return matched;
+}
 
 /** 内核的错误文案已按界面语言翻译，原样显示 */
 export const themeErrorText = (error: unknown): string =>

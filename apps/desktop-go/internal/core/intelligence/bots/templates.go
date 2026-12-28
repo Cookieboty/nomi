@@ -24,7 +24,7 @@ func builtinTemplates() []BotTemplate {
 		{
 			ID:          "github-repo-collab",
 			Name:        "GitHub Collaboration Bot",
-			Description: "Triages GitHub issues/PRs, runs an isolated coding agent, requests human approval, opens a draft PR, and updates its entity ledger.",
+			Description: "Triages GitHub issues/PRs, runs an isolated coding agent, requests human approval, opens a draft PR, and updates its records.",
 			Category:    "engineering",
 			Source:      "builtin",
 			Bots: []BotSpec{
@@ -106,7 +106,7 @@ func builtinTemplates() []BotTemplate {
 							{
 								ID:       "n_ledger",
 								Type:     NodeLedgerOp,
-								Label:    "Record in Ledger",
+								Label:    "Save to Records",
 								Position: NodePosition{X: 1360, Y: 120},
 								Config: map[string]any{
 									"op":        "upsert",
@@ -130,7 +130,7 @@ func builtinTemplates() []BotTemplate {
 		{
 			ID:          "inbox-webhook-triage",
 			Name:        "Email & Webhook Triage Bot",
-			Description: "Listens for incoming emails or webhooks, routes intent, drafts a reply or escalates outbound send via HITL Inbox, and tracks status in Ledger.",
+			Description: "Listens for incoming emails or webhooks, routes intent, drafts a reply or escalates outbound send via HITL Inbox, and tracks status in Records.",
 			Category:    "inbox",
 			Source:      "builtin",
 			Bots: []BotSpec{

@@ -181,6 +181,7 @@ interface BotSettingsDrawerProps {
   onClearEnableError?: () => void;
   onClose: () => void;
   onUpdateDraft: (updater: (prev: BotSpec) => BotSpec) => void;
+  onChangeIcon?: (icon: string | undefined) => void;
   onToggleEnabled: (enabled: boolean) => void;
   onSave: () => void;
   onTestRun: () => void;
@@ -205,6 +206,7 @@ export const BotSettingsDrawer: React.FC<BotSettingsDrawerProps> = ({
   onClearEnableError,
   onClose,
   onUpdateDraft,
+  onChangeIcon,
   onToggleEnabled,
   onSave,
   onTestRun,
@@ -366,7 +368,9 @@ export const BotSettingsDrawer: React.FC<BotSettingsDrawerProps> = ({
                 size="md"
                 seed={draftBot.id || draftBot.name}
                 value={draftBot.icon}
-                onChange={(icon) => onUpdateDraft((prev) => ({ ...prev, icon }))}
+                onChange={(icon) =>
+                  onChangeIcon ? onChangeIcon(icon) : onUpdateDraft((prev) => ({ ...prev, icon }))
+                }
               />
               <div className={styles.detailHeroMeta}>
                 <div className={styles.detailHeroName}>{draftBot.name}</div>

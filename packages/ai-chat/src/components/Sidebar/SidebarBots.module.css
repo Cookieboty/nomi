@@ -103,16 +103,7 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  border-radius: var(--cd-radius-md);
-  background: color-mix(in srgb, var(--cd-color-surface-raised) 68%, transparent);
-  box-shadow: inset 0 0 0 1px var(--cd-color-border-subtle);
-  overflow: hidden;
-}
-.botItem[data-active] .avatarWrap {
-  box-shadow: inset 0 0 0 1px var(--cd-facet-border);
-}
-.botItem[data-running] .avatarWrap {
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--cd-color-accent) 45%, transparent);
+  overflow: visible;
 }
 .botContent {
   flex: 1;

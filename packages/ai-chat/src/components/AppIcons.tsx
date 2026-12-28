@@ -60,8 +60,8 @@ export function AppIcon({
 export const SETTINGS_ICONS = {
   /** 通用：偏好调节 */
   general: SlidersHorizontal,
-  /** 工作台定制与插件：调色板 */
-  studio: Palette,
+  /** 外观：主题、布局与动态背景 */
+  appearance: Palette,
   /** Nomi：Nomi 自己怎么做事（权限、委派、工具） */
   nomi: Sparkles,
   /** 模型与 Agents：任务路由、助手账号与模型网关 */

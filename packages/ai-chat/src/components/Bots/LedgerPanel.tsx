@@ -132,10 +132,13 @@ export const LedgerPanel: React.FC<{
           </div>
         </div>
 
+        {records.length > 0 && <div className={styles.muted}>{t('ui.bots.ledger-desc')}</div>}
+
         {visible.length === 0 ? (
           <EmptyState
             icon={IconTable}
             title={t('ui.bots.empty-ledger')}
+            description={records.length === 0 ? t('ui.bots.ledger-desc') : undefined}
             action={
               <Button size="sm" variant="primary" onClick={() => setModalOpen(true)}>
                 <Icon icon={IconPlus} size={14} />
@@ -147,7 +150,7 @@ export const LedgerPanel: React.FC<{
           <table className={styles.table}>
             <thead>
               <tr>
-                <th>{t('ui.bots.col-key')}</th>
+                <th>{t('ui.bots.ledger-col-id')}</th>
                 <th>{t('ui.cli-monitor.status')}</th>
                 <th>{t('ui.providers-schedule.task-title')}</th>
                 <th>{t('ui.foundation.version')}</th>

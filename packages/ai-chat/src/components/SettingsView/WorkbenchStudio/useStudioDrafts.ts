@@ -18,18 +18,11 @@ import {
   subscribeHookRules,
   type HookRule,
 } from '../../../services/hooks';
-import {
-  DEFAULT_WORKBENCH_STATE,
-  saveCssSnippet,
-  type WorkbenchCssSnippet,
-  type WorkbenchState,
-} from '../../../services/workbench';
 
 function isSameJson(a: unknown, b: unknown): boolean {
   return JSON.stringify(a) === JSON.stringify(b);
 }
 
-let cssDraftStore: Record<string, WorkbenchCssSnippet> = {};
 let agentDraftStore: Record<string, CustomAgent> = {};
 let driverDraftStore: Record<string, ExternalAgentDriver> = {};
 let hookDraftStore: Record<string, HookRule> = {};
@@ -51,7 +44,6 @@ function getDraftRev(): number {
 }
 
 export function resetStudioDraftsForTest(): void {
-  cssDraftStore = {};
   agentDraftStore = {};
   driverDraftStore = {};
   hookDraftStore = {};
@@ -62,11 +54,6 @@ export interface StudioDraftsController {
   agents: CustomAgent[];
   drivers: ExternalAgentDriver[];
   hooks: HookRule[];
-  getCss: (base: WorkbenchCssSnippet) => WorkbenchCssSnippet;
-  isCssDirty: (id: string) => boolean;
-  patchCss: (base: WorkbenchCssSnippet, patch: Partial<WorkbenchCssSnippet>) => void;
-  saveCss: (snippet: WorkbenchCssSnippet) => Promise<void>;
-  discardCss: (id: string) => void;
   getAgent: (base: CustomAgent) => CustomAgent;
   isAgentDirty: (id: string) => boolean;
   patchAgent: (id: string, base: CustomAgent, patch: Partial<CustomAgent>) => void;
@@ -82,18 +69,14 @@ export interface StudioDraftsController {
   patchHook: (id: string, base: HookRule, patch: Partial<HookRule>) => void;
   saveHook: (rule: HookRule) => Promise<void>;
   discardHook: (id: string) => void;
-  saveCssDrafts: () => Promise<void>;
-  discardCssDrafts: () => void;
   saveAgentAndDriverDrafts: () => Promise<void>;
   discardAgentAndDriverDrafts: () => void;
   saveDirtyHooks: () => Promise<void>;
   discardHookDrafts: () => void;
   dirtyByTab: {
-    css: boolean;
     agents: boolean;
     hooks: boolean;
   };
-  dirtyCssCount: number;
   dirtyAgentCount: number;
   dirtyHookCount: number;
   totalDirtyCount: number;
@@ -103,9 +86,7 @@ export interface StudioDraftsController {
   discardAllDrafts: () => void;
 }
 
-export function useStudioDrafts(
-  wb: WorkbenchState = DEFAULT_WORKBENCH_STATE,
-): StudioDraftsController {
+export function useStudioDrafts(): StudioDraftsController {
   const rev = useSyncExternalStore(subscribeDrafts, getDraftRev);
   const agents = useSyncExternalStore(subscribeCustomAgents, getCustomAgents);
   const drivers = useSyncExternalStore(subscribeExternalAgentDrivers, getExternalAgentDrivers);
@@ -113,16 +94,6 @@ export function useStudioDrafts(
 
   const [savingAll, setSavingAll] = useState(false);
   const [saveAllError, setSaveAllError] = useState('');
-
-  const dirtyCssList = useMemo(() => {
-    void rev;
-    return wb.cssSnippets
-      .map((base) => ({ base, draft: cssDraftStore[base.id] }))
-      .filter(
-        (item): item is { base: WorkbenchCssSnippet; draft: WorkbenchCssSnippet } =>
-          Boolean(item.draft) && !isSameJson(item.base, item.draft),
-      );
-  }, [wb.cssSnippets, rev]);
 
   const dirtyAgentList = useMemo(() => {
     void rev;
@@ -154,7 +125,6 @@ export function useStudioDrafts(
       );
   }, [hooks, rev]);
 
-  const dirtyCssIds = useMemo(() => new Set(dirtyCssList.map((x) => x.base.id)), [dirtyCssList]);
   const dirtyAgentIds = useMemo(
     () => new Set(dirtyAgentList.map((x) => x.base.id)),
     [dirtyAgentList],
@@ -164,31 +134,6 @@ export function useStudioDrafts(
     [dirtyDriverList],
   );
   const dirtyHookIds = useMemo(() => new Set(dirtyHookList.map((x) => x.base.id)), [dirtyHookList]);
-
-  const patchCss = useCallback((base: WorkbenchCssSnippet, patch: Partial<WorkbenchCssSnippet>) => {
-    const next = { ...(cssDraftStore[base.id] ?? base), ...patch };
-    const copy = { ...cssDraftStore };
-    if (isSameJson(next, base)) delete copy[base.id];
-    else copy[base.id] = next;
-    cssDraftStore = copy;
-    notifyDrafts();
-  }, []);
-
-  const discardCss = useCallback((id: string) => {
-    if (!(id in cssDraftStore)) return;
-    const copy = { ...cssDraftStore };
-    delete copy[id];
-    cssDraftStore = copy;
-    notifyDrafts();
-  }, []);
-
-  const saveCss = useCallback(
-    async (snippet: WorkbenchCssSnippet) => {
-      await saveCssSnippet(snippet);
-      discardCss(snippet.id);
-    },
-    [discardCss],
-  );
 
   const patchAgent = useCallback((id: string, base: CustomAgent, patch: Partial<CustomAgent>) => {
     const next = { ...(agentDraftStore[id] ?? base), ...patch };
@@ -268,24 +213,6 @@ export function useStudioDrafts(
     [discardHook],
   );
 
-  const saveCssDrafts = useCallback(async () => {
-    setSavingAll(true);
-    setSaveAllError('');
-    try {
-      for (const item of dirtyCssList) await saveCss(item.draft);
-    } catch (err) {
-      setSaveAllError(err instanceof Error ? err.message : String(err));
-    } finally {
-      setSavingAll(false);
-    }
-  }, [dirtyCssList, saveCss]);
-
-  const discardCssDrafts = useCallback(() => {
-    setSaveAllError('');
-    cssDraftStore = {};
-    notifyDrafts();
-  }, []);
-
   const saveAgentAndDriverDrafts = useCallback(async () => {
     setSavingAll(true);
     setSaveAllError('');
@@ -331,7 +258,6 @@ export function useStudioDrafts(
     setSavingAll(true);
     setSaveAllError('');
     try {
-      for (const item of dirtyCssList) await saveCss(item.draft);
       for (const item of dirtyAgentList) await saveAgent(item.draft);
       for (const item of dirtyDriverList) await saveDriver(item.draft);
       for (const item of dirtyHookList) await saveHook(item.draft);
@@ -340,43 +266,24 @@ export function useStudioDrafts(
     } finally {
       setSavingAll(false);
     }
-  }, [
-    dirtyCssList,
-    dirtyAgentList,
-    dirtyDriverList,
-    dirtyHookList,
-    saveCss,
-    saveAgent,
-    saveDriver,
-    saveHook,
-  ]);
+  }, [dirtyAgentList, dirtyDriverList, dirtyHookList, saveAgent, saveDriver, saveHook]);
 
   const discardAllDrafts = useCallback(() => {
     setSaveAllError('');
-    cssDraftStore = {};
     agentDraftStore = {};
     driverDraftStore = {};
     hookDraftStore = {};
     notifyDrafts();
   }, []);
 
-  const dirtyCssCount = dirtyCssList.length;
   const dirtyAgentCount = dirtyAgentList.length + dirtyDriverList.length;
   const dirtyHookCount = dirtyHookList.length;
-  const totalDirtyCount = dirtyCssCount + dirtyAgentCount + dirtyHookCount;
+  const totalDirtyCount = dirtyAgentCount + dirtyHookCount;
 
   return {
     agents,
     drivers,
     hooks,
-    getCss: (base) => {
-      void rev;
-      return cssDraftStore[base.id] ?? base;
-    },
-    isCssDirty: (id) => dirtyCssIds.has(id),
-    patchCss,
-    saveCss,
-    discardCss,
     getAgent: (base) => {
       void rev;
       return agentDraftStore[base.id] ?? base;
@@ -401,18 +308,14 @@ export function useStudioDrafts(
     patchHook,
     saveHook,
     discardHook,
-    saveCssDrafts,
-    discardCssDrafts,
     saveAgentAndDriverDrafts,
     discardAgentAndDriverDrafts,
     saveDirtyHooks,
     discardHookDrafts,
     dirtyByTab: {
-      css: dirtyCssCount > 0,
       agents: dirtyAgentCount > 0,
       hooks: dirtyHookCount > 0,
     },
-    dirtyCssCount,
     dirtyAgentCount,
     dirtyHookCount,
     totalDirtyCount,

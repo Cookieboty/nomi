@@ -12,12 +12,14 @@ interface WorkbenchMiniPreviewProps {
   preset: WorkbenchLayoutPreset;
   safeMode: boolean;
   bgEnabled: boolean;
+  compact?: boolean;
 }
 
 export const WorkbenchMiniPreview: React.FC<WorkbenchMiniPreviewProps> = ({
   preset,
   safeMode,
   bgEnabled,
+  compact = false,
 }) => {
   const effective = safeMode ? BUILTIN_WORKBENCH_PRESET_MAP.default! : preset;
   const radiusPx = Math.round(10 * effective.radiusScale);
@@ -26,16 +28,19 @@ export const WorkbenchMiniPreview: React.FC<WorkbenchMiniPreviewProps> = ({
 
   return (
     <div
-      className={styles.miniPreviewBox}
-      data-testid="workbench-mini-preview"
+      className={compact ? undefined : styles.miniPreviewBox}
+      data-testid={compact ? undefined : 'workbench-mini-preview'}
       data-safe-mode={safeMode ? 'true' : undefined}
       data-message-style={effective.messageStyle}
       data-sidebar-pos={effective.sidebarPosition}
-      aria-label={t('ui.workbench.mini-preview-label')}
+      aria-label={compact ? undefined : t('ui.workbench.mini-preview-label')}
+      aria-hidden={compact ? 'true' : undefined}
     >
-      <div className={styles.miniPreviewHead}>
-        <span className={styles.fieldLabel}>{t('ui.workbench.mini-preview-label')}</span>
-      </div>
+      {!compact && (
+        <div className={styles.miniPreviewHead}>
+          <span className={styles.fieldLabel}>{t('ui.workbench.mini-preview-label')}</span>
+        </div>
+      )}
       <div className={`${styles.miniStage} ${bgEnabled && !safeMode ? styles.miniStageBg : ''}`}>
         {safeMode && (
           <div className={styles.miniSafeOverlay}>

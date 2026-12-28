@@ -6,15 +6,18 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"os"
 	"path/filepath"
 	"sort"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
 
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/foundation/utils"
+	gwnet "github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/gateway/net"
 )
 
 type Service struct {
@@ -80,7 +83,26 @@ func (s *Service) httpClient() *http.Client {
 	if s.d.Client != nil {
 		return s.d.Client
 	}
-	return &http.Client{Timeout: 15 * time.Second}
+	transport := http.DefaultTransport.(*http.Transport).Clone()
+	transport.Proxy = nil
+	dialer := &net.Dialer{Timeout: 10 * time.Second}
+	transport.DialContext = func(ctx context.Context, network, addr string) (net.Conn, error) {
+		host, portStr, err := net.SplitHostPort(addr)
+		if err != nil {
+			return nil, err
+		}
+		if !gwnet.IsPrivateHost(host) || gwnet.IsFakeIp(host) {
+			portNum, _ := strconv.Atoi(portStr)
+			if portNum == 0 {
+				portNum = 443
+			}
+			if conn, usedProxy, perr := gwnet.DialThroughActiveProxy(ctx, dialer, "https", host, portNum); usedProxy {
+				return conn, perr
+			}
+		}
+		return dialer.DialContext(ctx, network, addr)
+	}
+	return &http.Client{Timeout: 20 * time.Second, Transport: transport}
 }
 
 func (s *Service) logWarn(msg string, kv ...any) {

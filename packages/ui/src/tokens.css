@@ -278,6 +278,11 @@
   --cd-workspace-bg: #faf9f6;
 }
 
+/* 自定义/插件浅色主题跟随自身 surface，不被内置 light 的暖白画布污染 */
+[data-theme='light'][data-theme-custom]:not([data-chat-bg]) {
+  --cd-workspace-bg: var(--cd-color-surface);
+}
+
 /* 深色 Dark：参考 WorkBuddy 的中性深灰，白字 + 日落橙强调 */
 [data-theme='dark'] {
   color-scheme: dark;
@@ -710,6 +715,22 @@ html[data-chat-bg] {
   --cd-control-hover-bg: var(--cd-chat-hover-bg);
   --cd-control-active-bg: color-mix(in srgb, var(--cd-color-bg-subtle) 80%, transparent);
   --cd-settings-card-bg: var(--cd-panel-bg-subtle);
+  --cd-color-input-bg: var(--cd-panel-bg-subtle);
+  --cd-color-btn-secondary-bg: var(--cd-panel-bg-subtle);
+  --cd-color-btn-secondary-border: var(--cd-panel-border);
+  --cd-color-disabled-bg: var(--cd-panel-bg-subtle);
+  --cd-color-switch-off: color-mix(in srgb, var(--cd-color-bg-subtle) 65%, transparent);
+}
+
+/*
+ * 自定义/插件主题注入在 :root[data-theme-custom]（特异性 0,2,0），高于 html[data-chat-bg]（0,1,1）。
+ * 这里补一条 0,2,1 的规则，在背景图 / 动态背景模式下把表面令牌恢复为 45% 玻璃档，
+ * 同时保留自定义主题自己的文字色、强调色与 --cd-color-bg-subtle 玻璃基色。
+ */
+html[data-chat-bg][data-theme-custom] {
+  --cd-color-surface: color-mix(in srgb, var(--cd-glass-base) 45%, transparent);
+  --cd-color-surface-raised: var(--cd-color-surface);
+  --cd-color-surface-sunken: var(--cd-color-surface);
   --cd-color-input-bg: var(--cd-panel-bg-subtle);
   --cd-color-btn-secondary-bg: var(--cd-panel-bg-subtle);
   --cd-color-btn-secondary-border: var(--cd-panel-border);

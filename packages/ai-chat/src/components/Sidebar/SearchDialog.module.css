@@ -242,6 +242,12 @@
   color: var(--cd-color-text-muted);
 }
 
+.iconBadge:has(> [data-frameless]) {
+  background: transparent;
+  border-color: transparent;
+  box-shadow: none;
+}
+
 .iconBadgeAccent {
   background: var(--cd-color-accent-soft);
   border-color: var(--cd-color-accent-strong);

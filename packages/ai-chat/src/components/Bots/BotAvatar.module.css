@@ -12,6 +12,10 @@
     box-shadow var(--cd-duration-fast) var(--cd-ease-out);
 }
 
+.avatar[data-frameless] {
+  overflow: visible;
+}
+
 .avatar:not([data-frameless]) {
   box-shadow: var(--cd-shadow-sm);
 }
@@ -87,24 +91,24 @@
   border-radius: inherit;
 }
 
-.starTwinkle {
-  transform-box: fill-box;
-  transform-origin: center;
-  animation: starTwinkle 3.2s ease-in-out infinite;
+.boopHost {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  height: 100%;
+  line-height: 0;
 }
 
-.clay,
+.boopStatic {
+  pointer-events: none;
+}
+
 .pet {
   display: block;
   width: 100%;
   height: 100%;
   background-repeat: no-repeat;
-}
-.clay {
-  background-image: url('./art/clay.webp');
-  background-size: 500% 800%;
-}
-.pet {
   background-image: url('./art/pets.png');
   background-size: 600% 900%;
   image-rendering: pixelated;
@@ -197,18 +201,6 @@
   }
 }
 
-@keyframes starTwinkle {
-  0%,
-  100% {
-    transform: scale(1) rotate(0deg);
-    opacity: 1;
-  }
-  50% {
-    transform: scale(1.16) rotate(12deg);
-    opacity: 0.82;
-  }
-}
-
 @keyframes badgeRunningPulse {
   0%,
   100% {
@@ -223,8 +215,7 @@
   .avatar,
   .floatAnim,
   .runningAnim,
-  .badgeRunning,
-  .starTwinkle {
+  .badgeRunning {
     animation: none;
     transition: none;
   }

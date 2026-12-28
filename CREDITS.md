@@ -12,8 +12,8 @@
 
 ## Bot avatars
 
-- Pixel companions (`pets.png`): original artwork and animation by Nomi-ai contributors (MIT). Codex was drawn using a user-supplied visual reference. Designs are unofficial; no third-party sprite sheets are bundled.
-- Clay portraits: original models rendered offline with Three.js by Nomi-ai contributors (MIT).
+- 3D robot avatars: **[BoopFace](https://github.com/CX-ArtLab/BoopFace)** by CX-ArtLab — MIT licence.
+- Pixel companions (`pets.png`): original artwork and animation by Nomi-ai contributors (MIT). Designs are unofficial; no third-party sprite sheets are bundled.
 
 ## Code references
 

@@ -171,9 +171,13 @@ func Install(d Deps) *Bundle {
 		return contract.Transcode[gen.ThemeGetOutputT](b.Theme.Get())
 	})
 	contract.CallTyped(r, gen.ProcThemeSet, func(_ context.Context, _ contract.Caller, in gen.ThemeSetInputT) (gen.ThemeSetOutputT, error) {
+		prevPlugin := b.Theme.ActivePluginID()
 		st, err := b.Theme.Set(in.Pref)
 		if err != nil {
 			return gen.ThemeSetOutputT{}, &contract.Error{Code: "BAD_INPUT", Message: err.Error()}
+		}
+		if b.Plugins != nil && b.Theme.ActivePluginID() != prevPlugin {
+			b.Plugins.SyncConsumers()
 		}
 		return contract.Transcode[gen.ThemeSetOutputT](st)
 	})

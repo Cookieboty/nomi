@@ -2,7 +2,7 @@
  * 统一设置页（参考 Codex app 的 Settings：左侧分区导航，右侧内容）。
  * 各分区直接复用原有面板，通过 ModalHostContext 以「内嵌」方式渲染，功能与 test id 不变。
  */
-import { Button, SettingRow, SettingsGroup, t } from '@nomi-ai/ui';
+import { Button, SettingRow, t } from '@nomi-ai/ui';
 import { ModalHostContext } from '@nomi-ai/ui';
 import React, { Suspense, useEffect, useMemo, useState } from 'react';
 
@@ -21,9 +21,7 @@ import {
 import { onboardingClient } from '../Onboarding/client';
 
 import { AboutSection } from './AboutSection';
-import { AppIconSettings } from './AppIconSettings';
 import { ComputerSection } from './ComputerSection';
-import { ConversationFontSizeSettings } from './ConversationFontSizeSettings';
 import { ExperimentalSection } from './ExperimentalSection';
 import { GeneralHero } from './GeneralHero';
 import styles from './index.module.css';
@@ -52,9 +50,8 @@ import {
 } from './sections';
 import { ShortcutSettings } from './ShortcutSettings';
 import { StartupSettings } from './StartupSettings';
-import { ThemeSettings } from './ThemeSettings';
-import { TranscriptViewSettings } from './TranscriptViewSettings';
 import { VoiceSection } from './VoiceSection';
+import type { MarketplaceKindFilter } from './WorkbenchStudio/WorkbenchMarketplaceGroup';
 
 export {
   SETTINGS_NAV_CATEGORIES,
@@ -107,6 +104,14 @@ export const SettingsView: React.FC<Props> = ({
   const [tabs, setTabs] = useState<TabState>(() =>
     linkTab && section in SECTION_TABS ? { [section]: linkTab } : {},
   );
+  const [marketJump, setMarketJump] = useState<{ kind: MarketplaceKindFilter; seq: number }>({
+    kind: 'all',
+    seq: 0,
+  });
+  const openMarketplace = (kind: MarketplaceKindFilter) => {
+    setMarketJump((prev) => ({ kind, seq: prev.seq + 1 }));
+    go('marketplace');
+  };
   const initialUsageSub = resolveUsageSubTab(deepLink?.tab);
   const [qualitySubTab, setQualitySubTab] = useState<'compare' | 'trend' | 'requests'>(
     initialUsageSub.qualityTab ?? 'compare',
@@ -164,26 +169,13 @@ export const SettingsView: React.FC<Props> = ({
           >
             {g === 'basics' && (
               <div className={`${styles.groups} ${styles.generalGroups}`}>
-                <GeneralHero onOpenAbout={() => onSection('about')} />
-                <SettingsGroup
-                  title={t('ui.chat-settings.appearance')}
-                  description={t(
-                    'ui.chat-settings.theme-layout-app-icon-and-chat-background-applied',
-                  )}
-                  id="settings-appearance"
-                  data-testid="settings-appearance"
-                >
-                  <ThemeSettings
-                    onOpenStudio={(studioTab) => go('studio', studioTab)}
-                    onOpenThemeMarket={() => go('studio', 'plugins')}
-                  />
-                  <ConversationFontSizeSettings />
-                  <TranscriptViewSettings />
-                  <AppIconSettings />
-                </SettingsGroup>
+                <GeneralHero
+                  onOpenAbout={() => onSection('about')}
+                  onOpenAppearance={() => go('appearance', 'layout')}
+                />
                 <StartupSettings
                   language={<LanguageSettings />}
-                  onOpenCharacterMarket={() => go('studio', 'plugins')}
+                  onOpenCharacterMarket={() => openMarketplace('character')}
                   mascotSize={(shown) => (
                     <>
                       <MascotSizeSettings disabled={!shown} />
@@ -221,12 +213,12 @@ export const SettingsView: React.FC<Props> = ({
           </SectionPage>
         );
       }
-      case 'studio':
+      case 'appearance':
         return (
           <WorkbenchStudioSection
-            tab={tabOf('studio')}
-            onTab={(x) => setTab('studio', x)}
-            go={go}
+            tab={tabOf('appearance')}
+            onTab={(x) => setTab('appearance', x)}
+            onOpenThemeMarket={() => openMarketplace('theme')}
           />
         );
       case 'nomi':
@@ -298,8 +290,9 @@ export const SettingsView: React.FC<Props> = ({
       case 'marketplace':
         return (
           <PluginMarketplaceTab
+            initialKind={marketJump.kind}
+            initialKindSeq={marketJump.seq}
             onConfigureProvider={() => go('ai', 'providers')}
-            onOpenWorkbenchPlugins={() => go('studio', 'plugins')}
           />
         );
       case 'computer':
@@ -353,7 +346,12 @@ export const SettingsView: React.FC<Props> = ({
                     type="button"
                     className={`${styles.navItem} ${s.id === section ? styles.navActive : ''}`}
                     aria-current={s.id === section ? 'page' : undefined}
-                    onClick={() => onSection(s.id)}
+                    onClick={() => {
+                      if (s.id === 'marketplace') {
+                        setMarketJump((prev) => ({ kind: 'all', seq: prev.seq + 1 }));
+                      }
+                      onSection(s.id);
+                    }}
                     data-testid={`settings-nav-${s.id}`}
                     aria-label={collapsed ? t(s.label) : undefined}
                   >

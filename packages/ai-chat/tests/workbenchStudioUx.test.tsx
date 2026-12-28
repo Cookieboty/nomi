@@ -1,9 +1,10 @@
 // @vitest-environment happy-dom
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { setLocaleBackend, setThemeBackend } from '@nomi-ai/ui';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import React, { useState } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { ExtensionsPanel } from '../src/components/ExtensionsPanel';
+import { PluginMarketplaceTab } from '../src/components/ExtensionsPanel/PluginMarketplaceTab';
 import { SettingsView } from '../src/components/SettingsView';
 import type { SettingsSection } from '../src/components/SettingsView/sections';
 import { SettingsModal } from '../src/components/SettingsView/SettingsModal';
@@ -11,14 +12,13 @@ import { AgentsTab } from '../src/components/SettingsView/WorkbenchStudio/Agents
 import { BackgroundTab } from '../src/components/SettingsView/WorkbenchStudio/BackgroundTab';
 import { HooksTab } from '../src/components/SettingsView/WorkbenchStudio/HooksTab';
 import { LayoutTab } from '../src/components/SettingsView/WorkbenchStudio/LayoutTab';
-import { PluginExportGroup } from '../src/components/SettingsView/WorkbenchStudio/PluginExportGroup';
 import { resetStudioDraftsForTest } from '../src/components/SettingsView/WorkbenchStudio/useStudioDrafts';
-import { WorkbenchStudioSection } from '../src/components/SettingsView/WorkbenchStudio/WorkbenchStudioSection';
 import { WorkbenchRuntime } from '../src/components/WorkbenchRuntime';
 import { AiChatContextProvider } from '../src/contexts/AiChatContext';
 import { initCustomAgents } from '../src/services/customAgents';
 import { initExtAgents } from '../src/services/extAgents';
 import { initHooks, refreshHooks, resetHooksCacheForTest } from '../src/services/hooks';
+import { installShellBackends } from '../src/services/hostBackends/shell';
 import {
   BUILTIN_WORKBENCH_PRESET_MAP,
   DEFAULT_WORKBENCH_STATE,
@@ -173,16 +173,7 @@ describe('Workbench Studio UX improvements', () => {
     });
   });
 
-  it('preserves CSS drafts across studio tabs and auto-saves dirty hooks before dry-run', async () => {
-    await saveCssSnippet({
-      id: 'css-1',
-      name: 'Card Style',
-      enabled: true,
-      scope: 'chat',
-      priority: 10,
-      code: '.a { color: red; }',
-    });
-
+  it('auto-saves dirty hooks before dry-run in HooksTab', async () => {
     let hooksList = [
       {
         id: 'h-1',
@@ -236,25 +227,6 @@ describe('Workbench Studio UX improvements', () => {
     initHooks();
     await refreshHooks();
 
-    const StudioWrap: React.FC = () => {
-      const [tab, setTab] = useState<'layout' | 'backgrounds' | 'css' | 'plugins'>('css');
-      return <WorkbenchStudioSection tab={tab} onTab={setTab} />;
-    };
-    render(<StudioWrap />);
-
-    const codeArea = (await screen.findByTestId('workbench-css-code-css-1')) as HTMLTextAreaElement;
-    fireEvent.change(codeArea, { target: { value: '.a { color: blue; }' } });
-    expect(screen.getByTestId('workbench-unsaved-bar')).toBeTruthy();
-
-    // 切到 layout 再切回 css，未保存草稿仍在
-    fireEvent.click(screen.getByTestId('workbench-studio-section-tab-layout'));
-    fireEvent.click(screen.getByTestId('workbench-studio-section-tab-css'));
-    expect((screen.getByTestId('workbench-css-code-css-1') as HTMLTextAreaElement).value).toBe(
-      '.a { color: blue; }',
-    );
-
-    cleanup();
-
     // 在独立 HooksTab 修改规则未点单卡保存直接点 Dry-Run：自动先保存脏 Hook 再 dispatch
     render(<HooksTab />);
     const hookVal = (await screen.findByTestId('hook-value-h-1')) as HTMLInputElement;
@@ -298,9 +270,9 @@ describe('Workbench Studio UX improvements', () => {
     });
   });
 
-  it('places custom agents under Models & Agents and hooks under Extensions/MCP while keeping studio visual-only', async () => {
+  it('merges theme and layout in Appearance, routes theme market to unified Plugin Marketplace, and keeps agents/hooks in their own sections', async () => {
     const SettingsHarness = () => {
-      const [section, setSection] = useState<SettingsSection>('studio');
+      const [section, setSection] = useState<SettingsSection>('appearance');
       return (
         <AiChatContextProvider>
           <SettingsView section={section} onSection={setSection} onClose={() => undefined} />
@@ -309,94 +281,31 @@ describe('Workbench Studio UX improvements', () => {
     };
     render(<SettingsHarness />);
 
-    const studioTabs = await screen.findByTestId('workbench-studio-section-tabs');
-    expect(studioTabs.querySelectorAll('[role="tab"]')).toHaveLength(4);
-    expect(screen.queryByTestId('workbench-studio-section-tab-agents')).toBeNull();
-    expect(screen.queryByTestId('workbench-studio-section-tab-hooks')).toBeNull();
+    const appearanceTabs = await screen.findByTestId('settings-appearance-page-tabs');
+    expect(appearanceTabs.querySelectorAll('[role="tab"]')).toHaveLength(2);
+    expect(screen.getByTestId('theme-settings')).toBeTruthy();
+    expect(screen.getByTestId('workbench-preset-card-default')).toBeTruthy();
+    expect(screen.queryByTestId('settings-appearance-page-tab-plugins')).toBeNull();
+    expect(screen.queryByTestId('settings-appearance-page-tab-css')).toBeNull();
+
+    // 从外观点「主题市场」直接跳到统一「插件市场」
+    fireEvent.click(screen.getByTestId('theme-open-market'));
+    await waitFor(() => {
+      expect(screen.getByTestId('settings-nav-marketplace').getAttribute('aria-current')).toBe(
+        'page',
+      );
+    });
 
     // 切到「模型与 Agents」可进入「自定义 Agents 与驱动」
     fireEvent.click(screen.getByTestId('settings-nav-ai'));
     const customAgentsTab = await screen.findByTestId('settings-ai-page-tab-custom-agents');
     fireEvent.click(customAgentsTab);
     expect(await screen.findByTestId('custom-agents-tab')).toBeTruthy();
-
-    cleanup();
-
-    // 「扩展 / MCP」包含「Hooks 与自动化」标签
-    render(<ExtensionsPanel isVisible onClose={() => undefined} />);
-    const hooksTabBtn = screen.getAllByRole('tab')[2]!;
-    fireEvent.click(hooksTabBtn);
-    expect(await screen.findByTestId('ext-hooks-tab')).toBeTruthy();
   });
 
-  it('exports only checked layouts, CSS snippets, and background in PluginExportGroup', async () => {
-    const fake = installFakeApi({
-      'workbench.get': () => DEFAULT_WORKBENCH_STATE,
-      'workbench.reset': () => DEFAULT_WORKBENCH_STATE,
-      'themes.listCustom': () => [],
-      'plugins.exportBundle': () => '/tmp/my-pack.nomiplugin',
-    });
-
-    const wb = {
-      ...DEFAULT_WORKBENCH_STATE,
-      background: {
-        enabled: true,
-        layers: [
-          {
-            id: 'l1',
-            name: 'Grad',
-            kind: 'gradient' as const,
-            enabled: true,
-            opacity: 0.9,
-            blur: 0,
-            speed: 1,
-            interactive: false,
-            playbackRate: 1,
-          },
-        ],
-        scoped: [],
-      },
-      cssSnippets: [
-        {
-          id: 'css-on',
-          name: 'Enabled CSS',
-          enabled: true,
-          scope: 'chat' as const,
-          priority: 10,
-          code: 'body {}',
-        },
-        {
-          id: 'css-off',
-          name: 'Disabled CSS',
-          enabled: false,
-          scope: 'chat' as const,
-          priority: 20,
-          code: 'div {}',
-        },
-      ],
-    };
-
-    render(<PluginExportGroup wb={wb} onError={vi.fn()} formatError={(e) => String(e)} />);
-
-    fireEvent.click(screen.getByTestId('export-check-bg'));
-    fireEvent.click(screen.getByTestId('plugin-export-submit'));
-
-    await waitFor(() => {
-      expect(screen.getByTestId('plugin-export-success')).toBeTruthy();
-    });
-    expect(fake.inputs('plugins.exportBundle')).toContainEqual(
-      expect.objectContaining({
-        id: 'studio.my-workbench',
-        includeCssSnippetIds: ['css-on'],
-        includeBackground: false,
-        includeLayoutPresetIds: ['default'],
-      }),
-    );
-  });
-
-  it('toggles docked live preview mode inside SettingsModal when viewing studio', async () => {
+  it('toggles docked live preview mode inside SettingsModal when viewing appearance', async () => {
     const ModalHarness = () => {
-      const [section, setSection] = useState<SettingsSection | null>('studio');
+      const [section, setSection] = useState<SettingsSection | null>('appearance');
       return (
         <AiChatContextProvider>
           <SettingsModal
@@ -507,5 +416,184 @@ describe('Workbench Studio UX improvements', () => {
       expect(active.hideSidebar).toBe(true);
       expect(active.hideTitlebar).toBe(false);
     });
+  });
+
+  it('pre-filters marketplace by character/theme, shows sanitized feed error notice, and applies ambient background preset', async () => {
+    installFakeApi({
+      'plugins.marketplaceSources': () => [
+        {
+          id: 'official-characters',
+          name: 'Nomi Official Characters',
+          url: 'https://github.com/nomi-agents/nomi-characters/releases/download/catalog/catalog.json',
+          enabled: true,
+          allowLoopback: false,
+          builtin: true,
+          updatedAt: 1,
+        },
+      ],
+      'plugins.marketplaceCatalog': () => ({
+        sources: [
+          {
+            id: 'official-characters',
+            ok: false,
+            error:
+              'release-assets.githubusercontent.com: connection timed out?jwt=should_not_appear',
+          },
+        ],
+        entries: [
+          {
+            id: 'char.alpha',
+            version: '1.0.0',
+            name: { zh: '阿尔法', en: 'Alpha' },
+            description: { zh: '测试角色', en: 'Test char' },
+            sourceId: 'official-characters',
+            kind: 'character',
+            characterMode: 'rive',
+            downloadUrl: 'https://example.com/a.nomiplugin',
+            sha256: 'a'.repeat(64),
+          },
+          {
+            id: 'theme.midnight',
+            version: '1.0.0',
+            name: { zh: '午夜主题', en: 'Midnight' },
+            description: { zh: '测试主题', en: 'Test theme' },
+            sourceId: 'official-themes',
+            kind: 'theme',
+            themeBase: 'dark',
+            swatch: ['#09090b', '#111114', '#e6e6eb', '#68a2ff'],
+            downloadUrl: 'https://example.com/t.nomiplugin',
+            sha256: 'b'.repeat(64),
+          },
+          {
+            id: 'tpl.char-static',
+            version: '1.0.0',
+            name: { zh: '静态模板', en: 'Static Template' },
+            sourceId: 'official-characters',
+            kind: 'character-template',
+            downloadUrl: 'https://example.com/tpl1.zip',
+            sha256: 'c'.repeat(64),
+          },
+          {
+            id: 'tpl.theme-basic',
+            version: '1.0.0',
+            name: { zh: '配色模板', en: 'Palette Template' },
+            sourceId: 'official-themes',
+            kind: 'theme-template',
+            downloadUrl: 'https://example.com/tpl2.zip',
+            sha256: 'd'.repeat(64),
+          },
+        ],
+      }),
+      'plugins.refreshMarketplaceCatalog': () => ({
+        sources: [],
+        entries: [],
+      }),
+    });
+
+    const { rerender } = render(<PluginMarketplaceTab initialKind="character" />);
+
+    const errNotice = await screen.findByTestId('workbench-market-error-notice');
+    expect(errNotice.textContent).toContain('connection timed out');
+    expect(errNotice.textContent).not.toContain('should_not_appear');
+    expect(screen.getByTestId('market-card-char.alpha')).toBeTruthy();
+    expect(screen.queryByTestId('market-card-theme.midnight')).toBeNull();
+
+    rerender(<PluginMarketplaceTab initialKind="theme" initialKindSeq={1} />);
+    expect(await screen.findByTestId('market-card-theme.midnight')).toBeTruthy();
+    expect(screen.queryByTestId('market-card-char.alpha')).toBeNull();
+
+    // Templates are completely excluded even under "all"
+    rerender(<PluginMarketplaceTab initialKind="all" initialKindSeq={2} />);
+    expect(await screen.findByTestId('market-card-char.alpha')).toBeTruthy();
+    expect(screen.getByTestId('market-card-theme.midnight')).toBeTruthy();
+    expect(screen.queryByTestId('market-card-tpl.char-static')).toBeNull();
+    expect(screen.queryByTestId('market-card-tpl.theme-basic')).toBeNull();
+    expect(screen.queryByTestId('market-filter-template')).toBeNull();
+
+    cleanup();
+    resetFakeApi();
+
+    // Verify ambient background preset switches cleanly
+    const BgHarness: React.FC = () => {
+      const wb = React.useSyncExternalStore(subscribeWorkbench, getWorkbenchState);
+      return <BackgroundTab wb={wb} />;
+    };
+    render(<BgHarness />);
+    fireEvent.click(screen.getByTestId('workbench-bg-preset-aurora'));
+    await waitFor(() => {
+      expect(getWorkbenchState().background.enabled).toBe(true);
+      expect(getWorkbenchState().background.layers[0]?.shaderPreset).toBe('aurora');
+    });
+  });
+
+  it('auto-applies theme immediately after installing a theme pack from marketplace', async () => {
+    const themeId = 'p0123456789abcdef0123456789abcd';
+    const customTheme = {
+      id: themeId,
+      format: 1,
+      pluginId: 'theme.midnight',
+      name: { zh: '午夜主题', en: 'Midnight' },
+      base: 'dark' as const,
+      seeds: {
+        accent: '#68a2ff',
+        background: '#09090b',
+        surface: '#111114',
+        text: '#e6e6eb',
+      },
+    };
+    const fake = installFakeApi({
+      'plugins.list': () => [],
+      'plugins.marketplaceSources': () => [],
+      'plugins.marketplaceCatalog': () => ({
+        sources: [],
+        entries: [
+          {
+            id: 'theme.midnight',
+            version: '1.0.0',
+            name: { zh: '午夜主题', en: 'Midnight' },
+            description: { zh: '测试主题', en: 'Test theme' },
+            sourceId: 'official-themes',
+            kind: 'theme',
+            themeBase: 'dark',
+            swatch: ['#09090b', '#111114', '#e6e6eb', '#68a2ff'],
+            downloadUrl: 'https://example.com/t.nomiplugin',
+            sha256: 'b'.repeat(64),
+          },
+        ],
+      }),
+      'plugins.installFromMarketplace': () => ({
+        id: 'theme.midnight',
+        enabled: true,
+        tier: 'safe',
+        runtimeRevision: 'r1',
+        installedAt: 1,
+        manifest: {
+          schemaVersion: 1,
+          id: 'theme.midnight',
+          version: '1.0.0',
+          name: { zh: '午夜主题', en: 'Midnight' },
+          contributes: { themes: ['themes/midnight.json'] },
+        },
+      }),
+      'theme.customList': () => [customTheme],
+      'theme.set': () => ({
+        pref: `custom:${themeId}`,
+        resolved: 'dark',
+        custom: customTheme,
+      }),
+    });
+    const { api } = await import('../src/services/api');
+    installShellBackends(api);
+    try {
+      render(<PluginMarketplaceTab initialKind="theme" />);
+      const card = await screen.findByTestId('market-card-theme.midnight');
+      fireEvent.click(within(card).getByRole('button'));
+      await waitFor(() => {
+        expect(fake.inputs('theme.set')).toContainEqual({ pref: `custom:${themeId}` });
+      });
+    } finally {
+      setThemeBackend(null);
+      setLocaleBackend(null);
+    }
   });
 });

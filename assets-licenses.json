@@ -15,13 +15,7 @@
       "pattern": "packages/ai-chat/src/components/Bots/art/pets.png",
       "license": "MIT",
       "author": "Nomi-ai contributors",
-      "source": "Original pixel illustrations and animation frames; Codex drawn from user-supplied visual reference. Unofficial designs; third-party marks remain with their owners."
-    },
-    {
-      "pattern": "packages/ai-chat/src/components/Bots/art/clay.webp",
-      "license": "MIT",
-      "author": "Nomi-ai contributors",
-      "source": "Original 3D geometry, rendered offline with Three.js"
+      "source": "Original pixel illustrations and animation frames inspired by each CLI's visual identity. Unofficial designs; third-party marks remain with their owners."
     },
     {
       "pattern": "apps/desktop-go/assets/backgrounds/default-preset.jpg",
