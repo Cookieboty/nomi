@@ -1,6 +1,6 @@
 import { Button, Icon, Input, t } from '@nomi-ai/ui';
 import { IconArrowUp as ArrowUp, IconFolder as Folder, IconX as X } from '@tabler/icons-react';
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 
 import {
   projectsClient,
@@ -25,19 +25,25 @@ export const SshFolderBrowser: React.FC<SshFolderBrowserProps> = ({
   onSelect,
   onClose,
 }) => {
-  const [pathInput, setPathInput] = useState(initialPath || '~');
+  const startPath = initialPath || '~';
+  const [pathInput, setPathInput] = useState(startPath);
   const [currentPath, setCurrentPath] = useState('');
   const [parentPath, setParentPath] = useState<string | undefined>();
   const [entries, setEntries] = useState<ProjectSshDirEntry[]>([]);
-  const [loading, setLoading] = useState(false);
+  const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+  const reqRef = useRef(0);
 
   const load = useCallback(
-    async (target: string) => {
-      setLoading(true);
-      setError('');
+    async (target: string, quietStart = false) => {
+      const seq = ++reqRef.current;
+      if (!quietStart) {
+        setLoading(true);
+        setError('');
+      }
       try {
         const res = await projectsClient.sshListDir({ projectId, ssh, path: target });
+        if (seq !== reqRef.current) return;
         if (!res.ok) {
           setError(res.error || 'Failed to read remote directory');
           return;
@@ -47,16 +53,41 @@ export const SshFolderBrowser: React.FC<SshFolderBrowserProps> = ({
         setParentPath(res.parent);
         setEntries((res.entries ?? []).filter((e) => e.isDir));
       } catch (e) {
+        if (seq !== reqRef.current) return;
         setError(e instanceof Error ? e.message : String(e));
       } finally {
-        setLoading(false);
+        if (seq === reqRef.current) setLoading(false);
       }
     },
     [projectId, ssh],
   );
 
   useEffect(() => {
-    void load(initialPath || '~');
+    const seq = ++reqRef.current;
+    let alive = true;
+    void projectsClient
+      .sshListDir({ projectId, ssh, path: startPath })
+      .then((res) => {
+        if (!alive || seq !== reqRef.current) return;
+        if (!res.ok) {
+          setError(res.error || 'Failed to read remote directory');
+          return;
+        }
+        setCurrentPath(res.path);
+        setPathInput(res.path);
+        setParentPath(res.parent);
+        setEntries((res.entries ?? []).filter((e) => e.isDir));
+      })
+      .catch((e) => {
+        if (!alive || seq !== reqRef.current) return;
+        setError(e instanceof Error ? e.message : String(e));
+      })
+      .finally(() => {
+        if (alive && seq === reqRef.current) setLoading(false);
+      });
+    return () => {
+      alive = false;
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -85,6 +116,7 @@ export const SshFolderBrowser: React.FC<SshFolderBrowserProps> = ({
           <Icon icon={ArrowUp} size={14} />
         </button>
         <Input
+          size="sm"
           value={pathInput}
           aria-label={t('ui.cli-monitor.project-ssh-path-placeholder')}
           onChange={(e) => setPathInput(e.target.value)}

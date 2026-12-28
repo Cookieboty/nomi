@@ -264,6 +264,10 @@ const AddFolderMenu: React.FC<{
 export interface ProjectDialogProps {
   /** 编辑哪个项目；不给 = 新建 */
   project?: Project;
+  /** 新建时初始环境类型（默认 local） */
+  initialKind?: ProjectKind;
+  /** 新建远程项目时预填的非敏感 SSH 参数 */
+  initialSsh?: Partial<ProjectSshInput>;
   onClose: () => void;
   /** 新建 / 保存成功后 */
   onSaved?: (p: Project) => void;
@@ -271,20 +275,29 @@ export interface ProjectDialogProps {
 
 type ProjectDialogTab = 'basic' | 'rules' | 'skills';
 
-export const ProjectDialog: React.FC<ProjectDialogProps> = ({ project, onClose, onSaved }) => {
+export const ProjectDialog: React.FC<ProjectDialogProps> = ({
+  project,
+  initialKind,
+  initialSsh,
+  onClose,
+  onSaved,
+}) => {
   useLocale();
   const editing = !!project;
   const [tab, setTab] = useState<ProjectDialogTab>('basic');
   const [subTabDirty, setSubTabDirty] = useState(false);
-  const [kind, setKind] = useState<ProjectKind>(isRemoteProject(project) ? 'ssh' : 'local');
+  const [kind, setKind] = useState<ProjectKind>(
+    isRemoteProject(project) ? 'ssh' : (initialKind ?? 'local'),
+  );
   const [ssh, setSsh] = useState<ProjectSshInput>({
-    host: project?.ssh?.host ?? '',
-    port: project?.ssh?.port ?? 22,
-    user: project?.ssh?.user ?? '',
-    authKind: project?.ssh?.authKind ?? 'config',
-    keyPath: project?.ssh?.keyPath ?? '',
-    configAlias: project?.ssh?.configAlias,
+    host: project?.ssh?.host ?? initialSsh?.host ?? '',
+    port: project?.ssh?.port ?? initialSsh?.port ?? 22,
+    user: project?.ssh?.user ?? initialSsh?.user ?? '',
+    authKind: project?.ssh?.authKind ?? initialSsh?.authKind ?? 'config',
+    keyPath: project?.ssh?.keyPath ?? initialSsh?.keyPath ?? '',
+    configAlias: project?.ssh?.configAlias ?? initialSsh?.configAlias,
   });
+  const formRef = useRef<HTMLFormElement>(null);
   const [browsingRemote, setBrowsingRemote] = useState(false);
   const [remoteHome, setRemoteHome] = useState<string | undefined>();
   const [name, setName] = useState(project?.name ?? '');
@@ -471,6 +484,7 @@ export const ProjectDialog: React.FC<ProjectDialogProps> = ({ project, onClose, 
         <ProjectSkillsTab projectId={project.id} onDirtyChange={setSubTabDirty} />
       ) : (
         <form
+          ref={formRef}
           className={styles.form}
           onSubmit={(e) => {
             e.preventDefault();
@@ -480,6 +494,7 @@ export const ProjectDialog: React.FC<ProjectDialogProps> = ({ project, onClose, 
           {!editing && (
             <div className={styles.kindSwitch}>
               <SegmentedControl
+                block
                 value={kind}
                 aria-label={t('ui.cli-monitor.project-create-title')}
                 data-testid="project-kind-tabs"
@@ -493,20 +508,20 @@ export const ProjectDialog: React.FC<ProjectDialogProps> = ({ project, onClose, 
                   {
                     value: 'local',
                     label: (
-                      <>
-                        <Icon icon={Desktop} size={14} />
-                        {t('ui.cli-monitor.project-location-local')}
-                      </>
+                      <span className={styles.kindOption}>
+                        <Icon icon={Desktop} size={15} />
+                        <span>{t('ui.cli-monitor.project-location-local')}</span>
+                      </span>
                     ),
                     testId: 'project-kind-local',
                   },
                   {
                     value: 'ssh',
                     label: (
-                      <>
-                        <Icon icon={Cloud} size={14} />
-                        {t('ui.cli-monitor.project-location-remote')}
-                      </>
+                      <span className={styles.kindOption}>
+                        <Icon icon={Cloud} size={15} />
+                        <span>{t('ui.cli-monitor.project-location-remote')}</span>
+                      </span>
                     ),
                     testId: 'project-kind-ssh',
                   },
@@ -596,28 +611,30 @@ export const ProjectDialog: React.FC<ProjectDialogProps> = ({ project, onClose, 
               ? t('ui.cli-monitor.project-ssh-remote-resources')
               : t('ui.cli-monitor.project-folders')}
           </div>
-          {isSSH && browsingRemote && (
-            <SshFolderBrowser
-              projectId={project?.id}
-              ssh={ssh}
-              initialPath={remoteHome || '~'}
-              onSelect={(selected) => {
-                addMany([selected]);
-                setBrowsingRemote(false);
-              }}
-              onClose={() => setBrowsingRemote(false)}
-            />
-          )}
           <div className={styles.box} data-testid="project-folders">
-            {folders.length === 0 ? (
+            {isSSH && browsingRemote ? (
+              <SshFolderBrowser
+                projectId={project?.id}
+                ssh={ssh}
+                initialPath={remoteHome || '~'}
+                onSelect={(selected) => {
+                  addMany([selected]);
+                  setBrowsingRemote(false);
+                }}
+                onClose={() => setBrowsingRemote(false)}
+              />
+            ) : folders.length === 0 ? (
               isSSH ? (
                 <RemoteResourceEmpty
-                  disabled={!ssh.host.trim()}
                   onBrowse={() => {
                     if (!ssh.host.trim()) {
                       setError(t('ui.cli-monitor.project-ssh-host-required'));
+                      formRef.current
+                        ?.querySelector<HTMLInputElement>('[data-testid="project-ssh-host"]')
+                        ?.focus();
                       return;
                     }
+                    setError('');
                     setBrowsingRemote(true);
                   }}
                   onAddManual={(p) => addMany([p])}

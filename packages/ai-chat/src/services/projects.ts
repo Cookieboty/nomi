@@ -122,6 +122,69 @@ export function formatProjectFolder(dir: string): string {
   }
 }
 
+/** 规范化 SSH 主机键（user@host:port），用于分组与去重 */
+export function sshHostKey(
+  p: Pick<Project, 'kind' | 'primary' | 'ssh'> | undefined,
+): string | null {
+  if (!isRemoteProject(p) || !p) return null;
+  if (p.ssh?.host) {
+    const user = (p.ssh.user ?? '').trim();
+    const host = p.ssh.host.trim().toLowerCase();
+    const port = p.ssh.port && p.ssh.port > 0 ? p.ssh.port : 22;
+    return `${user}@${host}:${port}`;
+  }
+  try {
+    const u = new URL(p.primary);
+    const user = u.username ? decodeURIComponent(u.username) : '';
+    const host = u.hostname.toLowerCase();
+    const port = u.port ? Number(u.port) : 22;
+    return `${user}@${host}:${port}`;
+  } catch {
+    return null;
+  }
+}
+
+/** 远程主机显示名：优先使用 configAlias，其次 user@host(:port) */
+export function sshHostLabel(p: Pick<Project, 'kind' | 'primary' | 'ssh'>): string {
+  if (p.ssh?.configAlias) return p.ssh.configAlias;
+  if (p.ssh?.host) {
+    const user = p.ssh.user ? `${p.ssh.user}@` : '';
+    const port = p.ssh.port && p.ssh.port !== 22 ? `:${p.ssh.port}` : '';
+    return `${user}${p.ssh.host}${port}`;
+  }
+  try {
+    const u = new URL(p.primary);
+    const user = u.username ? `${decodeURIComponent(u.username)}@` : '';
+    const port = u.port && u.port !== '22' ? `:${u.port}` : '';
+    return `${user}${u.hostname}${port}`;
+  } catch {
+    return p.primary;
+  }
+}
+
+/** 提取非敏感 SSH 连接参数，用于在同主机新建项目时预填 */
+export function sshInitialFromProject(
+  p: Pick<Project, 'ssh'> | undefined,
+): Partial<ProjectSshInput> | undefined {
+  if (!p?.ssh) return undefined;
+  return {
+    host: p.ssh.host,
+    port: p.ssh.port ?? 22,
+    user: p.ssh.user ?? '',
+    authKind: p.ssh.authKind ?? 'config',
+    keyPath: p.ssh.keyPath ?? '',
+    configAlias: p.ssh.configAlias,
+  };
+}
+
+/** 规范化 ~/.ssh/config 主机键，用于与已保存的 SSH 项目主机去重 */
+export function sshConfigHostKey(h: SshConfigHost): string {
+  const user = (h.user ?? '').trim();
+  const host = (h.hostName || h.alias).trim().toLowerCase();
+  const port = h.port && h.port > 0 ? h.port : 22;
+  return `${user}@${host}:${port}`;
+}
+
 let projects: readonly Project[] = [];
 let byId = new Map<string, Project>();
 let started = false;

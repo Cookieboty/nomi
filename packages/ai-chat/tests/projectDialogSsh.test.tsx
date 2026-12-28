@@ -1,10 +1,14 @@
 // @vitest-environment happy-dom
 import { cleanup, fireEvent, render, waitFor } from '@testing-library/react';
 import React from 'react';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { NewChatContext } from '../src/components/EndpointControls';
 import { NewChatMenu } from '../src/components/NewChatMenu';
 import { ProjectDialog } from '../src/components/ProjectDialog';
+import { HarnessTabsProvider } from '../src/contexts/HarnessTabsContext';
+import { setChatMode } from '../src/services/chatPrefs';
+import type { HarnessTabMeta, HarnessTabsState } from '../src/services/harnessClient';
 import {
   __resetProjectsForTest,
   __setProjectsForTest,
@@ -19,14 +23,31 @@ vi.mock('../src/components/ConfirmDialog', () => ({
   confirmDialog: vi.fn(async () => true),
   promptDialog: vi.fn(async () => null),
 }));
+vi.mock('../src/contexts/AiChatContext', () => ({
+  useAiChat: () => ({
+    state: { messages: [], ipcClient: undefined },
+    actions: { newConversation: async () => undefined },
+  }),
+}));
 
+beforeEach(() => setChatMode('dev'));
 afterEach(() => {
   cleanup();
   resetFakeApi();
   __resetProjectsForTest();
+  localStorage.clear();
 });
 
 const SAMPLE_CLI: ConversationBackend = CONVERSATION_BACKENDS.find((b) => b !== 'nomi')!;
+
+const localProject: Project = {
+  id: 'p_local_1',
+  name: 'nomi-local',
+  primary: '/work/nomi-local',
+  folders: [],
+  createdAt: 1,
+  updatedAt: 1,
+};
 
 const existingSshProject: Project = {
   id: 'p_ssh_1',
@@ -45,8 +66,25 @@ const existingSshProject: Project = {
   updatedAt: 1,
 };
 
+const secondSshProject: Project = {
+  id: 'p_ssh_2',
+  name: 'prod-worker',
+  kind: 'ssh',
+  ssh: {
+    host: 'prod.internal',
+    port: 2222,
+    user: 'ubuntu',
+    authKind: 'password',
+    hasPassword: true,
+  },
+  primary: 'ssh://ubuntu@prod.internal:2222/srv/worker',
+  folders: [],
+  createdAt: 2,
+  updatedAt: 2,
+};
+
 describe('ProjectDialog SSH remote projects', () => {
-  it('switches to remote tab, applies ssh config host, parses pasted host spec, tests connection, browses, and creates project', async () => {
+  it('switches to remote tab with block segmented control, imports ssh config from header, tests connection, browses inline, and creates project', async () => {
     const sshTest = vi.fn(() => ({
       ok: true,
       platform: 'Linux',
@@ -98,11 +136,14 @@ describe('ProjectDialog SSH remote projects', () => {
     const onClose = vi.fn();
     const r = render(<ProjectDialog onClose={onClose} />);
 
+    // 分段控件使用 block 等分宽度
+    expect(r.getByTestId('project-kind-tabs').className).toContain('cd-tabs--block');
+
     // 切到「远程」标签
     fireEvent.click(r.getByTestId('project-kind-ssh'));
     const cfgSelect = (await r.findByTestId('project-ssh-config-select')) as HTMLSelectElement;
 
-    // 选择 ~/.ssh/config 里的主机
+    // 从卡片头部选择 ~/.ssh/config 主机
     fireEvent.change(cfgSelect, { target: { value: 'staging' } });
     expect((r.getByTestId('project-ssh-host') as HTMLInputElement).value).toBe('staging.internal');
     expect((r.getByTestId('project-ssh-user') as HTMLInputElement).value).toBe('dev');
@@ -122,8 +163,10 @@ describe('ProjectDialog SSH remote projects', () => {
     const status = await r.findByTestId('project-ssh-test-status');
     expect(status.textContent).toContain('/home/deploy');
 
-    // 打开远程目录浏览器并进入子目录
+    // 远程目录浏览器直接嵌入 project-folders 容器内
     fireEvent.click(r.getByTestId('project-ssh-browse-open'));
+    const browser = await r.findByTestId('project-ssh-browser');
+    expect(r.getByTestId('project-folders').contains(browser)).toBe(true);
     const entry = await r.findByTestId('project-ssh-browser-entry');
     expect(entry.textContent).toContain('repo');
     fireEvent.click(entry);
@@ -154,7 +197,30 @@ describe('ProjectDialog SSH remote projects', () => {
     expect(onClose).toHaveBeenCalled();
   });
 
-  it('edits an existing SSH project without requiring password re-entry', async () => {
+  it('focuses host input when browsing with empty host and toggles manual path entry cleanly', async () => {
+    installFakeApi({
+      'harness.recentCwds': () => [],
+      'project.sshConfigHosts': () => [],
+    });
+
+    const r = render(<ProjectDialog initialKind="ssh" onClose={() => undefined} />);
+    const hostInput = r.getByTestId('project-ssh-host') as HTMLInputElement;
+
+    // 空主机点击「添加远程目录」提示错误并聚焦主机输入框
+    fireEvent.click(r.getByTestId('project-ssh-browse-open'));
+    expect((await r.findByTestId('project-error')).textContent).toBeTruthy();
+    expect(document.activeElement).toBe(hostInput);
+
+    // 默认折叠手动输入路径，点击后展开并可添加
+    expect(r.queryByTestId('project-ssh-manual-path')).toBeNull();
+    fireEvent.click(r.getByTestId('project-ssh-manual-toggle'));
+    const manualInput = await r.findByTestId('project-ssh-manual-path');
+    fireEvent.change(manualInput, { target: { value: '/srv/custom' } });
+    fireEvent.click(r.getByTestId('project-ssh-add-manual'));
+    await waitFor(() => expect(r.getAllByTestId('project-folder')).toHaveLength(1));
+  });
+
+  it('supports initialSsh prefill and edits existing SSH project without password re-entry', async () => {
     const update = vi.fn((input: Record<string, unknown>) => ({
       ...existingSshProject,
       ...input,
@@ -165,10 +231,20 @@ describe('ProjectDialog SSH remote projects', () => {
       'project.update': (input) => update(input as Record<string, unknown>),
     });
 
+    const prefill = render(
+      <ProjectDialog
+        initialKind="ssh"
+        initialSsh={{ host: 'box.dev', user: 'alice', port: 2202, configAlias: 'box' }}
+        onClose={() => undefined}
+      />,
+    );
+    expect((prefill.getByTestId('project-ssh-host') as HTMLInputElement).value).toBe('box.dev');
+    expect((prefill.getByTestId('project-ssh-user') as HTMLInputElement).value).toBe('alice');
+    expect((prefill.getByTestId('project-ssh-port') as HTMLInputElement).value).toBe('2202');
+    prefill.unmount();
+
     const onClose = vi.fn();
     const r = render(<ProjectDialog project={existingSshProject} onClose={onClose} />);
-
-    // 编辑已有密码项目时，密码输入框为空但仍可直接保存（不覆盖 keyring 中的密码）
     const pwdInput = r.getByTestId('project-ssh-password') as HTMLInputElement;
     expect(pwdInput.value).toBe('');
 
@@ -194,6 +270,128 @@ describe('ProjectDialog SSH remote projects', () => {
     const payload = update.mock.calls[0]?.[0] as { ssh?: { password?: string } };
     expect(payload.ssh?.password).toBeUndefined();
     expect(onClose).toHaveBeenCalled();
+  });
+});
+
+describe('3-column NewChatContext bar', () => {
+  const makeState = (projectId: string, cwd: string): HarnessTabsState => {
+    const cliTab: HarnessTabMeta = {
+      id: 'cx',
+      title: 'X',
+      backend: SAMPLE_CLI,
+      cwd,
+      projectId,
+      cliSessionId: null,
+      status: 'idle',
+      unread: 0,
+      createdAt: 0,
+      updatedAt: 0,
+    };
+    return {
+      tabs: [
+        {
+          id: 'main',
+          title: 'Main',
+          backend: 'nomi',
+          cwd: '/docs',
+          cliSessionId: null,
+          status: 'idle',
+          unread: 0,
+          createdAt: 0,
+          updatedAt: 0,
+        },
+        cliTab,
+      ],
+      activeTabId: 'cx',
+      running: 0,
+      queued: 0,
+    };
+  };
+
+  it('switches between local and SSH environments, scopes project picker, and opens remote ProjectDialog', async () => {
+    __setProjectsForTest([localProject, existingSshProject, secondSshProject]);
+    let current = makeState(localProject.id, localProject.primary);
+    const invoke = vi.fn(async (ch: string, input?: Record<string, unknown>) => {
+      if (ch === 'harness.tabs') return current;
+      if (ch === 'harness.state') return { backend: 'nomi', cwd: '/w', bins: {} };
+      if (ch === 'providers.state')
+        return { providers: [], envProviders: [], routes: {}, roles: [], encryption: 'none' };
+      if (ch === 'harness.gitBranch') return { branch: 'release/2.6.12', gitRoot: input?.cwd };
+      if (ch === 'harness.gitRepos') return [];
+      if (ch === 'harness.tabMessages') return [];
+      if (ch === 'harness.recentCwds') return [];
+      if (ch === 'project.sshConfigHosts') return [];
+      if (ch === 'harness.tabProject') {
+        const nextId = input?.projectId as string;
+        current = makeState(
+          nextId,
+          nextId === localProject.id ? localProject.primary : existingSshProject.primary,
+        );
+        return {};
+      }
+      return {};
+    });
+    installFakeApi(invoke);
+
+    const r = render(
+      <HarnessTabsProvider>
+        <NewChatContext />
+      </HarnessTabsProvider>,
+    );
+
+    // 初始三栏：此计算机 | nomi-local | release/2.6.12
+    await waitFor(() => expect(r.getByTestId('new-chat-env-name').textContent).toBe('此计算机'));
+    expect(r.getByTestId('cli-project-name').textContent).toBe('nomi-local');
+    await waitFor(() =>
+      expect(r.getByTestId('new-chat-branch-button').textContent).toBe('release/2.6.12'),
+    );
+
+    // 第 2 栏只显示本地项目
+    fireEvent.click(r.getByTestId('cli-project-button'));
+    const localItems = await r.findAllByTestId('project-picker-item');
+    expect(localItems).toHaveLength(1);
+    expect(localItems[0]!.textContent).toContain('nomi-local');
+    fireEvent.keyDown(window, { key: 'Escape' });
+
+    // 第 1 栏切换到远程主机
+    fireEvent.click(r.getByTestId('new-chat-env-button'));
+    const sshHost = await r.findByTestId('env-picker-ssh-host');
+    expect(sshHost.textContent).toContain('ubuntu@prod.internal:2222');
+    fireEvent.click(sshHost);
+
+    await waitFor(() =>
+      expect(invoke).toHaveBeenCalledWith('harness.tabProject', {
+        id: 'cx',
+        projectId: 'p_ssh_1',
+        carry: false,
+      }),
+    );
+
+    // 直接渲染远程项目态验证 3 栏显示与项目过滤
+    r.unmount();
+    current = makeState(existingSshProject.id, existingSshProject.primary);
+    const r2 = render(
+      <HarnessTabsProvider>
+        <NewChatContext />
+      </HarnessTabsProvider>,
+    );
+    await waitFor(() =>
+      expect(r2.getByTestId('new-chat-env-name').textContent).toBe('ubuntu@prod.internal:2222'),
+    );
+    expect(r2.getByTestId('cli-project-name').textContent).toBe('prod-api');
+    await waitFor(() =>
+      expect(r2.getByTestId('new-chat-branch-button').textContent).toBe('release/2.6.12'),
+    );
+
+    fireEvent.click(r2.getByTestId('cli-project-button'));
+    const sshItems = await r2.findAllByTestId('project-picker-item');
+    expect(sshItems).toHaveLength(2);
+    fireEvent.keyDown(window, { key: 'Escape' });
+
+    // 从环境菜单点击「新建远程项目…」直接打开远程创建弹窗
+    fireEvent.click(r2.getByTestId('new-chat-env-button'));
+    fireEvent.click(await r2.findByTestId('new-chat-env-new-ssh'));
+    expect(await r2.findByTestId('project-ssh-card')).toBeTruthy();
   });
 });
 

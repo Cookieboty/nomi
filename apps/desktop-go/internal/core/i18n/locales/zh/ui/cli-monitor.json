@@ -422,5 +422,10 @@
   "ui.cli-monitor.project-ssh-browse-loading": "正在读取远程目录…",
   "ui.cli-monitor.project-ssh-path-placeholder": "/home/user/project",
   "ui.cli-monitor.project-ssh-add-path": "添加路径",
-  "ui.cli-monitor.project-ssh-host-required": "请先填写 SSH 主机地址"
+  "ui.cli-monitor.project-ssh-host-required": "请先填写 SSH 主机地址",
+  "ui.cli-monitor.project-ssh-manual-toggle": "手动输入路径",
+  "ui.cli-monitor.project-ssh-hosts-group": "远程主机",
+  "ui.cli-monitor.project-ssh-config-group": "SSH 配置主机",
+  "ui.cli-monitor.project-ssh-new-ellipsis": "新建远程项目…",
+  "ui.cli-monitor.project-ssh-import-config": "导入 SSH 配置"
 }

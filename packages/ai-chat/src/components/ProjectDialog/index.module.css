@@ -15,21 +15,26 @@
   gap: var(--cd-space-3);
 }
 
+.colorField .sectionLabel {
+  color: var(--cd-color-text-muted);
+  font-size: var(--cd-font-size-xs);
+}
+
 .colorRow {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
-  gap: var(--cd-space-2);
+  gap: var(--cd-space-1-5);
 }
 
 .colorSwatch {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 22px;
-  height: 22px;
+  width: 18px;
+  height: 18px;
   padding: 0;
-  border: 2px solid transparent;
+  border: 1.5px solid transparent;
   border-radius: var(--cd-radius-full);
   color: var(--cd-color-text-on-accent);
   cursor: pointer;
@@ -37,13 +42,13 @@
 }
 
 .colorSwatch:hover {
-  transform: scale(1.08);
+  transform: scale(1.1);
 }
 
 .colorSwatch[data-selected] {
   box-shadow:
     0 0 0 2px var(--cd-color-surface),
-    0 0 0 4px var(--cd-color-accent-strong);
+    0 0 0 3.5px var(--cd-color-accent-strong);
 }
 
 .colorSwatch:focus-visible {
@@ -52,42 +57,44 @@
 }
 
 .colorSwatchNone {
-  border-color: var(--cd-color-border-strong);
-  background: var(--cd-color-surface-sunken);
+  border: 1px dashed var(--cd-color-border-strong);
+  background: transparent;
   color: var(--cd-color-text-muted);
 }
 
-/* 名称：左侧文件夹图标 + 分隔线 + 输入 */
+/* 名称：左侧图标与输入框平排，去掉竖线分割 */
 .nameField {
   display: flex;
   align-items: center;
-  height: var(--cd-control-h-lg);
+  gap: var(--cd-space-2);
+  height: var(--cd-control-h-md);
+  padding: 0 var(--cd-space-3);
   border: 1px solid var(--cd-color-border);
-  border-radius: var(--cd-radius-lg);
+  border-radius: var(--cd-radius-md);
   background: var(--cd-color-surface);
+  transition: border-color var(--cd-duration-fast) var(--cd-ease);
 }
 .nameField:focus-within {
   border-color: var(--cd-color-border-focus);
+  box-shadow: var(--cd-input-ring);
 }
 .nameIcon {
   display: inline-flex;
+  flex: none;
   align-items: center;
   justify-content: center;
-  align-self: stretch;
-  padding: 0 var(--cd-space-3);
-  border-right: 1px solid var(--cd-color-border);
   color: var(--cd-color-text-muted);
 }
 .nameInput {
   flex: 1;
   min-width: 0;
   height: 100%;
-  padding: 0 var(--cd-space-3);
+  padding: 0;
   border: 0;
   background: transparent;
   color: var(--cd-color-text);
   font: inherit;
-  font-size: var(--cd-font-size-md);
+  font-size: var(--cd-font-size-sm);
   outline: none;
 }
 
@@ -101,8 +108,10 @@
   display: flex;
   flex-direction: column;
   max-height: min(360px, 50vh);
+  overflow: hidden;
   border: 1px solid var(--cd-color-border);
   border-radius: var(--cd-radius-lg);
+  background: var(--cd-color-surface);
 }
 .folderList {
   min-height: 0;
@@ -314,36 +323,57 @@
 
 /* ── 此计算机 / 远程 分段切换 ── */
 .kindSwitch {
-  display: flex;
   width: 100%;
 }
-.kindSwitch > * {
-  width: 100%;
+.kindOption {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--cd-space-1-5);
 }
 
 /* ── SSH 连接配置卡片 ── */
 .sshCard {
   display: flex;
   flex-direction: column;
-  gap: var(--cd-space-2);
-  padding: var(--cd-space-3);
+  overflow: hidden;
   border: 1px solid var(--cd-color-border);
   border-radius: var(--cd-radius-lg);
-  background: var(--cd-color-surface-sunken);
+  background: var(--cd-color-surface);
 }
 .sshHeader {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: var(--cd-space-2);
+  min-height: var(--cd-control-h-md);
+  padding: var(--cd-space-1-5) var(--cd-space-2) var(--cd-space-1-5) var(--cd-space-3);
+  border-bottom: 1px solid var(--cd-color-border-subtle);
+  background: var(--cd-color-surface-sunken);
 }
 .sshHeaderTitle {
   display: inline-flex;
+  flex: none;
   align-items: center;
   gap: var(--cd-space-1-5);
   color: var(--cd-color-text);
-  font-size: var(--cd-font-size-sm);
+  font-size: var(--cd-font-size-xs);
   font-weight: var(--cd-font-weight-medium);
+}
+.sshHeaderActions {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--cd-space-1);
+  min-width: 0;
+}
+.sshConfigSelect {
+  max-width: 180px;
+}
+.sshBody {
+  display: flex;
+  flex-direction: column;
+  gap: var(--cd-space-2);
+  padding: var(--cd-space-3);
 }
 .sshField {
   display: flex;
@@ -352,28 +382,33 @@
 }
 .sshGrid {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 92px;
+  grid-template-columns: minmax(0, 1fr) 88px;
   gap: var(--cd-space-2);
-}
-.sshHostCol,
-.sshPortCol {
-  display: flex;
-  flex-direction: column;
-  gap: var(--cd-space-1);
 }
 .sshGridTwo {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr);
   gap: var(--cd-space-2);
 }
 .sshLabel {
   color: var(--cd-color-text-muted);
   font-size: var(--cd-font-size-xs);
 }
-.sshTestOk {
+.sshTestOk,
+.sshTestErr {
   margin: 0;
-  color: var(--cd-color-success);
+  padding: var(--cd-space-1-5) var(--cd-space-2);
+  border-radius: var(--cd-radius-md);
   font-size: var(--cd-font-size-xs);
+  line-height: 1.4;
+}
+.sshTestOk {
+  background: var(--cd-color-bg-subtle);
+  color: var(--cd-color-success);
+}
+.sshTestErr {
+  background: var(--cd-color-danger-soft);
+  color: var(--cd-color-danger-text);
 }
 
 /* ── 远程资源空卡片（参考图2） ── */
@@ -381,7 +416,6 @@
   display: flex;
   flex-direction: column;
   overflow: hidden;
-  border-radius: var(--cd-radius-lg);
 }
 .remoteEmptyAction {
   display: flex;
@@ -389,21 +423,19 @@
   justify-content: center;
   gap: var(--cd-space-1-5);
   width: 100%;
-  min-height: 52px;
+  min-height: 48px;
   border: 0;
-  border-bottom: 1px solid var(--cd-color-border);
-  background: var(--cd-color-surface-raised);
+  border-bottom: 1px solid var(--cd-color-border-subtle);
+  background: var(--cd-color-surface);
   color: var(--cd-color-text);
   font: inherit;
   font-size: var(--cd-font-size-sm);
+  font-weight: var(--cd-font-weight-medium);
   cursor: pointer;
+  transition: background-color var(--cd-duration-fast) var(--cd-ease);
 }
-.remoteEmptyAction:hover:not(:disabled) {
+.remoteEmptyAction:hover {
   background: var(--cd-color-hover);
-}
-.remoteEmptyAction:disabled {
-  color: var(--cd-color-text-subtle);
-  cursor: not-allowed;
 }
 .remoteEmptyAction:focus-visible {
   outline: 2px solid var(--cd-color-accent-strong);
@@ -413,7 +445,7 @@
   display: flex;
   flex-direction: column;
   gap: var(--cd-space-2);
-  padding: var(--cd-space-3);
+  padding: var(--cd-space-2) var(--cd-space-3);
   background: var(--cd-color-surface-sunken);
 }
 .remoteEmptyDesc {
@@ -422,6 +454,23 @@
   font-size: var(--cd-font-size-xs);
   line-height: 1.45;
 }
+.remoteManualToggle {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--cd-color-accent-strong);
+  font: inherit;
+  font-size: inherit;
+  cursor: pointer;
+}
+.remoteManualToggle:hover {
+  text-decoration: underline;
+}
+.remoteManualToggle:focus-visible {
+  border-radius: var(--cd-radius-sm);
+  outline: 2px solid var(--cd-color-accent-strong);
+  outline-offset: 2px;
+}
 .remoteManualRow {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
@@ -429,15 +478,13 @@
   gap: var(--cd-space-2);
 }
 
-/* ── 内联远程目录浏览器 ── */
+/* ── 内联远程目录浏览器（嵌入 .box 内） ── */
 .browserPanel {
   display: flex;
   flex-direction: column;
   gap: var(--cd-space-2);
   padding: var(--cd-space-3);
-  border: 1px solid var(--cd-color-border);
-  border-radius: var(--cd-radius-lg);
-  background: var(--cd-color-surface-raised);
+  background: var(--cd-color-surface);
 }
 .browserHead {
   display: flex;
@@ -446,23 +493,23 @@
 }
 .browserTitle {
   color: var(--cd-color-text);
-  font-size: var(--cd-font-size-sm);
+  font-size: var(--cd-font-size-xs);
   font-weight: var(--cd-font-weight-medium);
 }
 .browserBar {
   display: grid;
   grid-template-columns: var(--cd-control-h-sm) minmax(0, 1fr) auto;
   align-items: center;
-  gap: var(--cd-space-2);
+  gap: var(--cd-space-1-5);
 }
 .browserList {
   display: flex;
   flex-direction: column;
-  max-height: 180px;
+  max-height: 168px;
   overflow-y: auto;
   border: 1px solid var(--cd-color-border-subtle);
   border-radius: var(--cd-radius-md);
-  background: var(--cd-color-surface);
+  background: var(--cd-color-surface-sunken);
 }
 .browserItem {
   display: flex;

@@ -422,5 +422,10 @@
   "ui.cli-monitor.project-ssh-browse-loading": "Loading remote directory…",
   "ui.cli-monitor.project-ssh-path-placeholder": "/home/user/project",
   "ui.cli-monitor.project-ssh-add-path": "Add path",
-  "ui.cli-monitor.project-ssh-host-required": "Enter an SSH host first"
+  "ui.cli-monitor.project-ssh-host-required": "Enter an SSH host first",
+  "ui.cli-monitor.project-ssh-manual-toggle": "Enter path manually",
+  "ui.cli-monitor.project-ssh-hosts-group": "Remote hosts",
+  "ui.cli-monitor.project-ssh-config-group": "SSH config hosts",
+  "ui.cli-monitor.project-ssh-new-ellipsis": "New remote project…",
+  "ui.cli-monitor.project-ssh-import-config": "Import SSH config"
 }

@@ -98,6 +98,10 @@
   white-space: nowrap;
   font-size: var(--cd-font-size-xs);
 }
+.chevron {
+  flex: none;
+  opacity: 0.65;
+}
 .item.repo {
   flex: none;
   padding-block: var(--cd-space-2);

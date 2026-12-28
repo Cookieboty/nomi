@@ -28,15 +28,24 @@ import {
   applyManagedDefaultToConversation,
   defaultManagedPermissionMode,
 } from '../../services/managedDefaultRuntime';
-import { projectRoots, useProject } from '../../services/projects';
+import {
+  isRemoteProject,
+  projectRoots,
+  sshHostKey,
+  sshHostLabel,
+  sshInitialFromProject,
+  useProject,
+  useProjects,
+} from '../../services/projects';
 import type { IPCClient } from '../../types/ipc';
 import { BranchPicker } from '../BranchPicker';
 import { useRepositories } from '../BranchPicker/repositories';
 import { ModelControls } from '../ModelControls';
 import { NomiModelSwitch } from '../NomiModelSwitch';
 import { BypassTip, PermissionModeChip, type PermissionTab } from '../PermissionModeChip';
-import { ProjectPicker } from '../ProjectPicker';
+import { ProjectPicker, type ProjectEnvScope } from '../ProjectPicker';
 
+import { EnvironmentPicker, type EnvironmentSelection } from './EnvironmentPicker';
 import styles from './index.module.css';
 
 /** 当前显示的是哪个端点，以及对应的 CLI 标签（Nomi 为 null） */
@@ -188,24 +197,100 @@ function useProjectSwitch() {
 }
 
 /**
- * 新会话（还没有消息）时贴在输入框上方的一条：项目（可搜索、可换、可新建；Nomi 对话可不使用）· 当前分支。
+ * 新会话（还没有消息）时贴在输入框上方的三栏胶囊：运行环境（此计算机 / 远程主机）· 项目 · 分支。
  * Nomi 对话的项目存在会话上，下一轮起生效；CLI 标签的工作目录是会话身份的一部分，空标签换项目直接开新会话。
  * 有了消息之后不再显示。
  */
 const ContextBar: React.FC<{
   cwd: string;
   projectId?: string;
-  picker: React.ReactNode;
-}> = ({ cwd, projectId, picker }) => {
+  disabled?: boolean;
+  onSelectProject: (projectId: string) => void | Promise<void>;
+  onClearProject?: () => void | Promise<void>;
+  projectEmptyLabel?: string;
+  projectTestId: string;
+}> = ({
+  cwd,
+  projectId,
+  disabled,
+  onSelectProject,
+  onClearProject,
+  projectEmptyLabel,
+  projectTestId,
+}) => {
+  const projects = useProjects();
   const project = useProject(projectId);
+  const lastLocalIdRef = React.useRef<string | undefined>(undefined);
+  React.useEffect(() => {
+    if (project && !isRemoteProject(project)) {
+      lastLocalIdRef.current = project.id;
+    }
+  }, [project]);
   const folders = React.useMemo(
     () => (project ? projectRoots(project) : cwd ? [cwd] : []),
     [project, cwd],
   );
+  const envValue: EnvironmentSelection = React.useMemo(() => {
+    if (project && isRemoteProject(project)) {
+      return {
+        kind: 'ssh',
+        hostKey: sshHostKey(project) ?? undefined,
+        label: sshHostLabel(project),
+        initialSsh: sshInitialFromProject(project),
+      };
+    }
+    if (cwd.toLowerCase().startsWith('ssh://')) {
+      return { kind: 'ssh' };
+    }
+    return { kind: 'local' };
+  }, [project, cwd]);
+  const envScope: ProjectEnvScope = React.useMemo(() => {
+    if (envValue.kind === 'ssh') {
+      return { kind: 'ssh', hostKey: envValue.hostKey, initialSsh: envValue.initialSsh };
+    }
+    return 'local';
+  }, [envValue]);
+  const handleSelectLocal = () => {
+    if (envValue.kind === 'local') return;
+    const localProjects = projects.filter((p) => !isRemoteProject(p));
+    const remembered = lastLocalIdRef.current
+      ? localProjects.find((p) => p.id === lastLocalIdRef.current)
+      : undefined;
+    const target = remembered ?? localProjects[0];
+    if (target) {
+      void onSelectProject(target.id);
+    } else if (onClearProject) {
+      void onClearProject();
+    }
+  };
   return (
     <div className={styles.contextBar} data-testid="new-chat-context">
       <div className={styles.contextCapsule}>
-        {picker}
+        <EnvironmentPicker
+          value={envValue}
+          projects={projects}
+          disabled={disabled}
+          up
+          className={styles.contextItem}
+          onSelectLocal={handleSelectLocal}
+          onSelectSshHost={(_, target) => void onSelectProject(target.id)}
+          onCreatedProject={(p) => void onSelectProject(p.id)}
+        />
+        <span className={styles.contextSep} aria-hidden="true" />
+        <ProjectPicker
+          value={projectId}
+          disabled={disabled}
+          onChange={onSelectProject}
+          onClear={onClearProject ? () => void onClearProject() : undefined}
+          emptyLabel={projectEmptyLabel}
+          size="sm"
+          variant="ghost"
+          chevron
+          envScope={envScope}
+          up
+          className={styles.contextItem}
+          testId={projectTestId}
+        />
         {folders.length > 0 && (
           <ContextBranches key={JSON.stringify([projectId, folders])} folders={folders} />
         )}
@@ -227,6 +312,7 @@ function ContextBranches({ folders }: { folders: string[] }) {
         branch={first.branch}
         repositories={rows.length > 1 ? rows : undefined}
         size="sm"
+        chevron
         up
         className={styles.contextItem}
         testId="new-chat-branch"
@@ -245,30 +331,21 @@ const NomiContextBar: React.FC = () => {
     <ContextBar
       cwd=""
       projectId={ws.projectId}
-      picker={
-        <ProjectPicker
-          value={ws.projectId}
-          disabled={lockedByManaged}
-          onChange={(pid) => {
-            if (lockedByManaged) return;
-            ws.set(pid);
-            if (nomiCount === 0 && !managed?.view?.managed && !managed?.pendingProjectBackend) {
-              const store = ipc?.conversationStore?.() as ConversationStore | undefined;
-              const targetId = ws.conversationId ?? ipc?.currentConversationId?.();
-              void applyManagedDefaultToConversation(targetId, store).then((applied) => {
-                if (applied) void managed?.refresh();
-              });
-            }
-          }}
-          onClear={lockedByManaged ? undefined : ws.clear}
-          emptyLabel={t('ui.cli-monitor.no-project')}
-          size="sm"
-          variant="ghost"
-          up
-          className={styles.contextItem}
-          testId="nomi-project"
-        />
-      }
+      disabled={lockedByManaged}
+      onSelectProject={(pid) => {
+        if (lockedByManaged) return;
+        ws.set(pid);
+        if (nomiCount === 0 && !managed?.view?.managed && !managed?.pendingProjectBackend) {
+          const store = ipc?.conversationStore?.() as ConversationStore | undefined;
+          const targetId = ws.conversationId ?? ipc?.currentConversationId?.();
+          void applyManagedDefaultToConversation(targetId, store).then((applied) => {
+            if (applied) void managed?.refresh();
+          });
+        }
+      }}
+      onClearProject={lockedByManaged ? undefined : ws.clear}
+      projectEmptyLabel={t('ui.cli-monitor.no-project')}
+      projectTestId="nomi-project"
     />
   );
 };
@@ -287,18 +364,9 @@ const NewChatContextImpl: React.FC = () => {
     <ContextBar
       cwd={cwd}
       projectId={projectId}
-      picker={
-        <ProjectPicker
-          value={projectId}
-          onChange={changeProject}
-          onClear={clearProject}
-          size="sm"
-          variant="ghost"
-          up
-          className={styles.contextItem}
-          testId="cli-project"
-        />
-      }
+      onSelectProject={changeProject}
+      onClearProject={clearProject}
+      projectTestId="cli-project"
     />
   );
 };

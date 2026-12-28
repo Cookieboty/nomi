@@ -6,6 +6,7 @@
 import { Icon, t, usePresence } from '@nomi-ai/ui';
 import {
   IconCheck as Check,
+  IconChevronDown as ChevronDown,
   IconChevronLeft,
   IconGitBranch as GitBranch,
   IconPlus as Plus,
@@ -47,6 +48,8 @@ export const BranchPicker: React.FC<{
   /** 正在跑（助手可能在改仓库）：不让切 */
   disabled?: boolean;
   size?: 'sm' | 'ms';
+  /** 按钮尾部显示下拉箭头（用于三栏胶囊栏） */
+  chevron?: boolean;
   className?: string;
   testId?: string;
   /** 切换成功后（例如右栏据此重读改动） */
@@ -58,6 +61,7 @@ export const BranchPicker: React.FC<{
   up = false,
   disabled,
   size = 'ms',
+  chevron = false,
   className,
   testId = 'branch-picker',
   onSwitched,
@@ -181,6 +185,7 @@ export const BranchPicker: React.FC<{
         <Icon icon={GitBranch} size={14} />
         <span className={styles.name}>{label}</span>
         {suffix && <span className={styles.more}>{suffix}</span>}
+        {chevron && <Icon icon={ChevronDown} size={12} className={styles.chevron} />}
       </button>
       {menuP.value &&
         createPortal(
