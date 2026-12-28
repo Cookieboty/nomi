@@ -120,7 +120,7 @@ func (s *Service) resultFromTask(rec *tasks.Record) *util.Obj {
 	case tasks.StatusFailed, tasks.StatusExpired:
 		status = "error"
 	}
-	changed, images := []string{}, []string{}
+	changed, images, videos := []string{}, []string{}, []string{}
 	worktree, inGit := "", false
 	res0TabID, landedCwd, hasLandedCwd := "", "", false
 	if attempt != nil {
@@ -131,6 +131,8 @@ func (s *Service) resultFromTask(rec *tasks.Record) *util.Obj {
 					changed = append(changed, a.Ref)
 				case tasks.ArtifactImage:
 					images = append(images, a.Ref)
+				case tasks.ArtifactVideo:
+					videos = append(videos, a.Ref)
 				}
 			}
 		}
@@ -243,6 +245,10 @@ func (s *Service) resultFromTask(rec *tasks.Record) *util.Obj {
 	// 后台 Nomi 生成的图片（chat-asset:// 地址）：回到来源对话里显示，Nomi 下一轮也能引用
 	if len(images) > 0 {
 		res.Set("images", toAnyList(head(images, 20)))
+	}
+	// 后台 Nomi 生成的视频（chat-asset://videos/ 地址）：与图片分开带回，不当成图片
+	if len(videos) > 0 {
+		res.Set("videos", toAnyList(head(videos, 20)))
 	}
 	res.Set("filesVerified", false)
 	res.Set("approvals", approvalsZero())

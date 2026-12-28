@@ -35,12 +35,14 @@ import {
 } from '@nomi-ai/ui';
 import {
   IconChevronDown as ChevronDown,
+  IconChevronRight as ChevronRight,
   IconChevronUp as ChevronUp,
   IconDownload as Download,
   IconPhoto as Image,
   IconPalette as Palette,
   IconPencil as Pencil,
   IconPlus as Plus,
+  IconSparkles as Sparkles,
   IconTrash as Trash2,
   IconUpload as Upload,
 } from '@tabler/icons-react';
@@ -59,6 +61,7 @@ import {
   deleteCustomTheme,
   exportThemePack,
   listCustomThemes,
+  saveCustomTheme,
   themeErrorText,
 } from '../../services/customThemes';
 import { getWorkbenchState, subscribeWorkbench } from '../../services/workbench';
@@ -100,9 +103,6 @@ export function orderThemes(pref: ThemePref, customs: CustomThemeDef[] = []): Th
 const resolvedBaseLabel = (resolved: ThemeState['resolved']): string => {
   if (resolved === 'alabaster') return tr('ui.mascot-theme.theme-alabaster');
   if (resolved === 'obsidian') return tr('ui.mascot-theme.theme-obsidian');
-  if (resolved === 'charcoal') return tr('ui.mascot-theme.theme-charcoal');
-  if (resolved === 'crystal') return tr('ui.mascot-theme.theme-crystal');
-  if (resolved === 'sunset') return tr('ui.mascot-theme.sunset-orange-default');
   if (resolved === 'light') return tr('ui.mascot-theme.theme-light');
   return tr('ui.mascot-theme.theme-dark');
 };
@@ -177,10 +177,14 @@ const SYSTEM = THEMES.find((x) => x.id === 'system')!;
 type Notice = { text: string; error: boolean; testId?: string } | null;
 
 export interface ThemeSettingsProps {
-  onOpenStudio?: (tab?: 'layout' | 'backgrounds') => void;
+  onOpenBackgrounds?: () => void;
+  onOpenThemeMarket?: () => void;
 }
 
-export const ThemeSettings: React.FC<ThemeSettingsProps> = ({ onOpenStudio }) => {
+export const ThemeSettings: React.FC<ThemeSettingsProps> = ({
+  onOpenBackgrounds,
+  onOpenThemeMarket,
+}) => {
   const cur = useThemeState();
   const lang = getLocale();
   const wb = useSyncExternalStore(subscribeWorkbench, getWorkbenchState);
@@ -269,6 +273,32 @@ export const ThemeSettings: React.FC<ThemeSettingsProps> = ({ onOpenStudio }) =>
     }, fail('ui.chat-settings.theme-delete-failed'));
   };
 
+  const onFork = async (def: CustomThemeDef) => {
+    setNotice(null);
+    try {
+      const baseName = customThemeName(def, lang);
+      const copy = await saveCustomTheme({
+        name: {
+          zh: `${def.name.zh || baseName}（副本）`,
+          en: `${def.name.en || baseName} (Copy)`,
+        },
+        author: def.author,
+        base: def.base,
+        seeds: def.seeds,
+        ...(def.tokens ? { tokens: def.tokens } : {}),
+        ...(def.variants ? { variants: def.variants } : {}),
+      });
+      reload();
+      await setTheme(customThemePref(copy.id));
+      setNotice({
+        text: tr('ui.chat-settings.theme-forked', customThemeName(copy, lang)),
+        error: false,
+      });
+    } catch (e) {
+      fail('ui.chat-settings.theme-fork-failed')(e);
+    }
+  };
+
   return (
     <div className={styles.themeBlock} data-testid="theme-settings" id="settings-theme">
       <SettingRow title={tr('ui.chat-settings.theme')} description={description}>
@@ -282,13 +312,18 @@ export const ThemeSettings: React.FC<ThemeSettingsProps> = ({ onOpenStudio }) =>
             />
             {tr(SYSTEM.name)}
           </label>
-          <Button size="sm" onClick={() => setEditor({ initial: null })} data-testid="theme-new">
+          <Button
+            size="sm"
+            variant="secondary"
+            onClick={() => setEditor({ initial: null })}
+            data-testid="theme-new"
+          >
             <Icon icon={Plus} size={14} />
             {tr('ui.chat-settings.new-theme')}
           </Button>
           <Button
             size="sm"
-            variant="ghost"
+            variant="secondary"
             onClick={() => setImporting(true)}
             data-testid="theme-import"
           >
@@ -298,87 +333,141 @@ export const ThemeSettings: React.FC<ThemeSettingsProps> = ({ onOpenStudio }) =>
         </div>
       </SettingRow>
 
-      <div className={styles.themesWell}>
-        <div
-          className={styles.themes}
-          role="radiogroup"
-          aria-label={tr('ui.chat-settings.theme')}
-          id="settings-theme-options"
-        >
-          {shown.map((item) => (
-            <ThemeCard
-              key={item.id}
-              item={item}
-              on={cur.pref === item.id}
-              background={background}
-              lang={lang}
-              onPick={() => pick(item)}
-            />
-          ))}
-        </div>
-        {hiddenCount > 0 && (
+      <div
+        className={styles.themeGallery}
+        role="radiogroup"
+        aria-label={tr('ui.chat-settings.theme')}
+        id="settings-theme-options"
+      >
+        {shown.map((item) => (
+          <ThemeCard
+            key={item.id}
+            item={item}
+            on={cur.pref === item.id}
+            background={background}
+            lang={lang}
+            onPick={() => pick(item)}
+          />
+        ))}
+        {onOpenThemeMarket && (
           <button
             type="button"
-            className={styles.themeMore}
-            aria-expanded={expanded}
-            aria-controls="settings-theme-options"
-            onClick={() => setExpanded((v) => !v)}
-            data-testid="theme-more"
+            className={styles.themeMarketTile}
+            onClick={onOpenThemeMarket}
+            data-testid="theme-open-market"
           >
-            {expanded
-              ? tr('ui.knowledge-local.collapse')
-              : tr('ui.chat-settings.more-themes', String(hiddenCount))}
-            <Icon icon={expanded ? ChevronUp : ChevronDown} size={14} />
+            <span className={styles.themeMarketIcon} aria-hidden="true">
+              <Icon icon={Sparkles} size={16} />
+            </span>
+            <span className={styles.themeMarketText}>
+              <span className={styles.themeMarketTitle}>
+                {tr('ui.chat-settings.theme-open-market')}
+              </span>
+              <span className={styles.themeMarketDesc}>
+                {tr('ui.workbench.theme-open-market-desc')}
+              </span>
+            </span>
+            <Icon icon={ChevronRight} size={14} className={styles.themeMarketChevron} />
           </button>
         )}
       </div>
+      {hiddenCount > 0 && (
+        <button
+          type="button"
+          className={styles.themeMore}
+          aria-expanded={expanded}
+          aria-controls="settings-theme-options"
+          onClick={() => setExpanded((v) => !v)}
+          data-testid="theme-more"
+        >
+          {expanded
+            ? tr('ui.knowledge-local.collapse')
+            : tr('ui.chat-settings.more-themes', String(hiddenCount))}
+          <Icon icon={expanded ? ChevronUp : ChevronDown} size={14} />
+        </button>
+      )}
 
       {active && (
-        <SettingRow
-          title={customThemeName(active, lang)}
-          description={tr('ui.chat-settings.theme-custom-actions-desc')}
-          data-testid="custom-theme-actions"
-        >
-          <div className={styles.themeHeaderActions}>
-            <Button
-              size="sm"
-              onClick={() => setEditor({ initial: active })}
-              data-testid="theme-edit"
-            >
-              <Icon icon={Pencil} size={14} />
-              {tr('ui.foundation.edit')}
-            </Button>
-            <Button
-              size="sm"
-              variant="ghost"
-              onClick={() => onExport(active)}
-              data-testid="theme-export"
-            >
-              <Icon icon={Download} size={14} />
-              {tr('ui.chat-settings.export-theme-pack')}
-            </Button>
-            <Button
-              size="sm"
-              variant="ghost"
-              onClick={() => void onDelete(active)}
-              data-testid="theme-delete"
-            >
-              <Icon icon={Trash2} size={14} />
-              {tr('ui.foundation.delete')}
-            </Button>
-          </div>
-        </SettingRow>
+        <div className={styles.themeActiveToolbar} data-testid="custom-theme-actions">
+          <SettingRow
+            title={customThemeName(active, lang)}
+            description={
+              active.pluginId
+                ? tr('ui.chat-settings.theme-plugin-readonly-desc', active.pluginId)
+                : tr('ui.chat-settings.theme-custom-actions-desc')
+            }
+          >
+            <div className={styles.themeHeaderActions}>
+              {active.pluginId ? (
+                <>
+                  <Button
+                    size="sm"
+                    variant="secondary"
+                    onClick={() => void onFork(active)}
+                    data-testid="theme-fork"
+                  >
+                    {tr('ui.chat-settings.theme-fork')}
+                  </Button>
+                  {onOpenThemeMarket && (
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      onClick={onOpenThemeMarket}
+                      data-testid="theme-manage-plugin"
+                    >
+                      {tr('ui.chat-settings.theme-manage-plugin')}
+                    </Button>
+                  )}
+                </>
+              ) : (
+                <>
+                  <Button
+                    size="sm"
+                    variant="secondary"
+                    onClick={() => setEditor({ initial: active })}
+                    data-testid="theme-edit"
+                  >
+                    <Icon icon={Pencil} size={14} />
+                    {tr('ui.foundation.edit')}
+                  </Button>
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    onClick={() => onExport(active)}
+                    data-testid="theme-export"
+                  >
+                    <Icon icon={Download} size={14} />
+                    {tr('ui.chat-settings.export-theme-pack')}
+                  </Button>
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    onClick={() => void onDelete(active)}
+                    data-testid="theme-delete"
+                  >
+                    <Icon icon={Trash2} size={14} />
+                    {tr('ui.foundation.delete')}
+                  </Button>
+                </>
+              )}
+            </div>
+          </SettingRow>
+        </div>
       )}
-      {cur.pref === 'image' && <ChatBackgroundSettings />}
+      {cur.pref === 'image' && (
+        <div className={styles.imageThemePanel}>
+          <ChatBackgroundSettings />
+        </div>
+      )}
 
       {!wb.safeMode && wb.background.enabled && wb.background.layers.some((l) => l.enabled) && (
         <Notice tone="info" data-testid="theme-workbench-bg-takeover">
           <span>{tr('ui.workbench.theme-bg-takeover-notice')}</span>
-          {onOpenStudio && (
+          {onOpenBackgrounds && (
             <Button
               size="sm"
               variant="secondary"
-              onClick={() => onOpenStudio('backgrounds')}
+              onClick={onOpenBackgrounds}
               data-testid="theme-goto-workbench-bg"
             >
               {tr('ui.workbench.goto-backgrounds')}
@@ -432,22 +521,6 @@ export const ThemeSettings: React.FC<ThemeSettingsProps> = ({ onOpenStudio }) =>
         </div>
       </SettingRow>
 
-      {onOpenStudio && (
-        <SettingRow
-          title={tr('ui.chat-settings.workbench-studio')}
-          description={tr('ui.chat-settings.workbench-studio-intro')}
-        >
-          <Button
-            size="sm"
-            variant="secondary"
-            onClick={() => onOpenStudio('layout')}
-            data-testid="theme-goto-workbench-studio"
-          >
-            {tr('ui.workbench.goto-workbench-studio')}
-          </Button>
-        </SettingRow>
-      )}
-
       {notice && (
         <div
           className={notice.error ? styles.warn : styles.themeNotice}
@@ -479,7 +552,7 @@ export const ThemeSettings: React.FC<ThemeSettingsProps> = ({ onOpenStudio }) =>
   );
 };
 
-/** 一张主题色卡：内置主题按 swatch 画；自定义主题按种子画，跟随系统的左右各一套，带图的显示背景图 */
+/** 一张展示型主题画廊卡：内置主题按 swatch 画；自定义主题按种子画，跟随系统的左右各一套，带图的显示背景图 */
 const ThemeCard: React.FC<{
   item: ThemeItem;
   on: boolean;
@@ -489,33 +562,52 @@ const ThemeCard: React.FC<{
 }> = ({ item, on, background, lang, onPick }) => {
   let swatch: [string, string, string, string];
   let label: string;
+  let subtitle: string;
   let title: string;
+  let badge: string;
   let previewImage = 'none';
   let split: string | null = null;
   const isImage = item.kind === 'builtin' && item.id === 'image';
   if (item.kind === 'builtin') {
     swatch = item.info.swatch;
     label = tr(item.info.name);
-    title = tr(item.info.desc);
+    subtitle = tr(item.info.desc);
+    title = subtitle;
+    if (isImage) badge = tr('ui.workbench.theme-tag-wallpaper');
+    else if (item.id === 'obsidian' || item.id === 'dark') {
+      badge = tr('ui.mascot-theme.theme-dark');
+    } else {
+      badge = tr('ui.mascot-theme.theme-light');
+    }
   } else {
     const { def } = item;
     swatch = customThemeSwatch(def);
     label = customThemeName(def, lang);
-    title = `${label} · ${customThemeDesc(def)}`;
+    subtitle = customThemeDesc(def);
+    title = `${label} · ${subtitle}`;
+    badge = isAdaptiveTheme(def)
+      ? tr('ui.workbench.theme-tag-dual')
+      : def.background
+        ? tr('ui.workbench.theme-tag-wallpaper')
+        : tr('ui.providers-schedule.custom');
     if (def.background) previewImage = cssUrl(def.background.image);
     else if (isAdaptiveTheme(def)) split = customThemeSwatch(def, otherBase(def.base))[0];
   }
 
   return (
     <ThemeChoice
+      variant="tile"
       label={label}
+      badge={badge}
+      swatchDots={swatch}
       selected={on}
       description={title}
       testId={item.kind === 'custom' ? `theme-custom-${item.def.id}` : `theme-${item.id}`}
       onPick={onPick}
-      labelIcon={item.kind === 'custom' ? <Icon icon={Palette} size={12} /> : undefined}
+      labelIcon={item.kind === 'custom' ? <Icon icon={Palette} size={13} /> : undefined}
       preview={
         <ThemeMiniature
+          size="tile"
           swatch={swatch}
           split={split}
           style={{

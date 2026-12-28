@@ -20,9 +20,15 @@ func (s *Service) NewPluginConsumer(pluginSvc pluginport.RegistryPort) pluginpor
 				return nil
 			}
 			botAssets := pluginSvc.ActiveBotAssets()
-			templates := make([]BotTemplate, 0, len(botAssets))
+			wfAssets := pluginSvc.ActiveWorkflowAssets()
+			templates := make([]BotTemplate, 0, len(botAssets)+len(wfAssets))
 			for _, asset := range botAssets {
 				if tpl, ok := ParsePluginBotTemplate(asset.PluginID, asset.Entry, asset.RawData); ok {
+					templates = append(templates, tpl)
+				}
+			}
+			for _, asset := range wfAssets {
+				if tpl, ok := ParseWorkflowTemplate(asset.PluginID, asset.Entry, asset.RawData); ok {
 					templates = append(templates, tpl)
 				}
 			}

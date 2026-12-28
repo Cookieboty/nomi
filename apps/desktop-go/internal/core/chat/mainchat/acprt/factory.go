@@ -42,6 +42,7 @@ type Config struct {
 	OnQuestion                            func(id string, params *util.Obj, reply func(body *util.Obj, cancel bool))
 	OnQuestionsCleared                    func()
 	OnModelCatalog                        func(backend, source string, catalog *util.Obj)
+	ImageStore                            *cli.MessageImageStore
 }
 
 // PermissionModes 返回指定 ACP 底座支持的产品侧权限模式列表。

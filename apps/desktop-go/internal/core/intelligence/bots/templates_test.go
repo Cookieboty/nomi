@@ -14,8 +14,8 @@ func TestTemplatesAndNLCompile(t *testing.T) {
 	_ = svc.Start(context.Background())
 
 	tpls := svc.ListTemplates()
-	if len(tpls) != 3 {
-		t.Fatalf("expected 3 builtin templates, got %d", len(tpls))
+	if len(tpls) != 7 {
+		t.Fatalf("expected 7 builtin templates, got %d", len(tpls))
 	}
 	for _, tpl := range tpls {
 		for _, bt := range tpl.Bots {
@@ -85,8 +85,8 @@ func TestTemplatesAndNLCompile(t *testing.T) {
 			},
 		},
 	})
-	if len(svc.ListTemplates()) != 4 {
-		t.Fatalf("expected 4 templates with plugin template")
+	if len(svc.ListTemplates()) != 8 {
+		t.Fatalf("expected 8 templates with plugin template")
 	}
 
 	// NL-to-DAG heuristic fallback

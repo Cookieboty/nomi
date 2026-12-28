@@ -21,7 +21,7 @@ vi.mock('@nomi-ai/contributor-cards/render', async () => {
 });
 
 const edition: CardEdition = {
-  repo: 'Cookieboty/nomi-ai',
+  repo: 'nomi-agents/nomi',
   editionYear: 2026,
   generatedAt: '2026-12-05T00:00:00.000Z',
   permissions: 'resolved',

@@ -168,6 +168,18 @@ func parseYAMLScalar(v string) any {
 		if json.Unmarshal([]byte(v), &parsed) == nil {
 			return parsed
 		}
+		if strings.HasPrefix(v, "[") && strings.HasSuffix(v, "]") {
+			inner := strings.TrimSpace(v[1 : len(v)-1])
+			if inner == "" {
+				return []any{}
+			}
+			parts := strings.Split(inner, ",")
+			out := make([]any, 0, len(parts))
+			for _, p := range parts {
+				out = append(out, parseYAMLScalar(p))
+			}
+			return out
+		}
 	}
 	if len(v) >= 2 && ((v[0] == '"' && v[len(v)-1] == '"') || (v[0] == '\'' && v[len(v)-1] == '\'')) {
 		return v[1 : len(v)-1]

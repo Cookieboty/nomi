@@ -424,7 +424,7 @@ describe('GitHub fetch', () => {
   it('runCli exits non-zero and preserves existing edition.json on partial page or missing cursor', async () => {
     const dir = mkdtempSync(join(tmpdir(), 'nomi-cards-cli-'));
     const snapshot = join(dir, 'edition.json');
-    const original = '{"repo":"Cookieboty/nomi-ai","cards":[{"login":"keep"}]}\n';
+    const original = '{"repo":"nomi-agents/nomi","cards":[{"login":"keep"}]}\n';
     writeFileSync(snapshot, original);
     try {
       const fetchImpl = (async (_url: unknown, init?: RequestInit) => {

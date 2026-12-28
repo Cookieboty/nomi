@@ -24,6 +24,8 @@ func TestIsNonChatModel(t *testing.T) {
 		"omni-moderation-latest",
 		"hailuo-02",
 		"jimeng-3.0",
+		"gemini-nano-banana-3",
+		"google/gemini-nano-banana-2.1",
 	}
 	for _, id := range nonChatCases {
 		if !IsNonChatModel(id) {

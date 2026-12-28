@@ -9,16 +9,16 @@ html[data-chat-bg='workbench'] .ai-chat-app::before {
   display: none;
 }
 
-html[data-nomi-workbench='custom']:not([data-nomi-safe-mode='true'])
+html[data-nomi-workbench='custom'][data-nomi-glass-blur='true']:not([data-nomi-safe-mode='true'])
   [data-nomi-part='workspace-card'] {
   backdrop-filter: blur(var(--wb-glass-blur, 0px));
   -webkit-backdrop-filter: blur(var(--wb-glass-blur, 0px));
 }
 
-/* 表面不透明度：与半透明背景及毛玻璃配合 */
+/* 表面不透明度：仅在无全局背景图/动态背景时作用于真实卡片内层，避免给外层透明容器再铺一层底色 */
 html[data-nomi-workbench='custom'][data-nomi-surface-translucent='true']:not(
     [data-nomi-safe-mode='true']
-  )
+  ):not([data-chat-bg])
   [data-nomi-part='workspace-card'] {
   background: color-mix(
     in srgb,
@@ -29,27 +29,73 @@ html[data-nomi-workbench='custom'][data-nomi-surface-translucent='true']:not(
 
 html[data-nomi-workbench='custom'][data-nomi-surface-translucent='true']:not(
     [data-nomi-safe-mode='true']
-  )
-  [data-nomi-part='sidebar'],
-html[data-nomi-workbench='custom'][data-nomi-surface-translucent='true']:not(
-    [data-nomi-safe-mode='true']
-  )
-  [data-nomi-part='composer'] {
+  ):not([data-chat-bg])
+  [data-nomi-part='sidebar']
+  [data-testid='sidebar-panel']:not([data-floating]) {
   background-color: color-mix(
     in srgb,
-    var(--cd-panel-surface) calc(var(--wb-surface-opacity, 1) * 100%),
+    var(--cd-sidebar-panel-bg) calc(var(--wb-surface-opacity, 1) * 100%),
     transparent
   );
 }
 
-/* 圆角缩放 */
-html[data-nomi-workbench='custom'][data-nomi-radius-custom='true']:not([data-nomi-safe-mode='true'])
+html[data-nomi-workbench='custom'][data-nomi-surface-translucent='true']:not(
+    [data-nomi-safe-mode='true']
+  ):not([data-chat-bg])
+  [data-nomi-part='composer-box'] {
+  background-color: color-mix(
+    in srgb,
+    var(--cd-chat-input-bg) calc(var(--wb-surface-opacity, 1) * 100%),
+    transparent
+  );
+}
+
+/* 圆角缩放：保持展开态侧栏与对话卡片拼接边零圆角，图片/动态背景主题下保持直角贴边 */
+html[data-nomi-workbench='custom'][data-nomi-radius-custom='true']:not(
+    [data-nomi-safe-mode='true']
+  ):not([data-chat-bg])
   [data-nomi-part='workspace-card'] {
-  border-radius: calc(var(--cd-radius-xl) * var(--wb-radius-scale, 1));
+  border-radius: calc(var(--cd-radius-xl) * var(--wb-radius-scale, 1))
+    calc(var(--cd-radius-xl) * var(--wb-radius-scale, 1))
+    calc(var(--cd-radius-xl) * var(--wb-radius-scale, 1)) 0;
+}
+
+html[data-nomi-workbench='custom'][data-nomi-radius-custom='true']:not(
+    [data-nomi-safe-mode='true']
+  ):not([data-chat-bg])
+  [data-panel='open']
+  + [data-nomi-part='workspace-card'] {
+  border-top-left-radius: 0;
+  border-bottom-left-radius: 0;
+}
+
+html[data-nomi-workbench='custom'][data-nomi-radius-custom='true'][data-nomi-sidebar-pos='right']:not(
+    [data-nomi-safe-mode='true']
+  ):not([data-chat-bg])
+  [data-panel='open']
+  + [data-nomi-part='workspace-card'] {
+  border-radius: calc(var(--cd-radius-xl) * var(--wb-radius-scale, 1)) 0 0
+    calc(var(--cd-radius-xl) * var(--wb-radius-scale, 1));
+}
+
+html[data-nomi-workbench='custom'][data-nomi-radius-custom='true']:not(
+    [data-nomi-safe-mode='true']
+  ):not([data-chat-bg])
+  [data-nomi-part='sidebar']
+  [data-testid='sidebar-panel']:not([data-floating]) {
+  border-radius: calc(var(--cd-radius-xl) * var(--wb-radius-scale, 1)) 0 0 0;
+}
+
+html[data-nomi-workbench='custom'][data-nomi-radius-custom='true'][data-nomi-sidebar-pos='right']:not(
+    [data-nomi-safe-mode='true']
+  ):not([data-chat-bg])
+  [data-nomi-part='sidebar']
+  [data-testid='sidebar-panel']:not([data-floating]) {
+  border-radius: 0 calc(var(--cd-radius-xl) * var(--wb-radius-scale, 1)) 0 0;
 }
 
 html[data-nomi-workbench='custom'][data-nomi-radius-custom='true']:not([data-nomi-safe-mode='true'])
-  [data-nomi-part='composer'],
+  [data-nomi-part='composer-box'],
 html[data-nomi-workbench='custom'][data-nomi-radius-custom='true']:not([data-nomi-safe-mode='true'])
   [data-nomi-part='user-bubble'] {
   border-radius: calc(var(--cd-radius-lg) * var(--wb-radius-scale, 1));
@@ -150,6 +196,10 @@ html[data-nomi-composer-pos='floating']:not([data-nomi-safe-mode='true'])
   margin: 0 auto var(--cd-space-3);
   max-width: min(780px, 92%);
   width: 100%;
+}
+
+html[data-nomi-composer-pos='floating']:not([data-nomi-safe-mode='true'])
+  [data-nomi-part='composer-box'] {
   border-radius: var(--cd-radius-xl);
   box-shadow: var(--cd-shadow-lg);
 }

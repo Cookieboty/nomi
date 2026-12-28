@@ -76,11 +76,7 @@ describe('全局背景层', () => {
       'background: var(--cd-panel-surface-sunken)',
     );
     expect(ruleBody(board, '.card')).toContain('background: var(--cd-panel-surface-raised)');
-    const assets = read('src/components/AssetLibrary/index.module.css');
-    expect(ruleBody(assets, ':global(html[data-chat-bg]) .page')).toContain('--cd-panel-bg');
-    expect(ruleBody(assets, '.frame')).toContain('--cd-panel-surface-sunken');
-    expect(ruleBody(assets, '.frame')).toContain('--cd-panel-border');
-    for (const css of [delegate, tasks, board, assets]) {
+    for (const css of [delegate, tasks, board]) {
       expect(css).not.toContain('backdrop-filter');
       expect(css).not.toMatch(
         /background(?:-color)?:\s*var\(--cd-color-(?:surface(?:-raised|-sunken)?|bg(?:-subtle)?)\)/,
@@ -700,5 +696,23 @@ describe('workspace-card 与侧栏圆角及非全屏左右留白', () => {
     expect(
       ruleBody(sidebarCss, ':global(html[data-chat-bg]) .panel:not(.panelFloating)'),
     ).toContain('margin-left: 0');
+  });
+
+  it('WorkbenchRuntime 不给外层 sidebar 直接铺底，并保持圆角缩放下拼接边为零与自定义主题玻璃层级', () => {
+    const wbCss = squash(read('src/components/WorkbenchRuntime/WorkbenchRuntime.css'));
+    expect(wbCss).not.toMatch(
+      /\[data-nomi-part='sidebar'\](?!\s*\[data-testid='sidebar-panel'\])[^{]*\{[^}]*background(?:-color)?:/,
+    );
+    expect(wbCss).toContain(
+      "[data-nomi-radius-custom='true']:not( [data-nomi-safe-mode='true'] ):not([data-chat-bg]) [data-panel='open'] + [data-nomi-part='workspace-card'] { border-top-left-radius: 0; border-bottom-left-radius: 0; }",
+    );
+    expect(wbCss).toContain("[data-nomi-glass-blur='true']");
+
+    expect(
+      ruleBody(tokens, "[data-theme='light'][data-theme-custom]:not([data-chat-bg])"),
+    ).toContain('--cd-workspace-bg: var(--cd-color-surface)');
+    expect(ruleBody(tokens, 'html[data-chat-bg][data-theme-custom]')).toContain(
+      '--cd-color-surface: color-mix(in srgb, var(--cd-glass-base) 45%, transparent)',
+    );
   });
 });

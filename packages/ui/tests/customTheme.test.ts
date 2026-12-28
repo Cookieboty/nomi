@@ -276,4 +276,33 @@ describe('theme.ts with custom themes', () => {
     previewCustomTheme(null);
     expect(document.documentElement.getAttribute('data-theme')).toBe('light');
   });
+
+  it('preserves plugin metadata and allows safe plugin:// theme backgrounds', () => {
+    const parsed = parseCustomTheme({
+      ...def(),
+      pluginId: 'com.nomi.theme.aurora-glass',
+      entry: 'themes/theme.json',
+      previewUrl: 'plugin://com.nomi.theme.aurora-glass/preview.webp',
+      background: {
+        image: 'plugin://com.nomi.theme.aurora-glass/backgrounds/wall.webp',
+        blur: 8,
+        opacity: 0.6,
+      },
+    });
+    expect(parsed?.pluginId).toBe('com.nomi.theme.aurora-glass');
+    expect(parsed?.entry).toBe('themes/theme.json');
+    expect(parsed?.previewUrl).toBe('plugin://com.nomi.theme.aurora-glass/preview.webp');
+    expect(parsed?.background?.image).toBe(
+      'plugin://com.nomi.theme.aurora-glass/backgrounds/wall.webp',
+    );
+    const unsafe = parseCustomTheme({
+      ...def(),
+      background: {
+        image: 'plugin://com.nomi.theme.aurora-glass/../secret.png',
+        blur: 0,
+        opacity: 0.5,
+      },
+    });
+    expect(unsafe?.background).toBeUndefined();
+  });
 });

@@ -1,5 +1,12 @@
 # @nomi-ai/voice
 
+## 0.2.36
+
+### Patch Changes
+
+- Updated dependencies [fdc55de]
+  - @nomi-ai/ui@0.3.16
+
 ## 0.2.35
 
 ### Patch Changes

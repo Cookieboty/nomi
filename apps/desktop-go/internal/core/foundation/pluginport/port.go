@@ -45,26 +45,43 @@ type StudioContrib struct {
 }
 
 type CommandContrib struct {
-	ID       string            `json:"id"`
-	Title    map[string]string `json:"title"`
-	Category string            `json:"category,omitempty"`
+	ID           string            `json:"id"`
+	Title        map[string]string `json:"title"`
+	Description  map[string]string `json:"description,omitempty"`
+	Category     string            `json:"category,omitempty"`
+	ArgumentHint string            `json:"argumentHint,omitempty"`
+	Entry        string            `json:"entry,omitempty"`
+	Prompt       string            `json:"prompt,omitempty"`
+}
+
+type ToolContrib struct {
+	Name        string         `json:"name"`
+	Description string         `json:"description"`
+	Runtime     string         `json:"runtime"` // declarative-http | wasm
+	Entry       string         `json:"entry"`
+	ReadOnly    bool           `json:"readOnly,omitempty"`
+	InputSchema map[string]any `json:"inputSchema,omitempty"`
 }
 
 type Contributes struct {
-	Themes      []string         `json:"themes,omitempty"`
-	Styles      []string         `json:"styles,omitempty"`
-	Backgrounds []string         `json:"backgrounds,omitempty"`
-	Layouts     []string         `json:"layouts,omitempty"`
-	Characters  []string         `json:"characters,omitempty"`
-	Agents      []AgentContrib   `json:"agents,omitempty"`
-	Skills      []string         `json:"skills,omitempty"`
-	McpServers  []string         `json:"mcpServers,omitempty"`
-	Hooks       []HookContrib    `json:"hooks,omitempty"`
-	UISlots     []UISlotContrib  `json:"uiSlots,omitempty"`
-	Bots        []string         `json:"bots,omitempty"`
-	Connectors  []string         `json:"connectors,omitempty"`
-	Studios     []StudioContrib  `json:"studios,omitempty"`
-	Commands    []CommandContrib `json:"commands,omitempty"`
+	Themes          []string         `json:"themes,omitempty"`
+	Styles          []string         `json:"styles,omitempty"`
+	Backgrounds     []string         `json:"backgrounds,omitempty"`
+	Layouts         []string         `json:"layouts,omitempty"`
+	Characters      []string         `json:"characters,omitempty"`
+	Agents          []AgentContrib   `json:"agents,omitempty"`
+	Skills          []string         `json:"skills,omitempty"`
+	McpServers      []string         `json:"mcpServers,omitempty"`
+	Hooks           []HookContrib    `json:"hooks,omitempty"`
+	UISlots         []UISlotContrib  `json:"uiSlots,omitempty"`
+	Bots            []string         `json:"bots,omitempty"`
+	Workflows       []string         `json:"workflows,omitempty"`
+	Connectors      []string         `json:"connectors,omitempty"`
+	Studios         []StudioContrib  `json:"studios,omitempty"`
+	StudioTemplates []string         `json:"studioTemplates,omitempty"`
+	Providers       []string         `json:"providers,omitempty"`
+	Tools           []ToolContrib    `json:"tools,omitempty"`
+	Commands        []CommandContrib `json:"commands,omitempty"`
 }
 
 type Manifest struct {
@@ -123,9 +140,10 @@ type PluginHookAsset struct {
 }
 
 type PluginThemeAsset struct {
-	PluginID string `json:"pluginId"`
-	Entry    string `json:"entry"`
-	RawJSON  string `json:"rawJson"`
+	PluginID   string `json:"pluginId"`
+	Entry      string `json:"entry"`
+	RawJSON    string `json:"rawJson"`
+	PreviewURL string `json:"previewUrl,omitempty"`
 }
 
 type PluginBackgroundAsset struct {
@@ -156,9 +174,12 @@ type PluginMcpAsset struct {
 }
 
 type PluginCharacterAsset struct {
-	PluginID string `json:"pluginId"`
-	Entry    string `json:"entry"`
-	AbsPath  string `json:"absPath"`
+	PluginID   string `json:"pluginId"`
+	Entry      string `json:"entry"`
+	AbsPath    string `json:"absPath"`
+	PreviewURL string `json:"previewUrl,omitempty"`
+	Version    string `json:"version,omitempty"`
+	Author     string `json:"author,omitempty"`
 }
 
 type PluginBotAsset struct {
@@ -173,10 +194,50 @@ type PluginConnectorAsset struct {
 	RawJSON  string `json:"rawJson"`
 }
 
+type PluginStudioTemplateAsset struct {
+	PluginID string `json:"pluginId"`
+	Entry    string `json:"entry"`
+	RawJSON  string `json:"rawJson"`
+}
+
+type PluginCommandAsset struct {
+	PluginID     string            `json:"pluginId"`
+	ID           string            `json:"id"`
+	Title        map[string]string `json:"title"`
+	Description  map[string]string `json:"description,omitempty"`
+	Category     string            `json:"category,omitempty"`
+	ArgumentHint string            `json:"argumentHint,omitempty"`
+	Entry        string            `json:"entry,omitempty"`
+	AbsPath      string            `json:"absPath,omitempty"`
+	Body         string            `json:"body,omitempty"`
+}
+
+type PluginProviderAsset struct {
+	PluginID string `json:"pluginId"`
+	Entry    string `json:"entry"`
+	RawJSON  string `json:"rawJson"`
+	IconSVG  string `json:"iconSvg,omitempty"`
+}
+
+type PluginToolAsset struct {
+	PluginID           string         `json:"pluginId"`
+	Name               string         `json:"name"`
+	Description        string         `json:"description"`
+	Runtime            string         `json:"runtime"`
+	Entry              string         `json:"entry"`
+	AbsPath            string         `json:"absPath,omitempty"`
+	RawJSON            string         `json:"rawJson,omitempty"`
+	ReadOnly           bool           `json:"readOnly,omitempty"`
+	InputSchema        map[string]any `json:"inputSchema,omitempty"`
+	Settings           map[string]any `json:"settings,omitempty"`
+	GrantedPermissions []string       `json:"grantedPermissions,omitempty"`
+}
+
 type InstalledPlugin struct {
 	Builtin                    bool                `json:"builtin,omitempty"`
 	RuntimeRevision            string              `json:"runtimeRevision"`
 	MarketplaceSourceID        string              `json:"marketplaceSourceId,omitempty"`
+	InstallOrigin              string              `json:"installOrigin,omitempty"`
 	RequiresMarketplaceInstall bool                `json:"requiresMarketplaceInstall,omitempty"`
 	ID                         string              `json:"id"`
 	Manifest                   Manifest            `json:"manifest"`
@@ -314,6 +375,11 @@ type RegistryPort interface {
 	ActiveBotAssets() []PluginBotAsset
 	ActiveConnectorAssets() []PluginConnectorAsset
 	ActiveStudioAssets() []PluginStudioAsset
+	ActiveStudioTemplateAssets() []PluginStudioTemplateAsset
+	ActiveCommandAssets() []PluginCommandAsset
+	ActiveWorkflowAssets() []PluginBotAsset
+	ActiveProviderAssets() []PluginProviderAsset
+	ActiveToolAssets() []PluginToolAsset
 }
 
 func BuildPluginMap(list []InstalledPlugin) map[string]InstalledPlugin {

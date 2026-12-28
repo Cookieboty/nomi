@@ -117,7 +117,7 @@ func checkManifest(t *testing.T, path, dir string) manifest {
 		n, _ := io.Copy(h, f)
 		f.Close()
 		wantURLSuffix := "/releases/download/" + m.Tag + "/" + e.File
-		// 仓库改名后 CI 的 GITHUB_REPOSITORY 是 Cookieboty/nomi；本地脚本默认仍可能是 nomi-ai。
+		// 仓库迁移后 CI 的 GITHUB_REPOSITORY 是 nomi-agents/nomi；本地脚本默认仍可能是旧名。
 		if e.Sha256 != hex.EncodeToString(h.Sum(nil)) || e.Size != n ||
 			!strings.HasPrefix(e.URL, "https://github.com/") || !strings.HasSuffix(e.URL, wantURLSuffix) {
 			t.Fatalf("%s entry wrong: %+v", key, e)

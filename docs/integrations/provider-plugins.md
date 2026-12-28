@@ -1,10 +1,10 @@
 # 第三方供应商插件与赞助扩展位指南
 
-从 `2.6` 起，Nomi 借鉴 **Hermes Agent** 的 `plugin-catalog/` 设计，将非第一方的模型聚合与中转平台从应用内置预设迁出至通用的 **插件市场（Plugin Marketplace）**。Nomi 主仓库仅保留：
+从 `2.6` 起，Nomi 借鉴 **Hermes Agent** 的 `plugin-catalog/` 设计，将非第一方的模型聚合与中转平台从应用内置预设迁出至独立官方市场仓库 [`nomi-agents/nomi-plugins`](https://github.com/nomi-agents/nomi-plugins)。Nomi 主仓库仅保留：
 
 1. **官方厂商预设**（模型厂商第一方 API / 编程套餐，以及本机运行的 Ollama / LM Studio 等本地服务）；
 2. **付费赞助扩展位**（由 Nomi 团队审核、随版本维护并带有有效期与明确「赞助」标识）；
-3. **社区插件目录索引 `plugin-catalog/`**（锁定独立 GitHub 仓库与精确 40 位 Commit SHA）。
+3. **随包内嵌的首批种子索引 `seed_catalog.json`**（由 `nomi-agents/nomi-plugins` 构建生成，保障离线可用）。
 
 ## 插件包结构
 
@@ -73,20 +73,28 @@ my-provider-plugin/
 - **URL 与 `hosts`**：所有外网请求地址必须使用公网 `https://`（禁止私有 IP / 回环地址），`hosts` 不得劫持已由官方厂商占据的域名；`sessionHeader`（如有）必须以 `X-` 开头。
 - **`icon.svg`**：仅允许静态矢量 SVG，严格禁止 `<script>`、`<foreignObject>`、`<iframe>`、`on*` 事件属性及 `http(s):` / `data:` 外链。
 
-参考模板可在仓库 `examples/plugins/providers/` 目录查看。
+参考模板与官方首批插件位于独立仓库 [`nomi-agents/nomi-plugins`](https://github.com/nomi-agents/nomi-plugins) 的 `plugins/` 与 `templates/` 目录。
 
 ## 本地开发与自测
 
-1. 在本地目录准备好 `nomi-plugin.json`（及可选 `icon.svg`）；
-2. 运行校验器检查格式与安全性：
+1. 在本地克隆 [`nomi-agents/nomi-plugins`](https://github.com/nomi-agents/nomi-plugins)，运行零依赖脚手架生成插件目录（或自行准备 `nomi-plugin.json` 与可选 `icon.svg`）：
    ```bash
-   node scripts/plugins/check.mjs --dir /path/to/my-provider-plugin
+   npm run init -- my-relay --name "My Relay"
+   ```
+2. 运行校验器与单元测试检查格式与安全性：
+   ```bash
+   npm run validate && npm test
+   # 或校验独立本地目录：
+   node scripts/validate.mjs --dir /path/to/my-provider-plugin
    ```
 3. 打开应用：**设置 → 插件市场**（或 **添加第三方供应商 → 从插件市场添加…**），点击「加载本地插件」选中该目录，即可实时生成预设并写入网关协议路由，无需重新编译客户端。
 
 ## 提交插件 PR 到市场
 
-作者在**自己的独立 GitHub 仓库**维护插件源码，每次发版或更新后，向 Nomi 主仓库 `plugin-catalog/<id>.json` 提交 PR：
+作者可通过两种零冲突方式向 [`nomi-agents/nomi-plugins`](https://github.com/nomi-agents/nomi-plugins) 提交 PR（无需提交 `dist/` 或 `catalog.json`）：
+
+- **方式 A（推荐，直接提交源码）**：通过 `npm run init -- <id>` 在 `plugins/<id>/` 维护 `nomi-plugin.json` 与 `icon.svg`；
+- **方式 B（外部独立仓库指针）**：在自己仓库维护插件源码，在 `catalog/<id>.json` 提交指针：
 
 ```json
 {
@@ -110,9 +118,9 @@ my-provider-plugin/
 }
 ```
 
-- **必须锁定 40 位十六进制 Commit SHA**（禁止使用浮动分支名如 `main`），并提供每个文件的精确 `sha256`。
-- 可运行 `node scripts/plugins/check.mjs --dir /path/to/my-provider-plugin --repo your-org/your-plugin --commit <40-sha>` 一键校验并输出对应校验和。
-- 提交 PR 后，GitHub CI 会运行 `pnpm plugins:check` 自动拦截合规与安全问题；合入 `main` 后由 `plugins-publish` 工作流打包发布到 `plugins` 市场目录，客户端通过「刷新目录」即可获取并按 Commit SHA 与校验和验证安装。
+- **外部指针必须锁定 40 位十六进制 Commit SHA**（禁止使用浮动分支名如 `main`），并提供每个文件的精确 `sha256`。
+- 可运行 `node scripts/validate.mjs --dir /path/to/my-provider-plugin` 一键校验并生成 `catalog/<id>.json` 模板与校验和。
+- 提交 PR 后，GitHub CI 会自动运行 `validate.mjs` 与 `validate.test.mjs` 拦截合规与安全问题；合入 `main` 后由 `publish-catalog` 工作流自动构建并发布至 `catalog` Release，客户端通过「刷新目录」即可获取并按 SHA256 验证安装。
 
 ## 付费赞助扩展位
 

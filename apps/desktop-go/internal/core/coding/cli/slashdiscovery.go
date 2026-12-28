@@ -640,6 +640,7 @@ func slashCollect(backend, cwd, home string) *slashCollector {
 	c := newSlashCollector(cwd, home)
 	s := slashOf(backend)
 	if s == nil || s.Sources == nil {
+		c.addPluginEntries(backend)
 		return c
 	}
 	for _, src := range s.Sources(ProjectChain(cwd), home) {
@@ -658,6 +659,7 @@ func slashCollect(backend, cwd, home string) *slashCollector {
 			c.workflows(src.Path, src.Scope)
 		}
 	}
+	c.addPluginEntries(backend)
 	return c
 }
 
@@ -670,11 +672,12 @@ func DiscoverSlash(backend, cwd, home string) *util.Obj {
 		home, _ = os.UserHomeDir()
 	}
 	entries := []any{}
-	if !HasPublicLayout(backend) {
+	pluginEntries := currentPluginSlashEntries(backend)
+	if !HasPublicLayout(backend) && len(pluginEntries) == 0 {
 		return util.NewObj("backend", backend, "entries", entries, "supported", false)
 	}
 	for _, i := range slashCollect(backend, cwd, home).items {
-		entries = append(entries, i.entry)
+		entries = append(entries, stripInternalSlashFields(i.entry))
 	}
 	return util.NewObj("backend", backend, "entries", entries, "supported", true)
 }
@@ -763,7 +766,8 @@ func ExpandTemplate(body, args string, named []string) (string, bool) {
 
 // ExpandSlash = expandSlash（nil = null；home "" = os.homedir()）。
 func ExpandSlash(backend, cwd, id, args, home string) *util.Obj {
-	if !HasPublicLayout(backend) {
+	isPlugin := strings.HasPrefix(id, "plugin:")
+	if !HasPublicLayout(backend) && !isPlugin {
 		return nil
 	}
 	if home == "" {
@@ -787,7 +791,13 @@ func ExpandSlash(backend, cwd, id, args, home string) *util.Obj {
 	if parts := strings.Split(hit.entry.Get("id").(string), ":"); len(parts) > 1 && parts[1] == "workflow" {
 		return nil
 	}
-	raw, ok := c.read(hit.file, slashBodyBytes)
+	var raw string
+	var ok bool
+	if isPlugin {
+		raw, ok = readPluginSlashBody(hit)
+	} else {
+		raw, ok = c.read(hit.file, slashBodyBytes)
+	}
 	if !ok {
 		return nil
 	}

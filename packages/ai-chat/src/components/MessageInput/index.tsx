@@ -967,6 +967,7 @@ const MessageInputImpl: React.FC<MessageInputProps> = ({
       ) : null}
       <div
         className={`${styles.inputWrapper} ${compact ? styles.compact : ''} ${floating ? styles.floating : ''} ${multiline ? styles.multiline : ''} ${dragOver || pathDragOver ? styles.dragOver : ''}`}
+        data-nomi-part="composer-box"
         data-compact={compact || undefined}
         data-active={isLoading || streaming || busyOverride ? 'true' : undefined}
       >

@@ -1,12 +1,14 @@
 # Character Pack Contract (v1)
 
-Freeze list for a single character pack. Pack authors replace content;
-clip / action / file **names** stay stable unless the contract bumps.
+Freeze list for a character pack shipped inside a `.nomiplugin` package (or an optional OEM
+`CHARACTER_PACK` build). Clip / action / file **names** stay stable unless the contract bumps.
 
-The official character is an ordinary pack, [`characters/nomi`](../../characters/nomi): with no
-`CHARACTER_PACK` the build ships it, through the same loading path as any third-party pack.
+The main Nomi repository ships **no built-in character** (Zero-Character Core). The official
+character `Nomi·诺米` is distributed as the standalone plugin `com.nomi.character.nomi` from
+`nomi-agents/nomi-characters`.
 
-Third-party skinning steps: [`REPLACING.md`](./REPLACING.md).
+Plugin authoring and import steps: [`REPLACING.md`](./REPLACING.md).
+Architecture overview: [`../design/character-plugin-decoupling.md`](../design/character-plugin-decoupling.md).
 
 ## Source of truth
 
@@ -31,9 +33,9 @@ my-character.pack/
   mapping.json         semantic emotion / activity / gesture → engine resource ids (optional)
   locales/zh.json      character copy: lines, wakePhrase, persona overrides
   locales/en.json
-  rive/ sprite/ static/
-  voice/<locale>/manifest.json + {id}.mp3
-  onboarding/{welcome,profile,provider,privacy}.webp
+  rive/ sprite/ static/ (static supports .webp, .png, .svg; optional alongside rive/sprite)
+  voice/<locale>/manifest.json + {id}.mp3 (optional)
+  onboarding/{welcome,profile,provider,privacy}.webp (optional)
   CREDITS.md / LICENSE
 ```
 
@@ -96,8 +98,8 @@ AI and character only exchange **semantic** events (`emotion(name, weight)`, `ac
 `gesture(name)`); the pack maps them to its own resources. `emotions` point at expressions,
 `activities` and `gestures` at motions. Values are one resource id or a list (runtime picks one).
 Names outside the vocabulary and names the pack does not map are ignored. A pack **without**
-`mapping.json` gets the engine default mapping (the same as the official pack,
-[`characters/nomi/mapping.json`](../../characters/nomi/mapping.json)); a pack with one gets exactly
+`mapping.json` gets the engine default mapping (matching the official `com.nomi.character.nomi`
+plugin in `nomi-agents/nomi-characters`); a pack with one gets exactly
 what it maps.
 
 ```json
@@ -119,6 +121,9 @@ Vocabulary (`contract.json` → `mapping`, typed as `SEMANTIC_*` in `@nomi-ai/ch
 `random` as a target is reserved for the engine (pick a random gesture). Unknown names and targets
 not declared in `capabilities` (`expressions` for emotions, `riveMotions` / `spriteActions` for the
 rest) produce warnings, not errors.
+
+A pack without `mapping.json` gets the engine default mapping (`DEFAULT_AVATAR_MAPPING` in
+`@nomi-ai/avatar-runtime`); a pack with one gets exactly what it maps.
 
 ## locales/
 
@@ -143,18 +148,18 @@ is migrated with a warning.
 
 ## Modes
 
-| `manifest.assets.mode` | Required assets                  | Notes                                                 |
-| ---------------------- | -------------------------------- | ----------------------------------------------------- |
-| `rive` (default)       | `rive/character.riv`             | Primary path; sprite strongly recommended as fallback |
-| `sprite`               | `sprite/` layered rig            | May be primary or fallback                            |
-| `static`               | `static/character.webp` (or png) | No `.riv`, no 43 actions required                     |
+| `manifest.assets.mode` | Required assets                   | Notes                                                                                                       |
+| ---------------------- | --------------------------------- | ----------------------------------------------------------------------------------------------------------- |
+| `rive` (default)       | `rive/character.riv`              | Primary animated path; optional `static/character.{svg,webp,png}` recommended for default low-resource mode |
+| `sprite`               | `sprite/` layered rig             | May be primary or fallback                                                                                  |
+| `static`               | `static/character.{webp,png,svg}` | No `.riv`, no 43 actions required                                                                           |
 
 ## Rive
 
-| Field         | Default (Nomi)       | Override                     |
+| Field         | Default              | Override                     |
 | ------------- | -------------------- | ---------------------------- |
-| Artboard      | `Nomi-full`          | `manifest.rive.artboard`     |
-| State machine | `NomiFull`           | `manifest.rive.stateMachine` |
+| Artboard      | file default (`""`)  | `manifest.rive.artboard`     |
+| State machine | file default (`""`)  | `manifest.rive.stateMachine` |
 | File          | `rive/character.riv` | `manifest.assets.rive`       |
 
 Native motion clip names: see `contract.json` → `rive.nativeMotions`.
@@ -174,21 +179,18 @@ Legacy i18n-key aliases resolve for **one release** (`resolveVoiceClipId()` / `c
 
 Required locale for official pack: `zh` (see `voice.requiredClipIds`; `validatePack(…, { requireCompleteVoice: true })`).
 
-## Onboarding
+## Onboarding (optional)
 
-Four files under pack `onboarding/`:
-
-- `welcome.webp`
-- `profile.webp`
-- `provider.webp`
-- `privacy.webp`
+Optional files under pack `onboarding/` (`welcome.webp`, `profile.webp`, `provider.webp`,
+`privacy.webp`). Missing onboarding illustrations no longer fail validation; they are only checked
+with warnings when `assets.onboarding` is explicitly declared or any file exists in `onboarding/`.
 
 ## Hitboxes
 
 Ids: `head` / `face` / `body` / `hand` / `hem` (lower garment; formerly `skirt`).
 Declared in `manifest.layout.hitboxes` (ratios of the character box) + optional `layout.bubbleAnchor`.
 Without hitboxes the renderer classifies touches with its geometry heuristic (the official
-`characters/nomi` pack declares none).
+`com.nomi.character.nomi` plugin declares none).
 Legacy `layout/hitboxes.json` is still read and merged; packs that still ship `skirt` are
 normalized to `hem` on load (`migrateHitboxIds()`).
 
@@ -200,28 +202,25 @@ normalized pack reports it in `assets.remote`.
 
 ## Loading
 
-Build time: the renderer / ai-chat Vite builds read the selected pack (`CHARACTER_PACK`, default
-`characters/nomi`) and emit it as `dist/character/…` (`scripts/character/vite-plugin.mjs`).
-Nothing in the source tree is overwritten.
+Build time: by default the app performs a **Zero-Character build** (`virtual:character-pack` and
+`virtual:character-static-art` export `null`). OEM builds may pass `CHARACTER_PACK=<dir>` to embed
+one pack at build time (`scripts/character/vite-plugin.mjs`).
 
-Run time (`CharacterPackService`): `userData/character-pack` → `resources/character-pack` → the
-built-in pack (`resources/renderer/character` when packaged; the repository pack in development).
-Every candidate goes through `validatePack`; invalid packs are skipped (logged). Overlays are
-validated with `lenient: true` so packs that loaded on 2.0.5 still load: only what 2.0.5 required
-(manifest `schema: 1`, a non-empty string `id`, a known mode, onboarding art, the mode's main asset)
-rejects the pack. The non-structural checks in `NON_STRUCTURAL_ISSUES` (rive file size, missing
-fallback assets, voice manifests), field-level manifest problems (an `id` outside `[a-z0-9_-]`, kept
-as written; unknown hitbox ids and invalid regions, dropped; other invalid optional fields, dropped)
-and invalid `persona.json` / `mapping.json` / `locales/*.json` (ignored) only warn. Built-in packs and
-`character:check` stay strict.
-Overlay assets are served via `character-pack://pack/…`; the views ask `character-pack:get-active`,
-whose snapshot also carries the pack's `locales` lines. See [`REPLACING.md`](./REPLACING.md).
+Run time (`CharacterService`): resolves candidates in order:
+
+1. `userData/character-pack` (developer local override)
+2. Enabled `.nomiplugin` plugins contributing `contributes.characters` (selected by `settings.mascot.activeCharacter`; first installed character auto-activates when none is active)
+3. `resources/character-pack` / optional OEM built-in pack
+4. `source: "none"` (no active character; UI adapts cleanly)
+
+Every candidate goes through `validatePack`; invalid packs are skipped (logged). Overlays and plugin
+packs are validated with `lenient: true`. Active assets are served via `character-pack://pack/…` and
+the views subscribe to `character.packChanged` for zero-restart switching. See [`REPLACING.md`](./REPLACING.md).
 
 ## Out of pack
 
-`appId`, product name, update channel, UI theme tokens, UI copy (global i18n catalog),
-character store / multi-character switch UI / pack store.
-(Custom protocol `character-pack://` is in-pack for Scheme B assets only.)
+`appId`, product name, update channel, UI copy (global i18n catalog).
+Character plugins may additionally bundle companion `backgrounds/` and `themes/` via `.nomiplugin` `contributes`.
 
 ## Attribution
 

@@ -54,7 +54,16 @@
 .error {
   color: var(--cd-color-danger);
 }
-/* 「下载模板」靠左，「取消」靠右 */
-.template {
+/* 「定制指南」外链靠左，「取消」靠右 */
+.repoLink {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--cd-space-1);
   margin-right: auto;
+  font-size: var(--cd-font-size-xs);
+  color: var(--cd-color-accent-strong);
+  text-decoration: none;
+}
+.repoLink:hover {
+  text-decoration: underline;
 }

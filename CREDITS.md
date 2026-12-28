@@ -1,19 +1,19 @@
 # Credits
 
-## Nomi image theme preset
+## Default image theme preset
 
-- **Bundled background** (`apps/desktop-go/assets/backgrounds/nomi-preset.jpg`) — supplied by the user and confirmed as free material on 2026-10-26. The original source, author and exact licence were not supplied; recorded as `LicenseRef-UserProvided-Free`, not MIT or CC0. Inclusion does not resolve the existing release licence gate.
+- **Bundled background** (`apps/desktop-go/assets/backgrounds/default-preset.jpg`) — minimal warm cream-to-peach gradient generated locally for the zero-character core (`CC0-1.0`).
 
-## Nomi·诺米 brand & mascot
+## Nomi brand & external official character plugin
 
-- **Brand board, mascot artwork (the Rive character and its static SVG image), logo concept** — owner-provided, AI-generated, licensed by project owner (Cookieboty) for use in this repository under the MIT licence.
-- **Onboarding illustrations** (`characters/nomi/onboarding/*.webp`: welcome, profile, provider, privacy) — AI-generated scene art requested by the project owner (Cookieboty) for the first-run guide and licensed by the project owner under the MIT licence. Updated in v2.0.4: welcome / profile / provider were regenerated using the official reference art (`docs/brand/reference/nomi-closeup.png`, `nomi-clean-halfbody.jpg`) as the character reference so Nomi's face, hair and accessories stay consistent across all steps. The hands are shown purely through per-step CSS sizing and bottom alignment, with no redraw. Because the original art clips the top of Nomi's hair at the frame edge, the app webps (960×800, lossless) add 260px of plain background above each image and extend only the missing hair crown (≈11–26px) by deterministically projecting the original top-row hair pixels onto a contour-matched dome; every pixel of the original image is kept byte-identical below the extension. A dedicated privacy illustration (Nomi holding a glowing lock shield) was generated for step 4 using the welcome / profile / provider art as reference. They are decorative only and are **not** brand master art; the brand artwork is unchanged — see [docs/BRAND.md](docs/BRAND.md#9-品牌锁).
+- **Brand board, logo concept** — owner-provided, AI-generated, licensed by project owner (Cookieboty) for use in this repository under the MIT licence.
+- **Official desktop character `Nomi·诺米`** (static SVG, Rive animation, voice clips, onboarding illustrations, and `nomi-preset.jpg` background) — moved out of this repository into the standalone official character plugin repository [`nomi-agents/nomi-characters`](https://github.com/nomi-agents/nomi-characters) (`com.nomi.character.nomi.nomiplugin`).
 - **Vector logo / app icons / tray icons** (`docs/brand/*.svg`, `apps/desktop-go/assets/`) — recreated as vectors from the brand board by Nomi-ai contributors; same terms.
 
 ## Bot avatars
 
-- Pixel companions (`pets.png`): original artwork and animation by Nomi-ai contributors (MIT). Codex was drawn using a user-supplied visual reference. Designs are unofficial; no third-party sprite sheets are bundled.
-- Clay portraits: original models rendered offline with Three.js by Nomi-ai contributors (MIT).
+- 3D robot avatars: **[BoopFace](https://github.com/CX-ArtLab/BoopFace)** by CX-ArtLab — MIT licence.
+- Pixel companions (`pets.png`): original artwork and animation by Nomi-ai contributors (MIT). Designs are unofficial; no third-party sprite sheets are bundled.
 
 ## Code references
 

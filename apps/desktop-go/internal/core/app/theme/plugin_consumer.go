@@ -7,7 +7,7 @@ import (
 )
 
 // NewPluginConsumer returns a ContributionConsumer that reconciles enabled plugins'
-// theme contributions directly into this theme Service (A1).
+// theme contributions into this theme Service in memory without hijacking the active theme.
 func (s *Service) NewPluginConsumer(pluginSvc *plugins.Service) plugins.ContributionConsumer {
 	return plugins.ContributionConsumerFunc{
 		KindName: "themes",
@@ -19,17 +19,13 @@ func (s *Service) NewPluginConsumer(pluginSvc *plugins.Service) plugins.Contribu
 			inputs := make([]PluginThemeInput, 0, len(assets))
 			for _, a := range assets {
 				inputs = append(inputs, PluginThemeInput{
-					PluginID: a.PluginID,
-					Entry:    a.Entry,
-					RawJSON:  a.RawJSON,
+					PluginID:   a.PluginID,
+					Entry:      a.Entry,
+					RawJSON:    a.RawJSON,
+					PreviewURL: a.PreviewURL,
 				})
 			}
-			applyFirst := false
-			st := s.Get()
-			if st.Pref == DefaultTheme || st.Pref == "" {
-				applyFirst = len(inputs) > 0
-			}
-			s.SetPluginThemes(inputs, applyFirst)
+			s.SetPluginThemes(inputs, false)
 			return nil
 		},
 	}

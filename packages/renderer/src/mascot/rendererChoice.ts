@@ -43,7 +43,7 @@ export function useMascotRenderer(): MascotRenderer | null {
  * （docs/character-pack/README.md）。
  */
 export function bundledRiveIsRemote(): boolean {
-  return BUNDLED_PACK.assets.remote?.includes('rive') ?? false;
+  return BUNDLED_PACK?.assets.remote?.includes('rive') ?? false;
 }
 
 /**

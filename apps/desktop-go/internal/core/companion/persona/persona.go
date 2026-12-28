@@ -130,13 +130,18 @@ func Resolve(b *Bundle, ui string) Persona {
 	return p
 }
 
-// NeutralSource = neutralPersonaSource
+// NeutralSource：无角色包时的中性工作台身份（不注入桌面宠物人设）
 func NeutralSource() Source {
 	po := cc.NewObj()
-	po.Set("displayName", "AI")
-	po.Set("systemPromptIdentity", "You are an AI companion living on the user desktop.")
+	po.Set("displayName", "Nomi")
+	po.Set("shortName", "Nomi")
+	po.Set("systemPromptIdentity", "")
 	po.Set("greetings", []any{})
-	b := &Bundle{CharacterID: "none", Persona: po, Locales: map[string]*cc.Obj{}}
+	en := cc.NewObj()
+	en.Set("displayName", "Nomi")
+	en.Set("shortName", "Nomi")
+	en.Set("systemPromptIdentity", "")
+	b := &Bundle{CharacterID: "none", Persona: po, Locales: map[string]*cc.Obj{"en": en}}
 	return Source{ID: "neutral", Load: func() (*Bundle, error) { return b, nil }}
 }
 

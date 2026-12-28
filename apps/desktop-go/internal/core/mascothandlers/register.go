@@ -23,7 +23,6 @@ import (
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/chat/chatnav"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/chat/convassets"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/companion/character"
-	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/companion/characterassets"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/companion/island"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/companion/mascot"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/companion/persona"
@@ -45,8 +44,8 @@ type Deps struct {
 	// ChatAssets：素材库（chatAssets.*；nil = UNAVAILABLE）
 	ChatAssets         *chatassets.Library
 	ConversationAssets *convassets.Store
-	// Assets：当前角色包的远程素材（character.assets / ensureAssets；切到 rive 时开始准备）
-	Assets *characterassets.Service
+	// SaveFile：导出角色模板的系统保存对话框（nil = UNAVAILABLE）
+	SaveFile func(title, defaultName, filterName string, exts []string) (string, error)
 	// Geometry 返回外壳几何能力（外壳在 Install 之后才建，故用函数）；nil = 尚不可用
 	Geometry func() shell.Geometry
 	Quit     func()
@@ -106,10 +105,6 @@ func (c *Controller) SetRenderer(next string) (string, error) {
 		return "", err
 	}
 	c.d.Router.Emit("mascot.rendererChanged", next)
-	// 切到 Rive：准备远程素材（缺少或有新版本时下载；就绪前视图继续显示 SVG）
-	if next == "rive" && c.d.Assets != nil {
-		go c.d.Assets.Ensure()
-	}
 	if prev == "rive" && next == "svg" {
 		if g := c.geomOnly(); g != nil {
 			go g.Recreate(shell.Mascot)
@@ -802,21 +797,7 @@ func Install(d Deps) *Controller {
 	})
 
 	// —— 角色包
-	contract.CallTyped(r, gen.ProcCharacterGetActivePack, func(context.Context, contract.Caller, gen.CharacterGetActivePackInputT) (gen.CharacterGetActivePackOutputT, error) {
-		return contract.Transcode[gen.CharacterGetActivePackOutputT](d.Character.Active())
-	})
-	contract.CallTyped(r, gen.ProcCharacterAssets, func(context.Context, contract.Caller, gen.CharacterAssetsInputT) (gen.CharacterAssetsOutputT, error) {
-		if d.Assets == nil {
-			return gen.CharacterAssetsOutput{}, unavailableSvc("characterAssets")
-		}
-		return contract.Transcode[gen.CharacterAssetsOutputT](d.Assets.State())
-	})
-	contract.CallTyped(r, gen.ProcCharacterEnsureAssets, func(context.Context, contract.Caller, gen.CharacterEnsureAssetsInputT) (gen.CharacterEnsureAssetsOutputT, error) {
-		if d.Assets == nil {
-			return gen.CharacterEnsureAssetsOutput{}, unavailableSvc("characterAssets")
-		}
-		return contract.Transcode[gen.CharacterEnsureAssetsOutputT](d.Assets.Ensure())
-	})
+	installCharacterHandlers(r, d)
 
 	// —— 灵动岛
 	contract.CallTyped(r, gen.ProcIslandGet, func(context.Context, contract.Caller, gen.IslandGetInputT) (gen.IslandGetOutputT, error) {

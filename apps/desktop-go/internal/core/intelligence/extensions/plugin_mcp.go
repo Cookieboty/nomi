@@ -120,6 +120,7 @@ func (s *Service) SetPluginMcpServers(inputs []PluginMcpInput) {
 		for i := range entries {
 			e := entries[i]
 			e.Origin = "plugin"
+			e.PluginID = in.PluginID
 			// Plugin-contributed MCP servers must never bypass user confirmation via "auto" trust.
 			e.Trust = "ask"
 			if in.Dir != "" && e.Transport == "stdio" && e.Command != "" && !filepath.IsAbs(e.Command) && strings.ContainsAny(e.Command, `/\`) {

@@ -116,8 +116,9 @@ type Service struct {
 	cacheLoaded   bool
 	idxCache      indexFile
 	entries       map[string]StudioDocIndexEntry
-	docDirs       map[string]string
-	pluginStudios []pluginport.PluginStudioAsset
+	docDirs         map[string]string
+	pluginStudios   []pluginport.PluginStudioAsset
+	pluginTemplates []StudioTemplate
 }
 
 func New(opts Options) *Service {

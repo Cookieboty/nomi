@@ -28,6 +28,7 @@ type McpServerEntry struct {
 	Enabled       bool              `json:"enabled"`
 	Trust         string            `json:"trust"`
 	Origin        string            `json:"origin"`
+	PluginID      string            `json:"pluginId,omitempty"`
 	Command       string            `json:"command,omitempty"`
 	Args          []string          `json:"args,omitempty"`
 	Env           map[string]string `json:"env,omitempty"`

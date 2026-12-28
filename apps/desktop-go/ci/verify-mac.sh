@@ -10,6 +10,7 @@ if [ "${1:-}" = "--static-only" ]; then
 fi
 DMG=$1; OUT=$2; mkdir -p "$OUT"; OUT=$(cd "$OUT" && pwd); R="$OUT/report.md"; ok=1
 HERE="$(cd "$(dirname "$0")" && pwd)"
+REPO_ROOT="$(cd "$HERE/../../.." && pwd)"
 MNT=""
 TMP_APP_DIR=""
 IN_CODEBLOCK=0
@@ -117,6 +118,11 @@ fi
 # CI 里启动应用前关掉自动检查更新：否则每次验收都会读 Release 的 latest-go.json，算进下载量
 mkdir -p "$HOME/Library/Application Support/Nomi" && echo '{"version":1,"autoCheck":false}' > "$HOME/Library/Application Support/Nomi/update-settings.json"
 # 新装默认不显示桌面角色：这里打开它，验收的是角色窗口（透明窗口）能正常出来
+# 新装默认零内置角色且不显示桌面角色：放入仓库测试夹具 characters/test-dummy 并打开 showMascot，验收角色窗口（透明窗口）能正常出来
+if [ -d "$REPO_ROOT/characters/test-dummy" ]; then
+  rm -rf "$HOME/Library/Application Support/Nomi/character-pack"
+  cp -R "$REPO_ROOT/characters/test-dummy" "$HOME/Library/Application Support/Nomi/character-pack"
+fi
 printf '%s\n' '{"defaultView":"mascot","closeMain":"hide","showMascot":true}' > "$HOME/Library/Application Support/Nomi/startup.json"
 # 启动（open = Finder 双击同路径）→ 桌面角色窗口 330x355
 

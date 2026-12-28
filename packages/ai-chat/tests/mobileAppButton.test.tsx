@@ -63,7 +63,7 @@ describe('MobileAppButton', () => {
 
     const link = screen.getByTestId('mobile-app-download-link');
     expect(link.getAttribute('href')).toBe(ANDROID_DOWNLOAD_URL);
-    expect(link.getAttribute('href')).toBe('https://github.com/Cookieboty/nomi/releases/latest');
+    expect(link.getAttribute('href')).toBe('https://github.com/nomi-agents/nomi/releases/latest');
     expect(link.getAttribute('target')).toBe('_blank');
     expect(link.getAttribute('rel')).toBe('noreferrer');
 

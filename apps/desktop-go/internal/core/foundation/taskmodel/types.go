@@ -14,10 +14,11 @@ const SchemaVersion = 1
 // AutoPauseAfterFailures：重复任务连续失败多少次自动暂停
 const AutoPauseAfterFailures = 3
 
-// ArtifactImage：生成的图片；ArtifactFile：改动的文件
+// ArtifactImage：生成的图片；ArtifactFile：改动的文件；ArtifactVideo：生成的视频
 const (
 	ArtifactImage = "image"
 	ArtifactFile  = "file"
+	ArtifactVideo = "video"
 )
 
 // 任务状态（TaskStatus）
@@ -207,11 +208,11 @@ type Answer struct {
 }
 
 type PendingRun struct {
-	Cause     string  `json:"cause"`
-	EventKey  *string `json:"eventKey,omitempty"`
-	Note      *string `json:"note,omitempty"`
-	Answer    *Answer `json:"answer,omitempty"`
-	NotBefore *int64  `json:"notBefore,omitempty"`
+	Cause     string   `json:"cause"`
+	EventKey  *string  `json:"eventKey,omitempty"`
+	Note      *string  `json:"note,omitempty"`
+	Answer    *Answer  `json:"answer,omitempty"`
+	NotBefore *int64   `json:"notBefore,omitempty"`
 	Images    []string `json:"images,omitempty"`
 }
 

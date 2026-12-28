@@ -17,7 +17,7 @@ vi.mock('../src/components/Tasks', () => ({
     },
   }),
 }));
-vi.mock('../src/components/AssetLibrary', () => ({
+vi.mock('../src/components/AssetLibrary/useAssets', () => ({
   useAssets: () => ({
     items: [
       { file: 'a.png', url: 'x', source: 'nomi', createdAt: 1, bytes: 1, prompt: '海边的女孩' },

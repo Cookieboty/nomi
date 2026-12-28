@@ -24,8 +24,11 @@ export type ShapedItem =
 const GENERATED_IMAGE = /chat-asset:\/\/images\//;
 
 /** 生图结果要直接显示在时间线里，不收进活动 */
+const GENERATED_VIDEO = /chat-asset:\/\/videos\//;
+
 const standsAlone = (c: ToolCall) =>
-  c.name === 'image_generate' && GENERATED_IMAGE.test(c.output ?? '');
+  (c.name === 'image_generate' && GENERATED_IMAGE.test(c.output ?? '')) ||
+  (c.name === 'video_generate' && GENERATED_VIDEO.test(c.output ?? ''));
 
 export function shapeTimeline(items: readonly TimelineItem[], view: TranscriptView): ShapedItem[] {
   if (view === 'verbose') {

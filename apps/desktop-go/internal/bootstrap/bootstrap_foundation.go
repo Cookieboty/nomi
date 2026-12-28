@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"io/fs"
 	"log"
 	"os"
 	"path/filepath"
@@ -15,12 +14,13 @@ import (
 	"time"
 
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/contract"
+	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/app/plugins"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/app/startup"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/chat/chatassets"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/chat/chatbg"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/coding/cli"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/coding/cli/sandbox"
-	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/companion/characterassets"
+	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/companion/character"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/companion/island"
 	islandpending "github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/companion/island/pending"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/foundation/deps"
@@ -29,6 +29,7 @@ import (
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/services"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/shellhandlers"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/workspace/desktop"
+	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/workspace/studio"
 	gwnet "github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/gateway/net"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/hostports"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/shell"
@@ -65,6 +66,7 @@ func (a *bootstrapApp) initFoundation() {
 	cli.ConfigureShellProxy(a.userData, nil)
 	cli.EnableSystemProxyFallback()
 	gwnet.FallbackProxyEnv = cli.EffectiveCliProxyEnv
+	gwnet.InstallDefaultHTTPProxy()
 	cli.ConfigureLaunchers(a.userData)
 	desktop.SandboxSupportedHook = sandbox.Supported
 	go a.mergeLoginShellPath()
@@ -74,8 +76,8 @@ func (a *bootstrapApp) initFoundation() {
 		UserData:          a.userData,
 		Router:            a.router,
 		DeferPluginSync:   true,
-		BuiltinPluginDirs: a.discoverBuiltinPluginDirs(),
-		BuiltinPluginFS:   a.discoverBuiltinPluginFS(),
+		BuiltinPluginDirs: plugins.DiscoverBuiltinDirs(),
+		BuiltinPluginFS:   plugins.DiscoverBuiltinFS(a.opts.Dist),
 		OpenChat: func() {
 			if a.sh != nil {
 				a.sh.Show(shell.Chat)
@@ -136,7 +138,27 @@ func (a *bootstrapApp) initFoundation() {
 	i18n.SetLocale(func() string { return a.bundle.Locale.Get().Locale })
 	cli.InstallPluginTranslate()
 	a.charSvc = newCharacterService(a.userData, os.Getenv("NOMI_RESOURCES"), builtinPackDir())
+	a.charSvc.SetActivePrefHooks(
+		func() string { return a.bundle.Settings.Get().Mascot.ActiveCharacter },
+		a.bundle.Settings.SetActiveCharacter,
+	)
+	if a.bundle.Plugins != nil {
+		a.bundle.Plugins.SetBuiltinMarketplaceSources(plugins.BuiltinMarketplaceSources())
+		a.bundle.Plugins.PrefetchMarketplaceCatalogAsync(context.Background())
+		a.bundle.Plugins.SetCharacterValidator(func(dir string) error {
+			_, err := character.LoadPackAt(dir, true)
+			return err
+		})
+	}
 	a.personaSvc = newPersona(a.charSvc, a.router)
+	a.charSvc.OnChange(func() {
+		a.router.Emit("character.packChanged", a.charSvc.Active())
+		if a.charSvc.Resolved() == nil && a.bundle.Startup.Get().ShowMascot {
+			if _, err := a.bundle.Startup.Set(map[string]any{"showMascot": false, "defaultView": "main"}); err != nil {
+				log.Printf("[character] auto-hide mascot failed: %v", err)
+			}
+		}
+	})
 	a.bundle.OnLocaleChange = append(a.bundle.OnLocaleChange, func() { a.personaSvc.LocaleChanged() })
 	chatBgSvc := chatbg.New(filepath.Join(a.userData, chatbg.File), filepath.Join(a.userData, "chat", "images"), chatBgPresetFile(),
 		chatbg.Ports{PickFiles: func(title string, fs []chatbg.Filter) ([]string, error) {
@@ -150,24 +172,7 @@ func (a *bootstrapApp) initFoundation() {
 			}
 			return d.PickFiles(title, wf)
 		}}, func(k string) string { return i18n.T(k) }, func(st chatbg.State) { a.router.Emit("chatBg.changed", st) })
-	// 角色包的远程素材（官方角色的 .riv 不随安装包发）：选了 Rive 才下载，见 characterassets
 	a.assetsRoot = filepath.Join(a.userData, "character-assets")
-	assetsSvc := characterassets.New(characterassets.Options{
-		Root: a.assetsRoot,
-		Active: func() *characterassets.ActivePack {
-			p := a.charSvc.Resolved()
-			if p == nil {
-				return nil
-			}
-			return &characterassets.ActivePack{ID: p.Manifest.ID, Rive: p.Rive, Remote: p.Remote}
-		},
-		Publish: func(s characterassets.State) { a.router.Emit("character.assetsChanged", s) },
-		Log:     deps.StdLogger{Prefix: "[character-assets]"},
-	})
-	a.charSvc.OnChange(assetsSvc.Refresh)
-	if a.bundle.Settings.Get().Mascot.Renderer == "rive" {
-		go assetsSvc.Ensure()
-	}
 	// 文件列表 / 顶栏右键菜单：在文件管理器中定位 + 把文件放进剪贴板（复制 / 剪切）。
 	// 两者都委托给宿主端口；外壳未就绪时端口自己会忽略。
 	cli.ShowItemInFolder = func(p string) bool {
@@ -219,36 +224,40 @@ func (a *bootstrapApp) initFoundation() {
 			if a.bundle == nil || a.bundle.Conversations == nil {
 				return ""
 			}
-			clean := strings.TrimPrefix(strings.TrimSpace(convID), "nomi:")
-			raw, ok, err := a.bundle.Conversations.ConversationMeta(clean)
+			raw, ok, err := a.bundle.Conversations.ConversationMeta(strings.TrimPrefix(strings.TrimSpace(convID), "nomi:"))
 			if err != nil || !ok {
 				return ""
 			}
 			var meta struct {
 				ProjectID string `json:"projectId"`
 			}
-			if json.Unmarshal(raw, &meta) == nil {
-				return meta.ProjectID
-			}
-			return ""
+			_ = json.Unmarshal(raw, &meta)
+			return meta.ProjectID
 		},
 	})
 	if err := a.chatAssetsLib.PruneMissing(); err != nil {
 		log.Printf("[chat-assets] metadata cleanup pending: %v", err)
 	}
+	studio.RegisterVaultBridgeMethods(a.bundle.Plugins.Bridge(), a.bundle.Studio, a.chatAssetsLib.VaultPort())
 	a.mascotCtl = mascothandlers.Install(mascothandlers.Deps{
 		Dev:                os.Getenv(devviews.Env) != "",
 		ChatAssets:         a.chatAssetsLib,
 		ConversationAssets: a.bundle.Conversations.Assets(),
-		Assets:             assetsSvc,
-		Persona:            a.personaSvc,
-		T:                  func(k string) string { return i18n.T(k) },
-		ChatBg:             chatBgSvc,
-		Router:             a.router,
-		Config:             a.bundle.Config,
-		Settings:           a.bundle.Settings,
-		Character:          a.charSvc,
-		Island:             a.isl,
+		SaveFile: func(title, defaultName, filterName string, exts []string) (string, error) {
+			d, ok := a.sh.(shell.Dialogs)
+			if !ok {
+				return "", nil
+			}
+			return d.SaveFile(title, defaultName, []shell.FileFilter{{Name: filterName, Extensions: exts}})
+		},
+		Persona:   a.personaSvc,
+		T:         func(k string) string { return i18n.T(k) },
+		ChatBg:    chatBgSvc,
+		Router:    a.router,
+		Config:    a.bundle.Config,
+		Settings:  a.bundle.Settings,
+		Character: a.charSvc,
+		Island:    a.isl,
 		Geometry: func() shell.Geometry {
 			g, _ := a.sh.(shell.Geometry)
 			return g
@@ -284,28 +293,9 @@ func (a *bootstrapApp) initFoundation() {
 	a.desktopSvc.StartReminders()
 }
 
-// builtinPackDir：NOMI_CHARACTER_PACK，否则从可执行文件 / 工作目录向上找仓库里的 characters/nomi
+// builtinPackDir：仅在 OEM 显式设置 NOMI_CHARACTER_PACK 时使用构建期内置包；默认零内置角色。
 func builtinPackDir() string {
-	if v := os.Getenv("NOMI_CHARACTER_PACK"); v != "" {
-		return v
-	}
-	var starts []string
-	if exe, err := os.Executable(); err == nil {
-		starts = append(starts, filepath.Dir(exe))
-	}
-	if wd, err := os.Getwd(); err == nil {
-		starts = append(starts, wd)
-	}
-	for _, d := range starts {
-		for i := 0; i < 8; i++ {
-			p := filepath.Join(d, "characters", "nomi")
-			if _, err := os.Stat(filepath.Join(p, "manifest.json")); err == nil {
-				return p
-			}
-			d = filepath.Dir(d)
-		}
-	}
-	return ""
+	return os.Getenv("NOMI_CHARACTER_PACK")
 }
 
 // processEnv：process.env 的快照（键 → 值）
@@ -444,59 +434,4 @@ func setupCrashOutput(logDir string) {
 		log.Printf("[bootstrap] warn: SetCrashOutput failed: %v", err)
 	}
 	_ = f.Close()
-}
-
-func (a *bootstrapApp) discoverBuiltinPluginDirs() []string {
-	var out []string
-	seen := make(map[string]bool)
-	addIfPlugin := func(dir string) {
-		if dir == "" {
-			return
-		}
-		abs, err := filepath.Abs(dir)
-		if err != nil || seen[abs] {
-			return
-		}
-		if st, err := os.Stat(filepath.Join(abs, "manifest.json")); err == nil && !st.IsDir() {
-			seen[abs] = true
-			out = append(out, abs)
-		}
-	}
-	if wd, err := os.Getwd(); err == nil {
-		for cur := wd; cur != "" && cur != filepath.Dir(cur); cur = filepath.Dir(cur) {
-			addIfPlugin(filepath.Join(cur, "packages", "studio-canvas", "dist"))
-			if _, err := os.Stat(filepath.Join(cur, "pnpm-workspace.yaml")); err == nil {
-				break
-			}
-		}
-	}
-	return out
-}
-
-func (a *bootstrapApp) discoverBuiltinPluginFS() []fs.FS {
-	if a.opts.Dist == nil {
-		return nil
-	}
-	root, err := fs.Sub(a.opts.Dist, "frontend/dist/builtin-plugins")
-	if err != nil {
-		return nil
-	}
-	entries, err := fs.ReadDir(root, ".")
-	if err != nil {
-		return nil
-	}
-	var out []fs.FS
-	for _, ent := range entries {
-		if !ent.IsDir() {
-			continue
-		}
-		sub, err := fs.Sub(root, ent.Name())
-		if err != nil {
-			continue
-		}
-		if _, err := fs.Stat(sub, "manifest.json"); err == nil {
-			out = append(out, sub)
-		}
-	}
-	return out
 }

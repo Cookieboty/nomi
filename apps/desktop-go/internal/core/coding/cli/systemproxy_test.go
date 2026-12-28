@@ -330,3 +330,80 @@ func TestEffectiveCliProxyEnv(t *testing.T) {
 		t.Fatalf("EffectiveCliProxyEnv must stay active even after SetUseShellProxy(false), got %v", got)
 	}
 }
+
+func TestParseGSettingsProxy(t *testing.T) {
+	if got := ParseGSettingsProxy("'none'", "", "", "", "", "", "", "", "", nil); got != nil {
+		t.Fatalf("none mode should return nil, got %v", got)
+	}
+	manual := ParseGSettingsProxy(
+		"'manual'",
+		"'127.0.0.1'", "7890",
+		"'127.0.0.1'", "7891",
+		"", "0",
+		"['localhost', '127.0.0.0/8', '*.local']",
+		"",
+		nil,
+	)
+	if manual["http_proxy"] != "http://127.0.0.1:7890" || manual["https_proxy"] != "http://127.0.0.1:7891" {
+		t.Fatalf("gsettings manual = %v", manual)
+	}
+	if manual["no_proxy"] != "localhost,127.0.0.0/8,.local" {
+		t.Fatalf("gsettings no_proxy = %q", manual["no_proxy"])
+	}
+	socksOnly := ParseGSettingsProxy("'manual'", "", "0", "", "0", "'::1'", "1080", "", "", nil)
+	if socksOnly["all_proxy"] != "socks5://[::1]:1080" || socksOnly["https_proxy"] != "socks5://[::1]:1080" {
+		t.Fatalf("gsettings socks-only = %v", socksOnly)
+	}
+	auto := ParseGSettingsProxy("'auto'", "", "", "", "", "", "", "['10.0.0.0/8']", "'http://127.0.0.1:9999/p.pac'", func(string) string {
+		return `function FindProxyForURL(u, h) { return "PROXY 127.0.0.1:7892; DIRECT"; }`
+	})
+	if auto["https_proxy"] != "http://127.0.0.1:7892" || auto["no_proxy"] != "10.0.0.0/8" {
+		t.Fatalf("gsettings auto = %v", auto)
+	}
+}
+
+func TestParseKDEKioslavercProxy(t *testing.T) {
+	if got := ParseKDEKioslavercProxy("[Proxy Settings]\nProxyType=0\n", nil); got != nil {
+		t.Fatalf("ProxyType=0 should return nil, got %v", got)
+	}
+	kdeManual := `
+[General]
+Foo=bar
+
+[Proxy Settings]
+ProxyType=1
+httpProxy=http://127.0.0.1 7890
+httpsProxy=http://127.0.0.1 7891
+NoProxyFor=localhost,127.0.0.1,*.corp.local
+`
+	got := ParseKDEKioslavercProxy(kdeManual, nil)
+	if got["http_proxy"] != "http://127.0.0.1:7890" || got["https_proxy"] != "http://127.0.0.1:7891" {
+		t.Fatalf("kde manual = %v", got)
+	}
+	if got["no_proxy"] != "localhost,127.0.0.1,.corp.local" {
+		t.Fatalf("kde no_proxy = %q", got["no_proxy"])
+	}
+	kdePAC := "[Proxy Settings]\nProxyType=2\nProxy Config Script=http://127.0.0.1:8888/proxy.pac\n"
+	pacGot := ParseKDEKioslavercProxy(kdePAC, func(string) string {
+		return `function FindProxyForURL(u, h) { return "SOCKS5 127.0.0.1:1080"; }`
+	})
+	if pacGot["all_proxy"] != "socks5://127.0.0.1:1080" || pacGot["https_proxy"] != "socks5://127.0.0.1:1080" {
+		t.Fatalf("kde pac = %v", pacGot)
+	}
+}
+
+func TestGitEnvInheritsShellProxy(t *testing.T) {
+	resetShellProxy(t, t.TempDir())
+	for _, k := range []string{"http_proxy", "https_proxy", "all_proxy", "HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY"} {
+		t.Setenv(k, "")
+	}
+	SetShellProxy(map[string]string{"https_proxy": "http://127.0.0.1:7890"})
+	env := GitEnv()
+	if env.Get("HTTPS_PROXY") != "http://127.0.0.1:7890" || env.Get("https_proxy") != "http://127.0.0.1:7890" {
+		t.Fatalf("GitEnv missing proxy: %v", util.Stringify(env))
+	}
+	np, _ := env.Get("no_proxy").(string)
+	if np != "localhost,127.0.0.1,::1" {
+		t.Fatalf("GitEnv no_proxy = %q", np)
+	}
+}

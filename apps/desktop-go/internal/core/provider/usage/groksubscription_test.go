@@ -350,4 +350,27 @@ func TestUsageServiceGrokOfficialAccountRefreshReplacesExpiredWindow(t *testing.
 	if w.UsedPercent != 0 || w.ResetAt == nil || *w.ResetAt <= now {
 		t.Fatalf("expected refreshed 0%% window with future resetAt, got %+v", w)
 	}
+
+	// 60 秒内再次主动刷新应命中节流（不再返回 fresh-local）
+	repThrottled, err := s.RefreshQuota("grok")
+	if err != nil {
+		t.Fatalf("second RefreshQuota returned error: %v", err)
+	}
+	if spawnCalls.Load() != 1 || len(repThrottled.Tools) != 1 || repThrottled.Tools[0].r.State != "throttled" {
+		t.Fatalf("expected throttled within 60s, spawns=%d tools=%+v", spawnCalls.Load(), repThrottled.Tools)
+	}
+
+	// 模拟重启恢复不到 5 分钟前的缓存：后台自动刷新仍走 fresh-local，主动刷新不被拦死
+	s.grokCache.lastAttemptAt = 0
+	autoRes, err := s.runToolRefresh("grok", true)
+	if err != nil || autoRes == nil || autoRes.State != "fresh-local" || spawnCalls.Load() != 1 {
+		t.Fatalf("expected auto refresh fresh-local hit, spawns=%d res=%+v err=%v", spawnCalls.Load(), autoRes, err)
+	}
+	repManual, err := s.RefreshQuota("grok")
+	if err != nil {
+		t.Fatalf("manual RefreshQuota returned error: %v", err)
+	}
+	if spawnCalls.Load() != 2 || len(repManual.Tools) != 1 || repManual.Tools[0].r.State != "ok" {
+		t.Fatalf("expected manual refresh to run grok CLI despite <5m cache, spawns=%d tools=%+v", spawnCalls.Load(), repManual.Tools)
+	}
 }

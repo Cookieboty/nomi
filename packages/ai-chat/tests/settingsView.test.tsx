@@ -360,27 +360,33 @@ describe('SettingsView 合并后的标签页分区', () => {
     expect(r.queryByTestId('shortcut-conflict-banner')).toBeNull();
   });
 
-  it('通用：顶部是版本 / 主题 / 语言速览；分组依次为外观、（启动与窗口）、入门引导；版本格跳到关于', () => {
+  it('通用：顶部是版本 / 主题 / 语言速览；主题格跳到外观，版本格跳到关于', async () => {
     const r = render(<Harness onClose={() => undefined} start="general" />);
     for (const id of ['version', 'theme', 'language'])
       expect(r.getByTestId(`settings-hero-${id}`)).toBeTruthy();
     expect(r.getByTestId('settings-hero-theme').textContent).toContain('主题');
-    const appearance = r.getByTestId('settings-appearance');
-    expect(appearance.querySelector('[data-testid="theme-settings"]')).toBeTruthy();
-    expect(appearance.querySelector('[data-testid="settings-chat-bg"]')).toBeNull();
-    expect(appearance.querySelector('[data-testid="theme-image"]')).toBeTruthy();
+    expect(r.queryByTestId('settings-appearance')).toBeNull();
     // 没有桌面桥时「启动与窗口」只有语言一行，外加并进来的「新手引导」（左右两张卡：启动与窗口 | 桌面 Nomi）
     const g = r.getByTestId('settings-basic-group');
     expect(g.querySelector('[data-testid="language-settings"]')).toBeTruthy();
     expect(g.querySelector('[data-testid="settings-onboarding"]')).toBeTruthy();
     const order = [...r.container.querySelectorAll('[data-testid]')]
       .map((e) => e.getAttribute('data-testid'))
-      .filter((id) =>
-        ['settings-appearance', 'settings-basic-group', 'settings-onboarding'].includes(id!),
-      );
-    expect(order).toEqual(['settings-appearance', 'settings-basic-group', 'settings-onboarding']);
+      .filter((id) => ['settings-basic-group', 'settings-onboarding'].includes(id!));
+    expect(order).toEqual(['settings-basic-group', 'settings-onboarding']);
     expect(r.getByTestId('settings-reopen-onboarding')).toBeTruthy();
     expect(r.queryByTestId('settings-updates')).toBeNull();
+
+    // 点「主题」速览卡跳到独立的「外观」分区（懒加载）
+    fireEvent.click(r.getByTestId('settings-hero-theme'));
+    expect(r.getByTestId('settings-nav-appearance').getAttribute('aria-current')).toBe('page');
+    const appearance = await r.findByTestId('settings-appearance', {}, { timeout: 10_000 });
+    expect(appearance.querySelector('[data-testid="theme-settings"]')).toBeTruthy();
+    expect(appearance.querySelector('[data-testid="settings-chat-bg"]')).toBeNull();
+    expect(appearance.querySelector('[data-testid="theme-image"]')).toBeTruthy();
+
+    // 回到「通用」点「版本」速览卡跳到「关于」
+    fireEvent.click(r.getByTestId('settings-nav-general'));
     fireEvent.click(r.getByTestId('settings-hero-version'));
     expect(r.getByTestId('settings-section-title').textContent).toBe('关于');
     expect(r.getByTestId('settings-about')).toBeTruthy();
@@ -410,7 +416,7 @@ describe('SettingsView 合并后的标签页分区', () => {
       .map((e) => e.getAttribute('data-testid')!.replace('settings-nav-', ''));
     expect(ids).toEqual([
       'general',
-      'studio',
+      'appearance',
       'nomi',
       'ai',
       'knowledge',

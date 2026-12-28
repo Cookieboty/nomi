@@ -124,6 +124,7 @@ type Config struct {
 	LaunchSig                  string
 	OnRelease                  func()
 	McpServers                 []McpServerConfig
+	ImageStore                 *cli.MessageImageStore
 }
 type Factory struct {
 	resolve func(string) (Config, error)

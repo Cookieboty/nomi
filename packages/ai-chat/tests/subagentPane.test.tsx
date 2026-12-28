@@ -254,6 +254,23 @@ describe('delegateResultMessage', () => {
     expect(m.content).not.toContain(t('ui.session-workspace.no-report'));
   });
 
+  it('shows videos a Nomi task generated and filters invalid URLs, even with no written report', () => {
+    const m = delegateResultMessage({
+      ...base,
+      cli: 'nomi',
+      summary: '',
+      videos: [
+        'chat-asset://videos/nomi-1.mp4',
+        'chat-asset://images/gen-1.png',
+        'https://evil.example/v.mp4',
+      ],
+    });
+    expect(m.content).toContain('![video 1](chat-asset://videos/nomi-1.mp4)');
+    expect(m.content).not.toContain('gen-1.png');
+    expect(m.content).not.toContain('evil.example');
+    expect(m.content).not.toContain(t('ui.session-workspace.no-report'));
+  });
+
   it('preserves cli runtimeBackend, model, responseModel, durationMs and usage through fromChatMessage', () => {
     const usage = { inputTokens: 1200, outputTokens: 300, costUsd: 0.25 };
     const codexMsg = delegateResultMessage({

@@ -10,27 +10,79 @@ import (
 	"time"
 )
 
-const LibraryID = "nomi.artifact-library"
+const (
+	LibraryID       = "nomi.artifact-library"
+	CanvasID        = "nomi.studio.canvas"
+	ACPAgentsPackID = "nomi.acp-agents-pack"
+)
 
-//go:embed library/manifest.json
-var library embed.FS
+//go:embed acp_pack/manifest.json acp_pack/agents/acp-agents.json
+var acpPack embed.FS
 
-func (s *Service) RegisterLibrary() error {
-	fsys, err := fs.Sub(library, "library")
+// RegisterACPAgentsPack registers the opt-in built-in declarative ACP CLI bundle (disabled by default).
+func (s *Service) RegisterACPAgentsPack() error {
+	fsys, err := fs.Sub(acpPack, "acp_pack")
 	if err != nil {
 		return err
 	}
-	_, err = s.registerBuiltinFS(fsys, true)
+	_, err = s.registerBuiltinFS(fsys, false)
 	return err
 }
 
+// LibraryState reports whether lightweight Markdown artifact features are allowed (`enabled`)
+// and whether automatic model-driven Markdown delivery is active (`automatic`).
+// Saving answers and explicit user-attached refs remain available whenever Safe Mode is off;
+// automatic delivery activates once a vault plugin (e.g. nomi.artifact-library) is enabled and
+// has not opted into manualOnly mode.
 func (s *Service) LibraryState() (enabled, automatic bool) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	p := s.plugins[LibraryID]
-	manual, _ := p.Settings["manualOnly"].(bool)
-	enabled = p.Builtin && p.Enabled && p.Error == "" && !s.IsSafeMode()
-	return enabled, enabled && !manual
+	if s.IsSafeMode() {
+		return false, false
+	}
+	for _, p := range s.plugins {
+		if !p.Enabled || p.Error != "" {
+			continue
+		}
+		if p.ID == LibraryID || HasGrantedPermission(p, "bridge:artifacts.read") {
+			manual, _ := p.Settings["manualOnly"].(bool)
+			return true, !manual
+		}
+	}
+	return true, false
+}
+
+// PruneRetiredBuiltins removes legacy untrusted registry entries left over from plugins
+// that used to ship as built-ins (now distributed via the official workbench marketplace).
+// Marketplace-installed, locally imported, and dev-mounted packages with the same ID are preserved.
+func (s *Service) PruneRetiredBuiltins(ids ...string) {
+	if s == nil || len(ids) == 0 {
+		return
+	}
+	s.mu.Lock()
+	changed := false
+	for _, id := range ids {
+		entry, ok := s.entries[id]
+		if !ok || entry.Builtin || entry.DevPath != "" || entry.isTrustedArchive() {
+			continue
+		}
+		delete(s.entries, id)
+		delete(s.plugins, id)
+		s.bridge.ClosePluginMounts(id)
+		changed = true
+		if matches, err := filepath.Glob(filepath.Join(s.root, "builtin", id+"@*")); err == nil {
+			for _, m := range matches {
+				_ = os.RemoveAll(m)
+			}
+		}
+	}
+	if changed {
+		_ = s.persistLocked()
+	}
+	s.mu.Unlock()
+	if changed {
+		s.emitList()
+	}
 }
 
 // RegisterBuiltinDir mounts an official bundled plugin directory owned by the host binary/package.
@@ -60,10 +112,6 @@ func (s *Service) registerBuiltinDir(dir string, isLibrary bool) (InstalledPlugi
 	if err != nil {
 		return InstalledPlugin{}, err
 	}
-
-	if (m.ID == LibraryID) != isLibrary {
-		return InstalledPlugin{}, ErrInvalid
-	}
 	s.mu.Lock()
 	prev, existed := s.entries[m.ID]
 	// Preserve a user-installed Marketplace version if one already exists.
@@ -76,6 +124,14 @@ func (s *Service) registerBuiltinDir(dir string, isLibrary bool) (InstalledPlugi
 	enabled := !(existed && prev.BuiltinDisabled)
 	if isLibrary {
 		enabled = prev.BuiltinChoice != nil && *prev.BuiltinChoice
+	} else if m.ID == ACPAgentsPackID {
+		enabled = prev.BuiltinChoice != nil && *prev.BuiltinChoice
+	}
+	grantedPerms := append([]string(nil), m.Permissions...)
+	grantedAt := time.Now().UnixMilli()
+	if m.ID == ACPAgentsPackID && !enabled {
+		grantedPerms = nil
+		grantedAt = 0
 	}
 	entry := registryEntry{
 		BuiltinChoice:      prev.BuiltinChoice,
@@ -83,8 +139,8 @@ func (s *Service) registerBuiltinDir(dir string, isLibrary bool) (InstalledPlugi
 		Enabled:            enabled,
 		Settings:           cloneSettings(prev.Settings),
 		InstalledAt:        prev.InstalledAt,
-		GrantedPermissions: append([]string(nil), m.Permissions...),
-		GrantedAt:          time.Now().UnixMilli(),
+		GrantedPermissions: grantedPerms,
+		GrantedAt:          grantedAt,
 		BuiltinDisabled:    !enabled,
 		Builtin:            true,
 		BuiltinDir:         realDir,
@@ -135,9 +191,6 @@ func (s *Service) registerBuiltinFS(fsys fs.FS, isLibrary bool) (InstalledPlugin
 	if err != nil {
 		return InstalledPlugin{}, err
 	}
-	if (m.ID == LibraryID) != isLibrary {
-		return InstalledPlugin{}, ErrInvalid
-	}
 	destDir := filepath.Join(s.root, "builtin", m.ID+"@"+m.Version)
 	if err := os.RemoveAll(destDir); err != nil {
 		return InstalledPlugin{}, err
@@ -146,6 +199,41 @@ func (s *Service) registerBuiltinFS(fsys fs.FS, isLibrary bool) (InstalledPlugin
 		return InstalledPlugin{}, err
 	}
 	return s.registerBuiltinDir(destDir, isLibrary)
+}
+
+// DiscoverBuiltinDirs locates built-in first-party plugin dist directories when running inside the monorepo.
+// Spatial Canvas and Artifact Library are now distributed via the official workbench marketplace.
+func DiscoverBuiltinDirs() []string {
+	return nil
+}
+
+// DiscoverBuiltinFS discovers embedded first-party plugin bundles under frontend/dist/builtin-plugins.
+func DiscoverBuiltinFS(dist fs.FS) []fs.FS {
+	if dist == nil {
+		return nil
+	}
+	root, err := fs.Sub(dist, "frontend/dist/builtin-plugins")
+	if err != nil {
+		return nil
+	}
+	entries, err := fs.ReadDir(root, ".")
+	if err != nil {
+		return nil
+	}
+	var out []fs.FS
+	for _, ent := range entries {
+		if !ent.IsDir() {
+			continue
+		}
+		sub, err := fs.Sub(root, ent.Name())
+		if err != nil {
+			continue
+		}
+		if _, err := fs.Stat(sub, "manifest.json"); err == nil {
+			out = append(out, sub)
+		}
+	}
+	return out
 }
 
 func copyEmbedFS(fsys fs.FS, dest string) error {

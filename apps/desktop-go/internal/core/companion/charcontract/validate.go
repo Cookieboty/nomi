@@ -144,7 +144,7 @@ func dirOf(rel any, fallback string) string {
 	return fallback
 }
 
-var staticExtRe = regexp.MustCompile(`(?i)\.(webp|png)$`)
+var staticExtRe = regexp.MustCompile(`(?i)\.(webp|png|svg)$`)
 
 func resolveStatic(files map[string]bool, declared any) (string, bool) {
 	var cands []string
@@ -152,12 +152,16 @@ func resolveStatic(files map[string]bool, declared any) (string, bool) {
 		if n, ok := NormalizePackPath(d); ok {
 			if staticExtRe.MatchString(n) {
 				cands = append(cands, n)
-			} else if j, ok := JoinPackPath(n, "character.webp"); ok {
-				cands = append(cands, j)
+			} else {
+				for _, f := range []string{"character.webp", "character.png", "character.svg"} {
+					if j, ok := JoinPackPath(n, f); ok {
+						cands = append(cands, j)
+					}
+				}
 			}
 		}
 	}
-	cands = append(cands, "static/character.webp", "static/character.png")
+	cands = append(cands, "static/character.webp", "static/character.png", "static/character.svg")
 	for _, c := range cands {
 		if files[c] {
 			return c, true
@@ -433,33 +437,46 @@ func ValidatePack(src PackSource, opts ValidateOptions) ValidateResult {
 	assets := manifest.Get("assets").(*Obj)
 	mode := assets.Get("mode").(string)
 
-	// ── onboarding
+	// ── onboarding (optional)
 	onboardingDir := dirOf(assets.Get("onboarding"), "onboarding")
-	for _, f := range OnboardingFiles {
-		rel := onboardingDir + "/" + f
-		if !files[rel] {
-			sink("error", "onboarding-missing", rel, "missing "+rel, nil)
+	hasAnyOnboarding := false
+	for f := range files {
+		if strings.HasPrefix(f, onboardingDir+"/") {
+			hasAnyOnboarding = true
+			break
+		}
+	}
+	if assets.Get("onboarding") != Undef && assets.Get("onboarding") != nil || hasAnyOnboarding {
+		for _, f := range OnboardingFiles {
+			rel := onboardingDir + "/" + f
+			if !files[rel] {
+				sink("warning", "onboarding-missing", rel, "missing "+rel, nil)
+			}
 		}
 	}
 
 	// ── engine assets
 	var rive, spriteManifest, staticRel any = nil, nil, nil
+	if s, ok := resolveStatic(files, assets.Get("static")); ok {
+		staticRel = s
+	}
 	spriteDir := dirOf(assets.Get("sprite"), "sprite")
 	spriteManifestRel := spriteDir + "/manifest.json"
 	if files[spriteManifestRel] {
 		spriteManifest = spriteManifestRel
 	}
 	if mode == "static" {
-		if s, ok := resolveStatic(files, assets.Get("static")); ok {
-			staticRel = s
-		} else {
+		if staticRel == nil {
 			file := "static/character.webp"
 			if s, ok := assets.Get("static").(string); ok {
 				file = s
 			}
-			sink("error", "asset-missing", file, "static mode requires static/character.webp (or .png)", nil)
+			sink("error", "asset-missing", file, "static mode requires static/character.webp (or .png / .svg)", nil)
 		}
 	} else {
+		if declStatic, ok := assets.Get("static").(string); ok && declStatic != "" && staticRel == nil {
+			sink("warning", "fallback-asset-missing", declStatic, "declared static art missing: "+declStatic, nil)
+		}
 		if mode == "rive" || truthy(assets.Get("rive")) {
 			decl := "rive/character.riv"
 			if s, ok := assets.Get("rive").(string); ok {

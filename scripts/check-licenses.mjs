@@ -167,23 +167,31 @@ function checkAssets() {
     }
   }
 
-  // The bundled model list is generated from the official pack's manifest at build time
-  // (scripts/character/pack.mjs → modelListFor); check the credits it will carry.
-  const official = JSON.parse(
-    fs.readFileSync(path.join(ROOT, 'characters/nomi/manifest.json'), 'utf8'),
-  );
-  const credits = official.credits ?? {};
-  if (!allow.has(credits.license))
-    errors.push(`assets: characters/nomi credits.license "${credits.license}" not allow-listed`);
-  if (!credits.author || !credits.source)
-    errors.push('assets: characters/nomi credits need author and source');
+  // Check credits on every in-repo fixture pack under characters/* (Zero-Character Core ships no built-in official pack).
+  const charsRoot = path.join(ROOT, 'characters');
+  const checkedPacks = [];
+  if (fs.existsSync(charsRoot)) {
+    for (const name of fs.readdirSync(charsRoot).sort()) {
+      const manPath = path.join(charsRoot, name, 'manifest.json');
+      if (!fs.existsSync(manPath)) continue;
+      const pkg = JSON.parse(fs.readFileSync(manPath, 'utf8'));
+      const credits = pkg.credits ?? {};
+      if (credits.license && !allow.has(credits.license))
+        errors.push(
+          `assets: characters/${name} credits.license "${credits.license}" not allow-listed`,
+        );
+      checkedPacks.push(pkg.id || name);
+    }
+  }
   for (const vrm of [
     ...walk(path.join(ROOT, 'packages/renderer/public')),
-    ...walk(path.join(ROOT, 'characters')),
+    ...walk(charsRoot),
   ].filter((f) => f.endsWith('.vrm'))) {
     errors.push(`assets: ${path.basename(vrm)} — VRM models are not bundled`);
   }
-  console.info(`assets: checked ${files} files, official pack ${official.id}`);
+  console.info(
+    `assets: checked ${files} files, fixture packs: ${checkedPacks.join(', ') || 'none'}`,
+  );
 }
 
 if (!args.has('--deps-only')) checkAssets();

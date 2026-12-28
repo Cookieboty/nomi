@@ -157,11 +157,19 @@ function sanitizeCard(value: unknown): PublishedCard | null {
   };
 }
 
+const ACCEPTED_CARD_REPOS = new Set<string>([CARD_REPO, 'Cookieboty/nomi', 'Cookieboty/nomi-ai']);
+
 /** 校验并清洗快照 JSON：剔除残余 bot / 编码代理，并保证各字段安全可用。 */
 export function sanitizeEdition(value: unknown): CardEdition | null {
   if (!value || typeof value !== 'object') return null;
   const raw = value as Record<string, unknown>;
-  if (raw.repo !== CARD_REPO || !Array.isArray(raw.cards)) return null;
+  if (
+    typeof raw.repo !== 'string' ||
+    !ACCEPTED_CARD_REPOS.has(raw.repo) ||
+    !Array.isArray(raw.cards)
+  ) {
+    return null;
+  }
   if (typeof raw.editionYear !== 'number' || !Number.isFinite(raw.editionYear)) return null;
   if (typeof raw.generatedAt !== 'string') return null;
   const cards = raw.cards.flatMap((item) => {

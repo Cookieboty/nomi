@@ -198,6 +198,49 @@ func execAgent(ctx context.Context, d NodeExecutorDeps, nctx NodeExecContext) (N
 		return NodeExecResult{}, fmt.Errorf("%w: unsafe cwd root %q", ErrActionDenied, resolvedCwd)
 	}
 
+	// Step-level allowedPaths narrowing: must remain strictly inside parent authorized paths.
+	nodeDeclaredPaths := configStringSlice(cfg, "allowedPaths")
+	var relAllowedPaths []string
+	if len(nodeDeclaredPaths) > 0 {
+		narrowBase := resolvedCwd
+		if narrowBase == "" && len(allowedPaths) > 0 {
+			narrowBase = allowedPaths[0]
+		}
+		var nErr error
+		allowedPaths, relAllowedPaths, nErr = narrowNodeAllowedPaths(narrowBase, allowedPaths, nodeDeclaredPaths)
+		if nErr != nil {
+			return NodeExecResult{}, nErr
+		}
+	}
+
+	// Cross-agent review_of context injection.
+	if reviewTargets := configStringSlice(cfg, "reviewOf"); len(reviewTargets) > 0 {
+		if ctxBlock := buildReviewOfContext(reviewTargets, nctx.Env); ctxBlock != "" {
+			renderedBrief = strings.TrimSpace(renderedBrief) + ctxBlock
+		}
+	}
+
+	// Optional isolated Git worktree for this workflow agent step.
+	useWorktree, _ := cfg["worktree"].(bool)
+	var wtHandle *WorktreeHandle
+	if useWorktree && d.WorktreeIsolator != nil && resolvedCwd != "" {
+		h, wtErr := d.WorktreeIsolator.Create(nctx.Run.ID, nctx.Node.ID, resolvedCwd)
+		if wtErr != nil {
+			return NodeExecResult{}, fmt.Errorf("create workflow worktree: %w", wtErr)
+		}
+		wtHandle = &h
+		resolvedCwd = h.Path
+		if len(relAllowedPaths) > 0 {
+			remapped := make([]string, 0, len(relAllowedPaths))
+			for _, rel := range relAllowedPaths {
+				remapped = append(remapped, filepath.Join(h.Path, filepath.FromSlash(rel)))
+			}
+			allowedPaths = remapped
+		} else {
+			allowedPaths = []string{h.Path}
+		}
+	}
+
 	triggerKind := ""
 	if nctx.Run != nil {
 		triggerKind = nctx.Run.TriggerKind
@@ -241,14 +284,24 @@ func execAgent(ctx context.Context, d NodeExecutorDeps, nctx NodeExecContext) (N
 		}
 		return NodeExecResult{Output: partialOut, Trace: resp.Trace, Usage: resp.Usage}, err
 	}
+	outMap := map[string]any{
+		"summary":   resp.Summary,
+		"artifacts": resp.Artifacts,
+		"data":      resp.Data,
+	}
+	if wtHandle != nil && d.WorktreeIsolator != nil {
+		if wtSum, iErr := d.WorktreeIsolator.Inspect(*wtHandle); iErr == nil {
+			if pErr := checkChangedFilesWithin(wtSum.ChangedFiles, relAllowedPaths); pErr != nil {
+				_ = d.WorktreeIsolator.Cleanup(*wtHandle)
+				return NodeExecResult{}, pErr
+			}
+			outMap["worktree"] = wtSum
+		}
+	}
 	return NodeExecResult{
-		Output: map[string]any{
-			"summary":   resp.Summary,
-			"artifacts": resp.Artifacts,
-			"data":      resp.Data,
-		},
-		Trace: resp.Trace,
-		Usage: resp.Usage,
+		Output: outMap,
+		Trace:  resp.Trace,
+		Usage:  resp.Usage,
 	}, nil
 }
 

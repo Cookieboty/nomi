@@ -253,6 +253,9 @@ func NewConvBridge(userData string, conv *convstore.Store, router *contract.Rout
 
 // WireRunners registers Bot LLM/Agent/Hook runners on the bundle.
 func (a *Runtime) WireRunners(chatFacade *facade.Chat, mcpSvc *mcpbridge.Service) {
+	if a.botsSvc != nil && a.botsSvc.Engine != nil && a.userData != "" {
+		a.botsSvc.Engine.SetWorktreeIsolator(NewWorktreeIsolator(a.userData, a.botsSvc.Store))
+	}
 	a.wireBotRunners(chatFacade, mcpSvc)
 }
 

@@ -24,7 +24,7 @@ afterEach(() => {
 });
 
 const SAMPLE_CATALOG: PluginCatalogState = {
-  catalogUrl: 'https://github.com/Cookieboty/nomi/releases/download/plugins/catalog.json',
+  catalogUrl: 'https://github.com/nomi-agents/nomi-plugins/releases/download/catalog/catalog.json',
   items: [
     {
       id: 'openrouter',
@@ -36,7 +36,7 @@ const SAMPLE_CATALOG: PluginCatalogState = {
       version: '1.0.0',
       author: 'Nomi Community',
       license: 'MIT',
-      repo: 'Cookieboty/nomi',
+      repo: 'nomi-agents/nomi-plugins',
       commit: '0123456789abcdef0123456789abcdef01234567',
       iconSvg: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/></svg>',
       iconMono: true,

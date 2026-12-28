@@ -5,7 +5,7 @@ import { SETTINGS_ICONS } from '../AppIcons';
 /** 设置分区（纯数据，App 首屏也要用，不随设置页懒加载）。 */
 export type SettingsSection =
   | 'general'
-  | 'studio'
+  | 'appearance'
   | 'nomi'
   | 'ai'
   /** Computer Use：让 Nomi 和 agent 操作本机应用（执行器 agent-desktop） */
@@ -21,7 +21,7 @@ export type SettingsSection =
   /** 调试：只在开发版（pnpm dev）出现，看灵动岛的各种样式等（DebugSection） */
   | 'debug';
 
-export type LegacySettingsSection = 'models' | 'coding';
+export type LegacySettingsSection = 'models' | 'coding' | 'studio';
 export type SettingsSectionInput = SettingsSection | LegacySettingsSection;
 
 /** 开发版才有的分区（Vite 开发服务器提供视图时 import.meta.env.DEV 为 true；打包版里整段被去掉） */
@@ -42,10 +42,10 @@ export const SETTINGS_SECTIONS: Array<{
     intro: 'ui.chat-settings.configure-nomi-s-basic-behavior-and-appearance',
   },
   {
-    id: 'studio',
-    icon: SETTINGS_ICONS.studio,
-    label: 'ui.chat-settings.workbench-studio',
-    intro: 'ui.chat-settings.workbench-studio-intro',
+    id: 'appearance',
+    icon: SETTINGS_ICONS.appearance,
+    label: 'ui.chat-settings.appearance',
+    intro: 'ui.chat-settings.theme-layout-app-icon-and-chat-background-applied',
   },
   {
     id: 'nomi',
@@ -143,7 +143,7 @@ export const SETTINGS_NAV_CATEGORIES: SettingsNavCategory[] = [
   {
     id: 'preferences',
     label: 'ui.workbench.nav-cat-preferences',
-    items: ['general', 'studio'],
+    items: ['general', 'appearance'],
   },
   {
     id: 'intelligence',
@@ -178,11 +178,9 @@ export const SECTION_TABS = {
     { id: 'voice', label: 'ui.chat-settings.voice' },
     { id: 'notify', label: 'ui.mascot-theme.notifications-island' },
   ],
-  studio: [
+  appearance: [
     { id: 'layout', label: 'ui.chat-settings.workbench-tab-layout' },
     { id: 'backgrounds', label: 'ui.chat-settings.workbench-tab-backgrounds' },
-    { id: 'css', label: 'ui.chat-settings.workbench-tab-css' },
-    { id: 'plugins', label: 'ui.chat-settings.workbench-tab-plugins' },
   ],
   nomi: [
     // 权限与委派合在一个标签下（Nomi 自己做事要不要先问你、派给 agent 怎么派）
@@ -227,7 +225,8 @@ export const SECTION_TABS = {
 
 type TabsOf<S extends keyof typeof SECTION_TABS> = (typeof SECTION_TABS)[S][number]['id'];
 export type GeneralTab = TabsOf<'general'>;
-export type StudioTab = TabsOf<'studio'>;
+export type AppearanceTab = TabsOf<'appearance'>;
+export type StudioTab = AppearanceTab;
 export type NomiTab = TabsOf<'nomi'>;
 export type AiTab = TabsOf<'ai'>;
 export type UsageTab = TabsOf<'usage'>;
@@ -237,18 +236,19 @@ export type ComputerTab = TabsOf<'computer'>;
 
 /** 深链接可指定的标签（属于上面有标签页的分区之一；旧 models 分区的 local 现在也是 ai 的标签）。 */
 export type SettingsTab =
-  GeneralTab | StudioTab | NomiTab | AiTab | UsageTab | KnowledgeTab | PrivacyTab | ComputerTab;
+  GeneralTab | AppearanceTab | NomiTab | AiTab | UsageTab | KnowledgeTab | PrivacyTab | ComputerTab;
 
-/** 将旧设置分区名（models / coding）及旧 usage 标签归一化。 */
+/** 将旧设置分区名（models / coding / studio）及旧 usage 标签归一化。 */
 export function normalizeSettingsTarget(
   section: SettingsSectionInput,
   tab?: string,
 ): { section: SettingsSection; tab?: SettingsTab } {
-  if (section === 'studio' && tab === 'agents') {
-    return { section: 'ai', tab: 'custom-agents' };
-  }
-  if (section === 'studio' && tab === 'hooks') {
-    return { section: 'ext' };
+  if (section === 'studio') {
+    if (tab === 'agents') return { section: 'ai', tab: 'custom-agents' };
+    if (tab === 'hooks') return { section: 'ext' };
+    if (tab === 'plugins') return { section: 'marketplace' };
+    if (tab === 'backgrounds') return { section: 'appearance', tab: 'backgrounds' };
+    return { section: 'appearance', tab: 'layout' };
   }
   if (section === 'privacy' && tab === 'phone') {
     return { section: 'experimental' };

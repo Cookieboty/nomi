@@ -1,5 +1,5 @@
 import { t } from '@nomi-ai/ui';
-import React, { forwardRef, useImperativeHandle, useMemo, useRef, useState } from 'react';
+import React, { forwardRef, useImperativeHandle, useRef, useState } from 'react';
 
 import styles from './WorkbenchStudioSection.module.css';
 
@@ -13,26 +13,16 @@ export interface CodeEditorBoxProps {
   placeholder?: string;
   ariaLabel: string;
   disabled?: boolean;
-  syntax?: 'css' | 'glsl' | 'html' | 'prompt';
+  syntax?: 'glsl' | 'html' | 'prompt';
   testId?: string;
-}
-
-function countCssBraces(code: string): { open: number; close: number } {
-  const stripped = code.replace(/\/\*[\s\S]*?\*\//g, '');
-  let open = 0;
-  let close = 0;
-  for (let i = 0; i < stripped.length; i += 1) {
-    if (stripped[i] === '{') open += 1;
-    else if (stripped[i] === '}') close += 1;
-  }
-  return { open, close };
 }
 
 export const CodeEditorBox = forwardRef<CodeEditorBoxHandle, CodeEditorBoxProps>(
   function CodeEditorBox(
-    { value, onChange, placeholder, ariaLabel, disabled = false, syntax = 'css', testId },
+    { value, onChange, placeholder, ariaLabel, disabled = false, syntax = 'prompt', testId },
     ref,
   ) {
+    void syntax;
     const textareaRef = useRef<HTMLTextAreaElement>(null);
     const [tabBypass, setTabBypass] = useState(false);
 
@@ -64,12 +54,6 @@ export const CodeEditorBox = forwardRef<CodeEditorBoxHandle, CodeEditorBoxProps>
       }),
       [value, onChange, disabled],
     );
-
-    const braceIssue = useMemo(() => {
-      if (syntax !== 'css' || !value.trim()) return null;
-      const { open, close } = countCssBraces(value);
-      return open !== close ? { open, close } : null;
-    }, [syntax, value]);
 
     const handleKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
       if (e.key === 'Escape') {
@@ -125,15 +109,6 @@ export const CodeEditorBox = forwardRef<CodeEditorBoxHandle, CodeEditorBoxProps>
               ? t('ui.workbench.code-editor-focus-released')
               : t('ui.workbench.code-editor-hint')}
           </span>
-          {braceIssue && (
-            <span className={styles.warnText} data-testid="css-brace-warning">
-              {t(
-                'ui.workbench.css-brace-mismatch',
-                String(braceIssue.open),
-                String(braceIssue.close),
-              )}
-            </span>
-          )}
         </div>
       </div>
     );

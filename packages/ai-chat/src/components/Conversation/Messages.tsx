@@ -62,7 +62,12 @@ import { Markdown } from './Markdown';
 import { MessageResourceBoundary } from './MessageResourceBoundary';
 import { MinimalSteps, type MinimalLiveStatus } from './MinimalSteps';
 import { StudioQuoteThumbs } from './StudioQuoteThumbs';
-import { FixedThoughtContext, GeneratedImageBlock, ToolTimeline } from './ToolTimeline';
+import {
+  FixedThoughtContext,
+  GeneratedImageBlock,
+  GeneratedVideoBlock,
+  ToolTimeline,
+} from './ToolTimeline';
 import { useTranscriptViewMode } from './transcriptViewContext';
 import { UserMessageLinks } from './UserMessageLinks';
 
@@ -320,9 +325,13 @@ export const AssistantBody: React.FC<{
                     {sec.split.passthrough.length > 0 && (
                       <ToolTimeline items={sec.split.passthrough} rawOrder />
                     )}
-                    {sec.split.generatedImages.map((c) => (
-                      <GeneratedImageBlock key={c.id} call={c} />
-                    ))}
+                    {sec.split.generatedImages.map((c) =>
+                      c.name === 'video_generate' ? (
+                        <GeneratedVideoBlock key={c.id} call={c} />
+                      ) : (
+                        <GeneratedImageBlock key={c.id} call={c} />
+                      ),
+                    )}
                     {sec.split.summaryText && (
                       <div className={styles.segment} data-testid="conv-segment">
                         <Markdown

@@ -12,6 +12,7 @@ import (
 
 // 生图工具结果里素材库的地址（与视图 toolTrace 的 GENERATED_IMAGE_URL 一致）
 var generatedImageURL = regexp.MustCompile(`chat-asset://images/[A-Za-z0-9._-]+`)
+var generatedVideoURL = regexp.MustCompile(`chat-asset://videos/[A-Za-z0-9._-]+`)
 
 // 写文件的工具：结果 data 里哪个字段是写到的文件（带 undoId 才是真的写了，dryRun 预览不算）
 var nomiWriteTools = map[string]string{
@@ -21,10 +22,11 @@ var nomiWriteTools = map[string]string{
 	"fs_move":       "to",
 }
 
-// ArtifactImage：生成的图片；ArtifactFile：改动的文件
+// ArtifactImage：生成的图片；ArtifactFile：改动的文件；ArtifactVideo：生成的视频
 const (
 	ArtifactImage = taskmodel.ArtifactImage
 	ArtifactFile  = taskmodel.ArtifactFile
+	ArtifactVideo = taskmodel.ArtifactVideo
 )
 
 // nomiArtifacts：一次成功的工具调用产出的东西
@@ -33,6 +35,13 @@ func nomiArtifacts(tool, output string) []Artifact {
 		out := []Artifact{}
 		for _, u := range generatedImageURL.FindAllString(output, -1) {
 			out = append(out, Artifact{Kind: ArtifactImage, Ref: u})
+		}
+		return out
+	}
+	if tool == "video_generate" {
+		out := []Artifact{}
+		for _, u := range generatedVideoURL.FindAllString(output, -1) {
+			out = append(out, Artifact{Kind: ArtifactVideo, Ref: u})
 		}
 		return out
 	}

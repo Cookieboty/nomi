@@ -1,7 +1,8 @@
-import { Icon, t, useLocale } from '@nomi-ai/ui';
+import { Button, Icon, t, useLocale } from '@nomi-ai/ui';
 import { IconLayoutBoard as StudioIcon } from '@tabler/icons-react';
 import React, { useMemo, useSyncExternalStore } from 'react';
 
+import { useLibrary } from '../../contexts/ArtifactLibrary';
 import {
   getInstalledPlugins,
   subscribePlugins,
@@ -23,6 +24,7 @@ export const PluginStudioTab: React.FC<{
   hidden?: boolean;
 }> = ({ pluginId, studioType, docId, title, sessionId, projectId, hidden = false }) => {
   const locale = useLocale();
+  const library = useLibrary();
   const wb = useSyncExternalStore(subscribeWorkbench, getWorkbenchState);
   const installed = useSyncExternalStore(subscribePlugins, getInstalledPlugins);
 
@@ -82,6 +84,11 @@ export const PluginStudioTab: React.FC<{
             {title || t('ui.session-workspace.studio-untitled')}
           </div>
           <p className={styles.fallbackText}>{t('ui.session-workspace.studio-plugin-disabled')}</p>
+          {library && (
+            <Button size="sm" variant="primary" onClick={library.openMarket}>
+              {t('ui.session-workspace.studio-install-from-market')}
+            </Button>
+          )}
         </div>
       </div>
     );

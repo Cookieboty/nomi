@@ -194,7 +194,7 @@ var methods = []struct {
 	{"bots.dlqList", StatusReady, "列出未处理的 Bot 死信任务"},
 	{"bots.replayDlq", StatusReady, "重放指定死信任务（支持载荷覆盖）"},
 	{"bots.dismissDlq", StatusReady, "归档忽略指定死信任务"},
-	{"bots.ledgerList", StatusReady, "只读检索 Bot 实体账本"},
+	{"bots.ledgerList", StatusReady, "只读检索 Bot 记录表"},
 	{"bots.example", StatusReady, "生成工作流只读示例预览"},
 	{"blackboards.list", StatusReady, "列出多 Bot 共享黑板及条目/租约计数"},
 	{"blackboards.entries", StatusReady, "查看指定共享黑板的条目与活跃租约"},

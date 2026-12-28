@@ -52,7 +52,7 @@ export function createDefaultBackgroundLayer(
 ): WorkbenchBackgroundLayer {
   return {
     id,
-    name: `${kind.toUpperCase()} #${index + 1}`,
+    name: `${t(ADD_BG_LABELS[kind])} #${index + 1}`,
     kind,
     enabled: true,
     opacity: 0.9,
@@ -178,12 +178,12 @@ export const BackgroundLayerCard: React.FC<BackgroundLayerCardProps> = ({
             aria-label={t('ui.chat-settings.workbench-blend-mode')}
             value={layer.blendMode || 'normal'}
             options={[
-              { value: 'normal', label: 'normal' },
-              { value: 'screen', label: 'screen' },
-              { value: 'multiply', label: 'multiply' },
-              { value: 'overlay', label: 'overlay' },
-              { value: 'soft-light', label: 'soft-light' },
-              { value: 'color-dodge', label: 'color-dodge' },
+              { value: 'normal', label: t('ui.workbench.blend-normal') },
+              { value: 'screen', label: t('ui.workbench.blend-screen') },
+              { value: 'multiply', label: t('ui.workbench.blend-multiply') },
+              { value: 'overlay', label: t('ui.workbench.blend-overlay') },
+              { value: 'soft-light', label: t('ui.workbench.blend-soft-light') },
+              { value: 'color-dodge', label: t('ui.workbench.blend-color-dodge') },
             ]}
             onChange={(e) => patchNow(layer.id, { blendMode: e.target.value })}
           />

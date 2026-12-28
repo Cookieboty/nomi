@@ -46,7 +46,8 @@ func ToolDefinitions(svc *Service) []tools.Definition {
 	if svc == nil {
 		return nil
 	}
-	return append(EditorToolDefinitions(svc), svc.documentTool())
+	out := append(EditorToolDefinitions(svc), svc.documentTool())
+	return append(out, svc.listTemplatesTool())
 }
 
 // CLI sessions do not carry the user message ID or document selection.
@@ -136,16 +137,21 @@ func editorTools(svc *Service) []tools.Definition {
 			Input: mustSchemaObj(`{"$schema":"http://json-schema.org/draft-07/schema#","type":"object","properties":{` +
 				`"studioType":{"type":"string","minLength":1},` +
 				`"title":{"type":"string","minLength":1},` +
+				`"templateId":{"type":"string"},` +
 				`"projectId":{"type":"string"},` +
 				`"sessionId":{"type":"string"},` +
 				`"themePreset":{"type":"string"},` +
 				`"pages":{"type":"array","items":{"type":"object","properties":{"id":{"type":"string"},"title":{"type":"string"},"order":{"type":"integer"}}}}` +
 				`},"required":["studioType","title"],"additionalProperties":false}`),
 			Execute: func(_ context.Context, input any, ec tools.ExecContext) (any, error) {
-				in, err := decodeToolInput[CreateDocInput](input)
+				raw, err := decodeToolInput[struct {
+					CreateDocInput
+					TemplateID string `json:"templateId"`
+				}](input)
 				if err != nil {
 					return nil, err
 				}
+				in := raw.CreateDocInput
 				if ec.ProjectID != "" {
 					if in.ProjectID != "" && in.ProjectID != ec.ProjectID {
 						return nil, fmt.Errorf("%w: cross-project studio create forbidden", ErrEscape)
@@ -161,6 +167,11 @@ func editorTools(svc *Service) []tools.Definition {
 				doc, err := svc.CreateDoc(in)
 				if err != nil {
 					return nil, err
+				}
+				if tplID := strings.TrimSpace(raw.TemplateID); tplID != "" {
+					if seeded, applied, aerr := svc.ApplyTemplate(doc.ID, tplID); aerr == nil && applied {
+						doc = seeded
+					}
 				}
 				return map[string]any{
 					"ok":           true,

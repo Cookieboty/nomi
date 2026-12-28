@@ -629,6 +629,15 @@ func (s *Service) NomiImageRef() string {
 	return media.AutoImageModel(main, providers)
 }
 
+// NomiVideoRef：「模型」页给 Nomi 分配的视频生成模型（clients.nomi.models.video，`供应商/模型`）；没设为 ""
+func (s *Service) NomiVideoRef() string {
+	ms := asObj(objGet(s.Store.View().Snapshot(), "clients", "nomi", "models"))
+	if ref, _ := ms.Get("video").(string); strings.TrimSpace(ref) != "" {
+		return strings.TrimSpace(ref)
+	}
+	return ""
+}
+
 // ImageAccess = GatewayService.imageProvider：生图用的供应商信息 + 按协议取 Key（只在主进程内用）
 type ImageAccess struct {
 	PresetID string

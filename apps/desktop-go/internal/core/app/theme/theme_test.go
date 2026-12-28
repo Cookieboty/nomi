@@ -40,9 +40,12 @@ func TestLegacyMigration(t *testing.T) {
 	cases := map[string]string{
 		"paper":    "alabaster",
 		"cream":    "alabaster",
-		"mist":     "crystal",
-		"ink":      "charcoal",
+		"mist":     "alabaster",
+		"crystal":  "alabaster",
+		"sunset":   "alabaster",
+		"ink":      "obsidian",
 		"graphite": "obsidian",
+		"charcoal": "obsidian",
 		"light":    "alabaster",
 		"dark":     "obsidian",
 	}

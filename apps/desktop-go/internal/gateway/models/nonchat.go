@@ -11,7 +11,7 @@ var nonChatModelParts = []string{
 	"image", "dall-e", "flux", "video", "seedance", "seedream",
 	"happyhorse", "kling", "sora", "wan2", "wanx", "hailuo", "vidu",
 	"jimeng", "imagen", "cogvideo", "cogview", "midjourney", "ideogram",
-	"recraft", "runway", "kolors", "kandinsky",
+	"recraft", "runway", "kolors", "kandinsky", "nano-banana",
 }
 
 var nonChatTokenRe = regexp.MustCompile(`(?i)(?:^|[-_./])(?:veo|pika|luma|t2i|i2i|t2v|i2v)(?:$|[-_.\d])`)

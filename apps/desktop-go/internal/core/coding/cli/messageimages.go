@@ -188,6 +188,33 @@ func (s MessageImageStore) Markdown(text, origin string) string {
 	})
 }
 
+// NormalizeText rewrites inline image markdown references to stored chat-asset URLs.
+// It is nil-safe and skips scanning when text contains no markdown image prefix.
+func (s *MessageImageStore) NormalizeText(text, origin string) string {
+	if s == nil || s.ChatRoot == "" || !strings.Contains(text, "![") {
+		return text
+	}
+	return s.Markdown(text, origin)
+}
+
+// NormalizeEvent rewrites image references in text/text-delta/done events without
+// mutating the input object when a rewrite occurs.
+func (s *MessageImageStore) NormalizeEvent(ev *util.Obj, origin string) *util.Obj {
+	if s == nil || ev == nil || s.ChatRoot == "" {
+		return ev
+	}
+	switch ev.Get("type") {
+	case "text", "text-delta", "done":
+		old := util.Str(ev.Get("text"))
+		text := s.NormalizeText(old, origin)
+		if text != old {
+			ev = ev.Clone()
+			ev.Set("text", text)
+		}
+	}
+	return ev
+}
+
 // Messages normalizes images in place and reports whether any message changed,
 // so callers can skip rewriting an unchanged transcript to disk.
 func (s MessageImageStore) Messages(messages []*util.Obj, backend string) bool {

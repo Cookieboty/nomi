@@ -3,7 +3,7 @@ import { z } from 'zod';
 export const PluginTrustTier = z.enum(['safe', 'sandboxed', 'native']);
 
 export const PluginAgentContrib = z.object({
-  type: z.enum(['custom', 'acp', 'http']),
+  type: z.enum(['custom', 'acp', 'acp-cli', 'http', 'role']),
   entry: z.string(),
 });
 
@@ -33,7 +33,20 @@ export const PluginStudioContrib = z.object({
 export const PluginCommandContrib = z.object({
   id: z.string(),
   title: z.record(z.string(), z.string()),
+  description: z.record(z.string(), z.string()).optional(),
   category: z.string().optional(),
+  argumentHint: z.string().optional(),
+  entry: z.string().optional(),
+  prompt: z.string().optional(),
+});
+
+export const PluginToolContrib = z.object({
+  name: z.string(),
+  description: z.string(),
+  runtime: z.enum(['declarative-http', 'wasm']),
+  entry: z.string(),
+  readOnly: z.boolean().optional(),
+  inputSchema: z.record(z.string(), z.unknown()).optional(),
 });
 
 export const PluginContributes = z.object({
@@ -48,8 +61,12 @@ export const PluginContributes = z.object({
   hooks: z.array(PluginHookContrib).optional(),
   uiSlots: z.array(PluginUISlotContrib).optional(),
   bots: z.array(z.string()).optional(),
+  workflows: z.array(z.string()).optional(),
   connectors: z.array(z.string()).optional(),
   studios: z.array(PluginStudioContrib).optional(),
+  studioTemplates: z.array(z.string()).optional(),
+  providers: z.array(z.string()).optional(),
+  tools: z.array(PluginToolContrib).optional(),
   commands: z.array(PluginCommandContrib).optional(),
 });
 
@@ -101,6 +118,7 @@ export const InstalledPlugin = z.object({
   settings: z.record(z.string(), z.unknown()).optional(),
   runtimeRevision: z.string(),
   marketplaceSourceId: z.string().optional(),
+  installOrigin: z.enum(['marketplace', 'local-import', 'url-import', 'builtin', 'dev']).optional(),
   requiresMarketplaceInstall: z.boolean().optional(),
   installedAt: z.number().int(),
   grantedPermissions: z.array(z.string()).optional(),
@@ -148,6 +166,7 @@ export const PluginMarketplaceSource = z.object({
   url: z.string(),
   enabled: z.boolean(),
   allowLoopback: z.boolean(),
+  builtin: z.boolean().optional(),
   updatedAt: z.number().int(),
 });
 
@@ -162,6 +181,17 @@ export const PluginMarketplaceCatalogEntry = z.object({
   tags: z.array(z.string()).optional(),
   tier: z.string().optional(),
   sourceId: z.string(),
+  kind: z
+    .enum(['character', 'character-template', 'theme', 'theme-template', 'workbench', 'agent'])
+    .optional(),
+  previewUrl: z.string().optional(),
+  characterMode: z.enum(['rive', 'sprite', 'static']).optional(),
+  themeBase: z.enum(['light', 'dark', 'adaptive']).optional(),
+  swatch: z.tuple([z.string(), z.string(), z.string(), z.string()]).optional(),
+  packageBytes: z.number().int().nonnegative().optional(),
+  capabilities: z.array(z.string()).optional(),
+  license: z.string().optional(),
+  templateFormat: z.enum(['nomiplugin', 'starter-zip']).optional(),
 });
 
 export const PluginMarketplaceSourceStatus = z.object({
@@ -209,4 +239,26 @@ export const PluginBridgeCallOutput = z.object({
   result: z.unknown().optional(),
   errorCode: z.string().optional(),
   errorMessage: z.string().optional(),
+});
+
+export const PluginCliSharingConfig = z.object({
+  globalEnabled: z.boolean(),
+  disabledByPlugin: z.record(z.string(), z.array(z.string())),
+});
+
+export const PluginSetCliSharingInput = z.object({
+  pluginId: z.string().min(1).max(64).optional(),
+  cliId: z.string().min(1).max(64).optional(),
+  enabled: z.boolean(),
+});
+
+export const PluginInstallUrlInput = z.object({
+  url: z.string().min(1).max(2048),
+  sha256: z.string().max(64).optional(),
+});
+
+export const PluginInstallOfferEvent = z.object({
+  url: z.string(),
+  host: z.string(),
+  sha256: z.string().optional(),
 });

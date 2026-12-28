@@ -35,25 +35,20 @@ describe('themes', () => {
     expect(DEFAULT_THEME).toBe('alabaster');
     initTheme();
     expect(document.documentElement.getAttribute('data-theme')).toBe('alabaster');
-    localStorage.setItem('cd.theme', 'crystal');
+    localStorage.setItem('cd.theme', 'obsidian');
     initTheme();
     // 每个主题都写 data-theme（:root 只是浅色的默认值）
-    expect(document.documentElement.getAttribute('data-theme')).toBe('crystal');
-    expect(THEMES.map((t) => t.id).sort()).toEqual([
-      'alabaster',
-      'charcoal',
-      'crystal',
-      'image',
-      'obsidian',
-      'sunset',
-      'system',
-    ]);
+    expect(document.documentElement.getAttribute('data-theme')).toBe('obsidian');
+    expect(THEMES.map((t) => t.id).sort()).toEqual(['alabaster', 'image', 'obsidian', 'system']);
   });
-  it('maps legacy and consolidated theme ids', () => {
+  it('maps legacy and migrated theme ids by polarity', () => {
     expect(normalizeThemePref('paper')).toBe('alabaster');
     expect(normalizeThemePref('cream')).toBe('alabaster');
-    expect(normalizeThemePref('mist')).toBe('crystal');
-    expect(normalizeThemePref('ink')).toBe('charcoal');
+    expect(normalizeThemePref('mist')).toBe('alabaster');
+    expect(normalizeThemePref('crystal')).toBe('alabaster');
+    expect(normalizeThemePref('sunset')).toBe('alabaster');
+    expect(normalizeThemePref('ink')).toBe('obsidian');
+    expect(normalizeThemePref('charcoal')).toBe('obsidian');
     expect(normalizeThemePref('graphite')).toBe('obsidian');
     expect(normalizeThemePref('light')).toBe('light');
     expect(normalizeThemePref('dark')).toBe('dark');
@@ -82,8 +77,8 @@ describe('themes', () => {
     applyTheme(DEFAULT_THEME);
     await setChatBackground({ imageUrl: CHAT_BG_PRESET_URL });
     const view = render(<ThemeSettings />);
-    // 精简后内置共 6 个，默认一行全部展示；「跟随系统」是标题行的开关，不占色卡
-    expect(view.getAllByRole('radio')).toHaveLength(6);
+    // 内置仅保留跟随系统的 2 套（alabaster / obsidian）+ 图片主题；「跟随系统」是标题行的开关
+    expect(view.getAllByRole('radio')).toHaveLength(3);
     expect(view.queryByTestId('theme-more')).toBeNull();
     expect(view.queryByTestId('theme-system')).toBeNull();
     expect(view.getByTestId('theme-follow-system')).toBeTruthy();
@@ -101,8 +96,8 @@ describe('themes', () => {
   it('picker applies theme and persists via the contract (theme.set)', async () => {
     const set = vi.fn(({ pref }: { pref: string }) =>
       pref === 'system'
-        ? { pref: 'system' as const, resolved: 'crystal' as const }
-        : { pref: 'crystal' as const, resolved: 'crystal' as const },
+        ? { pref: 'system' as const, resolved: 'alabaster' as const }
+        : { pref: 'alabaster' as const, resolved: 'alabaster' as const },
     );
     const { api, close } = createTestClient(
       appContract,
@@ -112,20 +107,24 @@ describe('themes', () => {
     installShellBackends(api);
     try {
       const r = render(<ThemeSettings />);
-      fireEvent.click(r.getByTestId('theme-crystal'));
-      expect(document.documentElement.getAttribute('data-theme')).toBe('crystal');
-      await waitFor(() => expect(set).toHaveBeenCalledWith({ pref: 'crystal' }, expect.anything()));
-      expect(r.getByTestId('theme-crystal').getAttribute('aria-checked')).toBe('true');
+      fireEvent.click(r.getByTestId('theme-alabaster'));
+      expect(document.documentElement.getAttribute('data-theme')).toBe('alabaster');
+      await waitFor(() =>
+        expect(set).toHaveBeenCalledWith({ pref: 'alabaster' }, expect.anything()),
+      );
+      expect(r.getByTestId('theme-alabaster').getAttribute('aria-checked')).toBe('true');
       fireEvent.click(r.getByTestId('theme-follow-system'));
       await waitFor(() => expect(set).toHaveBeenCalledWith({ pref: 'system' }, expect.anything()));
-      await waitFor(() => expect(currentTheme()).toEqual({ pref: 'system', resolved: 'crystal' }));
+      await waitFor(() =>
+        expect(currentTheme()).toEqual({ pref: 'system', resolved: 'alabaster' }),
+      );
       // 关掉跟随系统：停在当前看到的那套
       fireEvent.click(r.getByTestId('theme-follow-system'));
       await waitFor(() =>
-        expect(set).toHaveBeenLastCalledWith({ pref: 'crystal' }, expect.anything()),
+        expect(set).toHaveBeenLastCalledWith({ pref: 'alabaster' }, expect.anything()),
       );
-      applyTheme('charcoal');
-      expect(currentTheme().resolved).toBe('charcoal');
+      applyTheme('obsidian');
+      expect(currentTheme().resolved).toBe('obsidian');
     } finally {
       setThemeBackend(null);
       setLocaleBackend(null);
@@ -153,9 +152,16 @@ describe('主题排序', () => {
   });
 
   it('当前主题不在第一行时挪到第一行最后一个', () => {
-    const base = ids('alabaster');
+    const customs = [
+      custom('mine01'),
+      custom('mine02'),
+      custom('mine03'),
+      custom('mine04'),
+      custom('mine05'),
+    ];
+    const base = ids('alabaster', customs);
     const far = base[base.length - 1]!;
-    const moved = ids(far);
+    const moved = ids(far, customs);
     expect(moved[0]).toBe('custom:mine01');
     expect(moved[THEMES_FIRST_ROW - 1]).toBe(far);
     expect([...moved].sort()).toEqual([...base].sort());

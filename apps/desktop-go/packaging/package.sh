@@ -33,15 +33,10 @@ if [ "${SKIP_FRONTEND:-}" != 1 ]; then
   log "frontend build"; node "$APP/frontend/build.mjs"; endg
 fi
 
-# 只读资源：assets/ 全量、内置角色包、OEM 覆盖占位
+# 只读资源：assets/ 全量、可选 OEM 覆盖角色包（零内置角色默认构建不打包 characters/nomi）
 stage_resources() {
-  local dst="$1"; mkdir -p "$dst/characters"
+  local dst="$1"; mkdir -p "$dst"
   cp -R "$ASSETS" "$dst/assets"
-  cp -R "$ROOT/characters/nomi" "$dst/characters/nomi"
-  # 声明为远程的素材（manifest assets.remote，如 .riv）不随安装包发：内核按远程角色目录下载
-  node "$ROOT/scripts/character/remote-catalog.mjs" --list-remote "$ROOT/characters/nomi" |
-    while IFS= read -r rel; do [ -n "$rel" ] && rm -f "$dst/characters/nomi/$rel"; done
-  find "$dst/characters/nomi" -type d -empty -delete
   if [ -d "$APP/character-pack-resources" ]; then
     cp -R "$APP/character-pack-resources" "$dst/character-pack"
   fi

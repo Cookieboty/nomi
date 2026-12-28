@@ -12,7 +12,6 @@ import { t } from '@nomi-ai/ui';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 import type { SplitWidth } from '../../app/useSplitWidths';
-import { useLibrary } from '../../contexts/ArtifactLibrary';
 import { useHarnessTabs } from '../../contexts/HarnessTabsContext';
 import { useResourceContext } from '../../contexts/ResourceContext';
 import { useSubagentPane } from '../../contexts/SubagentPaneContext';
@@ -64,8 +63,8 @@ import { OpenFileTab } from './OpenFileTab';
 import styles from './SideWorkspace.module.css';
 import { SideTabStrip } from './TabStrip';
 
-const LazyArtifactsTab = React.lazy(() =>
-  import('./ArtifactsTab').then((m) => ({ default: m.ArtifactsTab })),
+const LazyDocumentTab = React.lazy(() =>
+  import('./DocumentTab').then((m) => ({ default: m.DocumentTab })),
 );
 const LazyBrowserTab = React.lazy(() =>
   import('./BrowserTab').then((m) => ({ default: m.BrowserTab })),
@@ -535,8 +534,6 @@ export const SideWorkspace: React.FC<{
   closing = false,
 }) => {
   const resource = useResourceContext();
-  const { fillComposer } = useChangesUi();
-  const library = useLibrary();
   const harness = useHarnessTabs();
   const { isDev } = useChatMode();
   const activeCliTabId = isDev && harness.isCliTab ? (harness.activeTab?.id ?? null) : null;
@@ -625,9 +622,6 @@ export const SideWorkspace: React.FC<{
                   hasSessionTrace={messages.length > 0}
                   onOpenChanges={() => model.openChanges?.({ replace: key })}
                   onOpenFiles={() => model.openFileBrowser?.({ replace: key })}
-                  onOpenArtifacts={
-                    library?.enabled ? () => model.openArtifacts?.({ replace: key }) : undefined
-                  }
                   onOpenSideChat={() => void model.openSideChat?.({ fresh: true, replace: key })}
                   onOpenTrace={() =>
                     void model.openTrace?.(
@@ -708,17 +702,13 @@ export const SideWorkspace: React.FC<{
                   key={scopedPageKey}
                   fallback={<div className={styles.terminalLoading} hidden={hidden} />}
                 >
-                  <LazyArtifactsTab
+                  <LazyDocumentTab
                     key={JSON.stringify([page.docId, page.version, page.fromVersion])}
                     hidden={hidden}
-                    sessionId={library?.sessionId || model.scope || null}
-                    projectId={projectId}
-                    initialDocId={page.docId}
+                    docId={page.docId}
                     version={page.version}
                     fromVersion={page.fromVersion}
-                    initialKindFilter={page.kindFilter}
-                    onOpenPluginStudio={(target) => model.openPluginStudio?.(target)}
-                    onComposeText={fillComposer}
+                    onBack={() => model.close({ key, kind: 'artifacts', closable: true, page })}
                   />
                 </React.Suspense>
               );

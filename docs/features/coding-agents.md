@@ -4,13 +4,13 @@
 
 > 截图由模拟的 CLI 驱动真实界面生成，对话内容与路径仅作演示。
 
-Nomi·诺米 的对话窗口可以当作本机 agent 的界面：消息、工具确认、权限与进度都转给真实的 CLI，智能与工具由 CLI 自己完成。内置支持 **Claude Code**、**Codex**、**Grok**、**Gemini CLI**、**dsh**、**Kimi Code**、**MiniMax Code**、**Antigravity CLI**，另外可以接入任意支持 ACP（Agent Client Protocol）的 CLI。
+Nomi·诺米 的对话窗口可以当作本机 agent 的界面：消息、工具确认、权限与进度都转给真实的 CLI，智能与工具由 CLI 自己完成。内置支持 **Claude Code**、**Codex**、**dsh**、**Grok**、**Gemini CLI**、**Kimi Code**、**MiniMax Code**、**Antigravity CLI**、**Cursor Agent**，另外可以接入任意支持 ACP（Agent Client Protocol）的 CLI。
 
 点窗口右上角的「CLI 模式」切过去后，在「新对话」菜单里选端点即可新建 agent 标签（`Ctrl/⌘+T`）。多个标签可以同时运行，在跑的会话在侧栏行里显示「进行中」。
 
 ## 安装与版本
 
-「设置 → Agents → 助手」左侧列出各 agent 和它的状态（未安装 / 有新版本 / 版本号）：
+「设置 → 模型与 Agents → Agents 与账号」左侧列出各 agent 和它的状态（未安装 / 有新版本 / 版本号）：
 
 - 每个 agent 有「版本」卡片：检查更新、一键安装、更新到最新版。安装和更新用本机的 Node.js 与 npm。点了直接执行，卡片里实时显示日志；成功后日志自动收起，版本号更新；失败时保留日志和原因。只有前置检查没通过（Node.js 太旧、npm 全局目录没有写入权限等）时才弹框说明，没有写入权限时可以改装到用户目录，Nomi 不会用 sudo。
 - 「通用」里检查运行环境（没有 Node.js、版本过低、找不到 npm 时会提示，并给出下载链接），以及「全部自动」开关（见下文）。
@@ -20,15 +20,15 @@ Nomi·诺米 的对话窗口可以当作本机 agent 的界面：消息、工具
 每个标签在对话区右上角选来源，只影响这一个标签：
 
 - **官方账号**：CLI 自己的官方登录。可以添加多个官方账号：每个账号一个独立的配置目录，登录由 CLI 自己的官方流程完成，Nomi 不保存登录凭据；默认账号用于新标签和「跟随默认」的标签。dsh 和 Gemini CLI 没有官方账号，「默认」就是它们自己的配置：Gemini 用终端里 `~/.gemini` 的配置（API Key、Vertex AI 或企业版授权；Google 已不再让 Gemini CLI 用个人 Google 账号登录），也可以改用第三方供应商。
-  Kimi Code、MiniMax Code 用 Kimi / MiniMax 账号登录；没登录时标签里会提示去「设置 → Agents」登录。Antigravity CLI（`agy`）直接使用本机 Google 登录与 `~/.gemini/antigravity-cli/settings.json`，不支持 Nomi 多账号隔离或第三方网关模型。
-- **第三方**：「设置 → 模型与供应商」里的任意模型，经 Nomi 的本机网关自动转换协议。只作用于 Nomi 启动的那个 CLI 进程，不改 `~/.claude`、`~/.codex`、`~/.grok`、`~/.gemini`、`~/.kimi-code`、`~/.minimax` 等全局配置；终端里直接运行的 CLI 仍是你自己的配置。
+  Kimi Code、MiniMax Code 用 Kimi / MiniMax 账号登录；没登录时标签里会提示去「设置 → 模型与 Agents → Agents 与账号」登录。Antigravity CLI（`agy`）直接使用本机 Google 登录与 `~/.gemini/antigravity-cli/settings.json`，不支持 Nomi 多账号隔离或第三方网关模型。Cursor Agent（`cursor-agent` / `agent`，ACP 模式）直接使用本机 Cursor 登录或 `CURSOR_API_KEY`，不支持 Nomi 多账号隔离或第三方网关模型。
+- **第三方**：「设置 → 模型与 Agents → 三方供应商」里的任意模型，经 Nomi 的本机网关自动转换协议。只作用于 Nomi 启动的那个 CLI 进程，不改 `~/.claude`、`~/.codex`、`~/.grok`、`~/.gemini`、`~/.kimi-code`、`~/.minimax` 等全局配置；终端里直接运行的 CLI 仍是你自己的配置。
   Kimi Code、MiniMax Code 换第三方模型时会重启进程并续接同一个会话。
-- 「设置 → Agents → 通用 → 沿用终端里的代理」：所有 agent 的登录和对话都走终端里的 `https_proxy`（本机地址和 Nomi 自己的模型请求不走代理）；只此一处，不在各 agent 里分别设置。
-- 新标签默认用哪个来源，在「设置 → Agents → 助手 → 某个 agent → 新建标签」里选；各 CLI 用第三方时默认的模型在「设置 → 模型与供应商 → 分配」里设，见 [第三方供应商与模型](providers.md#agent 用第三方模型)。
+- 「设置 → 模型与 Agents → Agents 与账号 → 通用 → 沿用终端里的代理」：所有 agent 的登录和对话都走终端里的 `https_proxy`（本机地址和 Nomi 自己的模型请求不走代理）；只此一处，不在各 agent 里分别设置。
+- 新标签默认用哪个来源，在「设置 → 模型与 Agents → Agents 与账号 → 某个 agent → 新建标签」里选；各 CLI 用第三方时默认的模型在「设置 → 模型与 Agents → 任务与成本路由」里设，见 [第三方供应商与模型](providers.md#分配任务与成本路由)。
 
 ## 账号来源与启动命令
 
-Claude Code、Codex、Grok、Kimi Code 和 MiniMax Code 可以在「设置 → Agents → 助手 → 对应智能体 → 账号与启动」分别选择账号来源：
+Claude Code、Codex、Grok、Kimi Code 和 MiniMax Code 可以在「设置 → 模型与 Agents → Agents 与账号 → 对应智能体 → 账号与启动」分别选择账号来源：
 
 - **沿用本机登录**：先在智能体自己的 CLI 中登录，Nomi 直接使用已有账号，无需重复添加，也不会创建、同步或注入 Nomi 的账号目录；同时保留终端中配置的模型环境变量。
 - **由 Nomi 管理多账号（默认）**：在 Nomi 中添加、选择官方账号，每个账号使用独立配置目录。
@@ -54,10 +54,10 @@ Claude Code、Codex 的登录检测与订阅额度查询也会沿用自定义启
 | 完全放开   | 不再确认，由 CLI 自己决定  |
 
 不支持某一档的 CLI 会降到更安全的一档（dsh 只有计划 / 自动改文件 / 完全放开；Kimi Code 没有「自动改文件」；
-MiniMax Code 只有计划 / 逐项确认；Antigravity CLI 支持计划 / 逐项确认 / 自动改文件 / 自动）。需要确认时，对话里出现允许 / 拒绝卡片，2 分钟没回应按拒绝处理。
+MiniMax Code 只有计划 / 逐项确认；Antigravity CLI 支持计划 / 逐项确认 / 自动改文件 / 自动；Cursor Agent 支持计划 / 逐项确认 / 自动）。需要确认时，对话里出现允许 / 拒绝卡片，2 分钟没回应按拒绝处理。
 Agents 要你做选择时（Claude Code 的提问、Codex app-server 的提问、ACP 的表单），输入栏上方用同一张问题卡，10 分钟没答按跳过。
 
-**全部自动**（「设置 → Agents → 助手 → 通用」，默认开）：新开的普通 agent 标签默认「完全放开」，改文件、跑命令都不再问你；关掉后新标签按默认档位逐项询问。只在你信任的文件夹里这样用。持续任务派出去的普通后台 agent 标签：任务授权到 L3（按风险自动判断，默认开）且有系统沙箱时（macOS）配合前台开着「全部自动」，跑命令交给命令审核、放行就不再逐项问人（无系统沙箱的 Windows / Linux 上普通后台任务仍逐条确认；沙箱被挡、要凭据仍会问你，见 [日程与任务](scheduling-calendar.md)）。**Nomi 在对话里委派的 agent** 不受此开关控制，统一从 Nomi 的「自动」档启动，再按目标 CLI 的能力清单映射到它的有效自动档。Claude Code 使用 `--permission-mode auto`，Codex 使用自动审核策略；没有独立自动档的 CLI 使用清单声明的安全有效降级档。委派获准后，普通工具调用不等待逐项权限卡，系统沙箱、工作区边界、凭据隔离、破坏性与对外动作保护仍可暂停任务并请求处理。这个「自动」档与「完全放开」不同。
+**全部自动**（「设置 → 模型与 Agents → Agents 与账号 → 通用」，默认开）：新开的普通 agent 标签默认「完全放开」，改文件、跑命令都不再问你；关掉后新标签按默认档位逐项询问。只在你信任的文件夹里这样用。持续任务派出去的普通后台 agent 标签：任务授权到 L3（按风险自动判断，默认开）且有系统沙箱时（macOS）配合前台开着「全部自动」，跑命令交给命令审核、放行就不再逐项问人（无系统沙箱的 Windows / Linux 上普通后台任务仍逐条确认；沙箱被挡、要凭据仍会问你，见 [日程与任务](scheduling-calendar.md)）。**Nomi 在对话里委派的 agent** 不受此开关控制，统一从 Nomi 的「自动」档启动，再按目标 CLI 的能力清单映射到它的有效自动档。Claude Code 使用 `--permission-mode auto`，Codex 使用自动审核策略；没有独立自动档的 CLI 使用清单声明的安全有效降级档。委派获准后，普通工具调用不等待逐项权限卡，系统沙箱、工作区边界、凭据隔离、破坏性与对外动作保护仍可暂停任务并请求处理。这个「自动」档与「完全放开」不同。
 
 ## 本机保护
 
@@ -67,7 +67,7 @@ Agents 要你做选择时（Claude Code 的提问、Codex app-server 的提问�
 
 - **工作目录**：只能是项目文件夹。根目录、主目录、文稿 / 桌面 / 下载这类大文件夹、系统目录、内置敏感目录（`.ssh`、`.aws` 等）和你在「设置 → Nomi → 桌面权限 → 隐私保护」里加的受保护文件夹都不行；选目录、新建标签、每次启动 CLI 前都会检查，设置改了之后旧标签的目录不符合也会拦下并说明原因。
 - **环境变量**：CLI 不继承你环境里的令牌、密码、云账号密钥、数据库连接串（如 `GITHUB_TOKEN`、`AWS_SECRET_ACCESS_KEY`、`DATABASE_URL`）；模型服务的凭据（`ANTHROPIC_*`、`OPENAI_*` 等，走 Bedrock / Vertex 时的云账号）照常传。确实需要的变量（比如装私有 npm 包要 `NPM_TOKEN`）在「隐私保护 → 放行的环境变量」里加。
-- **Codex 联网**：默认关闭，沙箱里的命令不能联网；「自动改文件」档位下 Codex 要联网或写工作区外时会发确认卡片。「设置 → Agents → 权限 → 允许 Codex 联网」打开后直接联网（「完全放开」不受这项限制）。Nomi 的系统沙箱开着时 Codex 不再用自己的沙箱，这一项不起作用。
+- **Codex 联网**：默认关闭，沙箱里的命令不能联网；「自动改文件」档位下 Codex 要联网或写工作区外时会发确认卡片。「设置 → 模型与 Agents → Agents 与账号 → 权限 → 允许 Codex 联网」打开后直接联网（「完全放开」不受这项限制）。Nomi 的系统沙箱开着时 Codex 不再用自己的沙箱，这一项不起作用。
 
 ## 工坊的布局
 
@@ -114,7 +114,7 @@ Claude Code 的本地用量汇总会识别 CLI 启动时返回的实际配置目
 
 ## 支持的 Agents
 
-只支持内置的 agent；不再能添加「外部 CLI」。旧版本添加的外部 CLI 在升级后自动移除：它的配置删掉，用它的标签连同侧栏里对应的会话和消息一并移除。
+除内置的 9 个 CLI 外，支持在「设置 → 模型与 Agents → 自定义 Agents 与驱动」接入自定义外部 ACP Agent。旧版本遗留的「外部 CLI」配置与标签在升级后自动清理。
 
 ## 监视与额度
 

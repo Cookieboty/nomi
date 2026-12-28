@@ -879,6 +879,9 @@ class _BotLedgerScreenState extends State<BotLedgerScreen> {
                   ? EmptyState(
                       icon: NomiIconData.table,
                       title: s.botsLedgerEmpty,
+                      body: _searchCtrl.text.trim().isEmpty
+                          ? s.botsLedgerEmptyBody
+                          : null,
                     )
                   : ListView.builder(
                       padding: const EdgeInsets.fromLTRB(

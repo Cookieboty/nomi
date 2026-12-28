@@ -10,7 +10,7 @@ Nomi·诺米的官网是 https://withnomi.app。让每一种 AI 能力，都为�
 
 ### 安装
 
-从 [GitHub Releases](https://github.com/Cookieboty/nomi/releases/latest) 下载对应系统的安装包（`<版本号>` 即 Release 的版本号）：
+从 [GitHub Releases](https://github.com/nomi-agents/nomi/releases/latest) 下载对应系统的安装包（`<版本号>` 即 Release 的版本号）：
 
 | 系统                          | 安装包                    |
 | ----------------------------- | ------------------------- |
@@ -22,7 +22,7 @@ Nomi·诺米的官网是 https://withnomi.app。让每一种 AI 能力，都为�
 
 Linux AppImage：`chmod +x Nomi-<版本号>.AppImage && ./Nomi-<版本号>.AppImage`。
 
-macOS 打开 DMG，将 Nomi 拖到「应用程序」，再从那里打开。首次启动时，macOS 可能会要求确认打开从互联网下载的应用。若系统提示应用已损坏，请从官方 Release 重新下载并核对 `SHA256SUMS`。
+macOS 官方 DMG 已完成 Apple Developer ID 签名与公证，打开后将 Nomi 拖到「应用程序」，再从那里打开。若从旧签名团队升级且系统打开了 DMG，请退出旧版 Nomi 后拖入覆盖一次。若系统提示应用已损坏，请从官方 Release 重新下载并核对 `SHA256SUMS`。
 
 Windows 若弹出 SmartScreen，点「更多信息 → 仍要运行」。
 
@@ -30,23 +30,23 @@ Windows 若弹出 SmartScreen，点「更多信息 → 仍要运行」。
 
 第一次启动会打开工作台尺寸的对话窗口，引导盖住整个窗口。三步是：**语言和外观 → AI 能力（agents、对话模型）→ 个性化**，后两步都可以跳过。右上角可以跳过。结束后，本机装了 agent 的进看板（空看板上的主按钮是派出 Nomi，在 CLI 模式里还能直接开 Claude Code 或 Codex），一个都没装的留在对话，侧栏「开始使用」接着引导。之后可在「设置 → 通用 → 新手引导 → 重新打开」再走一遍。
 
-- **AI 能力 · agents**：检查本机有没有装 Claude Code 和 Codex，装了的打勾，没装的点「安装」直接装，和「设置 → Agents」里一样；只有缺 Node.js、没有写入权限这类装不了的情况才弹框说明原因。agent 用自己的账号登录，派出它们不需要 Nomi 的模型。
-- **AI 能力 · 对话模型（可选）**：默认收起，点「接一个模型」展开。先选第三方供应商（预设或自定义地址），填 Key 后检测并保存；保存好之前模型列表是灰的，之后点一个模型就设为 Nomi 对话用的模型。也可以点「打开完整的模型设置」，结束引导并跳到「设置 → 模型与供应商」。不接模型也能派 agent。
+- **AI 能力 · agents**：检查本机有没有装 Claude Code 和 Codex，装了的打勾，没装的点「安装」直接装，和「设置 → 模型与 Agents → Agents 与账号」里一样；只有缺 Node.js、没有写入权限这类装不了的情况才弹框说明原因。agent 用自己的账号登录，派出它们不需要 Nomi 的模型。
+- **AI 能力 · 对话模型（可选）**：默认收起，点「接一个模型」展开。先选第三方供应商（预设或自定义地址），填 Key 后检测并保存；保存好之前模型列表是灰的，之后点一个模型就设为 Nomi 对话用的模型。也可以点「打开完整的模型设置」，结束引导并跳到「设置 → 模型与 Agents → 三方供应商」。不接模型也能派 agent。
 - **个性化（可选）**：称呼、职业与兴趣。填过的在结束时保存，点「跳过引导」也保存；没改过就不动已有的。
 - **职业与兴趣**用来推荐：侧栏的「开始使用」会推荐 agent（如开发者推荐 Claude Code 与 Codex，其他职业至少推荐 Codex）和功能（知识库、日程提醒、语音、导入 MCP 与技能）。
-- **启动方式**：引导始终进入工作台，桌面角色默认关闭。需要使用桌面角色时，在「设置 → 通用 → 启动与窗口」中主动开启。
+- **启动方式**：默认安装包不含内置角色，引导始终进入工作台且桌面角色默认关闭。需要桌面角色时，可在「设置 → 通用」（或「设置 → 插件市场 → 角色」）一键安装官方角色 `Nomi·诺米` 或导入本地角色 `.nomiplugin` 后开启。
 - **声音**不在引导里设置：默认用 Edge 在线朗读（晓伊，语速 -5%），「朗读 AI 回复」默认开启；没联网时只显示文字。详见 [语音](features/voice.md)。
 
 ### 接入一个模型
 
 二选一：
 
-- **云端模型**：「设置 → 模型与供应商 → 第三方供应商」，添加预设（如 DeepSeek、Kimi、OpenRouter）或自定义地址，填入 API Key 后检测并保存，再在「分配」里选 Nomi 对话用的模型。见 [第三方供应商与模型](features/providers.md)。
-- **本机模型**：`Ctrl/⌘+Shift+J`（「设置 → 模型与供应商 → 本机模型」）下载一个推荐的小模型并启动，它会自动成为可用的供应商。见 [本地模型](features/local-models.md)。
+- **云端模型**：「设置 → 模型与 Agents → 三方供应商」，添加预设（如 DeepSeek、Kimi、GLM）或自定义地址（OpenRouter、SiliconFlow、OpenCode Go 等聚合平台可点「从插件市场添加…」一键启用），填入 API Key 后检测并保存，再在「任务与成本路由」里选 Nomi 对话、图片生成或视频生成用的模型。见 [第三方供应商与模型](features/providers.md)。
+- **本机模型**：`Ctrl/⌘+Shift+J`（「设置 → 模型与 Agents → 本地模型」）下载一个推荐的小模型并启动，它会自动成为可用的供应商。见 [本地模型](features/local-models.md)。
 
 ### 两种模式
 
-本机装了 agent（Claude Code、Codex、Gemini CLI、Grok、dsh、Kimi Code、MiniMax Code 等）时，窗口右上角可以在 **Agents 模式**（默认：只有 Nomi，底座可以自由切换，由 Nomi 派出 agent）和 **CLI 模式**（CLI 的图形界面：直接开 Claude Code、Codex 等会话）之间切换，见 [AI 对话](features/chat.md#agents-模式与-cli-模式)；没装就只有和 Nomi 的对话。agent 的三栏布局、改动审查与提交见 [agents](features/coding-agents.md)。看板上的终端或 IDE 会话是只读的。
+本机装了 agent（Claude Code、Codex、Gemini CLI、Grok、dsh、Kimi Code、MiniMax Code、Antigravity CLI、Cursor Agent 等）时，窗口右上角可以在 **Agents 模式**（默认：只有 Nomi，底座可以自由切换，由 Nomi 派出 agent）和 **CLI 模式**（CLI 的图形界面：直接开 Claude Code、Codex 等会话）之间切换，见 [AI 对话](features/chat.md#agents-模式与-cli-模式)；没装就只有和 Nomi 的对话。agent 的三栏布局、改动审查与提交见 [agents](features/coding-agents.md)。看板上的终端或 IDE 会话是只读的。
 
 ### 常用快捷键
 
@@ -68,11 +68,11 @@ Windows 若弹出 SmartScreen，点「更多信息 → 仍要运行」。
 
 ## English
 
-Nomi·诺米 at https://withnomi.app is a local-first agent workbench, not an AI companion chat app, and not nomi.ai, withnomi.com, withnomi.io, or app.withnomi.ai. Every AI capability, working for you. Run Claude Code and Codex in parallel on one board. Connect a model once — official, third-party, or local. No Nomi cloud account. No edits to those CLIs' global config. The desktop character is optional. Turn it off if you don't want it. Source: https://github.com/Cookieboty/nomi.
+Nomi·诺米 at https://withnomi.app is a local-first agent workbench, not an AI companion chat app, and not nomi.ai, withnomi.com, withnomi.io, or app.withnomi.ai. Every AI capability, working for you. Run Claude Code and Codex in parallel on one board. Connect a model once — official, third-party, or local. No Nomi cloud account. No edits to those CLIs' global config. The desktop character is optional. Turn it off if you don't want it. Source: https://github.com/nomi-agents/nomi.
 
 ### Install
 
-Download the installer for your system from [GitHub Releases](https://github.com/Cookieboty/nomi/releases/latest) (`<version>` is the Release version):
+Download the installer for your system from [GitHub Releases](https://github.com/nomi-agents/nomi/releases/latest) (`<version>` is the Release version):
 
 | System                           | Installer                  |
 | -------------------------------- | -------------------------- |
@@ -84,7 +84,7 @@ Download the installer for your system from [GitHub Releases](https://github.com
 
 Linux AppImage: `chmod +x Nomi-<version>.AppImage && ./Nomi-<version>.AppImage`.
 
-On macOS, open the DMG and drag Nomi into Applications. Launch it from there. macOS may ask you to confirm the first launch. If macOS reports damage, download a fresh copy from the official release and check it against `SHA256SUMS`.
+Official macOS DMGs are signed and notarized with Apple Developer ID. Open the DMG, drag Nomi into Applications, and launch it from there. If an update opens a DMG after a signing team change, quit Nomi and replace the old copy once. If macOS reports damage, download a fresh copy from the official release and check it against `SHA256SUMS`.
 
 If Windows shows SmartScreen, click “More info → Run anyway”.
 
@@ -92,23 +92,23 @@ If Windows shows SmartScreen, click “More info → Run anyway”.
 
 On first launch the workbench-sized chat window opens with the guide covering the whole window. The three steps are **language and look → AI (agents and a chat model) → personal**; the last two can be skipped. Skip from the corner. When it ends, Nomi opens the board if an agent is installed (the empty board's primary action is to dispatch Claude Code or Codex); otherwise it stays in chat and the sidebar's Get started card picks up from there. Rerun it later from Settings → General → Getting started guide → Reopen.
 
-- **AI · Agents**: checks whether Claude Code and Codex are installed. Installed ones get a check mark; for the others, **Install** installs right away, as in Settings → Agents; a dialog appears only when something blocks the install, such as a missing Node.js or no write permission. Agents sign in with their own accounts, so dispatching them does not need a Nomi model.
-- **AI · Chat model (optional)**: collapsed until you click **Connect a model**. Pick a third-party provider (a preset or a custom address), enter the key and check & save; the model list stays greyed out until then, and the model you click becomes Nomi's chat model. **Open full model settings** ends the guide and jumps to Settings → Models & providers. You can dispatch agents without a model.
+- **AI · Agents**: checks whether Claude Code and Codex are installed. Installed ones get a check mark; for the others, **Install** installs right away, as in Settings → Models & Agents → Agents; a dialog appears only when something blocks the install, such as a missing Node.js or no write permission. Agents sign in with their own accounts, so dispatching them does not need a Nomi model.
+- **AI · Chat model (optional)**: collapsed until you click **Connect a model**. Pick a third-party provider (a preset or a custom address), enter the key and check & save; the model list stays greyed out until then, and the model you click becomes Nomi's chat model. **Open full model settings** ends the guide and jumps to Settings → Models & Agents → Third-Party Providers. You can dispatch agents without a model.
 - **Personal (optional)**: name, occupation and interests. Whatever you fill in is saved when the guide ends, even if you skip it; untouched answers are left as they were.
 - **Occupation and interests** drive the recommendations: the sidebar's Get started card suggests agents (Claude Code and Codex for developers, at least Codex for everyone else) and features (knowledge base, reminders, voice, importing MCP and skills), and the welcome screen's example questions change to match.
-- **Startup mode**: the guide always opens the workbench and keeps the desktop character off. If you want the desktop character, turn it on in Settings → General → Startup & windows.
+- **Startup mode**: default builds ship with no built-in character. The guide always opens the workbench and keeps the desktop character off. To use a desktop character, install `Nomi·诺米` from Settings → General (or Settings → Plugin Marketplace → Character) or import a local `.nomiplugin`, then turn it on.
 - **Voice** is not part of onboarding: the default is Edge online read-aloud (Xiaoyi, rate -5%) with **Read AI replies aloud** on; offline, Nomi just shows text. See [Voice](features/voice.md).
 
 ### Connect a model
 
 Pick one:
 
-- **Cloud model**: Settings → Models & providers → Third-party providers. Add a preset (e.g. DeepSeek, Kimi, OpenRouter) or a custom address, enter an API key and check & save, then pick Nomi's chat model under Assignments. See [Providers & models](features/providers.md).
-- **Local model**: `Ctrl/⌘+Shift+J` (Settings → Models & providers → Local models), download a recommended small model and start it; it registers as a provider automatically. See [Local models](features/local-models.md).
+- **Cloud model**: Settings → Models & Agents → Third-Party Providers. Add a preset (e.g. DeepSeek, Kimi, GLM) or a custom address (aggregators like OpenRouter, SiliconFlow, and OpenCode Go can be installed via **Add from Plugin Marketplace…**), enter an API key and check & save, then pick Nomi's chat, image, or video model under **Task & Cost Routing**. See [Providers & models](features/providers.md).
+- **Local model**: `Ctrl/⌘+Shift+J` (Settings → Models & Agents → Local Models), download a recommended small model and start it; it registers as a provider automatically. See [Local models](features/local-models.md).
 
 ### Two modes
 
-Next to the Nomi logo at the top of the sidebar you can switch between **Assistant** (chat with Nomi only) and **Workbench** (agent tabs for Claude Code, Codex, Gemini CLI, Grok, dsh, Kimi Code and MiniMax Code). The workbench layout, change review and commits are described in [Agents](features/coding-agents.md).
+When agents are installed (Claude Code, Codex, Gemini CLI, Grok, dsh, Kimi Code, MiniMax Code, Antigravity CLI, Cursor Agent, etc.), you can switch between **Agents mode** (default: chat with Nomi, swap base models freely, and let Nomi dispatch agents) and **CLI mode** (GUI tabs directly for Claude Code, Codex, and other CLIs). The workbench layout, change review and commits are described in [Agents](features/coding-agents.md).
 
 ### Common shortcuts
 

@@ -61,7 +61,8 @@ export function computeTrustTier(m: PluginManifest): PluginTrustTier {
     c?.mcpServers?.length ||
     c?.bots?.length ||
     c?.connectors?.length ||
-    c?.studios?.length
+    c?.studios?.length ||
+    c?.tools?.length
   ) {
     return 'sandboxed';
   }
@@ -128,13 +129,16 @@ export function validateManifest(manifest: PluginManifest, pluginDir?: string): 
     'mcpServers',
     'bots',
     'connectors',
+    'studioTemplates',
+    'workflows',
+    'providers',
   ] as const) {
     for (const rel of c[key] ?? []) {
       checkFile(key, rel);
     }
   }
   for (const a of c.agents ?? []) {
-    if (!['custom', 'acp', 'http'].includes(a.type)) {
+    if (!['custom', 'acp', 'http', 'role'].includes(a.type)) {
       issues.push({ level: 'error', message: `Unsupported agent contrib type "${a.type}"` });
     }
     checkFile('agents', a.entry);
@@ -201,6 +205,22 @@ export function validateManifest(manifest: PluginManifest, pluginDir?: string): 
         message: `Command "${cmd.id}" title must contain at least one locale entry`,
       });
     }
+    if (cmd.entry) {
+      checkFile(`commands[${cmd.id}].entry`, cmd.entry);
+    }
+  }
+  const toolNameRe = /^[a-z][a-z0-9_]{1,47}$/;
+  for (const t of c.tools ?? []) {
+    if (!toolNameRe.test((t.name ?? '').trim())) {
+      issues.push({ level: 'error', message: `Tool invalid name "${t.name}"` });
+    }
+    if (!t.description?.trim()) {
+      issues.push({ level: 'error', message: `Tool "${t.name}" missing description` });
+    }
+    if (!['declarative-http', 'wasm'].includes(t.runtime)) {
+      issues.push({ level: 'error', message: `Unsupported tool runtime "${t.runtime}"` });
+    }
+    checkFile(`tools[${t.name}].entry`, t.entry);
   }
 
   return {

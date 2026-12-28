@@ -473,17 +473,24 @@ describe('2.6 Architecture Hardening Regressions (C9, C12, C13, A9, A10, A12)', 
     await refreshHooks();
     expect(getHookRules()).toEqual([]);
 
-    // A12: PluginsTab must NOT fetch marketplace catalog on mount until user clicks refresh/load
+    // Startup-prefetched marketplace catalog loads automatically on mount; refresh button forces reload
     const marketFake = installFakeApi({
       'plugins.marketplaceSources': () => [],
       'plugins.marketplaceCatalog': () => ({ entries: [], sources: [] }),
+      'plugins.refreshMarketplaceCatalog': () => ({ entries: [], sources: [] }),
     });
     render(<PluginsTab wb={DEFAULT_WORKBENCH_STATE} />);
-    expect(marketFake.calls.filter(([m]) => m === 'plugins.marketplaceCatalog')).toHaveLength(0);
+    await waitFor(() => {
+      expect(
+        marketFake.calls.filter(([m]) => m === 'plugins.marketplaceCatalog').length,
+      ).toBeGreaterThanOrEqual(1);
+    });
 
     fireEvent.click(screen.getByTestId('workbench-market-refresh'));
     await waitFor(() => {
-      expect(marketFake.calls.filter(([m]) => m === 'plugins.marketplaceCatalog')).toHaveLength(1);
+      expect(
+        marketFake.calls.filter(([m]) => m === 'plugins.refreshMarketplaceCatalog'),
+      ).toHaveLength(1);
     });
   });
 });

@@ -107,6 +107,24 @@ func TestParseAntigravityUsageResultEdgeCases(t *testing.T) {
 	if len(p.Windows) != 3 || p.Windows[0].ID != "gemini-5h" || p.Windows[0].UsedPercent != 10 {
 		t.Fatalf("unexpected TSV fallback parse: %+v", p)
 	}
+	// 与 agy CLI 向下取整行为一致，避免 remaining_fraction ∈ (0.995, 1) 被四舍五入回 100%
+	for _, tc := range []struct {
+		rem  float64
+		want float64
+	}{
+		{1.0, 0},
+		{0.996, 1},
+		{0.9931443333625793, 1},
+		{0.9832561016082764, 2},
+		{0.96, 4},
+		{0.5, 50},
+		{0.29, 71},
+		{0.0, 100},
+	} {
+		if got := agyUsedFromRemaining(tc.rem); got != tc.want {
+			t.Errorf("agyUsedFromRemaining(%v) = %v, want %v", tc.rem, got, tc.want)
+		}
+	}
 }
 
 func TestAntigravityUsageFetcherOutcomes(t *testing.T) {
@@ -330,15 +348,28 @@ func TestUsageServiceAntigravityNoOfficialAccountPanicAndCache(t *testing.T) {
 	if calls != 1 || len(rep1.Tools) != 1 || rep1.Tools[0].r.State != "ok" {
 		t.Fatalf("unexpected first refresh: calls=%d tools=%+v", calls, rep1.Tools)
 	}
-	// 5 分钟内再次刷新直接命中缓存，不拉起 agy CLI
+	// 60 秒内再次主动刷新命中节流（不再误报 fresh-local）
 	rep2, err := s.RefreshQuota("antigravity")
 	if err != nil {
 		t.Fatalf("second RefreshQuota error: %v", err)
 	}
-	if calls != 1 || len(rep2.Tools) != 1 || rep2.Tools[0].r.State != "fresh-local" {
-		t.Fatalf("expected fresh-local cache hit, calls=%d tools=%+v", calls, rep2.Tools)
+	if calls != 1 || len(rep2.Tools) != 1 || rep2.Tools[0].r.State != "throttled" || rep2.Tools[0].r.RetryInSec < 1 {
+		t.Fatalf("expected throttled within 60s, calls=%d tools=%+v", calls, rep2.Tools)
 	}
-	// 模拟应用重启：新实例从 quota.json 直接恢复 4 个额度窗口
+	// 推进 61 秒（仍远小于 5 分钟 QuotaFreshMs）：后台自动刷新仍命中 5 分钟保护，手动刷新可真实拉起 agy CLI
+	now += 61_000
+	autoRes, err := s.runToolRefresh("antigravity", true)
+	if err != nil || autoRes == nil || autoRes.State != "fresh-local" || calls != 1 {
+		t.Fatalf("expected auto refresh fresh-local hit, calls=%d res=%+v err=%v", calls, autoRes, err)
+	}
+	rep3, err := s.RefreshQuota("antigravity")
+	if err != nil {
+		t.Fatalf("third RefreshQuota error: %v", err)
+	}
+	if calls != 2 || len(rep3.Tools) != 1 || rep3.Tools[0].r.State != "ok" {
+		t.Fatalf("expected manual refresh to run agy CLI after TTL, calls=%d tools=%+v", calls, rep3.Tools)
+	}
+	// 模拟应用重启：新实例从 quota.json 直接恢复 4 个额度窗口，且主动刷新不被 5 分钟旧缓存拦死
 	s2 := makeSvc()
 	defer s2.Stop()
 	entries, err := s2.QuotaView()
@@ -354,5 +385,12 @@ func TestUsageServiceAntigravityNoOfficialAccountPanicAndCache(t *testing.T) {
 	}
 	if restored == nil || restored.Status != "ok" || len(restored.Windows) != 4 {
 		t.Fatalf("expected restored antigravity quota with 4 windows, got %+v", restored)
+	}
+	rep4, err := s2.RefreshQuota("antigravity")
+	if err != nil {
+		t.Fatalf("restarted RefreshQuota error: %v", err)
+	}
+	if calls != 3 || len(rep4.Tools) != 1 || rep4.Tools[0].r.State != "ok" {
+		t.Fatalf("expected restarted manual refresh to run agy CLI immediately, calls=%d tools=%+v", calls, rep4.Tools)
 	}
 }

@@ -6,13 +6,13 @@ import (
 	"runtime"
 )
 
-// 打包后的只读资源目录。安装包布局见 packaging/README.md：
+// 打包后的只读资源目录：
 //
-//	mac:     Nomi.app/Contents/Resources/{characters/nomi,assets}
-//	win:     <安装目录>/resources/{characters/nomi,assets}
-//	linux:   <exe 所在目录>/resources/…（deb：/opt/Nomi/resources；AppImage：$APPDIR/opt/Nomi/resources）
+//	mac:     Nomi.app/Contents/Resources/assets
+//	win:     <安装目录>/resources/assets
+//	linux:   <exe 所在目录>/resources/assets
 //
-// 只在没有显式设置 NOMI_RESOURCES / NOMI_CHARACTER_PACK 且目录存在时生效（开发态仍按仓库目录向上找）。
+// 零内置角色内核不再自动把 NOMI_CHARACTER_PACK 指向内置角色；OEM 定制构建可显式设置该环境变量。
 func init() {
 	exe, err := os.Executable()
 	if err != nil {
@@ -30,10 +30,6 @@ func init() {
 	}
 	if os.Getenv("NOMI_RESOURCES") == "" {
 		_ = os.Setenv("NOMI_RESOURCES", res)
-	}
-	pack := filepath.Join(res, "characters", "nomi")
-	if _, err := os.Stat(filepath.Join(pack, "manifest.json")); err == nil && os.Getenv("NOMI_CHARACTER_PACK") == "" {
-		_ = os.Setenv("NOMI_CHARACTER_PACK", pack)
 	}
 }
 

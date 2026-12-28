@@ -18,7 +18,7 @@ import {
 
 /** 内置包的包内路径 → URL（`./character/…`） */
 export function resolveBundledAsset(path: string): string {
-  return `${BUNDLED_PACK.base}${path}`;
+  return BUNDLED_PACK ? `${BUNDLED_PACK.base}${path}` : path;
 }
 
 /**
@@ -33,8 +33,8 @@ export function currentAvatarCharacter(manifestPath: string): AvatarCharacter {
     id: getCharacterId(),
     mode: getCharacterMode(),
     assets: {
-      rive: overlay?.riveUrl || BUNDLED_PACK.assets.rive || null,
-      static: overlay?.staticUrl || BUNDLED_PACK.assets.static || null,
+      rive: overlay?.riveUrl || BUNDLED_PACK?.assets.rive || null,
+      static: overlay?.staticUrl || BUNDLED_PACK?.assets.static || null,
       spriteManifest: getSpriteManifestPath(manifestPath),
     },
     rive: { artboard: rive.artboard, stateMachine: rive.stateMachine },
@@ -44,13 +44,11 @@ export function currentAvatarCharacter(manifestPath: string): AvatarCharacter {
           ...(hitboxes.bubbleAnchor ? { bubbleAnchor: hitboxes.bubbleAnchor } : {}),
         }
       : null,
-    // 覆盖包只带声明的表情（运行时判断 mapping 是不是 2.0.5 旧模板时要用，见 AvatarMapping.set）
     capabilities: overlay
       ? overlay.expressions
         ? { expressions: overlay.expressions }
         : undefined
-      : BUNDLED_PACK.capabilities,
-    // 覆盖包带自己的 mapping.json；没有时为 null（运行时用引擎默认映射）
-    mapping: overlay ? (overlay.mapping ?? null) : BUNDLED_PACK.mapping,
+      : BUNDLED_PACK?.capabilities,
+    mapping: overlay ? (overlay.mapping ?? null) : (BUNDLED_PACK?.mapping ?? null),
   };
 }

@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/contract"
+	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/app/plugins"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/app/startup"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/app/tray"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/companion/island"
@@ -103,7 +104,7 @@ func (a *bootstrapApp) runLifecycle() error {
 			if a.bundle.Conversations.Assets().ServeRequest(w, req, u) {
 				return
 			}
-			assetproto.ServeChatAsset(w, filepath.Join(a.userData, "chat"), chatBgPresetFile(), u)
+			assetproto.ServeChatAssetRequest(w, req, filepath.Join(a.userData, "chat"), chatBgPresetFile(), u)
 		},
 		// registerCharacterPackProtocol(protocol, () => this.resolved.root)
 		assetproto.CharacterPackScheme: func(w http.ResponseWriter, _ *http.Request, u string) {
@@ -154,6 +155,7 @@ func (a *bootstrapApp) runLifecycle() error {
 					}
 					return p.DisplayName
 				},
+				HasCharacter:      func() bool { return a.charSvc.Resolved() != nil },
 				OpenChat:          func() { a.sh.Show(shell.Chat) },
 				OpenProviderPanel: func() { shellhandlers.OpenProviderPanel(a.router, func() { a.sh.Show(shell.Chat) }, "") },
 				OpenDesktopPanel: func() {
@@ -208,6 +210,13 @@ func (a *bootstrapApp) runLifecycle() error {
 		OnSystemThemeChanged: a.bundle.Theme.SystemChanged,
 		// nomi:// 链接（open-url / argv）：交给第三方供应商链接服务（不是 provider 的它会忽略）
 		OnURL: func(u string) {
+			if offer, ok := plugins.ParseInstallDeepLink(u); ok {
+				a.router.EmitTo("plugins.installOffer", offer, "chat")
+				if a.sh != nil {
+					a.sh.Show(shell.Chat)
+				}
+				return
+			}
 			if a.providerLinks != nil {
 				a.providerLinks.Receive(u)
 			}
@@ -294,6 +303,7 @@ func (a *bootstrapApp) runLifecycle() error {
 		a.providerSvc.OnChange(rebuildTray)
 		a.bundle.OnLocaleChange = append(a.bundle.OnLocaleChange, rebuildTray)
 		a.personaSvc.OnChange(func(persona.Persona) { rebuildTray() })
+		a.charSvc.OnChange(rebuildTray)
 	}
 	a.isl.SetHost(islandHost(a.sh, a.desktopSvc, a.isl))
 
@@ -335,18 +345,19 @@ func (a *bootstrapApp) runLifecycle() error {
 		}))
 	}
 
-	// 启动偏好：桌面角色按 showMascot 显示；关掉桌面角色时保证主界面可达（#55）
-	showMascot := a.bundle.Startup.Get().ShowMascot
+	// 启动偏好：桌面角色仅在确实已安装角色包且 showMascot 开启时显示；关掉或未安装时保证主界面可达
+	showMascot := a.bundle.Startup.Get().ShowMascot && a.charSvc.Resolved() != nil
 	var showMascotMu sync.Mutex
 	a.bundle.OnStartupChange = append(a.bundle.OnStartupChange, func(st startup.State) {
+		want := st.ShowMascot && a.charSvc.Resolved() != nil
 		showMascotMu.Lock()
-		changed := st.ShowMascot != showMascot
-		showMascot = st.ShowMascot
+		changed := want != showMascot
+		showMascot = want
 		showMascotMu.Unlock()
 		if !changed {
 			return
 		}
-		if st.ShowMascot {
+		if want {
 			a.sh.Show(shell.Mascot)
 			return
 		}

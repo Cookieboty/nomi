@@ -45,6 +45,83 @@ let plugins: InstalledPlugin[] = [];
 let loadSeq = 0;
 const listeners = new Set<() => void>();
 
+let marketCatalog: PluginMarketplaceCatalogResult = { entries: [], sources: [] };
+let marketCatalogLoaded = false;
+let marketCatalogLoading = false;
+let marketCatalogPromise: Promise<PluginMarketplaceCatalogResult> | null = null;
+const marketCatalogListeners = new Set<() => void>();
+
+function normalizeCatalog(res: unknown): PluginMarketplaceCatalogResult {
+  const obj =
+    res && typeof res === 'object' ? (res as Partial<PluginMarketplaceCatalogResult>) : {};
+  return {
+    entries: Array.isArray(obj.entries) ? obj.entries : [],
+    sources: Array.isArray(obj.sources) ? obj.sources : [],
+  };
+}
+
+function emitMarketCatalog(): void {
+  for (const fn of marketCatalogListeners) fn();
+}
+
+export function getMarketplaceCatalog(): PluginMarketplaceCatalogResult {
+  return marketCatalog;
+}
+
+export function isMarketplaceCatalogLoaded(): boolean {
+  return marketCatalogLoaded;
+}
+
+export function isMarketplaceCatalogLoading(): boolean {
+  return marketCatalogLoading;
+}
+
+export function subscribeMarketplaceCatalog(fn: () => void): () => void {
+  marketCatalogListeners.add(fn);
+  return () => marketCatalogListeners.delete(fn);
+}
+
+export function resetMarketplaceCatalogForTests(): void {
+  marketCatalog = { entries: [], sources: [] };
+  marketCatalogLoaded = false;
+  marketCatalogLoading = false;
+  marketCatalogPromise = null;
+}
+
+export function ensureMarketplaceCatalog(
+  forceRefresh = false,
+): Promise<PluginMarketplaceCatalogResult> {
+  if (!hasTransport()) return Promise.resolve(marketCatalog);
+  if (!forceRefresh && marketCatalogLoaded && marketCatalog.entries.length > 0) {
+    return Promise.resolve(marketCatalog);
+  }
+  if (!forceRefresh && marketCatalogPromise) return marketCatalogPromise;
+  marketCatalogLoading = true;
+  emitMarketCatalog();
+  const req = (
+    forceRefresh
+      ? api.plugins.refreshMarketplaceCatalog().catch(() => api.plugins.marketplaceCatalog())
+      : api.plugins.marketplaceCatalog()
+  )
+    .then((res) => {
+      marketCatalog = normalizeCatalog(res);
+      marketCatalogLoaded = true;
+      return marketCatalog;
+    })
+    .catch((err) => {
+      log.debug('marketplace catalog fetch unavailable', err);
+      marketCatalogLoaded = true;
+      return marketCatalog;
+    })
+    .finally(() => {
+      marketCatalogLoading = false;
+      marketCatalogPromise = null;
+      emitMarketCatalog();
+    });
+  marketCatalogPromise = req;
+  return req;
+}
+
 function emit(next: InstalledPlugin[]): void {
   const prev = plugins;
   plugins = next;
@@ -133,7 +210,7 @@ export async function refreshPlugins(): Promise<InstalledPlugin[]> {
   const seq = ++loadSeq;
   const list = await api.plugins.list();
   if (seq === loadSeq) {
-    emit(list);
+    emit(Array.isArray(list) ? list : []);
   }
   return plugins;
 }
@@ -141,15 +218,23 @@ export async function refreshPlugins(): Promise<InstalledPlugin[]> {
 export function initPlugins(): () => void {
   if (!hasTransport()) return () => undefined;
   void refreshPlugins().catch((err) => log.debug('plugins.list unavailable', err));
+  void ensureMarketplaceCatalog(false);
   const offChanged = api.on('plugins.changed', (list) => {
     loadSeq += 1;
     emit(list);
   });
+  const offCatalog = api.on('plugins.marketplaceCatalogChanged', (cat) => {
+    marketCatalog = normalizeCatalog(cat);
+    marketCatalogLoaded = true;
+    emitMarketCatalog();
+  });
   const offReconnect = onHostTransportReconnect(() => {
     void refreshPlugins().catch((err) => log.debug('plugins.list reconnect refresh failed', err));
+    void ensureMarketplaceCatalog(false);
   });
   return () => {
     offChanged();
+    offCatalog();
     offReconnect();
   };
 }
@@ -199,7 +284,8 @@ export async function exportPluginBundle(input: PluginExportBundleInput): Promis
 
 export async function listMarketplaceSources(): Promise<PluginMarketplaceSource[]> {
   if (!hasTransport()) return [];
-  return await api.plugins.marketplaceSources();
+  const res = await api.plugins.marketplaceSources();
+  return Array.isArray(res) ? res : [];
 }
 
 export async function saveMarketplaceSource(
@@ -216,7 +302,12 @@ export async function deleteMarketplaceSource(id: string): Promise<void> {
 
 export async function fetchMarketplaceCatalog(): Promise<PluginMarketplaceCatalogResult> {
   if (!hasTransport()) return { entries: [], sources: [] };
-  return await api.plugins.marketplaceCatalog();
+  return await ensureMarketplaceCatalog(false);
+}
+
+export async function refreshMarketplaceCatalog(): Promise<PluginMarketplaceCatalogResult> {
+  if (!hasTransport()) return { entries: [], sources: [] };
+  return await ensureMarketplaceCatalog(true);
 }
 
 export async function installFromMarketplace(
@@ -232,4 +323,82 @@ export async function installFromMarketplace(
   });
   await refreshPlugins();
   return p;
+}
+
+export async function importLocalPlugin(): Promise<InstalledPlugin | null> {
+  if (!hasTransport()) return null;
+  const p = await api.plugins.importLocal();
+  if (p) await refreshPlugins();
+  return p;
+}
+
+export async function installPluginFromUrl(
+  url: string,
+  sha256?: string,
+): Promise<InstalledPlugin | null> {
+  if (!hasTransport()) return null;
+  const p = await api.plugins.installFromUrl({
+    url,
+    ...(sha256 ? { sha256 } : {}),
+  });
+  await refreshPlugins();
+  return p;
+}
+
+export function subscribePluginInstallOffer(
+  fn: (offer: { url: string; host: string; sha256?: string }) => void,
+): () => void {
+  if (!hasTransport()) return () => undefined;
+  return api.on('plugins.installOffer', fn);
+}
+
+export interface PluginCliSharingConfig {
+  globalEnabled: boolean;
+  disabledByPlugin: Record<string, string[]>;
+}
+
+const sharingListeners = new Set<() => void>();
+let sharingCache: PluginCliSharingConfig = { globalEnabled: true, disabledByPlugin: {} };
+let sharingLoaded = false;
+
+export function getCachedPluginCliSharing(): PluginCliSharingConfig {
+  return sharingCache;
+}
+
+export function subscribePluginCliSharing(fn: () => void): () => void {
+  sharingListeners.add(fn);
+  return () => {
+    sharingListeners.delete(fn);
+  };
+}
+
+function setSharingCache(next: PluginCliSharingConfig): void {
+  sharingCache = {
+    globalEnabled: next.globalEnabled,
+    disabledByPlugin: next.disabledByPlugin ?? {},
+  };
+  sharingLoaded = true;
+  for (const fn of sharingListeners) fn();
+}
+
+export async function ensurePluginCliSharing(): Promise<PluginCliSharingConfig> {
+  if (!hasTransport() || sharingLoaded) return sharingCache;
+  try {
+    const res = await api.plugins.getCliSharing();
+    setSharingCache(res);
+  } catch {
+    sharingLoaded = true;
+  }
+  return sharingCache;
+}
+
+export async function setPluginCliSharing(input: {
+  pluginId?: string;
+  cliId?: string;
+  enabled: boolean;
+}): Promise<PluginCliSharingConfig> {
+  if (!hasTransport()) return sharingCache;
+  const res = await api.plugins.setCliSharing(input);
+  setSharingCache(res);
+  return sharingCache;
 }

@@ -28,6 +28,17 @@ func studioError(err error) error {
 }
 
 func installStudio(r *contract.Router, svc *studio.Service) {
+	contract.CallTyped(r, gen.ProcStudioListTemplates, func(_ context.Context, _ contract.Caller, in gen.StudioListTemplatesInputT) (gen.StudioListTemplatesOutputT, error) {
+		studioType := ""
+		if in.StudioType != nil {
+			studioType = *in.StudioType
+		}
+		out, err := contract.Transcode[gen.StudioListTemplatesOutputT](svc.ListTemplates(studioType))
+		if err != nil {
+			return nil, err
+		}
+		return contract.NonNilSlice(out), nil
+	})
 	contract.CallTyped(r, gen.ProcStudioSaveAnswer, func(_ context.Context, _ contract.Caller, in gen.StudioSaveAnswerInputT) (gen.StudioSaveAnswerOutputT, error) {
 		doc, err := svc.SaveAnswer(in.SessionId, in.MessageId, in.Title, in.Markdown)
 		if err != nil {

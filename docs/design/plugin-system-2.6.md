@@ -35,18 +35,22 @@ my-workbench-pack.nomiplugin (zip)
 
 ### `manifest.json` 字段说明
 
-| 字段             | 必填 | 说明                                                                                                                                                 |
-| ---------------- | ---- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `schemaVersion`  | 是   | 固定 `1`                                                                                                                                             |
-| `id`             | 是   | 唯一插件 ID，正则 `^[a-z0-9][a-z0-9._-]{1,63}$`                                                                                                      |
-| `version`        | 是   | 语义化版本号（如 `1.0.0`）                                                                                                                           |
-| `name`           | 是   | 多语言显示名 `{ "zh": "...", "en": "..." }`                                                                                                          |
-| `description`    | 否   | 多语言简介                                                                                                                                           |
-| `author`         | 否   | 作者名称                                                                                                                                             |
-| `minNomiVersion` | 否   | 最低兼容的 Nomi 版本                                                                                                                                 |
-| `permissions`    | 否   | 权限声明列表，如 `ui:css`、`ui:slots`、`background:sandbox-html`、`agent:define`、`cli:spawn`、`hooks:wasm`、`hooks:process`、`network:hosts:<host>` |
-| `settingsSchema` | 否   | JSON Schema（object properties），前端自动渲染配置表单（Valves 模式）                                                                                |
-| `contributes`    | 否   | 贡献点清单：`themes`、`styles`、`backgrounds`、`layouts`、`characters`、`agents`、`skills`、`mcpServers`、`hooks`、`uiSlots`                         |
+| 字段             | 必填 | 说明                                                                                                                                                                      |
+| ---------------- | ---- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `schemaVersion`  | 是   | 固定 `1`                                                                                                                                                                  |
+| `id`             | 是   | 唯一插件 ID，正则 `^[a-z0-9][a-z0-9._-]{1,63}$`                                                                                                                           |
+| `version`        | 是   | 语义化版本号（如 `1.0.0`）                                                                                                                                                |
+| `name`           | 是   | 多语言显示名 `{ "zh": "...", "en": "..." }`                                                                                                                               |
+| `description`    | 否   | 多语言简介                                                                                                                                                                |
+| `author`         | 否   | 作者名称                                                                                                                                                                  |
+| `minNomiVersion` | 否   | 最低兼容的 Nomi 版本                                                                                                                                                      |
+| `permissions`    | 否   | 权限声明列表，如 `ui:css`、`ui:slots`、`background:sandbox-html`、`agent:define`、`cli:spawn`、`hooks:wasm`、`hooks:process`、`network:hosts:<host>`                      |
+| `settingsSchema` | 否   | JSON Schema（object properties），前端自动渲染配置表单（Valves 模式）                                                                                                     |
+| `contributes`    | 否   | 贡献点清单：`themes`、`styles`、`backgrounds`、`layouts`、`characters`、`agents`、`skills`、`mcpServers`、`hooks`、`uiSlots`、`bots`、`connectors`、`studios`、`commands` |
+
+> **自包含角色插件约定**：贡献 `characters` 的插件推荐同时提供根目录 `preview.webp` 缩略图，并在角色包内直接包含 `static/character.svg`（或 `.webp`/`.png`）、`rive/character.riv` 与可选 `voice/`，以及配套 `backgrounds/`；详见 [character-plugin-decoupling.md](./character-plugin-decoupling.md)。
+>
+> **自包含主题与工作台套装插件约定**：贡献 `themes` 的插件推荐同时提供根目录 `preview.webp` 缩略图，并在 `themes/*.json` 中通过包内相对路径声明可选背景壁纸（内核校验并重写为 `plugin://<pluginId>/...`），按需搭配 `layouts/`、`backgrounds/` 与 `styles/`；详见 [theme-plugin-decoupling.md](./theme-plugin-decoupling.md)。
 
 ---
 
@@ -73,15 +77,26 @@ my-workbench-pack.nomiplugin (zip)
 2. **Manifest 锁定与供应链安全校验**：
    - Hook 与外部 Agent 的运行时类型、目标端点、`allowLoopback` 开关及进程命令/参数全量锁定于插件包声明的贡献配置中（入口由 `manifest.json` 指定），禁止通过用户配置或运行时参数覆盖及拼接 Shell。
    - Marketplace 安装强制要求 HTTPS 来源、`64` 位 hex `sha256` 校验与 DNS 解析后私网/回环地址阻断；下载后的包以 `manifest.json` 校验插件 ID 和市场条目所声明的版本。解包限制压缩包大小、条目数和总解压体积，并拒绝符号链接。
+   - **本地导入（`local-import`）安全模型**：开放 `plugins.importLocal` 通过宿主原生 `PickFile` 文件对话框导入 `.nomiplugin` / `.zip`（不接受视图传入任意路径）；仍拒绝未授权本地目录静默挂载。导入后提取至独立 `installed/<id>@<packageRevision>/` 目录并记录 `PackageSHA256` 与 `TreeSHA256`，每次启动重新校验目录树哈希防磁盘篡改。`TierSafe` 纯资产包经契约校验后自动启用，`sandboxed` / `native` 仍保持禁用，须经用户弹窗逐项授权。
 3. **贡献注册与激活**：
    - Go 侧可注册的领域贡献通过 `ContributionConsumer.Sync(ctx, active, scope)` 同步启用快照。`PluginScope` 记录需要清理的资源。视图侧根据插件列表渲染 UI 插槽和页面。
-   - 插件贡献的角色包仅登记进角色候选目录，绝不静默替换用户当前激活角色。
+   - **零内置角色下的角色候选池规则**：已启用插件贡献的角色包汇总进入 `character.Service` 候选池；当前**无激活角色**（首次安装首个角色插件）时自动激活；**已有激活角色**时，新装角色仅入池、绝不静默顶替用户当前角色；停用或卸载当前角色插件时自动回退至其他角色或进入无角色态并关闭桌面角色窗口。
+   - **极简跟随系统双主题内核下的插件主题与多插件背景合成规则**：内核可选内置主题仅保留 `alabaster` / `obsidian` / `system` / `image`（内部基座 `light` / `dark` 供推导使用）；插件贡献的主题以只读方式驻留内存（不写入用户自建目录），同步或安装时绝不静默覆盖用户当前主题选择，停用或卸载时按明暗极性平滑回退至 `alabaster` / `obsidian` / `system`。多插件 `scoped` 背景按命名空间合并共存（避免 `bgAssets[0]` 互相覆盖），全局插件背景 `layers` 优先绑定当前激活主题所属插件。
 4. **按需文件监听、有界 Hook 池与前端短路机制**：
    - `filewatch` 由启用的 `file:*` Hook 或 `filewatch` Bot 触发监听需求，无需求时暂停扫描；生命周期异步 Hook 通过 `4-worker / 64-slot` 有界协程池与 `5s` 单次超时隔离执行，WASM Hook 按模块 SHA-256 复用已编译实例。
    - `prompt:beforeBuild` 与 `prompt:afterBuild` 统一接入托管与非托管对话路径：无启用规则时执行 `0-RPC` 本地短路，任意规则返回 `blocked` 时通过 `PromptHookBlockedError` 硬阻断发送。
-   - 工作台「插件」设置页接入按需点击加载「工作台插件市场」（与「角色包市场」严格区分命名），并完善卸载时关联自定义图层清理与宿主重连后状态全量重拉。
+   - 统一联邦市场预置官方只读源 `nomi-agents/nomi-characters` 与 `nomi-agents/nomi-themes`（均采用无 `dist/` 冲突、零依赖校验/脚手架与 CI 自动发布的 PR 友好结构）。应用启动时后台异步预拉取目录并缓存至 `userData/plugins/marketplace-cache.json`，首次引导、主题设置、角色设置与工作台插件市场均可直接展示远端列表并就地一键安装；模板同时支持「安装体验」与「下载模板包」，并保留离线内置模板导出兜底。
 
 5. **插件包提交与回滚**：
    - 内核先在独立的 `installed/<id>@<packageRevision>/` 目录准备插件包，其中 `packageRevision` 是内部生成的标识。原子替换 `registry.json` 后才发布新版本和授权状态。注册表写入失败时保留原版本并清理本次候选目录。
    - 旧注册记录仍可解析到 `installed/<id>/`。卸载先持久化注册表变更，再清理托管目录和插件 KV。开发挂载继续引用用户提供的目录。
    - 进程若在清理目录前退出，可能有未被注册表引用的目录残留。运行时只加载注册表指向的版本。
+
+---
+
+## 5. 官方角色与官方主题彻底插件化演进基线
+
+新版本已取消主仓库与安装包内置官方角色 `Nomi·诺米`，并规划将 5 套官方精选色板主题剥离至独立主题插件仓库；完整架构规范、自包含 `.nomiplugin` 格式、创作者模板、候选池生命周期与回退交互见：
+
+- 桌面角色解耦与角色/模板市场：[character-plugin-decoupling.md](./character-plugin-decoupling.md)
+- 主题插件解耦与主题/模板市场：[theme-plugin-decoupling.md](./theme-plugin-decoupling.md)

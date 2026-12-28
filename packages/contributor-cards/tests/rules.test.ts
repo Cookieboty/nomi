@@ -610,7 +610,7 @@ describe('card svg', () => {
 
   it('sanitizes editions by dropping excluded coding agents and falls back on network error', async () => {
     const fallback: CardEdition = {
-      repo: 'Cookieboty/nomi-ai',
+      repo: 'nomi-agents/nomi',
       editionYear: 2026,
       generatedAt: '2026-12-05T00:00:00.000Z',
       permissions: 'resolved',
@@ -645,6 +645,9 @@ describe('card svg', () => {
           { status: 200 },
         )) as typeof fetch,
     });
+    expect(sanitizeEdition({ ...fallback, repo: 'Cookieboty/nomi-ai' })?.repo).toBe(
+      'nomi-agents/nomi',
+    );
     expect(remoteOk.editionYear).toBe(2027);
     expect(remoteOk.cards.map((item) => item.login)).toEqual(['ada']);
   });

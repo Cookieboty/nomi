@@ -151,7 +151,7 @@
     );
 }
 
-:is([data-theme='dark'], [data-theme='obsidian'], [data-theme='charcoal']) {
+:is([data-theme='dark'], [data-theme='obsidian']) {
   --cd-prism-flow-1: color-mix(in srgb, var(--cd-color-accent-strong) 82%, #ffffff);
   --cd-prism-flow-2: var(--cd-color-brand);
   --cd-prism-flow-3: var(--cd-color-accent-3);
@@ -249,12 +249,7 @@
 }
 
 /* 1) Cobalt 钴蓝 */
-html[data-accent-tone='cobalt']:is(
-    [data-theme='light'],
-    [data-theme='sunset'],
-    [data-theme='crystal'],
-    [data-theme='alabaster']
-  ) {
+html[data-accent-tone='cobalt']:is([data-theme='light'], [data-theme='alabaster']) {
   --cd-accent-rgb: 37, 99, 235;
   --cd-color-accent: #2563eb;
   --cd-color-brand: #3b82f6;
@@ -270,11 +265,7 @@ html[data-accent-tone='cobalt']:is(
   --cd-focus-ring: 0 0 0 2px rgba(37, 99, 235, 1);
   --cd-input-ring: 0 0 0 2px rgba(59, 130, 246, 0.24);
 }
-html[data-accent-tone='cobalt']:is(
-    [data-theme='dark'],
-    [data-theme='obsidian'],
-    [data-theme='charcoal']
-  ) {
+html[data-accent-tone='cobalt']:is([data-theme='dark'], [data-theme='obsidian']) {
   --cd-accent-rgb: 104, 162, 255;
   --cd-color-accent: #68a2ff;
   --cd-color-brand: #68a2ff;
@@ -293,12 +284,7 @@ html[data-accent-tone='cobalt']:is(
 }
 
 /* 2) Iris 鸢尾紫 */
-html[data-accent-tone='iris']:is(
-    [data-theme='light'],
-    [data-theme='sunset'],
-    [data-theme='crystal'],
-    [data-theme='alabaster']
-  ) {
+html[data-accent-tone='iris']:is([data-theme='light'], [data-theme='alabaster']) {
   --cd-accent-rgb: 109, 40, 217;
   --cd-color-accent: #6d28d9;
   --cd-color-brand: #8b5cf6;
@@ -314,11 +300,7 @@ html[data-accent-tone='iris']:is(
   --cd-focus-ring: 0 0 0 2px rgba(109, 40, 217, 1);
   --cd-input-ring: 0 0 0 2px rgba(139, 92, 246, 0.24);
 }
-html[data-accent-tone='iris']:is(
-    [data-theme='dark'],
-    [data-theme='obsidian'],
-    [data-theme='charcoal']
-  ) {
+html[data-accent-tone='iris']:is([data-theme='dark'], [data-theme='obsidian']) {
   --cd-accent-rgb: 167, 139, 250;
   --cd-color-accent: #a78bfa;
   --cd-color-brand: #a78bfa;
@@ -337,12 +319,7 @@ html[data-accent-tone='iris']:is(
 }
 
 /* 3) Amber 琥珀金 */
-html[data-accent-tone='amber']:is(
-    [data-theme='light'],
-    [data-theme='sunset'],
-    [data-theme='crystal'],
-    [data-theme='alabaster']
-  ) {
+html[data-accent-tone='amber']:is([data-theme='light'], [data-theme='alabaster']) {
   --cd-accent-rgb: 161, 90, 11;
   --cd-color-accent: #a15a0b;
   --cd-color-brand: #d97706;
@@ -358,11 +335,7 @@ html[data-accent-tone='amber']:is(
   --cd-focus-ring: 0 0 0 2px rgba(161, 90, 11, 1);
   --cd-input-ring: 0 0 0 2px rgba(217, 119, 6, 0.24);
 }
-html[data-accent-tone='amber']:is(
-    [data-theme='dark'],
-    [data-theme='obsidian'],
-    [data-theme='charcoal']
-  ) {
+html[data-accent-tone='amber']:is([data-theme='dark'], [data-theme='obsidian']) {
   --cd-accent-rgb: 245, 180, 75;
   --cd-color-accent: #f5b44b;
   --cd-color-brand: #f5b44b;
@@ -381,12 +354,7 @@ html[data-accent-tone='amber']:is(
 }
 
 /* 4) Graphite Mono 石墨单色 */
-html[data-accent-tone='mono']:is(
-    [data-theme='light'],
-    [data-theme='sunset'],
-    [data-theme='crystal'],
-    [data-theme='alabaster']
-  ) {
+html[data-accent-tone='mono']:is([data-theme='light'], [data-theme='alabaster']) {
   --cd-accent-rgb: 63, 68, 77;
   --cd-color-accent: #3f444d;
   --cd-color-brand: #525866;
@@ -402,11 +370,7 @@ html[data-accent-tone='mono']:is(
   --cd-focus-ring: 0 0 0 2px rgba(63, 68, 77, 1);
   --cd-input-ring: 0 0 0 2px rgba(82, 88, 102, 0.24);
 }
-html[data-accent-tone='mono']:is(
-    [data-theme='dark'],
-    [data-theme='obsidian'],
-    [data-theme='charcoal']
-  ) {
+html[data-accent-tone='mono']:is([data-theme='dark'], [data-theme='obsidian']) {
   --cd-accent-rgb: 196, 203, 214;
   --cd-color-accent: #c4cbd6;
   --cd-color-brand: #c4cbd6;
@@ -428,12 +392,7 @@ html[data-accent-tone='mono']:is(
 html[data-accent-tone='follow-model']:is(
     [data-model-camp='claude'],
     [data-model-camp='minimax']
-  ):is(
-    [data-theme='light'],
-    [data-theme='sunset'],
-    [data-theme='crystal'],
-    [data-theme='alabaster']
-  ) {
+  ):is([data-theme='light'], [data-theme='alabaster']) {
   --cd-accent-rgb: 173, 78, 39;
   --cd-color-accent: #ad4e27;
   --cd-color-brand: #d96535;
@@ -449,7 +408,7 @@ html[data-accent-tone='follow-model']:is(
 html[data-accent-tone='follow-model']:is(
     [data-model-camp='claude'],
     [data-model-camp='minimax']
-  ):is([data-theme='dark'], [data-theme='obsidian'], [data-theme='charcoal']) {
+  ):is([data-theme='dark'], [data-theme='obsidian']) {
   --cd-accent-rgb: 240, 146, 102;
   --cd-color-accent: #f09266;
   --cd-color-brand: #f09266;
@@ -465,8 +424,6 @@ html[data-accent-tone='follow-model']:is(
 }
 html[data-accent-tone='follow-model'][data-model-camp='openai']:is(
     [data-theme='light'],
-    [data-theme='sunset'],
-    [data-theme='crystal'],
     [data-theme='alabaster']
   ) {
   --cd-accent-rgb: 15, 118, 110;
@@ -483,8 +440,7 @@ html[data-accent-tone='follow-model'][data-model-camp='openai']:is(
 }
 html[data-accent-tone='follow-model'][data-model-camp='openai']:is(
     [data-theme='dark'],
-    [data-theme='obsidian'],
-    [data-theme='charcoal']
+    [data-theme='obsidian']
   ) {
   --cd-accent-rgb: 74, 212, 174;
   --cd-color-accent: #4ad4ae;
@@ -501,8 +457,6 @@ html[data-accent-tone='follow-model'][data-model-camp='openai']:is(
 }
 html[data-accent-tone='follow-model'][data-model-camp='gemini']:is(
     [data-theme='light'],
-    [data-theme='sunset'],
-    [data-theme='crystal'],
     [data-theme='alabaster']
   ) {
   --cd-accent-rgb: 37, 99, 235;
@@ -519,8 +473,7 @@ html[data-accent-tone='follow-model'][data-model-camp='gemini']:is(
 }
 html[data-accent-tone='follow-model'][data-model-camp='gemini']:is(
     [data-theme='dark'],
-    [data-theme='obsidian'],
-    [data-theme='charcoal']
+    [data-theme='obsidian']
   ) {
   --cd-accent-rgb: 104, 162, 255;
   --cd-color-accent: #68a2ff;
@@ -537,8 +490,6 @@ html[data-accent-tone='follow-model'][data-model-camp='gemini']:is(
 }
 html[data-accent-tone='follow-model'][data-model-camp='grok']:is(
     [data-theme='light'],
-    [data-theme='sunset'],
-    [data-theme='crystal'],
     [data-theme='alabaster']
   ) {
   --cd-accent-rgb: 63, 68, 77;
@@ -555,8 +506,7 @@ html[data-accent-tone='follow-model'][data-model-camp='grok']:is(
 }
 html[data-accent-tone='follow-model'][data-model-camp='grok']:is(
     [data-theme='dark'],
-    [data-theme='obsidian'],
-    [data-theme='charcoal']
+    [data-theme='obsidian']
   ) {
   --cd-accent-rgb: 196, 203, 214;
   --cd-color-accent: #c4cbd6;
@@ -573,8 +523,6 @@ html[data-accent-tone='follow-model'][data-model-camp='grok']:is(
 }
 html[data-accent-tone='follow-model']:is([data-model-camp='kimi'], [data-model-camp='deepseek']):is(
     [data-theme='light'],
-    [data-theme='sunset'],
-    [data-theme='crystal'],
     [data-theme='alabaster']
   ) {
   --cd-accent-rgb: 109, 40, 217;
@@ -591,8 +539,7 @@ html[data-accent-tone='follow-model']:is([data-model-camp='kimi'], [data-model-c
 }
 html[data-accent-tone='follow-model']:is([data-model-camp='kimi'], [data-model-camp='deepseek']):is(
     [data-theme='dark'],
-    [data-theme='obsidian'],
-    [data-theme='charcoal']
+    [data-theme='obsidian']
   ) {
   --cd-accent-rgb: 167, 139, 250;
   --cd-color-accent: #a78bfa;

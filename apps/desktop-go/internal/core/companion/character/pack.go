@@ -20,8 +20,6 @@ var (
 	OnboardingFiles  = []string{"welcome.webp", "profile.webp", "provider.webp", "privacy.webp"}
 	CharacterLocales = []string{"zh", "en"}
 	PackModes        = []string{"rive", "sprite", "static"}
-	DefaultArtboard  = "Nomi-full"
-	DefaultStateMach = "NomiFull"
 )
 
 const Scheme = "character-pack"
@@ -236,6 +234,9 @@ type Names struct {
 type ActiveSnapshot struct {
 	Source            string               `json:"source"`
 	ID                *string              `json:"id"`
+	PluginID          *string              `json:"pluginId,omitempty"`
+	UID               *string              `json:"uid,omitempty"`
+	PreviewURL        *string              `json:"previewUrl,omitempty"`
 	Mode              *string              `json:"mode"`
 	DisplayName       *Names               `json:"displayName"`
 	ShortName         *Names               `json:"shortName"`
@@ -323,9 +324,12 @@ func linesOf(p *Pack) map[string]LocaleOut {
 }
 
 type Resolved struct {
-	Source string
-	Pack   *Pack
-	Reason string
+	Source     string
+	PluginID   string
+	UID        string
+	PreviewURL string
+	Pack       *Pack
+	Reason     string
 }
 
 // Resolve = packResolve.resolveCharacterPack：userData → resources → 内置
@@ -369,14 +373,23 @@ func spn(s string) *string {
 
 // Snapshot = CharacterPackService.getActive
 func (r Resolved) Snapshot() ActiveSnapshot {
-	empty := ActiveSnapshot{Source: "builtin", Reason: r.Reason}
 	if r.Pack == nil {
-		return empty
+		return ActiveSnapshot{Source: "none", Reason: r.Reason}
 	}
+	empty := ActiveSnapshot{Source: "builtin", Reason: r.Reason}
 	p := r.Pack
 	dn, sn := namesOf(p)
 	s := empty
 	s.ID, s.Mode, s.DisplayName, s.ShortName = sp(p.Manifest.ID), sp(p.Mode), &dn, &sn
+	if r.PluginID != "" {
+		s.PluginID = sp(r.PluginID)
+	}
+	if r.UID != "" {
+		s.UID = sp(r.UID)
+	}
+	if r.PreviewURL != "" {
+		s.PreviewURL = sp(r.PreviewURL)
+	}
 	s.Hitboxes, s.Locales, s.Mapping = p.Hitboxes, linesOf(p), p.Mapping
 	if p.Manifest.Capabilities != nil && p.Manifest.Capabilities.Expressions != nil {
 		s.Expressions = p.Manifest.Capabilities.Expressions
@@ -387,45 +400,49 @@ func (r Resolved) Snapshot() ActiveSnapshot {
 	s.Source, s.Reason = r.Source, ""
 	s.AssetBaseURL = sp(AssetURL(""))
 	od := p.OnboardingDir + "/"
-	s.Onboarding = map[string]string{}
+	onb := map[string]string{}
 	for _, k := range []string{"welcome", "profile", "provider", "privacy"} {
-		s.Onboarding[k] = AssetURL(od + k + ".webp")
+		if exists(p.Root, od+k+".webp") {
+			onb[k] = AssetURL(od + k + ".webp")
+		}
 	}
-	s.VoiceBaseURL = sp(AssetURL(p.VoiceDir + "/zh/"))
+	if len(onb) == 4 {
+		s.Onboarding = onb
+	}
+	if exists(p.Root, p.VoiceDir+"/zh/manifest.json") {
+		s.VoiceBaseURL = sp(AssetURL(p.VoiceDir + "/zh/"))
+	}
 	if p.Mode == "rive" && p.Rive != "" {
 		s.RiveURL = sp(AssetURL(p.Rive))
 	}
-	if p.Mode == "static" && p.Static != "" {
+	if p.Static != "" {
 		s.StaticURL = sp(AssetURL(p.Static))
 	}
 	if p.SpriteManifest != "" {
 		s.SpriteManifestURL = sp(AssetURL(p.SpriteManifest))
 	}
-	if p.Mode == "rive" {
-		ri := RiveInfo{DefaultArtboard, DefaultStateMach}
-		if p.Manifest.Rive != nil {
-			if p.Manifest.Rive.Artboard != "" {
-				ri.Artboard = p.Manifest.Rive.Artboard
-			}
-			if p.Manifest.Rive.StateMachine != "" {
-				ri.StateMachine = p.Manifest.Rive.StateMachine
-			}
+	if p.Mode == "rive" && p.Manifest.Rive != nil && (p.Manifest.Rive.Artboard != "" || p.Manifest.Rive.StateMachine != "") {
+		s.Rive = &RiveInfo{
+			Artboard:     p.Manifest.Rive.Artboard,
+			StateMachine: p.Manifest.Rive.StateMachine,
 		}
-		s.Rive = &ri
 	}
 	return s
 }
 
-// Service 持有当前解析结果
+// Service 持有当前解析结果与插件角色候选池
 type Service struct {
 	mu                         sync.Mutex
 	userData, resources, built string
-	// pluginPack is an enabled plugin's character-pack directory. It is used only
-	// when the user has no overlay at userData/character-pack.
-	pluginPack   string
-	cur          Resolved
-	builtinCache *builtinEntry
-	listeners    []func()
+	// pluginPack is an optional single legacy plugin directory (kept for unit tests).
+	pluginPack string
+	// pluginChars holds all validated character-pack sources from enabled plugins.
+	pluginChars   []PluginCharacterSource
+	getActivePref func() string
+	setActivePref func(string) error
+	cur           Resolved
+	builtinCache  *builtinEntry
+	listeners     []func()
 }
 
 type builtinEntry struct {
@@ -440,20 +457,15 @@ func NewService(userData, resources, builtin string) *Service {
 }
 
 func (s *Service) Reload() {
-	res := ""
-	if s.resources != "" {
-		res = filepath.Join(s.resources, "character-pack")
+	r, changed := s.resolveAndStore()
+	_ = r
+	if changed {
+		s.notify()
 	}
+}
+
+func (s *Service) notify() {
 	s.mu.Lock()
-	pluginPack := s.pluginPack
-	s.mu.Unlock()
-	r := resolvePacks([]struct{ src, root string }{
-		{"userData", filepath.Join(s.userData, "character-pack")},
-		{"plugin", pluginPack},
-		{"resources", res},
-	}, s.built)
-	s.mu.Lock()
-	s.cur = r
 	ls := append([]func(){}, s.listeners...)
 	s.mu.Unlock()
 	for _, fn := range ls {
@@ -461,17 +473,19 @@ func (s *Service) Reload() {
 	}
 }
 
-// SetPluginPack sets the character-pack directory contributed by enabled plugins.
+// SetPluginPack sets a single character-pack directory contributed by enabled plugins.
 // An empty root clears it. The user overlay at userData/character-pack still wins.
 func (s *Service) SetPluginPack(root string) {
 	root = strings.TrimSpace(root)
 	s.mu.Lock()
-	changed := s.pluginPack != root
 	s.pluginPack = root
-	s.mu.Unlock()
-	if changed {
-		s.Reload()
+	if root == "" {
+		s.pluginChars = nil
+	} else {
+		s.pluginChars = []PluginCharacterSource{{PluginID: "plugin", Entry: "character", AbsPath: root}}
 	}
+	s.mu.Unlock()
+	s.Reload()
 }
 
 // OnChange = CharacterPackService.onChange（Reload 后回调）

@@ -2,6 +2,7 @@ import { Icon, t } from '@nomi-ai/ui';
 import { IconLayoutBoard as LayoutBoard } from '@tabler/icons-react';
 import React, { useMemo, useSyncExternalStore } from 'react';
 
+import { useLibrary } from '../../contexts/ArtifactLibrary';
 import { useSubagentPane } from '../../contexts/SubagentPaneContext';
 import { getInstalledPlugins, subscribePlugins } from '../../services/plugins';
 import { findPluginForStudioType } from '../../services/studio';
@@ -83,6 +84,7 @@ function summaryText(info: StudioArtifactInfo): string {
 
 export const StudioArtifactCard: React.FC<{ call: ToolCall }> = ({ call }) => {
   const pane = useSubagentPane();
+  const library = useLibrary();
   const wb = useSyncExternalStore(subscribeWorkbench, getWorkbenchState);
   const installedPlugins = useSyncExternalStore(subscribePlugins, getInstalledPlugins);
   const info = useMemo(() => extractStudioArtifact(call), [call]);
@@ -96,8 +98,8 @@ export const StudioArtifactCard: React.FC<{ call: ToolCall }> = ({ call }) => {
 
   const docTitle = info.title || t('ui.session-workspace.studio-untitled');
   const canOpenPlugin = Boolean(plugin && pane?.openPluginStudio);
-  const canInspectFallback = Boolean(!wb.safeMode && !plugin && pane?.openArtifacts);
-  const canOpen = canOpenPlugin || canInspectFallback;
+  const canOpenMarket = Boolean(!wb.safeMode && !plugin && library);
+  const canOpen = canOpenPlugin || canOpenMarket;
 
   return (
     <div
@@ -147,8 +149,8 @@ export const StudioArtifactCard: React.FC<{ call: ToolCall }> = ({ call }) => {
             });
             return;
           }
-          if (canInspectFallback && pane?.openArtifacts) {
-            pane.openArtifacts({ docId: info.docId });
+          if (canOpenMarket && library) {
+            library.openMarket();
           }
         }}
       >
@@ -156,8 +158,8 @@ export const StudioArtifactCard: React.FC<{ call: ToolCall }> = ({ call }) => {
           ? t('ui.session-workspace.studio-open-in')
           : wb.safeMode
             ? t('ui.session-workspace.studio-safe-mode')
-            : canInspectFallback
-              ? t('ui.session-workspace.artifacts-inspect')
+            : canOpenMarket
+              ? t('ui.session-workspace.studio-install-from-market')
               : t('ui.session-workspace.studio-no-plugin')}
       </button>
     </div>

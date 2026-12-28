@@ -4,9 +4,7 @@
  * 不经 renderer、契约或 Electron，用替身角色包 characters/test-dummy（manifest + mapping）、
  * 一个假的事件源和互动回调把运行时挂到页面上，驱动它并收它的输出，最后完整卸载。
  */
-import { readFileSync } from 'node:fs';
-
-import { mappingSchema, type PackMapping } from '@nomi-ai/character-contract';
+import type { PackMapping } from '@nomi-ai/character-contract';
 import { validatePackDirSync } from '@nomi-ai/character-contract/node';
 import { repoPath } from '@nomi-ai/repo-paths';
 import { act } from '@testing-library/react';
@@ -15,6 +13,7 @@ import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import {
   avatarCharacterFromPack,
   createAvatarEventHub,
+  DEFAULT_AVATAR_MAPPING,
   mascotRegistry,
   mountAvatar,
   resetMoodForTests,
@@ -25,9 +24,7 @@ import {
 } from '../src';
 
 const DUMMY = repoPath('characters/test-dummy');
-const NOMI_MAPPING: PackMapping = mappingSchema.parse(
-  JSON.parse(readFileSync(repoPath('characters/nomi/mapping.json'), 'utf8')),
-);
+const NOMI_MAPPING = DEFAULT_AVATAR_MAPPING;
 
 function dummyCharacter() {
   const { pack } = validatePackDirSync(DUMMY);

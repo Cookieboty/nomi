@@ -1,9 +1,14 @@
 package claudert
 
 import (
+	"bytes"
 	"context"
+	"encoding/base64"
+	"image"
+	"image/png"
 	"os"
 	"path/filepath"
+	"regexp"
 	"runtime"
 	"slices"
 	"strings"
@@ -12,6 +17,7 @@ import (
 	"time"
 
 	cr "github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/chat/conversationruntime"
+	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/coding/cli"
 )
 
 const fakeClaudeTitleScript = `#!/usr/bin/python3
@@ -356,5 +362,152 @@ func TestClaudeRuntimeSurfacesConcreteFailureDetails(t *testing.T) {
 				t.Fatalf("detail was replaced by generic opaque fallback: %q", ev.Detail)
 			}
 		})
+	}
+}
+
+const fakeClaudeLargeImageScript = `#!/usr/bin/python3
+import sys, json, os
+args = sys.argv[1:]
+sid = args[args.index('--session-id') + 1]
+b64_path = os.environ['FAKE_CLAUDE_IMAGE_B64_FILE']
+def out(o):
+    sys.stdout.write(json.dumps(o) + '\n')
+    sys.stdout.flush()
+for line in sys.stdin:
+    q = json.loads(line)
+    if q['type'] == 'control_request':
+        out({'type': 'control_response', 'response': {'subtype': 'success', 'request_id': q['request_id'], 'response': {}}})
+    elif q['type'] == 'user':
+        out({'type': 'system', 'subtype': 'init', 'session_id': sid, 'permissionMode': 'default', 'message': 'initialized'})
+        q['session_id'] = sid
+        out(q)
+        with open(b64_path, 'r', encoding='utf-8') as f:
+            b64 = f.read().strip()
+        out({
+            'type': 'user',
+            'session_id': sid,
+            'message': {
+                'content': [{
+                    'type': 'tool_result',
+                    'tool_use_id': 'tu-img-1',
+                    'content': [{
+                        'type': 'image',
+                        'source': {'type': 'base64', 'media_type': 'image/png', 'data': b64},
+                    }],
+                }],
+            },
+        })
+        out({'type': 'assistant', 'session_id': sid, 'message': {'content': [{'type': 'text', 'text': 'done'}]}})
+        out({'type': 'result', 'subtype': 'success', 'is_error': False, 'session_id': sid, 'result': 'done'})
+`
+
+func TestClaudeRuntimeNormalizesLargeToolResultImage(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("POSIX script fixture")
+	}
+	dir := t.TempDir()
+	exe := filepath.Join(dir, "fake-claude-img")
+	if err := os.WriteFile(exe, []byte(fakeClaudeLargeImageScript), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	cfgDir := filepath.Join(dir, "cfg")
+	chatRoot := filepath.Join(dir, "chat")
+	for _, p := range []string{cfgDir, chatRoot} {
+		if err := os.MkdirAll(p, 0o700); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	im := image.NewRGBA(image.Rect(0, 0, 800, 800))
+	var s uint32 = 42
+	for i := 0; i < len(im.Pix); i += 4 {
+		s = s*1664525 + 1013904223
+		im.Pix[i] = byte(s >> 24)
+		s = s*1664525 + 1013904223
+		im.Pix[i+1] = byte(s >> 24)
+		s = s*1664525 + 1013904223
+		im.Pix[i+2] = byte(s >> 24)
+		im.Pix[i+3] = 255
+	}
+	var pngBuf bytes.Buffer
+	if err := png.Encode(&pngBuf, im); err != nil {
+		t.Fatal(err)
+	}
+	rawPNG := pngBuf.Bytes()
+	b64 := base64.StdEncoding.EncodeToString(rawPNG)
+	if len(b64) <= 2100*1024 {
+		t.Fatalf("fixture base64 len %d must exceed 2.1 MiB line", len(b64))
+	}
+	b64File := filepath.Join(dir, "img.b64")
+	if err := os.WriteFile(b64File, []byte(b64), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	store := &cli.MessageImageStore{ChatRoot: chatRoot}
+	f := New(func(string) (Config, error) {
+		return Config{
+			Executable: exe,
+			Cwd:        dir,
+			ConfigDir:  cfgDir,
+			Source:     "thirdParty",
+			Model:      "maas/deepseek-v4.1-flash",
+			ExtraEnv:   map[string]string{"FAKE_CLAUDE_IMAGE_B64_FILE": b64File},
+			ImageStore: store,
+		}, nil
+	})
+	defer f.Release("conv-claude-img")
+
+	target, err := f.Target("conv-claude-img")
+	if err != nil {
+		t.Fatal(err)
+	}
+	r := target.Runtime.(*Runtime)
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	defer cancel()
+	tok := cr.AttemptToken{ConversationID: "conv-claude-img", AttemptID: "a1", Generation: 1}
+	rec := r.Recover(ctx, cr.RecoveryRequest{Token: tok})
+	if rec.Kind != cr.RecoveryNew {
+		t.Fatalf("recover = %+v", rec)
+	}
+
+	var streamText strings.Builder
+	var finalText string
+	done := make(chan cr.Event, 1)
+	r.Start(ctx, cr.RuntimeRequest{
+		Token:           tok,
+		NativeSessionID: rec.NativeSessionID,
+		Plan:            cr.Plan{ID: "p-claude-img", Payload: "inspect"},
+	}, func(e cr.Event) error {
+		switch e.Kind {
+		case cr.EventStream:
+			streamText.WriteString(e.Text)
+		case cr.EventText:
+			finalText = e.Text
+		case cr.EventCompleted, cr.EventFailed:
+			done <- e
+		}
+		return nil
+	})
+	ev := <-done
+	if ev.Kind != cr.EventCompleted {
+		t.Fatalf("expected EventCompleted, got %+v", ev)
+	}
+	if strings.Contains(finalText, "data:image/") || strings.Contains(streamText.String(), "data:image/") {
+		t.Fatalf("raw data:image/ leaked into output (finalLen=%d streamLen=%d)", len(finalText), streamText.Len())
+	}
+	reAsset := regexp.MustCompile(`chat-asset://images/(claude-cli-[a-f0-9]+\.png)`)
+	fm := reAsset.FindStringSubmatch(finalText)
+	if fm == nil {
+		t.Fatalf("expected claude-cli asset ref in final text %q", finalText)
+	}
+	if !reAsset.MatchString(streamText.String()) {
+		t.Fatalf("expected claude-cli asset ref in stream text %q", streamText.String())
+	}
+	diskBytes, err := os.ReadFile(filepath.Join(chatRoot, "images", fm[1]))
+	if err != nil {
+		t.Fatalf("missing persisted image %s: %v", fm[1], err)
+	}
+	if !bytes.Equal(diskBytes, rawPNG) {
+		t.Fatalf("persisted image %s differs from source PNG", fm[1])
 	}
 }

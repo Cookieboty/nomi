@@ -1,7 +1,12 @@
 # Rive Nomi production scene
 
+> **Note:** Since the Zero-Character Core split, `character.riv` and the official character package
+> live in the standalone repository [`nomi-agents/nomi-characters`](https://github.com/nomi-agents/nomi-characters)
+> (`plugins/com.nomi.character.nomi/character/rive/character.riv`). This page is kept as the
+> state-machine contract and build-pipeline reference for the official Rive rig.
+
 `rive/nomi-complete` is the Rive CLI project behind the official character's
-`characters/nomi/rive/character.riv`. Everything in it is derived from the supplied
+`character.riv` (now distributed inside `com.nomi.character.nomi.nomiplugin`). Everything in it is derived from the supplied
 full-body mother `rive/nomi-complete/source-nomi-master.png` (wrapped byte-for-byte in
 `reference/svg-rig/nomi-fullbody-mother.svg`; both are embedded in the `.riv` as the
 source lock checked by `packages/avatar-runtime/tests/rive.test.ts`).
@@ -80,7 +85,7 @@ rive/nomi-complete/tools/rebuild/build.sh   # needs uv and the Rive CLI
 ## Shipping
 
 ```bash
-rive/nomi-complete/tools/rebuild/export-riv.sh characters/nomi/rive/character.riv
+rive/nomi-complete/tools/rebuild/export-riv.sh path/to/character.riv
 ```
 
 The scene has no scripts, so no signing is needed: the script runs `rive . --headless-serve` and keeps
@@ -90,7 +95,7 @@ the same scene as a signed `build/nomi-complete.riv`.
 ## Visual QA
 
 `rive/nomi-complete/tools/preview/serve.sh` serves the repo and opens a local page that plays
-`characters/nomi/rive/character.riv` with the app's runtime (`@rive-app/canvas-lite`, same artboard,
+`character.riv` with the app's runtime (`@rive-app/canvas-lite`, same artboard,
 state machine and fit): one button per action, the mouth triggers, `viseme` / `mouthOpen` sliders, a
 "play all" sequence, and drag-and-drop of another `.riv` to compare.
 

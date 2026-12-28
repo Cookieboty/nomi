@@ -36,15 +36,7 @@ export const opaqueObject = z.custom<object>(
 // theme / locale
 // ---------------------------------------------------------------------------
 
-export const ThemeId = z.enum([
-  'light',
-  'dark',
-  'sunset',
-  'obsidian',
-  'charcoal',
-  'crystal',
-  'alabaster',
-]);
+export const ThemeId = z.enum(['light', 'dark', 'obsidian', 'alabaster']);
 /** 自定义主题的选择值：`custom:<id>` */
 export const CustomThemePref = z.custom<`custom:${string}`>(
   (v) => typeof v === 'string' && /^custom:[a-z0-9]{1,32}$/.test(v),
@@ -64,7 +56,7 @@ const ThemeVariant = loose({
   seeds: z.record(z.string(), z.string()),
   tokens: z.record(z.string(), z.string()).optional(),
 });
-/** 背景图（chat-asset://themes/…）与蒙版 */
+/** 背景图（chat-asset://themes/… 或 plugin://…）与蒙版 */
 export const ThemeBackground = loose({ image: z.string(), blur: z.number(), opacity: z.number() });
 export const CustomTheme = loose({
   id: z.string(),
@@ -77,6 +69,10 @@ export const CustomTheme = loose({
   /** 另一套明暗（键与 base 相反）：有就跟随系统 */
   variants: z.record(z.string(), ThemeVariant).optional(),
   background: ThemeBackground.optional(),
+  /** 插件贡献主题的只读来源元数据 */
+  pluginId: z.string().optional(),
+  entry: z.string().optional(),
+  previewUrl: z.string().optional(),
 });
 export const ThemeState = loose({
   pref: ThemePref,

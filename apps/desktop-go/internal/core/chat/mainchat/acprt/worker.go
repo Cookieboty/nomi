@@ -32,6 +32,7 @@ type worker struct {
 	onModel              func(string, string)
 	backendID            string
 	permissionMode       string
+	imageStore           *cli.MessageImageStore
 	child                *nodeproc.Child
 	driver               *drivers.AcpDriver
 	sid, stderr, failure string
@@ -110,6 +111,7 @@ func (r *Runtime) spawn() *worker {
 		onModel:          r.emitModel,
 		backendID:        cfg.BackendID,
 		permissionMode:   toCliPermissionMode(cfg.PermissionMode),
+		imageStore:       cfg.ImageStore,
 		unsupportedModes: map[string]bool{},
 	}
 	nodeproc.Spawn(cfg.Executable, args, nodeproc.Options{
@@ -331,6 +333,7 @@ func (w *worker) parsed(ev *util.Obj) {
 	if ev == nil {
 		return
 	}
+	ev = w.imageStore.NormalizeEvent(ev, w.backendID)
 	w.mu.Lock()
 	eff := w.parsedLocked(ev)
 	w.mu.Unlock()

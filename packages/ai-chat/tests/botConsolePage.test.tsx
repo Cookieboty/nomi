@@ -104,7 +104,14 @@ vi.mock('../src/contexts/AiChatContext', () => {
 });
 
 import { useBotsHost } from '../src/components/Bots';
+import { BotAvatar } from '../src/components/Bots/BotAvatar';
 import { BotAvatarPicker } from '../src/components/Bots/BotAvatarPicker';
+import {
+  BOOPFACE_AVATAR_PRESETS,
+  defaultBoopAvatarForSeed,
+  encodeBoopAvatar,
+  parseBoopAvatar,
+} from '../src/components/Bots/botAvatarPresets';
 import { BotChatPanel } from '../src/components/Bots/BotChatPanel';
 import {
   applyBotRuntime,
@@ -1901,14 +1908,17 @@ describe('BotsPage Console & Panels', () => {
     const submitBtn = screen.getByTestId('bot-create-submit') as HTMLButtonElement;
     expect(submitBtn.disabled).toBe(true);
 
-    // Pick a cartoon avatar
+    // Pick a BoopFace 3D robot avatar
+    const chosenPreset = BOOPFACE_AVATAR_PRESETS[0]!;
     fireEvent.click(screen.getByTestId('bot-avatar-picker-trigger'));
     expect(screen.getByTestId('bot-avatar-picker-popover')).toBeTruthy();
-    fireEvent.click(screen.getByTestId('avatar-preset-cartoon:owl'));
+    expect(screen.queryByTestId('avatar-preset-cartoon:owl')).toBeNull();
+    expect(screen.queryByTestId('avatar-preset-nomi:0')).toBeNull();
+    fireEvent.click(screen.getByTestId(`avatar-preset-${chosenPreset.id}`));
 
     // Fill name & role freely
     fireEvent.change(screen.getByTestId('bot-create-name'), {
-      target: { value: 'Daily Research Owl' },
+      target: { value: 'Daily Research Bot' },
     });
     fireEvent.change(screen.getByTestId('bot-create-role'), {
       target: { value: 'Summarize daily updates.\nKeep output concise.' },
@@ -1921,8 +1931,8 @@ describe('BotsPage Console & Panels', () => {
       expect(ctrl.createBot).toHaveBeenCalledTimes(1);
     });
     const createdArg = (ctrl.createBot as ReturnType<typeof vi.fn>).mock.calls[0][0];
-    expect(createdArg.name).toBe('Daily Research Owl');
-    expect(createdArg.icon).toBe('cartoon:owl');
+    expect(createdArg.name).toBe('Daily Research Bot');
+    expect(createdArg.icon).toBe(chosenPreset.id);
     expect(createdArg.description).toBe('Summarize daily updates.');
     expect(createdArg.playbook.nodes.map((n: { type: string }) => n.type)).toEqual([
       'trigger',
@@ -1976,16 +1986,22 @@ describe('BotsPage Console & Panels', () => {
     expect(createdArg.capabilities.allowedCustomAgents).toEqual(['cursor']);
   });
 
-  it('offers every bundled CLI pet and returns focus after choosing an avatar', () => {
+  it('offers BoopFace 3D presets and every bundled CLI pet, removing legacy groups', () => {
     const onChange = vi.fn();
-    render(<BotAvatarPicker seed="test" value="cartoon:cat" onChange={onChange} />);
+    const initial = BOOPFACE_AVATAR_PRESETS[2]!.id;
+    render(<BotAvatarPicker seed="test" value={initial} onChange={onChange} />);
     const trigger = screen.getByTestId('bot-avatar-picker-trigger');
     trigger.focus();
     fireEvent.click(trigger);
+    expect(screen.queryByTestId('avatar-preset-cartoon:owl')).toBeNull();
+    expect(screen.queryByTestId('avatar-preset-nomi:0')).toBeNull();
+    for (const preset of BOOPFACE_AVATAR_PRESETS) {
+      expect(screen.getByTestId('avatar-preset-' + preset.id)).toBeTruthy();
+    }
     for (const cli of BUILTIN_CLI_IDS)
       expect(screen.getByTestId('avatar-preset-pet:' + cli)).toBeTruthy();
     expect(screen.getByTestId('avatar-preset-pet:dsh').textContent).toBe('DeepSeek Harness');
-    expect(screen.getByTestId('avatar-preset-cartoon:cat').getAttribute('aria-pressed')).toBe(
+    expect(screen.getByTestId('avatar-preset-' + initial).getAttribute('aria-pressed')).toBe(
       'true',
     );
     fireEvent.click(screen.getByTestId('avatar-preset-pet:codex'));
@@ -1994,9 +2010,51 @@ describe('BotsPage Console & Panels', () => {
     expect(document.activeElement).toBe(trigger);
   });
 
+  it('supports customizing BoopFace head shape and skin in BotAvatarPicker', () => {
+    const onChange = vi.fn();
+    render(
+      <BotAvatarPicker
+        seed="custom-boop"
+        value={BOOPFACE_AVATAR_PRESETS[0]!.id}
+        onChange={onChange}
+      />,
+    );
+    fireEvent.click(screen.getByTestId('bot-avatar-picker-trigger'));
+    fireEvent.click(screen.getByTestId('bot-avatar-boop-customize-toggle'));
+    expect(screen.getByTestId('bot-avatar-boop-customizer')).toBeTruthy();
+    fireEvent.click(screen.getByTestId('boop-shape-cat'));
+    fireEvent.click(screen.getByTestId('boop-skin-305'));
+    fireEvent.click(screen.getByTestId('bot-avatar-boop-apply'));
+    expect(onChange).toHaveBeenCalledWith('boop:cat:305');
+    expect(screen.queryByTestId('bot-avatar-picker-popover')).toBeNull();
+  });
+
+  it('encodes, parses, and falls back legacy icons cleanly to BoopFace avatars', () => {
+    expect(encodeBoopAvatar({ headShape: 'ghost', skin: '1301' })).toBe('boop:ghost:1301');
+    expect(parseBoopAvatar('boop:ghost:1301')).toEqual({ headShape: 'ghost', skin: '1301' });
+    expect(parseBoopAvatar('boop:unknown-shape:301')).toEqual({
+      headShape: 'original',
+      skin: '301',
+    });
+    expect(parseBoopAvatar('cartoon:owl')).toBeNull();
+    expect(parseBoopAvatar('nomi:0')).toBeNull();
+
+    const expected = defaultBoopAvatarForSeed('legacy-seed');
+    const { container } = render(<BotAvatar seed="legacy-seed" icon="nomi:0" size="md" />);
+    const host = container.querySelector('[data-boop-head]');
+    expect(host?.getAttribute('data-boop-head')).toBe(expected.headShape);
+    expect(host?.getAttribute('data-boop-skin')).toBe(expected.skin ?? '');
+  });
+
   it('supports uploading custom image file in BotAvatarPicker', async () => {
     const onChange = vi.fn();
-    render(<BotAvatarPicker seed="bot-custom" value="nomi:0" onChange={onChange} />);
+    render(
+      <BotAvatarPicker
+        seed="bot-custom"
+        value={BOOPFACE_AVATAR_PRESETS[0]!.id}
+        onChange={onChange}
+      />,
+    );
 
     fireEvent.click(screen.getByTestId('bot-avatar-picker-trigger'));
     const fileInput = screen.getByTestId('bot-avatar-file-input') as HTMLInputElement;
@@ -2007,6 +2065,32 @@ describe('BotsPage Console & Panels', () => {
     await waitFor(() => {
       expect(onChange).toHaveBeenCalledWith(expect.stringMatching(/^data:image\//));
     });
+  });
+
+  it('persists avatar changes from BotSettingsDrawer immediately without leaving dirty state', async () => {
+    const ctrl = createMockController();
+    const chosen = BOOPFACE_AVATAR_PRESETS[3]!.id;
+    ctrl.updateBot = vi.fn(async (next) => {
+      ctrl.bots = ctrl.bots.map((b) => (b.id === next.id ? next : b));
+      return next;
+    });
+    render(
+      <BotsPage
+        active
+        controller={ctrl}
+        routeTarget={{ mode: 'studio', botId: 'bot-1', tab: 'chat', nonce: 1 }}
+      />,
+    );
+
+    fireEvent.click(screen.getByTestId('bot-details-toggle'));
+    fireEvent.click(screen.getByTestId('bot-avatar-picker-trigger'));
+    fireEvent.click(screen.getByTestId(`avatar-preset-${chosen}`));
+
+    await waitFor(() => {
+      expect(ctrl.updateBot).toHaveBeenCalledTimes(1);
+    });
+    expect((ctrl.updateBot as ReturnType<typeof vi.fn>).mock.calls[0][0].icon).toBe(chosen);
+    expect((screen.getByTestId('bot-details-save') as HTMLButtonElement).disabled).toBe(true);
   });
 
   it('sends messages directly in BotChatPanel and displays run reply', async () => {

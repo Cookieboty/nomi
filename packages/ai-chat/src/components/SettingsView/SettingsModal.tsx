@@ -14,12 +14,17 @@ import { createPortal } from 'react-dom';
 
 import { SettingsView } from '../lazyPanels';
 
-import type { SettingsSection, SettingsTab } from './sections';
+import {
+  normalizeSettingsTarget,
+  type SettingsSection,
+  type SettingsSectionInput,
+  type SettingsTab,
+} from './sections';
 import { SettingsDockContext } from './SettingsDockContext';
 import styles from './SettingsModal.module.css';
 
 export interface SettingsModalProps {
-  section: SettingsSection | null;
+  section: SettingsSectionInput | null;
   deepLink?: { tab?: SettingsTab };
   onSection: (s: SettingsSection) => void;
   onClose: () => void;
@@ -51,6 +56,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   useFocusTrap(dialogRef, Boolean(section), handleEscape);
 
   const isDocked = Boolean(section && docked);
+  const activeSection = section ? normalizeSettingsTarget(section).section : null;
 
   const dockValue = useMemo(
     () => ({
@@ -99,7 +105,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
           />
         </SettingsDockContext.Provider>
         <div className={styles.topActions}>
-          {(section === 'studio' || isDocked) && (
+          {(activeSection === 'appearance' || isDocked) && (
             <IconButton
               icon={<Icon icon={isDocked ? MaximizeIcon : DockRightIcon} size={16} />}
               label={

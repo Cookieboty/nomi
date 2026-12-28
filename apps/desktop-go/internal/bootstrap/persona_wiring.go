@@ -4,9 +4,9 @@ import (
 	"fmt"
 	"log"
 	"os"
-	"path/filepath"
 
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/contract"
+	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/chat/chatbg"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/companion/character"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/companion/charcontract"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/companion/persona"
@@ -36,37 +36,10 @@ func newPersona(cs *character.Service, router *contract.Router) *persona.Service
 	return svc
 }
 
-// assetsDir：只读资源的 assets 目录（打包后 resources/assets，开发时 apps/desktop-go/assets）；
-// 应用图标从 assets/app-icons/<变体>/ 读
-func assetsDir() string { return filepath.Dir(filepath.Dir(chatBgPresetFile())) }
+func assetsDir() string        { return chatbg.AssetsDir() }
+func chatBgPresetFile() string { return chatbg.PresetFile() }
 
-func chatBgPresetFile() string {
-	rel := filepath.Join("assets", "backgrounds", "nomi-preset.jpg")
-	if r := os.Getenv("NOMI_RESOURCES"); r != "" {
-		return filepath.Join(r, rel)
-	}
-	var starts []string
-	if exe, err := os.Executable(); err == nil {
-		starts = append(starts, filepath.Dir(exe))
-	}
-	if wd, err := os.Getwd(); err == nil {
-		starts = append(starts, wd)
-	}
-	for _, d := range starts {
-		for i := 0; i < 8; i++ {
-			for _, c := range []string{filepath.Join(d, rel), filepath.Join(d, "apps", "desktop-go", rel)} {
-				if _, err := os.Stat(c); err == nil {
-					return c
-				}
-			}
-			d = filepath.Dir(d)
-		}
-	}
-	return filepath.Join(filepath.Dir(os.Args[0]), rel)
-}
-
-// newCharacterService：角色包解析抛出的 TypeError → 启动失败：
-// 记 error（'❌ 应用启动失败:'）并 exit(1)
+// newCharacterService：角色包解析抛出的 TypeError → 启动失败并 exit(1)
 func newCharacterService(userData, resources, builtin string) (cs *character.Service) {
 	defer func() {
 		if r := recover(); r != nil {

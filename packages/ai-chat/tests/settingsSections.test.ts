@@ -13,7 +13,7 @@ describe('设置分区：分类菜单', () => {
   it('13 个分区归入 5 大分类；偏好与外观 / 智能体与能力 / 扩展与生态 / 用量与安全 / 系统与关于', () => {
     expect(SETTINGS_SECTIONS.map((s) => s.id)).toEqual([
       'general',
-      'studio',
+      'appearance',
       'nomi',
       'ai',
       'knowledge',
@@ -30,7 +30,7 @@ describe('设置分区：分类菜单', () => {
     expect(SETTINGS_SECTIONS.some((s) => (s.id as string) === 'shortcuts')).toBe(false);
     expect(SETTINGS_SECTIONS.map((s) => s.label)).toEqual([
       'ui.chat-settings.general',
-      'ui.chat-settings.workbench-studio',
+      'ui.chat-settings.appearance',
       'ui.chat-settings.nomi-section',
       'ui.chat-settings.models-and-coding',
       'ui.chat-settings.knowledge-memory',
@@ -72,12 +72,7 @@ describe('设置分区：分类菜单', () => {
       'voice',
       'notify',
     ]);
-    expect(SECTION_TABS.studio.map((t) => t.id)).toEqual([
-      'layout',
-      'backgrounds',
-      'css',
-      'plugins',
-    ]);
+    expect(SECTION_TABS.appearance.map((t) => t.id)).toEqual(['layout', 'backgrounds']);
     expect(SECTION_TABS.ai.map((t) => t.id)).toEqual([
       'routing',
       'assistants',
@@ -140,6 +135,21 @@ describe('设置分区：分类菜单', () => {
     expect(normalizeSettingsTarget('coding')).toEqual({
       section: 'ai',
       tab: 'assistants',
+    });
+    expect(normalizeSettingsTarget('studio')).toEqual({
+      section: 'appearance',
+      tab: 'layout',
+    });
+    expect(normalizeSettingsTarget('studio', 'backgrounds')).toEqual({
+      section: 'appearance',
+      tab: 'backgrounds',
+    });
+    expect(normalizeSettingsTarget('studio', 'plugins')).toEqual({
+      section: 'marketplace',
+    });
+    expect(normalizeSettingsTarget('studio', 'css')).toEqual({
+      section: 'appearance',
+      tab: 'layout',
     });
     expect(normalizeSettingsTarget('studio', 'agents')).toEqual({
       section: 'ai',

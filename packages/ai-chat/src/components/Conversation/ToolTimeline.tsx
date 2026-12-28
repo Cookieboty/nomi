@@ -83,6 +83,7 @@ import { useAgentForCall } from './agentContext';
 import { ConvHostContext } from './convHost';
 import { DelegateCard, DelegateGroup } from './DelegateCard';
 import { DiffView } from './DiffView';
+import { GeneratedVideo } from './GeneratedVideo';
 import { Markdown } from './Markdown';
 import { MarkdownImage } from './MarkdownImage';
 import { PlanCard, PlanEntryList } from './PlanCard';
@@ -359,6 +360,7 @@ const ToolCallRowInner: React.FC<{ call: ToolCall; hideGeneratedImage?: boolean 
   useLocale();
   const kind = describeCall(call).kind;
   const image = hideGeneratedImage ? null : generatedImageOf(call);
+  const video = hideGeneratedImage ? null : generatedVideoOf(call);
   const studioArtifact = extractStudioArtifact(call);
   // Verbose：默认展开每一行工具的参数与输出；Normal / Thinking 保持折叠
   const disclosure = useViewOpen((view) => view === 'verbose');
@@ -379,13 +381,14 @@ const ToolCallRowInner: React.FC<{ call: ToolCall; hideGeneratedImage?: boolean 
       {plugin}
     </Disclosure>
   );
-  if (!image && !studioArtifact) return row;
+  if (!image && !video && !studioArtifact) return row;
   // 生图结果与 Studio 产物卡直接显示在这一步下面（不用展开）
   return (
     <>
       {row}
       {studioArtifact ? <StudioArtifactCard call={call} /> : null}
       {image ? <GeneratedImageBlock call={call} /> : null}
+      {video ? <GeneratedVideoBlock call={call} /> : null}
     </>
   );
 };
@@ -411,16 +414,42 @@ export const GeneratedImageBlock: React.FC<{ call: ToolCall }> = ({ call }) => {
   );
 };
 
+/** Nomi 生视频工具的结果里带 chat-asset://videos/<file> */
+const VIDEO_TOOL = 'video_generate';
+const GENERATED_VIDEO = /chat-asset:\/\/videos\/[A-Za-z0-9._-]+/;
+
+export function generatedVideoOf(call: ToolCall): string | null {
+  if (call.name !== VIDEO_TOOL || call.status !== 'done' || !call.output) return null;
+  return GENERATED_VIDEO.exec(call.output)?.[0] ?? null;
+}
+
+/** 生视频结果：带播放控制的 <video>（极简模式在折叠步骤外直接展示，常规模式跟在对应工具行下方） */
+export const GeneratedVideoBlock: React.FC<{ call: ToolCall }> = ({ call }) => {
+  const video = generatedVideoOf(call);
+  if (!video) return null;
+  return (
+    <div className={styles.generatedImage} data-testid="tool-generated-video">
+      <GeneratedVideo src={video} />
+      <GeneratedImageCaption call={call} />
+    </div>
+  );
+};
+
 /** 生图结果里的模型（工具结果的 model / provider / auto） */
 export function generatedImageModel(
   call: ToolCall,
 ): { model: string; provider?: string; auto: boolean } | null {
   try {
-    const o = JSON.parse(call.output ?? '') as {
+    let o = JSON.parse(call.output ?? '') as {
       model?: unknown;
       provider?: unknown;
       auto?: unknown;
+      data?: unknown;
     };
+    // video_generate 的结果把 model 放在 data 里
+    if (typeof o.model !== 'string' && o.data && typeof o.data === 'object') {
+      o = o.data as typeof o;
+    }
     if (typeof o.model !== 'string' || !o.model) return null;
     return {
       model: o.model,

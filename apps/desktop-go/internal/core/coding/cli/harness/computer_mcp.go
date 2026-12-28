@@ -84,6 +84,7 @@ func (o *Orchestrator) mcpLaunches(tab *util.Obj) []*McpLaunch {
 	if m := o.swarmMcp(tab); m != nil {
 		out = append(out, m)
 	}
+	out = append(out, o.pluginMcps(tab)...)
 	return out
 }
 

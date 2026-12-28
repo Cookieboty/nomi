@@ -14,6 +14,7 @@ import (
 	"os/exec"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -300,17 +301,29 @@ func runHTTP(ctx context.Context, rule HookRule, payload map[string]string, time
 		initialGuard.AllowedPrivateHosts = []string{gatewaynet.HostPort(parsed)}
 	}
 
-	u, addrs, err := gatewaynet.ResolveUpstreamAddresses(ctx, rule.Endpoint, initialGuard)
+	u, _, isLiteralIP, err := gatewaynet.ValidateUpstreamURL(rule.Endpoint, initialGuard)
 	if err != nil {
 		if isLoopbackURL(rule.Endpoint) {
 			return "", ErrLoopbackBlocked
 		}
 		return "", err
 	}
-
 	var pinMu sync.Mutex
-	pinned := map[string][]gatewaynet.LookupAddress{
-		gatewaynet.HostPort(u): addrs,
+	pinned := map[string][]gatewaynet.LookupAddress{}
+	proxiedHosts := map[string]string{}
+	initKey := gatewaynet.HostPort(u)
+	if !isLiteralIP && !gatewaynet.IsPrivateHost(u.Hostname()) && gatewaynet.HasActiveProxyForURL(u) {
+		proxiedHosts[initKey] = u.Scheme
+	} else {
+		var addrs []gatewaynet.LookupAddress
+		u, addrs, err = gatewaynet.ResolveUpstreamAddresses(ctx, rule.Endpoint, initialGuard)
+		if err != nil {
+			if isLoopbackURL(rule.Endpoint) {
+				return "", ErrLoopbackBlocked
+			}
+			return "", err
+		}
+		pinned[gatewaynet.HostPort(u)] = addrs
 	}
 
 	dialer := &net.Dialer{Timeout: 10 * time.Second}
@@ -320,13 +333,33 @@ func runHTTP(ctx context.Context, rule HookRule, payload map[string]string, time
 	defer transport.CloseIdleConnections()
 	transport.DialContext = func(dctx context.Context, network, addr string) (net.Conn, error) {
 		key := strings.ToLower(addr)
-		_, port, splitErr := net.SplitHostPort(addr)
+		host, port, splitErr := net.SplitHostPort(addr)
 		if splitErr != nil {
 			return nil, splitErr
 		}
 		pinMu.Lock()
+		scheme, isProxied := proxiedHosts[key]
 		list := pinned[key]
 		pinMu.Unlock()
+		if isProxied {
+			portNum, _ := strconv.Atoi(port)
+			if portNum == 0 {
+				if scheme == "https" {
+					portNum = 443
+				} else {
+					portNum = 80
+				}
+			}
+			if conn, usedProxy, perr := gatewaynet.DialThroughActiveProxy(dctx, dialer, scheme, host, portNum); usedProxy {
+				return conn, perr
+			}
+			// Fallback to direct guarded resolution if proxy disappeared mid-flight.
+			_, directAddrs, derr := gatewaynet.ResolveUpstreamAddresses(dctx, scheme+"://"+addr+"/", gatewaynet.GuardOpts{})
+			if derr != nil {
+				return nil, derr
+			}
+			list = directAddrs
+		}
 		if len(list) == 0 {
 			return nil, errors.New("hooks: unverified upstream dial blocked")
 		}
@@ -352,6 +385,17 @@ func runHTTP(ctx context.Context, rule HookRule, payload map[string]string, time
 				return fmt.Errorf("hooks: redirect host %s not permitted", req.URL.Hostname())
 			}
 			// Redirect targets never inherit loopback opt-in.
+			ru, _, rLit, rErr := gatewaynet.ValidateUpstreamURL(req.URL.String(), gatewaynet.GuardOpts{})
+			if rErr != nil {
+				return rErr
+			}
+			rKey := gatewaynet.HostPort(ru)
+			if !rLit && !gatewaynet.IsPrivateHost(ru.Hostname()) && gatewaynet.HasActiveProxyForURL(ru) {
+				pinMu.Lock()
+				proxiedHosts[rKey] = ru.Scheme
+				pinMu.Unlock()
+				return nil
+			}
 			ru, rAddrs, rErr := gatewaynet.ResolveUpstreamAddresses(req.Context(), req.URL.String(), gatewaynet.GuardOpts{})
 			if rErr != nil {
 				return rErr

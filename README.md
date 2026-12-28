@@ -13,15 +13,15 @@ Let agents in a **swarm** work in isolated Git worktrees and review each other's
 Connect official, third-party, or local models through one gateway. No Nomi account or global CLI configuration changes required.
 
 macOS · Windows · Linux · iOS / Android companion\
-Go + Wails · ~30 MB macOS installer for Apple silicon · MIT · [Source](https://github.com/Cookieboty/nomi)
+Go + Wails · ~30 MB macOS installer for Apple silicon · MIT · [Source](https://github.com/nomi-agents/nomi)
 
-[![GitHub stars](https://img.shields.io/github/stars/Cookieboty/nomi?style=flat&logo=github)](https://github.com/Cookieboty/nomi/stargazers)
-[![Downloads](https://img.shields.io/endpoint?url=https%3A%2F%2Fraw.githubusercontent.com%2FCookieboty%2Fnomi%2Fbadges%2Fdownloads.json&style=flat)](https://github.com/Cookieboty/nomi/releases)
-[![Latest release](https://img.shields.io/github/v/release/Cookieboty/nomi?style=flat)](https://github.com/Cookieboty/nomi/releases/latest)
-[![Last commit](https://img.shields.io/github/last-commit/Cookieboty/nomi?style=flat)](https://github.com/Cookieboty/nomi/commits/main)
-[![License: MIT](https://img.shields.io/github/license/Cookieboty/nomi?style=flat)](LICENSE)
+[![GitHub stars](https://img.shields.io/github/stars/nomi-agents/nomi?style=flat&logo=github)](https://github.com/nomi-agents/nomi/stargazers)
+[![Downloads](https://img.shields.io/endpoint?url=https%3A%2F%2Fraw.githubusercontent.com%2Fnomi-agents%2Fnomi%2Fbadges%2Fdownloads.json&style=flat)](https://github.com/nomi-agents/nomi/releases)
+[![Latest release](https://img.shields.io/github/v/release/nomi-agents/nomi?style=flat)](https://github.com/nomi-agents/nomi/releases/latest)
+[![Last commit](https://img.shields.io/github/last-commit/nomi-agents/nomi?style=flat)](https://github.com/nomi-agents/nomi/commits/main)
+[![License: MIT](https://img.shields.io/github/license/nomi-agents/nomi?style=flat)](LICENSE)
 
-[**Download**](https://github.com/Cookieboty/nomi/releases/latest) ·
+[**Download**](https://github.com/nomi-agents/nomi/releases/latest) ·
 [Website](https://withnomi.app) ·
 [Docs](docs/README.md) ·
 [Architecture](docs/development/architecture.md) ·
@@ -70,7 +70,7 @@ Describe a recurring task to generate a workflow. Each Bot can run several workf
 
 ## Review changes from your phone
 
-On desktop, enable **Allow phone connections** in **Settings → Privacy & Permissions → Phone**. Scan the pairing code with the iOS or Android app on the same Wi-Fi network.
+On desktop, enable **Allow phone connections** in **Settings → Experimental features**. Scan the pairing code with the iOS or Android app on the same Wi-Fi network.
 
 Keep your computer awake and connected. From your phone, inspect Git diffs, approve a command once, or reject it with feedback. Away from home, use a tunnel or an end-to-end encrypted relay. The server runs the standalone `mobilecp-relay` binary without the Nomi desktop app.
 
@@ -87,10 +87,10 @@ No Nomi account is required. Chats, memory, and knowledge bases stay on your mac
 <details>
 <summary>Supported CLIs, model routing, and tools</summary>
 
-- **CLI integrations** include Claude Code, Codex, Gemini CLI, Grok, dsh, Kimi Code, MiniMax Code, and Antigravity CLI. Add custom agents through ACP plugins.
+- **CLI integrations** include Claude Code, Codex, Gemini CLI, Grok, dsh, Kimi Code, MiniMax Code, Antigravity CLI, and Cursor Agent. Add custom agents through ACP plugins.
 - **[The local gateway](docs/development/gateway.md)** translates between Messages, Responses, Chat Completions, and Gemini. [Third-party routing](docs/features/providers.md) applies only to processes Nomi starts and leaves your global CLI settings intact.
 - **The side workspace** puts Git diffs, project files, split terminals, run traces, and a browser beside your chat.
-- **[Chat](docs/features/chat.md)** supports [MCP and skills](docs/features/mcp-skills.md), [memory](docs/features/memory.md), [answers with citations](docs/features/knowledge-base.md), image generation, [scheduled tasks](docs/features/scheduling-calendar.md), and [voice](docs/features/voice.md). The optional [desktop character](docs/features/mascot.md) is off by default.
+- **[Chat](docs/features/chat.md)** supports [MCP and skills](docs/features/mcp-skills.md), [memory](docs/features/memory.md), [answers with citations](docs/features/knowledge-base.md), image and video generation, [scheduled tasks](docs/features/scheduling-calendar.md), and [voice](docs/features/voice.md). The optional [desktop character](docs/features/mascot.md) is off by default and installed on demand from the Plugin Marketplace.
 
 [Workspace](docs/screenshots/workspace.webp) · [Permissions](docs/screenshots/permission-modes.webp) · [Model routing](docs/screenshots/en-models.webp) · [All screenshots](docs/screenshots/)
 
@@ -98,7 +98,7 @@ No Nomi account is required. Chats, memory, and knowledge bases stay on your mac
 
 ## Download
 
-Get the latest builds for macOS, Windows, Linux, Android, and iOS from [GitHub Releases](https://github.com/Cookieboty/nomi/releases/latest).
+Get the latest builds for macOS, Windows, Linux, Android, and iOS from [GitHub Releases](https://github.com/nomi-agents/nomi/releases/latest).
 
 <details>
 <summary>Package names, signing requirements, and installation help</summary>
@@ -146,10 +146,10 @@ flowchart LR
     Swarm["Swarm kernel<br/>shared board · git worktree · @chat handoff"]
     Agents["Agent drivers<br/>ACP · stream-json · app-server · exec"]
     Tools["Tools: files · commands · browser · MCP · skills<br/>command risk review + external-content taint"]
-    Mem["Memory · knowledge base · schedule · images"]
+    Mem["Memory · knowledge base · schedule · images & video"]
     GW["Unified gateway<br/>Messages ⇄ Responses ⇄ Chat ⇄ Gemini"]
   end
-  CLI["Claude Code · Codex · Gemini CLI · Grok · dsh · Kimi Code · MiniMax Code · Antigravity CLI"]
+  CLI["Claude Code · Codex · Gemini CLI · Grok · dsh · Kimi Code · MiniMax Code · Antigravity CLI · Cursor Agent"]
   Up["OpenAI · Anthropic · DeepSeek · GLM · Kimi · Qwen<br/>· third-party · Ollama / local models"]
   View -- "loopback WebSocket + one-time token" --> Contract
   Phone -- "LAN TLS / tunnel / self-hosted E2E relay" --> MCP
@@ -173,7 +173,7 @@ flowchart LR
 Needs Node.js ≥ 22.12, pnpm 9 (`corepack enable`), Go (see `apps/desktop-go/go.mod`) and a cgo toolchain (plus GTK3 and WebKitGTK 4.1 dev packages on Linux). Building the companion app additionally requires Flutter (`apps/mobile/README.md`).
 
 ```bash
-git clone https://github.com/Cookieboty/nomi.git && cd nomi
+git clone https://github.com/nomi-agents/nomi.git && cd nomi
 corepack enable && pnpm install
 pnpm dev          # hot-reloads the UI, rebuilds on Go changes
 pnpm test         # unit tests for the views and shared packages
@@ -183,9 +183,15 @@ pnpm test         # unit tests for the views and shared packages
 
 `pnpm run doctor` checks your setup. Go details are in [apps/desktop-go](apps/desktop-go/README.md), mobile details in [apps/mobile](apps/mobile/README.md), packaging and releases in [docs/RELEASE.md](docs/RELEASE.md), and the developer guide in [docs/development](docs/development/). PRs welcome; see the conventions in [AGENTS.md](AGENTS.md) first.
 
-## Third-party provider integration
+## Plugin ecosystem & provider integration
 
-Relays and model platforms can put an "Add to Nomi" button on their own site so users add them in one click:
+Nomi uses a lean, zero-character core. Desktop characters, extra themes/visual suites, and third-party model providers are distributed as standalone verified plugins under the [`nomi-agents`](https://github.com/nomi-agents) organization — install or import them in **Settings → Plugin Marketplace**:
+
+- [`nomi-agents/nomi-characters`](https://github.com/nomi-agents/nomi-characters) — official desktop character (`Nomi·诺米`) and starter templates (`.nomiplugin`, `static` / `sprite` / `rive`)
+- [`nomi-agents/nomi-themes`](https://github.com/nomi-agents/nomi-themes) — workbench themes, dynamic visual suites, and starter templates (`.nomiplugin`)
+- [`nomi-agents/nomi-plugins`](https://github.com/nomi-agents/nomi-plugins) — declarative model-provider plugins (zero executable code) and starter template
+
+Relays and model platforms can also put an "Add to Nomi" button on their own site so users add them in one click:
 
 - `nomi://provider/import`: import the endpoint and key directly, with a few lines of template; Cherry Studio's import format also works.
 - `nomi://provider/connect`: web authorization (OAuth + PKCE), so the key never appears in a link.
@@ -194,7 +200,7 @@ Relays and model platforms can put an "Add to Nomi" button on their own site so 
 
 ## Contact
 
-Questions and ideas go to [GitHub Issues](https://github.com/Cookieboty/nomi/issues). Scan a code in WeChat to reach the authors or join the user group.
+Questions and ideas go to [GitHub Issues](https://github.com/nomi-agents/nomi/issues). Scan a code in WeChat to reach the authors or join the user group.
 
 <table>
   <tr>

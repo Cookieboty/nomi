@@ -30,7 +30,7 @@ export interface MinimalTurnSplit {
   collapsed: MinimalCollapsedSegment[];
   /** 始终外显的时间线条目（interject 用户插话、delegate_to_cli 委派子任务卡） */
   passthrough: TimelineItem[];
-  /** 内部步骤中成功生成的图片工具调用（外显图片） */
+  /** 内部步骤中成功生成的图片 / 视频工具调用（外显图片或视频） */
   generatedImages: ToolCall[];
   /** 外显的最终总结正文（最后一个 text 段落；无文字时为 null） */
   summaryText: string | null;
@@ -57,8 +57,14 @@ const isDelegateItem = (it: TimelineItem): boolean =>
 const isPassthroughItem = (it: TimelineItem, includeInterject = true): boolean =>
   (includeInterject && it.type === 'interject') || it.type === 'plan' || isDelegateItem(it);
 
+const VIDEO_TOOL = 'video_generate';
+const GENERATED_VIDEO = /chat-asset:\/\/videos\/[A-Za-z0-9._-]+/;
+
+/** 成功生成的图片，或成功生成的视频（generatedImages 里两者都有，展示时按工具区分） */
 const isGeneratedImageCall = (call: ToolCall): boolean =>
-  call.name === IMAGE_TOOL && call.status === 'done' && GENERATED_IMAGE.test(call.output ?? '');
+  call.status === 'done' &&
+  ((call.name === IMAGE_TOOL && GENERATED_IMAGE.test(call.output ?? '')) ||
+    (call.name === VIDEO_TOOL && GENERATED_VIDEO.test(call.output ?? '')));
 
 function itemStepCount(it: TimelineItem): number {
   switch (it.type) {

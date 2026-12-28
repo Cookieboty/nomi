@@ -7,6 +7,7 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+	"time"
 )
 
 const (
@@ -18,14 +19,16 @@ const (
 
 var imgMime = map[string]string{".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".webp": "image/webp", ".gif": "image/gif"}
 
+var videoMime = map[string]string{".mp4": "video/mp4", ".webm": "video/webm", ".mov": "video/quicktime"}
+
 var packMime = map[string]string{
-	".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".webp": "image/webp", ".gif": "image/gif",
+	".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".webp": "image/webp", ".gif": "image/gif", ".svg": "image/svg+xml",
 	".mp3": "audio/mpeg", ".wav": "audio/wav", ".json": "application/json", ".riv": "application/octet-stream",
 	".md": "text/markdown; charset=utf-8",
 }
 
 // themes：自定义主题的背景图（userData/chat/themes，见 internal/core/theme）
-var areas = map[string]bool{"images": true, "presets": true, "themes": true}
+var areas = map[string]bool{"images": true, "videos": true, "presets": true, "themes": true}
 var sepRe = regexp.MustCompile(`[\\/]`)
 
 // extname：path.extname（以点开头的纯文件名无扩展名）
@@ -42,7 +45,11 @@ func extname(p string) string {
 }
 
 func ChatAssetMimeFor(file string) string {
-	if m, ok := imgMime[strings.ToLower(extname(file))]; ok {
+	ext := strings.ToLower(extname(file))
+	if m, ok := imgMime[ext]; ok {
+		return m
+	}
+	if m, ok := videoMime[ext]; ok {
 		return m
 	}
 	return "application/octet-stream"
@@ -95,7 +102,12 @@ func ResolveChatAssetURL(root, rawURL, presetFile string) string {
 			return ""
 		}
 	}
-	if _, ok := imgMime[strings.ToLower(extname(rel))]; !ok {
+	ext := strings.ToLower(extname(rel))
+	if u.Hostname == "videos" {
+		if _, ok := videoMime[ext]; !ok {
+			return ""
+		}
+	} else if _, ok := imgMime[ext]; !ok {
 		return ""
 	}
 	isPreset := u.Hostname == "presets"
@@ -173,6 +185,10 @@ func serve(w http.ResponseWriter, file string, mime func(string) string) {
 	}
 	h := w.Header()
 	h.Set("Content-Type", mime(file))
+	h.Set("X-Content-Type-Options", "nosniff")
+	if strings.EqualFold(extname(file), ".svg") {
+		h.Set("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; img-src data:")
+	}
 	h.Set("Content-Length", strconv.Itoa(len(body)))
 	h.Set("Access-Control-Allow-Origin", "*")
 	h.Set("Cache-Control", "no-store")
@@ -183,6 +199,36 @@ func serve(w http.ResponseWriter, file string, mime func(string) string) {
 // ServeChatAsset：registerChatAssetProtocol 的处理体；rawURL 为原始 chat-asset:// 地址
 func ServeChatAsset(w http.ResponseWriter, root, presetFile, rawURL string) {
 	serve(w, ResolveChatAssetURL(root, rawURL, presetFile), ChatAssetMimeFor)
+}
+
+// ServeChatAssetRequest：同 ServeChatAsset，但视频文件（.mp4/.webm/.mov）支持 HTTP Range，便于拖动进度。
+// 图片仍整读返回，行为不变。路径校验与 ServeChatAsset 相同。
+func ServeChatAssetRequest(w http.ResponseWriter, r *http.Request, root, presetFile, rawURL string) {
+	file := ResolveChatAssetURL(root, rawURL, presetFile)
+	if r == nil || file == "" {
+		serve(w, file, ChatAssetMimeFor)
+		return
+	}
+	if _, ok := videoMime[strings.ToLower(extname(file))]; !ok {
+		serve(w, file, ChatAssetMimeFor)
+		return
+	}
+	f, err := os.Open(file)
+	if err != nil {
+		serve(w, "", ChatAssetMimeFor)
+		return
+	}
+	defer f.Close()
+	st, err := f.Stat()
+	if err != nil || st.IsDir() {
+		serve(w, "", ChatAssetMimeFor)
+		return
+	}
+	h := w.Header()
+	h.Set("Content-Type", ChatAssetMimeFor(file))
+	h.Set("Access-Control-Allow-Origin", "*")
+	h.Set("Cache-Control", "no-store")
+	http.ServeContent(w, r, file, time.Time{}, f)
 }
 
 // ServeCharacterPack：registerCharacterPackProtocol 的处理体
@@ -218,5 +264,9 @@ func ServeBuiltinPack(w http.ResponseWriter, r *http.Request, root, escapedRel s
 		return
 	}
 	w.Header().Set("Content-Type", CharacterPackMimeFor(file))
+	w.Header().Set("X-Content-Type-Options", "nosniff")
+	if strings.EqualFold(extname(file), ".svg") {
+		w.Header().Set("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; img-src data:")
+	}
 	http.ServeContent(w, r, file, st.ModTime(), f)
 }

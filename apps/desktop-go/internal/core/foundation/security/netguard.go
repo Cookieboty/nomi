@@ -107,6 +107,9 @@ func AssertPublicHttpUrlResolved(raw string, lookupAll LookupAll) (*PublicURL, e
 	if gwnet.ParseIPv4(host) != nil || gwnet.ParseIPv6(host) != nil {
 		return u, nil
 	}
+	if lookupAll == nil && gwnet.HasActiveProxyForURL(u.URL) {
+		return u, nil
+	}
 	if lookupAll == nil {
 		lookupAll = DefaultLookupAll
 	}
@@ -116,7 +119,7 @@ func AssertPublicHttpUrlResolved(raw string, lookupAll LookupAll) (*PublicURL, e
 	}
 	bad := len(addrs) == 0
 	for _, a := range addrs {
-		if gwnet.IsPrivateHost(a.Address) {
+		if gwnet.IsPrivateHost(a.Address) && !gwnet.IsFakeIp(a.Address) {
 			bad = true
 		}
 	}

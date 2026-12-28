@@ -125,6 +125,7 @@ type Config struct {
 	OnRelease                  func()
 	ComputerMcp                *ComputerMcpConfig
 	ExtraMcp                   []ComputerMcpConfig
+	ImageStore                 *cli.MessageImageStore
 }
 type Factory struct {
 	resolve func(string) (Config, error)

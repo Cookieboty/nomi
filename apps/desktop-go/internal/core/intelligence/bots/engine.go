@@ -21,6 +21,7 @@ type EngineDeps struct {
 	ResolveProjectRoot       func(projectID string) string
 	ListProjects             func() []ProjectSummary
 	ComputerIsolationReady   func() bool
+	WorktreeIsolator         WorktreeIsolator
 	CloseBrowserRun          func(runID string)
 	ReclaimResourceLease     func(ResourceLease) error
 	CheckWorkspaceDir        func(dir string) bool
@@ -95,6 +96,13 @@ func (e *Engine) SetProjectLister(fn func() []ProjectSummary) {
 func (e *Engine) SetComputerIsolationReady(fn func() bool) {
 	e.dMu.Lock()
 	e.d.ComputerIsolationReady = fn
+	e.dMu.Unlock()
+}
+
+// SetWorktreeIsolator binds a Git worktree isolator used by agent nodes configured with worktree: true.
+func (e *Engine) SetWorktreeIsolator(w WorktreeIsolator) {
+	e.dMu.Lock()
+	e.d.WorktreeIsolator = w
 	e.dMu.Unlock()
 }
 
@@ -584,6 +592,7 @@ func (e *Engine) executeRun(ctx context.Context, bot BotSpec, run BotRun, resume
 					ResolveProjectRoot:     depsSnap.ResolveProjectRoot,
 					ListProjects:           depsSnap.ListProjects,
 					ComputerIsolationReady: depsSnap.ComputerIsolationReady,
+					WorktreeIsolator:       depsSnap.WorktreeIsolator,
 				}, NodeExecContext{
 					Bot:              bot,
 					Run:              &runSnap,

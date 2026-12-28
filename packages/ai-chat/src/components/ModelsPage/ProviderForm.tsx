@@ -44,7 +44,7 @@ import {
 } from './providerSetup';
 
 const PLUGIN_GUIDE_URL =
-  'https://github.com/Cookieboty/nomi/blob/main/docs/integrations/provider-plugins.md';
+  'https://github.com/nomi-agents/nomi/blob/main/docs/integrations/provider-plugins.md';
 
 /** 第一步的分组：付费赞助位、官方厂商、内置三方平台、已安装插件、本地服务；「其他」包含插件市场与自定义地址 */
 const GROUPS = [

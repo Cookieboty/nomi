@@ -4,7 +4,7 @@ import { useSyncExternalStore } from 'react';
 
 import { api, hasTransport, type AppClient } from './api';
 import { onHostTransportReconnect } from './hostReconnect';
-import { broadcastBridgeEvent } from './pluginBridge';
+import { broadcastBridgeEvent, hasEffectivePluginPermission } from './pluginBridge';
 import { getPluginStudios, type ActivePluginStudio } from './plugins';
 
 const log = createLogger('studio');
@@ -17,6 +17,7 @@ export type ArtifactRef = NonNullable<
   Parameters<AppClient['conversations']['runtimeSend']>[0]['artifactRefs']
 >[number];
 export type StudioRevision = Awaited<ReturnType<AppClient['studio']['listRevisions']>>[number];
+export type StudioTemplate = Awaited<ReturnType<AppClient['studio']['listTemplates']>>[number];
 export type StudioDocChangedEvent = AppContract['events']['studio.docChanged']['_output'];
 export type StudioHandoffRequestedEvent =
   AppContract['events']['studio.handoffRequested']['_output'];
@@ -113,6 +114,9 @@ export function initStudio(): () => void {
       ...(ev.updatedItemIds ? { updatedItemIds: ev.updatedItemIds } : {}),
     };
     broadcastBridgeEvent('studio.docChanged', pluginPayload, (mount) => {
+      if (hasEffectivePluginPermission(mount.pluginId, 'bridge:artifacts.read')) {
+        return true;
+      }
       if (!allowedPluginIds.has(mount.pluginId)) return false;
       if (mount.studioType && mount.studioType !== ev.studioType) return false;
       if (mount.docId && mount.docId !== ev.docId) return false;
@@ -161,6 +165,12 @@ export async function listStudioDocs(filter?: {
 }): Promise<StudioDocIndexEntry[]> {
   if (!hasTransport()) return [];
   const res = await api.studio.listDocs(filter);
+  return res ?? [];
+}
+
+export async function listStudioTemplates(studioType?: string): Promise<StudioTemplate[]> {
+  if (!hasTransport()) return [];
+  const res = await api.studio.listTemplates(studioType ? { studioType } : undefined);
   return res ?? [];
 }
 

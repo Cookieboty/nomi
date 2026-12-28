@@ -1,4 +1,4 @@
-import { Input, Select, Textarea, t } from '@nomi-ai/ui';
+import { Input, Select, Switch, Textarea, t } from '@nomi-ai/ui';
 import React from 'react';
 
 import { useProjects } from '../../../services/projects';
@@ -166,6 +166,53 @@ export const NodeActionForms: React.FC<NodeFormSectionProps> = ({
             onChange={(e) =>
               setCfg({
                 tools: e.target.value
+                  .split(',')
+                  .map((s) => s.trim())
+                  .filter(Boolean),
+              })
+            }
+          />
+        </div>
+        <div className={styles.field}>
+          <Switch
+            checked={cfg.worktree === true}
+            onChange={(checked) => setCfg({ worktree: checked })}
+            aria-label={t('ui.bots.node-worktree')}
+            data-testid={`node-agent-worktree-${node.id}`}
+          />
+          <span className={styles.label}>{t('ui.bots.node-worktree')}</span>
+        </div>
+        <div className={styles.field}>
+          <label className={styles.label} htmlFor={`node-allowed-paths-${node.id}`}>
+            {t('ui.bots.node-allowed-paths')}
+          </label>
+          <Input
+            size="sm"
+            id={`node-allowed-paths-${node.id}`}
+            value={Array.isArray(cfg.allowedPaths) ? cfg.allowedPaths.join(', ') : ''}
+            placeholder="packages/ui, apps/desktop-go"
+            onChange={(e) =>
+              setCfg({
+                allowedPaths: e.target.value
+                  .split(',')
+                  .map((s) => s.trim())
+                  .filter(Boolean),
+              })
+            }
+          />
+        </div>
+        <div className={styles.field}>
+          <label className={styles.label} htmlFor={`node-review-of-${node.id}`}>
+            {t('ui.bots.node-review-of')}
+          </label>
+          <Input
+            size="sm"
+            id={`node-review-of-${node.id}`}
+            value={Array.isArray(cfg.reviewOf) ? cfg.reviewOf.join(', ') : ''}
+            placeholder="n_fe, n_be"
+            onChange={(e) =>
+              setCfg({
+                reviewOf: e.target.value
                   .split(',')
                   .map((s) => s.trim())
                   .filter(Boolean),

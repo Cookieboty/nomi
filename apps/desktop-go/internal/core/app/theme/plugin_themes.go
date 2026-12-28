@@ -3,80 +3,88 @@ package theme
 import (
 	"crypto/sha256"
 	"encoding/hex"
-	"os"
+	"regexp"
 	"strings"
 )
 
 const pluginThemeIDPrefix = "p"
+
+var pluginBgImageRe = regexp.MustCompile(`^plugin://[a-z0-9][a-z0-9._-]{1,63}/[a-zA-Z0-9._/-]+\.(?:png|jpe?g|webp|svg)$`)
 
 func pluginThemeID(pluginID, entry string) string {
 	sum := sha256.Sum256([]byte(pluginID + "\n" + entry))
 	return pluginThemeIDPrefix + hex.EncodeToString(sum[:15])
 }
 
-// PluginThemeInput is raw theme JSON contributed by a plugin, keyed for stable IDs.
-type PluginThemeInput struct {
-	PluginID string
-	Entry    string
-	RawJSON  string
+func isSafePluginBgURL(raw string) bool {
+	if strings.Contains(raw, "..") {
+		return false
+	}
+	rest, ok := strings.CutPrefix(raw, "plugin://")
+	if !ok || strings.Contains(rest, "//") {
+		return false
+	}
+	return pluginBgImageRe.MatchString(raw)
 }
 
-// SetPluginThemes replaces all plugin-managed custom themes (IDs matching p + 30 hex)
-// with the provided set. Themes that fail validation are skipped. When applyFirst is true and
-// at least one theme was installed, the active preference switches to that theme.
+// PluginThemeInput is raw theme JSON contributed by a plugin, keyed for stable IDs.
+type PluginThemeInput struct {
+	PluginID   string
+	Entry      string
+	RawJSON    string
+	PreviewURL string
+}
+
+// SetPluginThemes replaces the in-memory set of plugin-managed themes (never written to userData/themes/).
+// Sync never hijacks the user's active theme unless applyFirst is explicitly requested.
+// If the active theme belonged to a plugin that was removed or disabled, it falls back by light/dark polarity.
 func (s *Service) SetPluginThemes(inputs []PluginThemeInput, applyFirst bool) {
 	wanted := make(map[string]Custom, len(inputs))
 	order := make([]string, 0, len(inputs))
 	for _, in := range inputs {
 		id := pluginThemeID(in.PluginID, in.Entry)
-		c, err := ParsePack([]byte(in.RawJSON))
+		c, err := parseJSON([]byte(in.RawJSON))
 		if err != nil {
 			continue
 		}
-		// Drop backgrounds that point at chat-asset URLs we cannot re-stage from a plugin pack.
-		if c.Background != nil && strings.HasPrefix(c.Background.Image, BackgroundURLPrefix) {
-			c.Background = nil
+		if c.Background != nil {
+			if !isSafePluginBgURL(c.Background.Image) {
+				c.Background = nil
+			}
 		}
 		c.ID = id
+		c.PluginID = in.PluginID
+		c.Entry = in.Entry
+		if in.PreviewURL != "" && isSafePluginBgURL(in.PreviewURL) {
+			c.PreviewURL = in.PreviewURL
+		}
 		wanted[id] = c
 		order = append(order, id)
 	}
 
 	s.mu.Lock()
-	for id, c := range s.customs {
-		if !isPluginThemeID(id) {
-			continue
-		}
-		if _, ok := wanted[id]; ok {
-			continue
-		}
-		_ = os.Remove(s.customFile(id))
-		if c.Background != nil {
-			if f := s.bgFile(c.Background.Image); f != "" {
-				_ = os.Remove(f)
-			}
-		}
-		delete(s.customs, id)
-		if s.pref == CustomPrefix+id {
-			s.pref = DefaultTheme
-		}
-	}
-	for _, id := range order {
-		c := wanted[id]
-		prev := s.customs[id]
-		_ = s.writeCustom(c)
-		s.customs[id] = c
-		if prev.Background != nil && (c.Background == nil || c.Background.Image != prev.Background.Image) {
-			if f := s.bgFile(prev.Background.Image); f != "" {
-				_ = os.Remove(f)
+	activeChanged := false
+	if IsCustomPref(s.pref) {
+		curID := s.pref[len(CustomPrefix):]
+		if isPluginThemeID(curID) {
+			if _, stillPresent := wanted[curID]; !stillPresent {
+				prev := s.pluginThemes[curID]
+				if prev.Base == "dark" {
+					s.pref = "obsidian"
+				} else {
+					s.pref = DefaultTheme
+				}
+				_ = s.persist()
+				activeChanged = true
 			}
 		}
 	}
+	s.pluginThemes = wanted
 	if applyFirst && len(order) > 0 {
 		s.pref = CustomPrefix + order[0]
+		_ = s.persist()
+		activeChanged = true
 	}
-	_ = s.persist()
-	activeChanged := applyFirst && len(order) > 0
 	st := s.stateLocked()
 	s.mu.Unlock()
 	if activeChanged {

@@ -249,7 +249,38 @@ export const StudioHandoffResultSchema = z.object({
   copiedItemIds: z.array(z.string()),
 });
 
+export const StudioTemplateItemSchema = z.object({
+  id: z.string().optional(),
+  pageTitle: z.string().optional(),
+  title: z.string(),
+  group: z.string().optional(),
+  variant: z.string().optional(),
+  contentType: z.string(),
+  payload: z.string(),
+  w: z.number().optional(),
+  h: z.number().optional(),
+});
+
+export const StudioTemplateSchema = z.object({
+  id: z.string(),
+  pluginId: z.string().optional(),
+  builtin: z.boolean().optional(),
+  studioType: z.string(),
+  category: z.string().optional(),
+  title: z.record(z.string(), z.string()),
+  description: z.record(z.string(), z.string()).optional(),
+  guidance: z.string().optional(),
+  starterBody: z.string().optional(),
+  starterItems: z.array(StudioTemplateItemSchema).optional(),
+});
+
 export const studioProcedures = {
+  'studio.listTemplates': {
+    kind: 'query',
+    input: z.object({ studioType: z.string().optional() }).optional(),
+    output: z.array(StudioTemplateSchema),
+    surfaces: CHAT_AND_SETTINGS,
+  },
   'studio.saveAnswer': {
     kind: 'mutation',
     input: z.object({

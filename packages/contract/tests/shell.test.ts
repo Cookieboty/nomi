@@ -40,7 +40,6 @@ describe('shell · 过程表', () => {
       'theme.customExport': 'mutation surfaces=chat',
       'theme.customPickBackground': 'mutation surfaces=chat',
       'theme.customImportData': 'mutation surfaces=chat',
-      'theme.customTemplate': 'mutation surfaces=chat',
       'locale.get': 'query',
       'locale.set': 'mutation',
       'locale.dict': 'query',
@@ -211,7 +210,12 @@ describe('shell · 过程表', () => {
       'plugins.saveLoopbackMarketplaceSource': 'mutation surfaces=chat|settings dangerous',
       'plugins.deleteMarketplaceSource': 'mutation surfaces=chat|settings',
       'plugins.marketplaceCatalog': 'query surfaces=chat|settings',
+      'plugins.refreshMarketplaceCatalog': 'mutation surfaces=chat|settings',
       'plugins.installFromMarketplace': 'mutation surfaces=chat|settings dangerous',
+      'plugins.installFromUrl': 'mutation surfaces=chat|settings dangerous',
+      'plugins.importLocal': 'mutation surfaces=chat|settings dangerous',
+      'plugins.getCliSharing': 'query surfaces=chat|settings',
+      'plugins.setCliSharing': 'mutation surfaces=chat|settings',
       'plugins.mountOpen': 'mutation surfaces=chat|settings',
       'plugins.mountClose': 'mutation surfaces=chat|settings',
       'plugins.bridgeCall': 'mutation surfaces=chat|settings',
@@ -240,6 +244,7 @@ describe('shell · 过程表', () => {
       'hooks.delete': 'mutation surfaces=chat|settings',
       'hooks.dispatch': 'mutation surfaces=chat|settings dangerous',
       'studio.listDocs': 'query surfaces=chat|settings',
+      'studio.listTemplates': 'query surfaces=chat|settings',
       'studio.getDoc': 'query surfaces=chat|settings',
       'studio.createDoc': 'mutation surfaces=chat|settings dangerous',
       'studio.deleteDoc': 'mutation surfaces=chat|settings dangerous',
@@ -290,6 +295,8 @@ describe('shell · 过程表', () => {
       'sideTerminal.exit',
       'mobileCp.changed',
       'plugins.changed',
+      'plugins.marketplaceCatalogChanged',
+      'plugins.installOffer',
       'workbench.changed',
       'customAgents.changed',
       'extAgents.changed',
@@ -630,7 +637,7 @@ describe('shell · 端到端（strict 序列化）', () => {
       {
         'theme.set': ({ pref }) => {
           seen.push(pref);
-          return { pref: 'charcoal', resolved: 'charcoal' };
+          return { pref: 'obsidian', resolved: 'obsidian' };
         },
         'startup.get': () => ({
           defaultView: 'main',
@@ -650,9 +657,9 @@ describe('shell · 端到端（strict 序列化）', () => {
       { caller: { surface: 'chat', trusted: true } },
     );
     try {
-      expect(await api.theme.set({ pref: 'charcoal' })).toEqual({
-        pref: 'charcoal',
-        resolved: 'charcoal',
+      expect(await api.theme.set({ pref: 'obsidian' })).toEqual({
+        pref: 'obsidian',
+        resolved: 'obsidian',
       });
       expect(await api.startup.get()).toEqual({
         defaultView: 'main',
@@ -663,7 +670,7 @@ describe('shell · 端到端（strict 序列化）', () => {
       await api.gateway.setAssignment({ client: 'nomi', patch: { models: { main: null } } });
       expect(await api.usage.quotaRefresh({})).toEqual({ entries: [], tools: {} });
       expect(await api.locale.dict()).toEqual({ 'ui.a': 'A' });
-      expect(seen).toEqual(['charcoal', { client: 'nomi', patch: { models: { main: null } } }, {}]);
+      expect(seen).toEqual(['obsidian', { client: 'nomi', patch: { models: { main: null } } }, {}]);
     } finally {
       close();
     }

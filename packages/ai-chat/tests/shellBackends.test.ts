@@ -36,19 +36,19 @@ afterEach(() => {
 describe('hostBackends/shell', () => {
   it('主题：启动时以主进程为准，订阅 theme.changed，设置时写回', async () => {
     const set = vi.fn(({ pref }: { pref: string }) => ({
-      pref: pref as 'crystal',
-      resolved: 'crystal' as const,
+      pref: pref as 'alabaster',
+      resolved: 'alabaster' as const,
     }));
     const { api, router, close } = createTestClient(
       appContract,
-      { 'theme.get': () => ({ pref: 'charcoal', resolved: 'charcoal' }), 'theme.set': set },
+      { 'theme.get': () => ({ pref: 'obsidian', resolved: 'obsidian' }), 'theme.set': set },
       { caller: { surface: 'chat', trusted: true } },
     );
     installShellBackends(api);
     try {
       const off = initTheme();
       await vi.waitFor(() =>
-        expect(currentTheme()).toEqual({ pref: 'charcoal', resolved: 'charcoal' }),
+        expect(currentTheme()).toEqual({ pref: 'obsidian', resolved: 'obsidian' }),
       );
       await tick();
       router.events.publish('theme.changed', { pref: 'system', resolved: 'obsidian' });
@@ -56,9 +56,9 @@ describe('hostBackends/shell', () => {
         expect(currentTheme()).toEqual({ pref: 'system', resolved: 'obsidian' }),
       );
       expect(document.documentElement.getAttribute('data-theme')).toBe('obsidian');
-      await setTheme('crystal');
-      expect(set).toHaveBeenCalledWith({ pref: 'crystal' }, expect.anything());
-      expect(currentTheme()).toEqual({ pref: 'crystal', resolved: 'crystal' });
+      await setTheme('alabaster');
+      expect(set).toHaveBeenCalledWith({ pref: 'alabaster' }, expect.anything());
+      expect(currentTheme()).toEqual({ pref: 'alabaster', resolved: 'alabaster' });
       off();
     } finally {
       close();

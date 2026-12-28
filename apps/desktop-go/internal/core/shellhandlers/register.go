@@ -171,9 +171,13 @@ func Install(d Deps) *Bundle {
 		return contract.Transcode[gen.ThemeGetOutputT](b.Theme.Get())
 	})
 	contract.CallTyped(r, gen.ProcThemeSet, func(_ context.Context, _ contract.Caller, in gen.ThemeSetInputT) (gen.ThemeSetOutputT, error) {
+		prevPlugin := b.Theme.ActivePluginID()
 		st, err := b.Theme.Set(in.Pref)
 		if err != nil {
 			return gen.ThemeSetOutputT{}, &contract.Error{Code: "BAD_INPUT", Message: err.Error()}
+		}
+		if b.Plugins != nil && b.Theme.ActivePluginID() != prevPlugin {
+			b.Plugins.SyncConsumers()
 		}
 		return contract.Transcode[gen.ThemeSetOutputT](st)
 	})
@@ -188,8 +192,9 @@ func Install(d Deps) *Bundle {
 	b.Plugins = plugins.NewMarketplaceOnly(filepath.Join(d.UserData, "plugins"), func(list []plugins.InstalledPlugin) {
 		r.Emit("plugins.changed", list)
 	})
-	if err := b.Plugins.RegisterLibrary(); err != nil {
-		log.Printf("[plugins] register artifact library: %v", err)
+	b.Plugins.PruneRetiredBuiltins(plugins.LibraryID, plugins.CanvasID)
+	if err := b.Plugins.RegisterACPAgentsPack(); err != nil {
+		log.Printf("[plugins] register acp agents pack: %v", err)
 	}
 	for _, bfs := range d.BuiltinPluginFS {
 		if _, err := b.Plugins.RegisterBuiltinFS(bfs); err != nil {

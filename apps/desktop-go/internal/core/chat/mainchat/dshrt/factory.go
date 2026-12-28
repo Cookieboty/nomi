@@ -28,6 +28,7 @@ type Config struct {
 	ModelInConfig                         bool
 	LaunchSig                             string
 	OnRelease                             func()
+	ImageStore                            *cli.MessageImageStore
 }
 
 // PermissionModes 返回指定 DSH 底座支持的产品侧权限模式列表。

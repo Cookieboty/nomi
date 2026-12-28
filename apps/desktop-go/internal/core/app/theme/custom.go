@@ -72,7 +72,7 @@ type Background struct {
 	Opacity float64 `json:"opacity"`
 }
 
-// Custom：自定义主题；导出的主题包是它去掉 id
+// Custom：自定义主题；导出的主题包是它去掉 id 与只读插件字段
 type Custom struct {
 	ID         string             `json:"id"`
 	Format     int                `json:"format"`
@@ -83,6 +83,10 @@ type Custom struct {
 	Tokens     map[string]string  `json:"tokens,omitempty"`
 	Variants   map[string]Variant `json:"variants,omitempty"`
 	Background *Background        `json:"background,omitempty"`
+	// 只读插件来源元数据（驻留内存，不落盘至 userData/themes/）
+	PluginID   string `json:"pluginId,omitempty"`
+	Entry      string `json:"entry,omitempty"`
+	PreviewURL string `json:"previewUrl,omitempty"`
 }
 
 // Pack：主题包 / 保存入参（name 可以是字符串，也可以是 { zh, en }）
@@ -439,6 +443,11 @@ func (s *Service) loadCustoms() {
 		if e.IsDir() || id == e.Name() || !customID.MatchString(id) {
 			continue
 		}
+		// 清理历史版本落盘的插件主题（p + 30 hex），插件主题现仅驻留内存
+		if isPluginThemeID(id) {
+			_ = os.Remove(filepath.Join(s.dir, e.Name()))
+			continue
+		}
 		raw, err := os.ReadFile(filepath.Join(s.dir, e.Name()))
 		if err != nil {
 			continue
@@ -516,12 +525,15 @@ func (s *Service) StageBackground(path string) (string, error) {
 	return s.writeImage("tmp", data, ext)
 }
 
-// ListCustom：按名称排序
+// ListCustom：合并用户自建主题与内存中已启用插件主题，按名称排序
 func (s *Service) ListCustom() []Custom {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	out := make([]Custom, 0, len(s.customs))
+	out := make([]Custom, 0, len(s.customs)+len(s.pluginThemes))
 	for _, c := range s.customs {
+		out = append(out, c)
+	}
+	for _, c := range s.pluginThemes {
 		out = append(out, c)
 	}
 	sort.Slice(out, func(i, j int) bool {
@@ -544,6 +556,9 @@ func displayName(c Custom) string {
 // SaveCustom：id 为空 = 新建。p.Background.Image 只能是这个主题现有的图，或 StageBackground 给的临时图；
 // 是当前主题时广播新的主题状态
 func (s *Service) SaveCustom(id string, p Pack) (Custom, error) {
+	if isPluginThemeID(id) {
+		return Custom{}, invalid("plugin themes are read-only; fork to edit")
+	}
 	c, err := Validate(p)
 	if err != nil {
 		return Custom{}, err
@@ -660,39 +675,6 @@ func (s *Service) ImportData(raw []byte) (Custom, error) {
 	return s.commit(id, c, nil)
 }
 
-// Template：主题包模板（浅色、深色各一套，种子取默认的浅色 / 深色；作者与令牌留空但写出来，给作者看全字段），
-// 可以直接再导入
-func Template() []byte {
-	type variant struct {
-		Seeds  map[string]string `json:"seeds"`
-		Tokens map[string]string `json:"tokens"`
-	}
-	b, _ := json.MarshalIndent(struct {
-		Format   int                `json:"format"`
-		Name     map[string]string  `json:"name"`
-		Author   string             `json:"author"`
-		Base     string             `json:"base"`
-		Seeds    map[string]string  `json:"seeds"`
-		Tokens   map[string]string  `json:"tokens"`
-		Variants map[string]variant `json:"variants"`
-	}{
-		Format: PackFormat,
-		Name:   map[string]string{"zh": "我的主题", "en": "My theme"},
-		Base:   "light",
-		Seeds: map[string]string{
-			"accent": "#c45425", "background": "#f7f7f7", "surface": "#ffffff", "text": "#141414",
-		},
-		Tokens: map[string]string{},
-		Variants: map[string]variant{"dark": {
-			Seeds: map[string]string{
-				"accent": "#f08a5d", "background": "#141414", "surface": "#1f1f1f", "text": "#f2f2f2",
-			},
-			Tokens: map[string]string{},
-		}},
-	}, "", "  ")
-	return append(b, '\n')
-}
-
 // packFormat：只用到第 1 版字段的按 1 导出，旧版本也能导入
 func packFormat(c Custom) int {
 	if len(c.Variants) > 0 || c.Background != nil {
@@ -782,8 +764,11 @@ func (s *Service) HasBackground(id string) bool {
 	return ok && c.Background != nil
 }
 
-// DeleteCustom：删的是当前主题时退回默认主题
+// DeleteCustom：删的是当前主题时退回默认主题（插件主题只读不可删）
 func (s *Service) DeleteCustom(id string) error {
+	if isPluginThemeID(id) {
+		return invalid("plugin themes are read-only; disable or uninstall the plugin instead")
+	}
 	s.mu.Lock()
 	c, ok := s.customs[id]
 	if !ok {

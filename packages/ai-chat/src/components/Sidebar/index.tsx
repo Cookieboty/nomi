@@ -1,5 +1,4 @@
 import { Icon, t, useLocale, usePresence } from '@nomi-ai/ui';
-import { IconStack2 } from '@tabler/icons-react';
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 
 import { resolveTabId } from '../../app/useSessionPanes';
@@ -129,7 +128,7 @@ interface SidebarProps {
   onOpenInFocus?: (sessionKey: string | null) => void;
   /** 侧栏顶部一级工作台数据（Bots 直达列表与新建回调） */
   quickNav?: {
-    openPage: 'tasks' | 'assets' | 'fleet' | 'bots' | `plugin:${string}` | null;
+    openPage: 'tasks' | 'fleet' | 'bots' | `plugin:${string}` | null;
     tasksNeedsYou: number;
     tasksRunning: number;
     agentsNeedsYou: number;
@@ -138,8 +137,6 @@ interface SidebarProps {
     botsList?: SidebarBotItem[];
     activeBotId?: string | null;
     onOpenTasks: () => void;
-    onOpenLibrary?: () => void;
-    libraryPinned?: boolean;
     onOpenFleet: () => void;
     onOpenBots?: () => void;
     onOpenBotChat?: (botId: string) => void;
@@ -886,18 +883,6 @@ const SidebarImpl: React.FC<SidebarProps> = ({
               <SearchIcon />
               <span>{searchLabel}</span>
             </button>
-            {quickNav?.onOpenLibrary && quickNav.libraryPinned && (
-              <button
-                type="button"
-                className={styles.searchTrigger}
-                aria-pressed={quickNav.openPage === 'assets'}
-                onClick={quickNav.onOpenLibrary}
-                data-testid="sidebar-artifact-library"
-              >
-                <Icon icon={IconStack2} size={16} />
-                <span>{t('ui.media.asset-library')}</span>
-              </button>
-            )}
           </div>
 
           {/* CLI 模式：agent 竖排 rail 固定在会话列表左侧（不做 52px 那条独立左侧边） */}

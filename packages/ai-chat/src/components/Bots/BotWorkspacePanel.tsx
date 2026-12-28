@@ -109,6 +109,10 @@ export const BotWorkspacePanel: React.FC<BotWorkspacePanelProps> = ({
     () => data.runs.filter((run) => run.botId === effectiveBotId),
     [data.runs, effectiveBotId],
   );
+  const chatBot = useMemo(() => {
+    if (!activeBot) return draftBot;
+    return activeBot.icon === draftBot?.icon ? activeBot : { ...activeBot, icon: draftBot?.icon };
+  }, [activeBot, draftBot]);
 
   const selectedFlow = draftBot?.workflows?.find((w) => w.id === workflowId);
   const activeFlow = selectedFlow ?? draftBot;
@@ -201,6 +205,17 @@ export const BotWorkspacePanel: React.FC<BotWorkspacePanelProps> = ({
       if (saved?.id) onClearDraft(saved.id);
     });
 
+  const handleChangeIcon = (icon: string | undefined) => {
+    if (!dirty && activeBot?.id) {
+      void runSafe(async () => {
+        const saved = await data.updateBot({ ...activeBot, icon });
+        if (saved?.id) onClearDraft(saved.id);
+      });
+      return;
+    }
+    onUpdateDraft((prev) => ({ ...prev, icon }));
+  };
+
   const handleToggleEnabledWithCheck = (enabled: boolean) => {
     if (!enabled) {
       setEnableError('');
@@ -283,7 +298,7 @@ export const BotWorkspacePanel: React.FC<BotWorkspacePanelProps> = ({
           key={effectiveBotId}
           active={active}
           paneActions={paneActions}
-          bot={activeBot ?? draftBot}
+          bot={chatBot!}
           onAddWorkflow={dirty ? undefined : () => setAdding(true)}
           runs={botRuns}
           inbox={data.inbox}
@@ -531,6 +546,7 @@ export const BotWorkspacePanel: React.FC<BotWorkspacePanelProps> = ({
         onClearEnableError={() => setEnableError('')}
         onClose={() => onSetSettingsOpen(false)}
         onUpdateDraft={onUpdateDraft}
+        onChangeIcon={handleChangeIcon}
         onToggleEnabled={handleToggleEnabledWithCheck}
         onSave={handleSave}
         onTestRun={handleTestRun}

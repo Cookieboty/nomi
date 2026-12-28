@@ -260,13 +260,27 @@ func TestOAuthEndpointPolicyAndConfigurationBinding(t *testing.T) {
 
 func TestOAuthFetchKeepsMCPTransportPolicy(t *testing.T) {
 	proxy := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		t.Error("OAuth MCP request reached an ambient proxy")
-		w.WriteHeader(http.StatusBadGateway)
+		w.WriteHeader(http.StatusOK)
 	}))
 	defer proxy.Close()
 	t.Setenv("HTTP_PROXY", proxy.URL)
 	t.Setenv("HTTPS_PROXY", proxy.URL)
-	t.Setenv("NO_PROXY", "")
+	origNoProxy, hadNoProxy := os.LookupEnv("NO_PROXY")
+	origNoProxyLo, hadNoProxyLo := os.LookupEnv("no_proxy")
+	_ = os.Unsetenv("NO_PROXY")
+	_ = os.Unsetenv("no_proxy")
+	t.Cleanup(func() {
+		if hadNoProxy {
+			_ = os.Setenv("NO_PROXY", origNoProxy)
+		} else {
+			_ = os.Unsetenv("NO_PROXY")
+		}
+		if hadNoProxyLo {
+			_ = os.Setenv("no_proxy", origNoProxyLo)
+		} else {
+			_ = os.Unsetenv("no_proxy")
+		}
+	})
 	type observedRequest struct{ authorization, encoding, protocol string }
 	requests := make(chan observedRequest, 2)
 	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -277,10 +291,19 @@ func TestOAuthFetchKeepsMCPTransportPolicy(t *testing.T) {
 	session := newOAuthSession(t.TempDir(), "direct", "http://mcp.example.test/mcp", "", security.NewMemoryBox(), nil, nil)
 	defer session.cancel()
 	tr, ok := session.client.Transport.(*http.Transport)
-	if !ok || tr.Proxy != nil || !tr.DisableCompression || tr.ForceAttemptHTTP2 {
+	if !ok || tr.Proxy == nil || !tr.DisableCompression || tr.ForceAttemptHTTP2 {
 		t.Fatalf("OAuth changed the MCP transport policy: %#v", session.client.Transport)
 	}
+	remoteReq, _ := http.NewRequest(http.MethodGet, "http://mcp.example.test/mcp", nil)
+	if px, err := tr.Proxy(remoteReq); err != nil || px == nil || px.String() != proxy.URL {
+		t.Fatalf("expected remote MCP request to use proxy %s, got %v err=%v", proxy.URL, px, err)
+	}
+	lbReq, _ := http.NewRequest(http.MethodGet, "http://127.0.0.1:8080/mcp", nil)
+	if px, err := tr.Proxy(lbReq); err != nil || px != nil {
+		t.Fatalf("expected loopback MCP request to bypass proxy when NO_PROXY is unset, got %v err=%v", px, err)
+	}
 	direct := tr.Clone()
+	direct.Proxy = nil
 	direct.DialContext = func(ctx context.Context, network, address string) (net.Conn, error) {
 		if address != "mcp.example.test:80" {
 			t.Errorf("unexpected proxy destination: %s", address)

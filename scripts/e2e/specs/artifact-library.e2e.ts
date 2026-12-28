@@ -20,9 +20,9 @@ async function openNomiChat(page: E2E['page'], e: E2E): Promise<void> {
   await expect(e.input()).toBeVisible();
 }
 
-it('saves from the marketplace, references a pinned version, then edits the same document', async () => {
+it('saves a Markdown answer directly, references a pinned version, then edits the same document', async () => {
   const requests: string[] = [];
-  let write: 'revise-weekend' | 'deliver-summary' | undefined;
+  let write: 'revise-weekend' | undefined;
   const server = http.createServer(async (req, res) => {
     let body = '';
     for await (const chunk of req) body += chunk;
@@ -39,11 +39,7 @@ it('saves from the marketplace, references a pinned version, then edits the same
               type: 'function',
               function: {
                 name: 'studio_write_document',
-                arguments: JSON.stringify(
-                  tool === 'deliver-summary'
-                    ? { title: 'Summary', markdown: '# Summary\nMonday' }
-                    : { title: 'Weekend', markdown: '# Weekend\nBudget 4000' },
-                ),
+                arguments: JSON.stringify({ title: 'Weekend', markdown: '# Weekend\nBudget 4000' }),
               },
             },
           ],
@@ -85,16 +81,13 @@ it('saves from the marketplace, references a pinned version, then edits the same
     const page = e.page;
     connection = connectContract(e.app.chatPageUrl);
     const c = connection.client;
-    await expect(page.getByTestId('sidebar-artifact-library')).toHaveCount(0);
     await openNomiChat(page, e);
     await e.send('draft-weekend');
     await expect(page.getByText('Budget 5000').first()).toBeVisible({ timeout: 15000 });
     await e.waitIdle();
     await page.getByTestId('conv-turn').last().hover();
     await page.getByTestId('message-save-artifact').first().click();
-    await page.getByTestId('library-market').getByRole('button', { name: '开启并保存' }).click();
     await expect(page.getByTestId('document-delivery')).toContainText('Weekend');
-    await expect(page.getByTestId('sidebar-artifact-library')).toBeVisible();
     const docs = await c.studio.listDocs({ studioType: 'markdown' });
     expect(docs).toHaveLength(1);
     const original = docs[0]!;
@@ -127,33 +120,6 @@ it('saves from the marketplace, references a pinned version, then edits the same
       (await c.studio.getDoc({ docId: original.id, version: 1, includePayloads: true })).payloads
         ?.body,
     ).toContain('5000');
-    await c.plugins.setEnabled({ id: 'nomi.artifact-library', enabled: false });
-    await expect(page.getByTestId('sidebar-artifact-library')).toHaveCount(0);
-    await expect(page.getByTestId('document-preview').getByText('继续修改')).toHaveCount(0);
-    await page.getByTestId('document-delivery').first().getByRole('button').click();
-    const preview = page.getByTestId('document-preview');
-    await expect(preview).toContainText('Budget 5000');
-    await expect(preview).not.toContainText('4000');
-    await expect(preview.getByText('继续修改')).toHaveCount(0);
-    await c.plugins.setEnabled({ id: 'nomi.artifact-library', enabled: true });
-    await expect(page.getByTestId('sidebar-artifact-library')).toBeVisible();
-    await openNomiChat(page, e);
-    await expect(page.getByTestId('document-delivery')).toHaveCount(0);
-    write = 'deliver-summary';
-    await e.send('deliver-summary');
-    await expect(page.getByTestId('document-delivery')).toContainText('Summary', {
-      timeout: 15000,
-    });
-    await e.waitIdle();
-    const delivered = await c.studio.listDocs({ studioType: 'markdown' });
-    expect(delivered).toHaveLength(2);
-    expect(delivered.find((d) => d.title === 'Summary')?.deliveries?.[0]?.action).toBe('create');
-    await page.getByTestId('sidebar-artifact-library').click();
-    await page.getByTestId('asset-search').fill('Weekend');
-    await page.getByTestId('vault-studio-' + original.id).click();
-    await expect(page.getByTestId('asset-library').getByTestId('document-preview')).toContainText(
-      'Budget 4000',
-    );
   } catch (error) {
     await e?.dump('artifact-library');
     throw error;

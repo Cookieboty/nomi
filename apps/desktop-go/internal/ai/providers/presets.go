@@ -9,7 +9,7 @@ import (
 )
 
 // presets_gen.json 是内置官方厂商与本地服务预设（含 GATEWAY_EXT 合并后的结果，键序即展示顺序）；
-// 第三方中转/聚合平台已迁入 plugin-catalog/ 插件市场。
+// 第三方中转/聚合平台已迁入独立仓库 nomi-agents/nomi-plugins 插件市场。
 //
 //go:embed presets_gen.json
 var presetsJSON []byte

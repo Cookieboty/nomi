@@ -64,8 +64,19 @@ func (a *bootstrapApp) initHandlers() {
 				a.sh.Show(shell.Chat)
 			}
 		},
-		// 与网关连上游同一套规则：拒绝本机 / 局域网，代理软件的 fake-ip（198.18/15）对域名放行
+		// 与网关连上游同一套规则：拒绝本机 / 局域网；代理生效时公网域名跳过本地 DNS 解析
 		AssertPublic: func(u string) error {
+			parsed, _, isLit, err := gwnet.ValidateUpstreamURL(u, gwnet.GuardOpts{})
+			if err != nil {
+				var blocked *gwnet.UpstreamBlockedError
+				if errors.As(err, &blocked) {
+					return &providerlink.Error{Code: "private_host"}
+				}
+				return &providerlink.Error{Code: "network"}
+			}
+			if !isLit && gwnet.HasActiveProxyForURL(parsed) {
+				return nil
+			}
 			if _, _, err := gwnet.ResolveUpstreamAddresses(context.Background(), u, gwnet.GuardOpts{}); err != nil {
 				var blocked *gwnet.UpstreamBlockedError
 				if errors.As(err, &blocked) {
@@ -178,12 +189,14 @@ func (a *bootstrapApp) initHandlers() {
 			return resp.Content, nil
 		})
 	}
+	cliImageStore := &cli.MessageImageStore{ChatRoot: filepath.Join(a.userData, "chat"), DirOK: cliImageDirectoryAllowed}
 	refreshManagedCLI := mainchathost.WireManagedCLIs(a.bundle.ConversationRuntime, a.bundle.Conversations, projs, mainchathost.Deps{
 		Gateway:             a.gatewaySvc,
 		Accounts:            harnessAccounts,
 		AskBroker:           askBroker,
 		ContextMcp:          mainchatContextMcp(a.bundle.ConversationRuntime),
 		ContextBridgeStatus: mainchatContextBridgeStatus,
+		ImageStore:          cliImageStore,
 		OnModelCatalog: func(backend, source string, catalog *util.Obj) {
 			if harnessOrch != nil {
 				harnessOrch.CacheOfficialModelCatalog(backend, source, catalog)
@@ -206,21 +219,16 @@ func (a *bootstrapApp) initHandlers() {
 			a.desktopSvc.Broker.CheckCliWorkspace,
 			a.bundle.ExtAgents.BuildLaunchSpec,
 		)
+		extReg.SetImageStore(cliImageStore)
 		a.bundle.ConversationRuntime.SetExternalChoices(func(convID string) []mainchat.RuntimeChoice {
-			hasProject := false
-			if _, err := mainchathost.ProjectCwd(a.bundle.Conversations, projs, convID); err == nil {
-				hasProject = true
-			}
-			if convID == "" {
-				hasProject = true
-			}
+			_, cwdErr := mainchathost.ProjectCwd(a.bundle.Conversations, projs, convID)
+			hasProject := convID == "" || cwdErr == nil
 			list := a.bundle.ExtAgents.List()
 			out := make([]mainchat.RuntimeChoice, 0, len(list))
 			for _, d := range list {
-				if !d.Enabled {
-					continue
+				if d.Enabled {
+					out = append(out, extrt.Choice(d, hasProject))
 				}
-				out = append(out, extrt.Choice(d, hasProject))
 			}
 			return out
 		})

@@ -9,11 +9,13 @@ import (
 func TestSweepObsoleteInstallers(t *testing.T) {
 	dir := t.TempDir()
 	keep := []string{
-		"Nomi-Setup-2.3.11.exe",     // 下好了还没装
-		"Nomi-2.3.11-arm64-mac.zip", // 下好了还没装
-		"notes.txt",                 // 不是安装包
-		"Nomi-notes.dmg",            // 名字里没有版本
-		"readme",                    // 没有扩展名
+		"Nomi-Setup-2.3.11.exe",          // 下好了还没装
+		"Nomi-2.3.11-arm64-mac.zip",      // 下好了还没装
+		"Nomi-Setup-2.4.0.exe.part",      // 新版本未下完，留着续传
+		"Nomi-Setup-2.4.0.exe.part.json", // 新版本续传元数据
+		"notes.txt",                      // 不是安装包
+		"Nomi-notes.dmg",                 // 名字里没有版本
+		"readme",                         // 没有扩展名
 	}
 	drop := []string{
 		"Nomi-2.3.8-arm64.dmg",
@@ -24,8 +26,8 @@ func TestSweepObsoleteInstallers(t *testing.T) {
 		"Nomi-2.3.9.AppImage",
 		"nomi_2.3.7_amd64.deb",
 		"Nomi-2.3.10-beta.1-arm64.dmg", // 预发布比正在运行的正式版旧
-		"Nomi-Setup-2.4.0.exe.part",    // 没下完，下次会重下
 		"Nomi-2.3.8.AppImage.part",
+		"Nomi-2.3.8.AppImage.part.json",
 	}
 	for _, name := range append(append([]string{}, keep...), drop...) {
 		if err := os.WriteFile(filepath.Join(dir, name), []byte("x"), 0o644); err != nil {

@@ -291,9 +291,28 @@ const AiChatContent: React.FC = () => {
   }, [setSideExpanded]);
   useSideWorkspaceKeys(side);
   const selectionActions = useSelectionActions(side);
+  const mainPagesRef = useRef<ReturnType<typeof useMainPages> | null>(null);
+  const attachArtifactRef = useRef<
+    | ((
+        doc: { id: string; title: string; contentVersion?: number; projectId?: string },
+        intent: 'reference' | 'edit' | 'derive',
+      ) => void)
+    | null
+  >(null);
   useStudioHostBridge({
     selectionActions,
     openPluginStudio: pane?.openPluginStudio,
+    openDocument: (docId) => {
+      mainPagesRef.current?.leave();
+      pane?.openArtifacts?.({ docId });
+    },
+    attachArtifact: (doc, intent) => {
+      attachArtifactRef.current?.(doc, intent);
+      mainPagesRef.current?.leave();
+    },
+    openMarket: () => {
+      panels.openSettings('marketplace');
+    },
   });
   // 选区菜单「问助手」往输入框里填引用：铺满时先切到主会话标签
   useWindowEvent(PREVIEW_CHAT_OPEN, () => {
@@ -425,12 +444,22 @@ const AiChatContent: React.FC = () => {
     toggleTabs: pane?.togglePane,
   });
 
+  const openMarket = useCallback(() => panels.openSettings('marketplace'), [panels]);
+  const mainPageContext = useMemo(
+    () => ({ sessionId: nomiSessionId ?? null, projectId: rail.projectId ?? null }),
+    [nomiSessionId, rail.projectId],
+  );
   const mainPages = useMainPages(
     () => panels.openSettings('knowledge', 'schedule'),
     closeSettings,
     false,
     paneActions,
+    openMarket,
+    mainPageContext,
   );
+  useEffect(() => {
+    mainPagesRef.current = mainPages;
+  }, [mainPages]);
   const { openPage, leave: leavePage, openTask } = mainPages;
   useBrowserAssist();
   const leaveSettingsPage = useCallback(() => {
@@ -1070,6 +1099,7 @@ const AiChatContent: React.FC = () => {
       openLibrary={mainPages.openLibrary}
       leave={leaveSettingsPage}
       toast={setToast}
+      attachRef={attachArtifactRef}
     >
       {workspace}
     </ArtifactLibraryProvider>

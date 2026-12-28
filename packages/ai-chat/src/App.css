@@ -1104,7 +1104,6 @@ html[data-chat-bg] .main-content--with-changes [data-testid='center-preview-pane
   max-width: 100%;
   min-width: 0;
   padding: 0 var(--cd-space-2);
-  margin-left: calc(var(--cd-space-2) * -1);
   border: none;
   border-radius: var(--cd-radius-md);
   background: transparent;

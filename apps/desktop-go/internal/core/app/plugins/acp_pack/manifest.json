@@ -1,0 +1,23 @@
+{
+  "schemaVersion": 1,
+  "id": "nomi.acp-agents-pack",
+  "version": "1.0.0",
+  "name": {
+    "zh": "外部 ACP Coding Agents 扩展包",
+    "en": "Community ACP Coding Agents Pack"
+  },
+  "description": {
+    "zh": "按需启用 OpenCode、Goose 与 Aider 等支持 ACP 协议的外部 Coding CLI（需本机自行安装并授予启动权限）",
+    "en": "Opt-in declarative ACP definitions for OpenCode, Goose, and Aider coding CLIs (requires local installation and cli:spawn approval)"
+  },
+  "author": "Nomi",
+  "permissions": ["cli:spawn"],
+  "contributes": {
+    "agents": [
+      {
+        "type": "acp-cli",
+        "entry": "agents/acp-agents.json"
+      }
+    ]
+  }
+}

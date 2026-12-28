@@ -10,7 +10,7 @@
 
 **已有部署包可以跳过编译。** 先在服务器用 `uname -m` 查看架构。下文以 `x86_64` 为例，若为 `aarch64`，把命令中的 `amd64` 换成 `arm64`。
 
-需要打包时，在有 [Go](../../apps/desktop-go/go.mod) 和 tar 的本地电脑上，从 [Nomi 源码](https://github.com/Cookieboty/nomi)根目录运行[构建脚本](../../apps/desktop-go/cmd/mobilecp-relay/deploy/build.sh)。它只编译中继，支持在 macOS 或 Linux 上交叉编译。
+需要打包时，在有 [Go](../../apps/desktop-go/go.mod) 和 tar 的本地电脑上，从 [Nomi 源码](https://github.com/nomi-agents/nomi)根目录运行[构建脚本](../../apps/desktop-go/cmd/mobilecp-relay/deploy/build.sh)。它只编译中继，支持在 macOS 或 Linux 上交叉编译。
 
 ```bash
 sh apps/desktop-go/cmd/mobilecp-relay/deploy/build.sh amd64
@@ -67,7 +67,7 @@ sudo mobilecp-relayctl logs
 
 ## 4. 连接桌面端和手机
 
-1. 在电脑的 **设置 → 隐私与权限 → 手机** 打开 **允许手机连接**，确认实验性功能提示。
+1. 在电脑的 **设置 → 实验性功能** 打开 **允许手机连接**，确认实验性功能提示。
 2. 在 **外网访问 → 中继（推荐）** 填写 `wss://relay.example.com`，填入安装脚本生成的访问口令，打开 **通过中继连接**。地址只填到域名，不加 `/healthz` 或 `/v1/mailbox/`。
 3. **新手机**用 Nomi App 扫描开启中继后新生成的配对二维码。扫码可以跨网络配对，短码限同一局域网。**已绑定的手机**先在同一 Wi-Fi 下打开 App 同步配置。若桌面提示旧设备缺少中继密钥，请重新扫码。
 4. 手机关掉 Wi-Fi，切换到蜂窝网络后重新连接。在没有其他直连通道时，手机会显示 **经中继**。打开一个已有会话，确认能看到最新内容。若已配置 VPN 或隧道，直连成功时会优先使用直连。

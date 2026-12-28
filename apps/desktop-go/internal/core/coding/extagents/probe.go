@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"net/url"
 	"os/exec"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -132,25 +133,62 @@ func NewGuardedHTTPClient(
 		}
 		guard.AllowedPrivateHosts = []string{gatewaynet.HostPort(parsed)}
 	}
-	u, addrs, err := gatewaynet.ResolveUpstreamAddresses(ctx, rawEndpoint, guard)
+	u, _, isLiteralIP, err := gatewaynet.ValidateUpstreamURL(rawEndpoint, guard)
 	if err != nil {
 		if IsLoopbackHost(rawEndpoint) {
 			return nil, "", ErrLoopbackBlocked
 		}
 		return nil, "", err
 	}
+	proxied := !isLiteralIP && !IsLoopbackHost(rawEndpoint) && gatewaynet.HasActiveProxyForURL(u)
+	var addrs []gatewaynet.LookupAddress
+	if !proxied {
+		u, addrs, err = gatewaynet.ResolveUpstreamAddresses(ctx, rawEndpoint, guard)
+		if err != nil {
+			if IsLoopbackHost(rawEndpoint) {
+				return nil, "", ErrLoopbackBlocked
+			}
+			return nil, "", err
+		}
+	}
+	allowedHostPort := gatewaynet.HostPort(u)
 	var mu sync.Mutex
-	pinned := map[string][]gatewaynet.LookupAddress{
-		gatewaynet.HostPort(u): addrs,
+	pinned := map[string][]gatewaynet.LookupAddress{}
+	if len(addrs) > 0 {
+		pinned[allowedHostPort] = addrs
 	}
 	dialer := &net.Dialer{Timeout: 10 * time.Second}
 	transport := http.DefaultTransport.(*http.Transport).Clone()
 	transport.Proxy = nil
 	transport.DialContext = func(dctx context.Context, network, addr string) (net.Conn, error) {
 		key := strings.ToLower(addr)
-		_, port, splitErr := net.SplitHostPort(addr)
+		host, port, splitErr := net.SplitHostPort(addr)
 		if splitErr != nil {
 			return nil, splitErr
+		}
+		if proxied {
+			if key != allowedHostPort {
+				return nil, ErrLoopbackBlocked
+			}
+			portNum, _ := strconv.Atoi(port)
+			if portNum == 0 {
+				if u.Scheme == "https" {
+					portNum = 443
+				} else {
+					portNum = 80
+				}
+			}
+			if conn, usedProxy, perr := gatewaynet.DialThroughActiveProxy(dctx, dialer, u.Scheme, host, portNum); usedProxy {
+				return conn, perr
+			}
+			// Fallback to direct guarded lookup if proxy disappeared mid-flight.
+			_, directAddrs, derr := gatewaynet.ResolveUpstreamAddresses(dctx, u.String(), guard)
+			if derr != nil {
+				return nil, derr
+			}
+			mu.Lock()
+			pinned[key] = directAddrs
+			mu.Unlock()
 		}
 		mu.Lock()
 		list := pinned[key]

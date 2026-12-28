@@ -1,6 +1,6 @@
 /**
  * `virtual:character-pack` — the character pack this build ships, normalized by validatePack
- * (scripts/character/vite-plugin.mjs). Paths in `assets` are relative to `base`.
+ * (scripts/character/vite-plugin.mjs), or `null` in the default Zero-Character build.
  */
 declare module 'virtual:character-pack' {
   import type {
@@ -12,7 +12,7 @@ declare module 'virtual:character-pack' {
     PersonaData,
   } from '@nomi-ai/character-contract';
 
-  const pack: {
+  export interface BundledCharacterPack {
     id: string;
     mode: NormalizedPack['mode'];
     /** URL prefix of the bundled pack files, e.g. `./character/` */
@@ -28,13 +28,15 @@ declare module 'virtual:character-pack' {
     locales: Partial<Record<string, CharacterLocaleData>>;
     mapping: PackMapping | null;
     assets: NormalizedPack['assets'];
-  };
+  }
+
+  const pack: BundledCharacterPack | null;
   export default pack;
 }
 
 /**
  * `virtual:character-static-art` — the selected pack's static art for the default `svg` renderer
- * (scripts/character/vite-plugin.mjs `staticArtModule`): a URL, or null when the pack has none.
+ * (scripts/character/vite-plugin.mjs `staticArtModule`): a URL, or null when no pack is bundled.
  */
 declare module 'virtual:character-static-art' {
   const url: string | null;

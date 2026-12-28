@@ -1,6 +1,7 @@
 package updates
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -16,7 +17,7 @@ import (
 )
 
 // ReleaseNotesURL：某个版本自己的 latest-go.json（update-manifest.py 把 docs/releases/vX.Y.Z.md 写进 releaseNotes）
-const ReleaseNotesURL = "https://github.com/Cookieboty/nomi/releases/download/v%s/latest-go.json"
+const ReleaseNotesURL = "https://github.com/nomi-agents/nomi/releases/download/v%s/latest-go.json"
 
 // 缓存最近几个版本的说明：升级后「更新日志」离线也能打开
 const notesCacheMax = 5
@@ -115,9 +116,9 @@ func (n *Notes) fetch(version string) (*notesEntry, error) {
 	}
 	client := n.Client
 	if client == nil {
-		client = &http.Client{Timeout: 15 * time.Second}
+		client = newUpdateHTTPClient(defaultNotesTimeout)
 	}
-	res, err := client.Get(url)
+	res, err := getWithRetry(context.Background(), client, url, defaultNotesAttempts, defaultRetryBaseDelay)
 	if err != nil {
 		return nil, err
 	}

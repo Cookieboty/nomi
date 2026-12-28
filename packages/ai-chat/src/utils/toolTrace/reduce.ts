@@ -329,8 +329,9 @@ export function reduceTrace(events: readonly HarnessTraceEvent[]): TraceEntry[] 
   return st.entries;
 }
 
-/** Nomi 生图工具的结果里带的素材库地址 */
+/** Nomi 生图 / 生视频工具的结果里带的素材库地址 */
 const GENERATED_IMAGE_URL = /chat-asset:\/\/images\/[A-Za-z0-9._-]+/;
+const GENERATED_VIDEO_URL = /chat-asset:\/\/videos\/[A-Za-z0-9._-]+/;
 
 /**
  * 一轮回复里生成的图片（image_generate 成功的结果）：发历史给模型时附上地址，
@@ -341,6 +342,17 @@ export function generatedImagesInTrace(events: readonly HarnessTraceEvent[] | un
   for (const ev of events ?? []) {
     if (ev.type !== 'tool' || ev.name !== 'image_generate' || ev.status !== 'done') continue;
     const url = GENERATED_IMAGE_URL.exec(ev.output ?? '')?.[0];
+    if (url && !out.includes(url)) out.push(url);
+  }
+  return out;
+}
+
+/** 一轮回复里生成的视频（video_generate 成功的结果）：发历史给模型时附上地址 */
+export function generatedVideosInTrace(events: readonly HarnessTraceEvent[] | undefined): string[] {
+  const out: string[] = [];
+  for (const ev of events ?? []) {
+    if (ev.type !== 'tool' || ev.name !== 'video_generate' || ev.status !== 'done') continue;
+    const url = GENERATED_VIDEO_URL.exec(ev.output ?? '')?.[0];
     if (url && !out.includes(url)) out.push(url);
   }
   return out;

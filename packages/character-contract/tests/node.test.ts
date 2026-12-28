@@ -99,16 +99,6 @@ describe('node entry', () => {
 describe('packs in the repository', () => {
   const repo = repoRoot();
 
-  it('official characters/nomi is a valid pack with complete voice', async () => {
-    const res = await validatePackDir(join(repo, 'characters/nomi'), {
-      requireCompleteVoice: true,
-    });
-    expect(res.errors).toEqual([]);
-    expect(res.pack?.mode).toBe('rive');
-    expect(res.pack?.personaSource).toBe('persona.json');
-    expect(res.warnings.map((w) => w.code)).not.toContain('locale-key-missing');
-  });
-
   it('characters/test-dummy is a valid static pack', async () => {
     const res = await validatePackDir(join(repo, 'characters/test-dummy'));
     expect(res.errors).toEqual([]);

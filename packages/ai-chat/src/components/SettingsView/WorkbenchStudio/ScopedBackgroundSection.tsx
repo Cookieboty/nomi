@@ -158,6 +158,9 @@ export const ScopedBackgroundSection: React.FC<ScopedBackgroundSectionProps> = (
         </Button>
       }
     >
+      {bg.scoped.length === 0 ? (
+        <p className={styles.cardSub}>{t('ui.chat-settings.workbench-bg-scoped-desc')}</p>
+      ) : null}
       {bg.scoped.map((sc) => {
         const opts = targetOptionsFor(sc.scope);
         const matchesKnown = opts.some((o) => o.value === sc.targetId);

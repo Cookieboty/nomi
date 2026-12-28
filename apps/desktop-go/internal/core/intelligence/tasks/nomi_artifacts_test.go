@@ -22,6 +22,9 @@ func TestNomiArtifacts(t *testing.T) {
 		{"fs_write_text", `{"ok":true,"data":{"path":"/w/a.md","mode":"create","dryRun":true}}`, nil},
 		{"fs_write_text", `{"ok":false,"error":{"code":"denied"}}`, nil},
 		{"fs_read_text", `chat-asset://images/old.png`, nil},
+		// 生成的视频记成 video，不当成图片
+		{"video_generate", `{"ok":true,"data":{"url":"chat-asset://videos/nomi-1.mp4","model":"bailian/wan2.6-t2v"}}`,
+			[]Artifact{{Kind: ArtifactVideo, Ref: "chat-asset://videos/nomi-1.mp4"}}},
 	}
 	for _, c := range cases {
 		got := nomiArtifacts(c.tool, c.out)

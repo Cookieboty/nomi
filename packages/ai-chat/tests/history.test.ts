@@ -44,6 +44,29 @@ describe('buildProviderMessages', () => {
     expect(out[3]!.content).toBe('没画成');
   });
 
+  it('上一轮生成的视频：保留无正文的回复并单独附带视频地址', () => {
+    const genVideo = (url: string) => ({
+      type: 'tool' as const,
+      name: 'video_generate',
+      status: 'done' as const,
+      id: url,
+      output: JSON.stringify({ ok: true, data: { url, model: 'bailian/wan2.6-t2v' } }),
+    });
+    const history = [
+      msg('1', 'user', '生成一段视频'),
+      msg('2', 'assistant', '', { trace: [genVideo('chat-asset://videos/nomi-1.mp4')] }),
+      msg('3', 'assistant', '没做成', {
+        trace: [{ type: 'tool', name: 'video_generate', status: 'error', id: 'v2', output: 'err' }],
+      }),
+    ];
+    const out = buildProviderMessages(history, '再来一段');
+    expect(out[1]!.content).toBe(
+      '\n\n[Video links generated in this message: chat-asset://videos/nomi-1.mp4]',
+    );
+    expect(out[1]!.content).not.toContain('Image links');
+    expect(out[2]!.content).toBe('没做成');
+  });
+
   it('prepends system prompt, keeps prior turns, appends the new user input', () => {
     const history = [msg('1', 'user', 'hi'), msg('2', 'assistant', 'hello')];
     expect(buildProviderMessages(history, 'how are you?', '  be brief ')).toEqual([

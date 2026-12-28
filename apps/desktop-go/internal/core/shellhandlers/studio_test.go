@@ -282,16 +282,15 @@ func TestLibrarySaveAndReadViaContract(t *testing.T) {
 		t.Fatal(err)
 	}
 	save := map[string]any{"sessionId": "chat_a", "messageId": "m1", "title": "Plan", "markdown": "# Plan\n5000"}
+	if out := callRouterRPC(t, s, ch, "safe-on", "workbench.setSafeMode", map[string]any{"enabled": true}); out.T != "res" {
+		t.Fatalf("enable safeMode: %+v", out)
+	}
 	if out := callRouterRPC(t, s, ch, "off", "studio.saveAnswer", save); out.T != "err" {
-		t.Fatal("save allowed before opt-in")
+		t.Fatal("save allowed during safeMode")
 	}
-	toggle := func(id string, on bool) {
-		t.Helper()
-		if out := callRouterRPC(t, s, ch, id, "plugins.setEnabled", map[string]any{"id": "nomi.artifact-library", "enabled": on}); out.T != "res" {
-			t.Fatalf("toggle: %+v", out)
-		}
+	if out := callRouterRPC(t, s, ch, "safe-off", "workbench.setSafeMode", map[string]any{"enabled": false}); out.T != "res" {
+		t.Fatalf("disable safeMode: %+v", out)
 	}
-	toggle("enable", true)
 	result := callRouterRPC(t, s, ch, "save", "studio.saveAnswer", save)
 	if result.T != "res" {
 		t.Fatalf("save: %+v", result)
@@ -305,7 +304,6 @@ func TestLibrarySaveAndReadViaContract(t *testing.T) {
 	if err := json.Unmarshal(data, &doc); err != nil || doc.ContentVersion != 1 || len(doc.Deliveries) != 1 || doc.Deliveries[0].MessageID != "m1" {
 		t.Fatalf("invalid delivery: %s %v", data, err)
 	}
-	toggle("disable", false)
 	if err := bundle.Conversations.Delete("chat_a"); err != nil {
 		t.Fatal(err)
 	}

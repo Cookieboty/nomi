@@ -78,13 +78,6 @@ export const shellProcedures = {
     output: S.CustomTheme,
     surfaces: CHAT,
   },
-  /** 内核弹出保存框写出主题包模板；取消 → null，否则返回路径 */
-  'theme.customTemplate': {
-    kind: 'mutation',
-    input: v,
-    output: z.string().nullable(),
-    surfaces: CHAT,
-  },
   /** 内核弹出选择框选背景图（暂存，保存主题时才归位）；取消 → null，否则返回图片地址 */
   'theme.customPickBackground': {
     kind: 'mutation',
@@ -857,9 +850,29 @@ export const shellProcedures = {
     output: P.PluginMarketplaceCatalogOutput,
     surfaces: CHAT_AND_SETTINGS,
   },
+  'plugins.refreshMarketplaceCatalog': {
+    kind: 'mutation',
+    input: v,
+    output: P.PluginMarketplaceCatalogOutput,
+    surfaces: CHAT_AND_SETTINGS,
+  },
   'plugins.installFromMarketplace': {
     kind: 'mutation',
     input: P.PluginInstallMarketplaceInput,
+    output: P.InstalledPlugin,
+    surfaces: CHAT_AND_SETTINGS,
+    dangerous: true,
+  },
+  'plugins.importLocal': {
+    kind: 'mutation',
+    input: v,
+    output: P.InstalledPlugin.nullable(),
+    surfaces: CHAT_AND_SETTINGS,
+    dangerous: true,
+  },
+  'plugins.installFromUrl': {
+    kind: 'mutation',
+    input: P.PluginInstallUrlInput,
     output: P.InstalledPlugin,
     surfaces: CHAT_AND_SETTINGS,
     dangerous: true,
@@ -874,6 +887,18 @@ export const shellProcedures = {
     kind: 'mutation',
     input: P.PluginMountCloseInput,
     output: v,
+    surfaces: CHAT_AND_SETTINGS,
+  },
+  'plugins.getCliSharing': {
+    kind: 'query',
+    input: v,
+    output: P.PluginCliSharingConfig,
+    surfaces: CHAT_AND_SETTINGS,
+  },
+  'plugins.setCliSharing': {
+    kind: 'mutation',
+    input: P.PluginSetCliSharingInput,
+    output: P.PluginCliSharingConfig,
     surfaces: CHAT_AND_SETTINGS,
   },
   'plugins.bridgeCall': {
@@ -1085,6 +1110,8 @@ export const shellEvents = {
   /** 手机控制面的状态变了（开关 / 监听 / 配对 / 设备）：整份状态，没有口令 */
   'mobileCp.changed': S.MobileCpState,
   'plugins.changed': z.array(P.InstalledPlugin),
+  'plugins.marketplaceCatalogChanged': P.PluginMarketplaceCatalogOutput,
+  'plugins.installOffer': P.PluginInstallOfferEvent,
   'workbench.changed': W.WorkbenchState,
   'customAgents.changed': z.array(A.CustomAgent),
   'extAgents.changed': z.array(A.ExternalAgentDriver),
@@ -1106,6 +1133,8 @@ export const shellEventSurfaces = {
   'sideTerminal.exit': ['chat'],
   'mobileCp.changed': ['chat', 'settings'],
   'plugins.changed': ['chat', 'mascot'],
+  'plugins.marketplaceCatalogChanged': ['chat'],
+  'plugins.installOffer': ['chat'],
   'workbench.changed': ['chat', 'mascot'],
   'customAgents.changed': ['chat'],
   'extAgents.changed': ['chat'],

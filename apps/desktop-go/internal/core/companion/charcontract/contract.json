@@ -3,9 +3,9 @@
   "contractVersion": 1,
   "nomiPack": "1",
   "rive": {
-    "artboard": "Nomi-full",
-    "stateMachine": "NomiFull",
-    "fileName": "nomi-complete.riv",
+    "artboard": "",
+    "stateMachine": "",
+    "fileName": "character.riv",
     "nativeMotions": [
       "wave",
       "hello",
@@ -213,8 +213,7 @@
   "hitboxIds": ["head", "face", "body", "hand", "hem"],
   "modes": ["rive", "sprite", "static"],
   "packs": {
-    "dir": "characters",
-    "default": "nomi"
+    "dir": "characters"
   },
   "persona": {
     "file": "persona.json",

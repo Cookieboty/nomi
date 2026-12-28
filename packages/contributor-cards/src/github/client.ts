@@ -10,8 +10,8 @@ import {
 } from './map';
 
 const ENDPOINT = 'https://api.github.com/graphql';
-const OWNER = 'Cookieboty';
-const NAME = 'nomi-ai';
+const OWNER = 'nomi-agents';
+const NAME = 'nomi';
 
 export type FetchFailureReason = 'unauthenticated' | 'rate_limited' | 'http';
 

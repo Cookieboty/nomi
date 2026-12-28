@@ -278,7 +278,7 @@ func heuristicBotFromPrompt(prompt string) BotSpec {
 	nodes = append(nodes, DAGNode{
 		ID:       "n_ledger",
 		Type:     NodeLedgerOp,
-		Label:    "Update Ledger",
+		Label:    "Save Record",
 		Position: NodePosition{X: nextX, Y: 140},
 		Config: map[string]any{
 			"op":        "upsert",
