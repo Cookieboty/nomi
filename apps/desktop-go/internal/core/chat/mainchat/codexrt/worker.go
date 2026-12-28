@@ -52,6 +52,11 @@ func isReadOnlyContextMcpToolName(name string) bool {
 // officialArgs assembles the official app-server argv matching the selected permission policy.
 // The subcommand "app-server" is always last.
 func officialArgs(cfg Config) []string {
+	args, _ := officialArgsWithCompat(cfg, nil)
+	return args
+}
+
+func officialArgsWithCompat(cfg Config, skippedCompat map[string]bool) ([]string, []string) {
 	permMode := effectivePermissionMode(cfg.PermissionMode)
 	cliMode := toCliPermissionMode(permMode)
 	prefix := []string{"-c", "analytics.enabled=false"}
@@ -74,9 +79,9 @@ func officialArgs(cfg Config) []string {
 			args = append(args, "-c", `model="`+model+`"`)
 		}
 		args = appendCodexMcpArgs(args, cfg.McpServers)
-		args = appendCodexWindowsCompatibilityArgs(args)
+		args, appliedCompat := appendCodexWindowsCompatibilityArgsForOS(runtime.GOOS, args, skippedCompat)
 		args = append(args, "app-server")
-		return args
+		return args, appliedCompat
 	}
 	var modelPtr *string
 	if model != "" {
@@ -94,25 +99,9 @@ func officialArgs(cfg Config) []string {
 	args = append(args, launch.Args...)
 	args = append(args, cfg.ExtraArgs...)
 	args = appendCodexMcpArgs(args, cfg.McpServers)
-	args = appendCodexWindowsCompatibilityArgs(args)
+	args, appliedCompat := appendCodexWindowsCompatibilityArgsForOS(runtime.GOOS, args, skippedCompat)
 	args = append(args, "app-server")
-	return args
-}
-
-// appendCodexWindowsCompatibilityArgs applies the Windows compatibility setting used when
-// Codex is hosted by Nomi as a detached app-server child. The default elevated
-// backend creates a shared private desktop for each exec_command. On some
-// Windows desktop/session configurations that call fails with ERROR_ACCESS_DENIED
-// (CreateDesktopW ... 5). This keeps Codex's file and permission sandbox while disabling only
-// the private-desktop layer that is incompatible with some host sessions.
-// The second setting falls back from the resumable command process manager in
-// Codex versions where the private-desktop setting is unavailable. Nomi consumes
-// completed command items and does not depend on Codex write_stdin sessions.
-func appendCodexWindowsCompatibilityArgs(args []string) []string {
-	if runtime.GOOS != "windows" {
-		return args
-	}
-	return append(args, "-c", `windows.sandbox_private_desktop=false`, "-c", `features.unified_exec=false`)
+	return args, appliedCompat
 }
 
 // strippedEnv are credential/account overrides the official CLI must never
@@ -162,8 +151,13 @@ func officialEnv(cfg Config) []string {
 }
 
 func (r *Runtime) spawn() *worker {
+	w, _ := r.spawnWithCompat(nil)
+	return w
+}
+
+func (r *Runtime) spawnWithCompat(skippedCompat map[string]bool) (*worker, []string) {
 	cfg := r.config
-	args := officialArgs(cfg)
+	args, appliedCompat := officialArgsWithCompat(cfg, skippedCompat)
 	env := officialEnv(cfg)
 	w := &worker{
 		permissionMode: effectivePermissionMode(cfg.PermissionMode),
@@ -274,7 +268,7 @@ func (r *Runtime) spawn() *worker {
 			w.mu.Unlock()
 		},
 	})
-	return w
+	return w, appliedCompat
 }
 
 func (w *worker) isFailed() bool {

@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"math"
 	"os"
+	"path/filepath"
 	"runtime"
 	"strings"
 	"sync"
@@ -15,6 +16,7 @@ import (
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/cliplugins/dsh"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/clisdk"
 	cr "github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/chat/conversationruntime"
+	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/coding/cli"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/jsutil"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/nodeproc"
 	"github.com/google/uuid"
@@ -227,6 +229,18 @@ func clampDshPayload(p string) string {
 	}
 	// Preserve the most recent context/request tail within Windows CreateProcess argv budget.
 	return string(r[len(r)-maxWindowsDshArgvRunes:])
+}
+
+func repairDshPatchForConfig(backendID, configDir string) {
+	if backendID != "dsh" {
+		return
+	}
+	if home, err := os.UserHomeDir(); err == nil && home != "" {
+		cli.RepairDshPatchFile(cli.DshPatchPath(home))
+	}
+	if configDir != "" {
+		cli.RepairDshPatchFile(filepath.Join(configDir, "cordis.patch.yml"))
+	}
 }
 
 func (r *Runtime) Start(ctx context.Context, q cr.RuntimeRequest, accept func(cr.Event) error) cr.SubmitResult {
@@ -533,6 +547,7 @@ func (r *Runtime) Start(ctx context.Context, q cr.RuntimeRequest, accept func(cr
 	r.mu.Lock()
 	convID := r.token.ConversationID
 	r.mu.Unlock()
+	repairDshPatchForConfig(cfg.BackendID, cfg.ConfigDir)
 	child := nodeproc.Spawn(cfg.Executable, args, nodeproc.Options{
 		Cwd:          cfg.Cwd,
 		Env:          env,

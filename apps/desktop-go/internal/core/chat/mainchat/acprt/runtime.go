@@ -2,6 +2,7 @@ package acprt
 
 import (
 	"context"
+	"regexp"
 	"strings"
 	"sync"
 	"time"
@@ -408,7 +409,7 @@ func (r *Runtime) Recover(ctx context.Context, q cr.RecoveryRequest) cr.Recovery
 	}
 	if err != nil {
 		if w != nil && stop(ctx, w) {
-			return cr.RecoveryResult{Kind: cr.RecoveryError, Detail: "official ACP startup/initialize failed before user input: " + err.Error()}
+			return cr.RecoveryResult{Kind: cr.RecoveryError, Detail: acpFailureDetail("official ACP startup/initialize failed before user input", w, err)}
 		}
 		return cr.RecoveryResult{Kind: cr.RecoveryUnknown, Detail: "ACP startup termination unconfirmed"}
 	}
@@ -482,25 +483,11 @@ func (r *Runtime) Recover(ctx context.Context, q cr.RecoveryRequest) cr.Recovery
 
 	sid, err := r.startNewSession(ctx, w)
 	if err != nil || sid == "" {
-		var failure, stderr string
-		if w != nil {
-			w.mu.Lock()
-			failure, stderr = w.failure, w.stderr
-			w.mu.Unlock()
-		}
 		if ctx.Err() == nil && err != nil && explicitRefusal(err) && w != nil && stop(context.Background(), w) {
-			detail := "official ACP session/new explicitly refused before user input"
-			if extra := formatFailureDetail(failure, err, stderr, ""); extra != "" {
-				detail += ": " + extra
-			}
-			return cr.RecoveryResult{Kind: cr.RecoveryError, Detail: detail}
+			return cr.RecoveryResult{Kind: cr.RecoveryError, Detail: acpFailureDetail("official ACP session/new explicitly refused before user input", w, err)}
 		}
 		if ctx.Err() == nil && (w == nil || stop(ctx, w)) {
-			detail := "official ACP session/new failed before user input"
-			if extra := formatFailureDetail(failure, err, stderr, ""); extra != "" {
-				detail += ": " + extra
-			}
-			return cr.RecoveryResult{Kind: cr.RecoveryError, Detail: detail}
+			return cr.RecoveryResult{Kind: cr.RecoveryError, Detail: acpFailureDetail("official ACP session/new failed before user input", w, err)}
 		}
 		if w != nil && stop(ctx, w) {
 			return cr.RecoveryResult{Kind: cr.RecoveryUnknown, Detail: "official ACP session/new interrupted before user input"}
@@ -766,6 +753,21 @@ func event(t *turn, k cr.EventKind) cr.Event {
 	return cr.Event{Token: t.request.Token, NativeSessionID: t.request.NativeSessionID, Kind: k}
 }
 
+var ansiCSIRE = regexp.MustCompile("\x1b\\[[0-9;?]*[ -/]*[@-~]")
+
+func acpFailureDetail(prefix string, w *worker, err error) string {
+	var failure, stderr string
+	if w != nil {
+		w.mu.Lock()
+		failure, stderr = w.failure, w.stderr
+		w.mu.Unlock()
+	}
+	if extra := formatFailureDetail(failure, err, stderr, ""); extra != "" {
+		return prefix + ": " + extra
+	}
+	return prefix
+}
+
 func formatFailureDetail(failure string, err error, stderr string, fallback string) string {
 	var parts []string
 	add := func(s string) {
@@ -787,7 +789,7 @@ func formatFailureDetail(failure string, err error, stderr string, fallback stri
 			add(msg)
 		}
 	}
-	if trimmed := strings.TrimSpace(stderr); trimmed != "" && trimmed != "[truncated]" {
+	if trimmed := strings.TrimSpace(ansiCSIRE.ReplaceAllString(stderr, "")); trimmed != "" && trimmed != "[truncated]" {
 		compact := strings.Join(strings.Fields(trimmed), " ")
 		runes := []rune(compact)
 		if len(runes) > 400 {

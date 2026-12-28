@@ -322,7 +322,7 @@ func (r *Runtime) Recover(ctx context.Context, q cr.RecoveryRequest) cr.Recovery
 			// gone, so it stays Unknown and the product must require an
 			// explicit new native session.
 			if startupFailed(err) && w != nil && stop(ctx, w) {
-				return cr.RecoveryResult{Kind: cr.RecoveryError, Detail: "official CLI startup/initialization failed before user input"}
+				return cr.RecoveryResult{Kind: cr.RecoveryError, Detail: startupFailureDetail(w, err)}
 			}
 			// The resumption was not proven: the existing binding stays as it
 			// was (never staled by absence of proof, never rebuilt here).
@@ -339,7 +339,7 @@ func (r *Runtime) Recover(ctx context.Context, q cr.RecoveryRequest) cr.Recovery
 		}
 		if w != nil && stop(ctx, w) {
 			if err != nil && startupFailed(err) {
-				return cr.RecoveryResult{Kind: cr.RecoveryError, Detail: "official CLI startup/initialization failed before user input"}
+				return cr.RecoveryResult{Kind: cr.RecoveryError, Detail: startupFailureDetail(w, err)}
 			}
 			return cr.RecoveryResult{Kind: cr.RecoveryUnknown, Detail: "official CLI thread start failed before user input"}
 		}
@@ -653,6 +653,21 @@ func (r *Runtime) Start(ctx context.Context, q cr.RuntimeRequest, accept func(cr
 
 func event(t *turn, k cr.EventKind) cr.Event {
 	return cr.Event{Token: t.request.Token, NativeSessionID: t.request.NativeSessionID, Kind: k}
+}
+
+func startupFailureDetail(w *worker, err error) string {
+	msg := "official CLI startup/initialization failed before user input"
+	var failure, stderr string
+	if w != nil {
+		w.mu.Lock()
+		failure = w.failure
+		stderr = w.stderr
+		w.mu.Unlock()
+	}
+	if detail := formatFailureDetail(failure, err, stderr, ""); detail != "" {
+		msg += ": " + detail
+	}
+	return msg
 }
 
 var ansiCSIRE = regexp.MustCompile("\x1b\\[[0-9;?]*[ -/]*[@-~]")

@@ -613,6 +613,10 @@ func PatchDshYamlNew(api, baseURL, model string, contextWindow, maxTokens float6
 		"  config:",
 		"    provider: nomi",
 		"    model: "+yq(model),
+		"- id: acp",
+		"  config:",
+		"    provider: nomi",
+		"    model: "+yq(model),
 		dshMarkEnd,
 	)
 	return strings.Join(lines, "\n") + "\n"

@@ -334,3 +334,37 @@ func TestDshRuntimeSessionTitleAndNativeSessionMeta(t *testing.T) {
 		t.Fatalf("NativeSessionMeta = (%q, %q), want session-real-dsh-1 + non-empty cfgDir", sid, cfgDir)
 	}
 }
+
+func TestRepairDshPatchForConfig(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("DSH_HOME", filepath.Join(dir, "home-dsh"))
+	if err := os.MkdirAll(filepath.Join(dir, "home-dsh"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	homePatch := filepath.Join(dir, "home-dsh", "cordis.patch.yml")
+	if err := os.WriteFile(homePatch, []byte(""), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	cfgDir := filepath.Join(dir, "cfg-dsh")
+	if err := os.MkdirAll(cfgDir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	cfgPatch := filepath.Join(cfgDir, "cordis.patch.yml")
+	if err := os.WriteFile(cfgPatch, []byte("# comment only\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	// Non-dsh backends must not touch patch files.
+	repairDshPatchForConfig("other", cfgDir)
+	if b, _ := os.ReadFile(cfgPatch); string(b) != "# comment only\n" {
+		t.Fatalf("non-dsh modified patch file: %q", string(b))
+	}
+
+	repairDshPatchForConfig("dsh", cfgDir)
+	if b, err := os.ReadFile(homePatch); err != nil || string(b) != "[]\n" {
+		t.Fatalf("home patch = %q err=%v, want []\\n", string(b), err)
+	}
+	if b, err := os.ReadFile(cfgPatch); err != nil || string(b) != "# comment only\n[]\n" {
+		t.Fatalf("cfg patch = %q err=%v, want comment + []\\n", string(b), err)
+	}
+}

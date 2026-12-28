@@ -125,6 +125,11 @@ func TestCliLaunchUsesEffectiveWindowAndCapsOutput(t *testing.T) {
 	if !strings.Contains(string(yb), "maxTokens: 8000") || !strings.Contains(string(yb), "contextWindow: 1000000") {
 		t.Fatalf("dsh keeps a smaller max output:\n%s", yb)
 	}
+	wantDefault := "- id: agent-default-model\n  config:\n    provider: nomi\n    model: \"m\""
+	wantAcp := "- id: acp\n  config:\n    provider: nomi\n    model: \"m\""
+	if !strings.Contains(string(yb), wantDefault) || !strings.Contains(string(yb), wantAcp) {
+		t.Fatalf("dsh patch.yml missing agent-default-model or acp nomi entry:\n%s", yb)
+	}
 	_ = dh
 }
 

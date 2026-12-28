@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -1157,4 +1158,23 @@ func TestStartTraceApprovalAndCancel(t *testing.T) {
 			t.Fatalf("late plan poisoned warm worker: %+v", rec2)
 		}
 	})
+}
+
+func TestAcpStartupFailureIncludesStderr(t *testing.T) {
+	w := &worker{
+		stderr: "\x1b[31mdsh: fatal uncaught exception:\x1b[0m Error: dsh: patches C:\\Users\\test\\.dsh\\cordis.patch.yml must be a top-level YAML array",
+	}
+	got := acpFailureDetail("official ACP startup/initialize failed before user input", w, errors.New("process exited"))
+	if !strings.HasPrefix(got, "official ACP startup/initialize failed before user input: ") {
+		t.Fatalf("unexpected prefix: %q", got)
+	}
+	if !strings.Contains(got, "must be a top-level YAML array") {
+		t.Fatalf("stderr detail missing: %q", got)
+	}
+	if strings.Contains(got, "\x1b[") {
+		t.Fatalf("ANSI escape sequence was not stripped: %q", got)
+	}
+	if empty := acpFailureDetail("prefix", nil, nil); empty != "prefix" {
+		t.Fatalf("empty failure detail = %q, want prefix", empty)
+	}
 }
