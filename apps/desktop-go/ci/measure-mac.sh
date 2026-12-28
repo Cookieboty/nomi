@@ -23,8 +23,15 @@ seed_rive() {
   node "$s" "$1" || echo "::warning::seed rive cache failed"
 }
 seed_rive "$HOME/Library/Application Support/Nomi"
-# 新安装默认不显示桌面角色：测量沿用「启动即显示角色」的口径，与以前的数据可比
-printf '%s\n' '{"defaultView":"mascot","closeMain":"hide","showMascot":true}' > "$HOME/Library/Application Support/Nomi/startup.json"
+HERE="$(cd "$(dirname "$0")" && pwd)"
+REPO_ROOT="$(cd "$HERE/../../.." && pwd)"
+UD="$HOME/Library/Application Support/Nomi"; mkdir -p "$UD"
+# 新安装默认零内置角色且不显示桌面角色：放入仓库测试夹具 characters/test-dummy 并打开 showMascot，沿用「启动即显示角色」的口径
+if [ -d "$REPO_ROOT/characters/test-dummy" ]; then
+  rm -rf "$UD/character-pack"
+  cp -R "$REPO_ROOT/characters/test-dummy" "$UD/character-pack"
+fi
+printf '%s\n' '{"defaultView":"mascot","closeMain":"hide","showMascot":true}' > "$UD/startup.json"
 vm_stat | head -5 > "$OUT/$MODE-vmstat-before.txt"; sysctl hw.memsize >> "$OUT/$MODE-vmstat-before.txt"
 NOMI_POC_CTL=$CTL "$BIN" > "$OUT/app.log" 2>&1 &
 ROOT=$!; echo "root=$ROOT wait=${WAIT}s"

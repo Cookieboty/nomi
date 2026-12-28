@@ -4,8 +4,14 @@
 set -u
 BIN=$1; OUT=$2; mkdir -p "$OUT"
 CTL=127.0.0.1:47812
-# 新安装默认不显示桌面角色（见 internal/core/startup）：先写好启动方式，让角色窗口照常出现
+HERE="$(cd "$(dirname "$0")" && pwd)"
+REPO_ROOT="$(cd "$HERE/../../.." && pwd)"
+# 新安装默认零内置角色且不显示桌面角色：放入仓库测试夹具 characters/test-dummy 并打开 showMascot，让透明角色窗口照常出现
 UD="$HOME/Library/Application Support/Nomi"; mkdir -p "$UD"
+if [ -d "$REPO_ROOT/characters/test-dummy" ]; then
+  rm -rf "$UD/character-pack"
+  cp -R "$REPO_ROOT/characters/test-dummy" "$UD/character-pack"
+fi
 printf '%s\n' '{"defaultView":"mascot","closeMain":"hide","showMascot":true}' > "$UD/startup.json"
 NOMI_POC_CTL=$CTL "$BIN" > "$OUT/transparency-app.log" 2>&1 &
 PID=$!

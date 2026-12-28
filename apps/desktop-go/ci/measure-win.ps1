@@ -41,9 +41,16 @@ Get-CimInstance Win32_OperatingSystem | Select-Object TotalVisibleMemorySize, Fr
     if ($LASTEXITCODE -ne 0) { Write-Host '::warning::seed rive cache failed' }
   }
 }
-# 新安装默认不显示桌面角色：测量沿用「启动即显示角色」的口径，与以前的数据可比
+# 新安装默认零内置角色且不显示桌面角色：放入仓库测试夹具 characters/test-dummy 并打开 showMascot，测量沿用「启动即显示角色」的口径
 $ud = Join-Path $env:APPDATA 'Nomi'
 New-Item -ItemType Directory -Force -Path $ud | Out-Null
+$repoRoot = (Resolve-Path (Join-Path $PSScriptRoot "..\..\..")).Path
+$dummyPack = Join-Path $repoRoot "characters\test-dummy"
+if (Test-Path $dummyPack) {
+  $dstPack = Join-Path $ud "character-pack"
+  Remove-Item -Recurse -Force $dstPack -ErrorAction SilentlyContinue
+  Copy-Item -Recurse -Force $dummyPack $dstPack
+}
 Set-Content -Path (Join-Path $ud 'startup.json') -Value '{"defaultView":"mascot","closeMain":"hide","showMascot":true}' -Encoding ascii
 $proc = Start-Process -FilePath $Bin -PassThru -RedirectStandardOutput "$Out\$Mode-app.log" -RedirectStandardError "$Out\$Mode-app.err.log"
 $script:root = $proc.Id; Write-Host "root=$($proc.Id) wait=${wait}s"
