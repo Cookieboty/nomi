@@ -7,6 +7,20 @@ All notable changes to Nomi. Generated from [changesets](.changeset/) by
 
 ### Maintenance
 
+- **release:** empty changeset after archiving 2.6.12
+
+## 2.6.12 — 2026-12-28
+
+### Features
+
+- **ui,desktop-go:** 新增 SSH 远程项目（从 ~/.ssh/config 选择或自定义连接、测试连接、浏览远程目录），重做 SSH 项目对话框，输入区上下文栏改为运行环境 / 项目 / 分支三栏；拦截空白区域的原生右键菜单。 (`@nomi-ai/contract` patch, `@nomi-ai/i18n` patch, `@nomi-ai/ui` patch)
+
+### Fixes
+
+- **mainchat:** ACP 与 Codex 在用户输入前启动失败时附上失败原因和标准错误输出；Windows 托管 Codex 附加兼容参数并在被拒绝时回退重试；DSH 启动前修复空白补丁文件，生成配置时为 acp 写入 Nomi 供应商和模型。 (`@nomi-ai/desktop-go` patch)
+
+### Maintenance
+
 - **release:** empty changeset after archiving 2.6.11
 
 ## 2.6.11 — 2026-12-28

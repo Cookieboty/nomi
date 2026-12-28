@@ -1,5 +1,13 @@
 # @nomi-ai/ui
 
+## 0.3.17
+
+### Patch Changes
+
+- feat(ui,desktop-go): 新增 SSH 远程项目（从 ~/.ssh/config 选择或自定义连接、测试连接、浏览远程目录），重做 SSH 项目对话框，输入区上下文栏改为运行环境 / 项目 / 分支三栏；拦截空白区域的原生右键菜单。
+- Updated dependencies
+  - @nomi-ai/i18n@0.5.17
+
 ## 0.3.16
 
 ### Patch Changes
