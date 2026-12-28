@@ -3,6 +3,8 @@
 # 用法：verify-linux.sh <deb> <AppImage> <输出目录>
 set -u
 DEB=$(readlink -f "$1"); AI=$(readlink -f "$2"); OUT=$3; mkdir -p "$OUT"; OUT=$(readlink -f "$OUT"); R="$OUT/report.md"; ok=1
+HERE="$(cd "$(dirname "$0")" && pwd)"
+REPO_ROOT="$(cd "$HERE/../../.." && pwd)"
 sz() { stat -c%s "$1"; }
 echo "### linux: $(basename "$DEB") ($(sz "$DEB") bytes), $(basename "$AI") ($(sz "$AI") bytes)" >> "$R"
 mascot() { # $1=label $2=pid —— xvfb 里只有本应用：轮询找 ~330x355 的可见顶层窗口并截图
@@ -36,6 +38,11 @@ mascot() { # $1=label $2=pid —— xvfb 里只有本应用：轮询找 ~330x355
 }
 # CI 里启动应用前关掉自动检查更新：否则每次验收都会读 Release 的 latest-go.json，算进下载量（deb 与 AppImage 共用 ~/.config/Nomi）
 mkdir -p "$HOME/.config/Nomi" && echo '{"version":1,"autoCheck":false}' > "$HOME/.config/Nomi/update-settings.json"
+# 新装默认零内置角色且不显示桌面角色：放入仓库测试夹具 characters/test-dummy 并打开 showMascot，验收角色窗口（透明窗口）能正常出来
+if [ -d "$REPO_ROOT/characters/test-dummy" ]; then
+  rm -rf "$HOME/.config/Nomi/character-pack"
+  cp -R "$REPO_ROOT/characters/test-dummy" "$HOME/.config/Nomi/character-pack"
+fi
 # 新装默认不显示桌面角色：这里打开它，验收的是角色窗口能正常出来
 printf '%s\n' '{"defaultView":"mascot","closeMain":"hide","showMascot":true}' > "$HOME/.config/Nomi/startup.json"
 # deb

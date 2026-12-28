@@ -1,4 +1,4 @@
-# Windows 安装器验证：全新静默安装 → 用应用内更新的方式（/S --updated --force-run）再装一次，要求覆盖到同一目录、只剩一个
+﻿# Windows 安装器验证：全新静默安装 → 用应用内更新的方式（/S --updated --force-run）再装一次，要求覆盖到同一目录、只剩一个
 # 卸载项、装完自动启动 → 启动后看到桌面角色窗口 → 静默卸载（程序与快捷方式清掉、用户数据保留）。
 # 用法：verify-win.ps1 -Setup <Nomi-Setup-x.exe> -Out <dir>
 param([string]$Setup, [string]$Out)
@@ -48,6 +48,14 @@ $sig = Get-AuthenticodeSignature $Setup; W "- Authenticode：$($sig.Status)"
 # CI 里启动应用前关掉自动检查更新：否则每次验收都会读 Release 的 latest-go.json，算进下载量（userData = %APPDATA%\Nomi）
 $ud = "$env:APPDATA\Nomi"; New-Item -ItemType Directory -Force $ud | Out-Null
 Set-Content -Encoding ascii (Join-Path $ud 'update-settings.json') '{"version":1,"autoCheck":false}'
+# 新装默认零内置角色且不显示桌面角色：放入仓库测试夹具 characters/test-dummy 并打开 showMascot，验收角色窗口能正常出来
+$repoRoot = (Resolve-Path (Join-Path $PSScriptRoot "..\..\..")).Path
+$dummyPack = Join-Path $repoRoot "characters\test-dummy"
+if (Test-Path $dummyPack) {
+  $dstPack = Join-Path $ud "character-pack"
+  Remove-Item -Recurse -Force $dstPack -ErrorAction SilentlyContinue
+  Copy-Item -Recurse -Force $dummyPack $dstPack
+}
 # 新装默认不显示桌面角色：这里打开它，验收的是角色窗口能正常出来
 Set-Content -Encoding ascii (Join-Path $ud 'startup.json') '{"defaultView":"mascot","closeMain":"hide","showMascot":true}'
 # 安装器把每一步的耗时写在 %TEMP%\nomi-install.log（installer.nsi 的 StepLog）

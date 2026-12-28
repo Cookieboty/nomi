@@ -258,7 +258,10 @@ jobs:
       V: ${{ needs.package.outputs.version }}
     steps:
       - uses: actions/checkout@v4
-        with: { sparse-checkout: apps/desktop-go/ci }
+        with:
+          sparse-checkout: |
+            apps/desktop-go/ci
+            characters/test-dummy
       - uses: actions/download-artifact@v4
         with: { name: 'nomi-go-${{ matrix.target }}', path: pkg }
       - name: verify mac

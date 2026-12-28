@@ -406,8 +406,10 @@ Section "Install"
   File /r "${STAGE}\resources\assets\*.*"
 
   !insertmacro SetProgress 74 "$(StExtractChars)"
-  SetOutPath "$INSTDIR\resources\characters"
-  File /r "${STAGE}\resources\characters\*.*"
+  !if /FileExists "${STAGE}\resources\characters\*.*"
+    SetOutPath "$INSTDIR\resources\characters"
+    File /nonfatal /r "${STAGE}\resources\characters\*.*"
+  !endif
   !if /FileExists "${STAGE}\resources\character-pack\*.*"
     SetOutPath "$INSTDIR\resources\character-pack"
     File /nonfatal /r "${STAGE}\resources\character-pack\*.*"
