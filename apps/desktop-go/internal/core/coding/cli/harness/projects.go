@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/i18n"
+	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/foundation/sshremote"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/jsutil"
 )
 
@@ -58,6 +59,9 @@ func withinAny(dir string, roots []string) bool {
 
 // inside：child 在 parent 里（不含相等）
 func inside(child, parent string) bool {
+	if isSSHDir(child) || isSSHDir(parent) {
+		return sshremote.InsideURI(child, parent) && sshremote.CleanURI(child) != sshremote.CleanURI(parent)
+	}
 	rel, err := filepath.Rel(parent, child)
 	return err == nil && rel != "." && rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator)) && !filepath.IsAbs(rel)
 }

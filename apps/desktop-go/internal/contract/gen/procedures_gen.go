@@ -13,7 +13,7 @@ type Procedure struct {
 	Surfaces  []string
 }
 
-// 合计 697：mutation 498 / query 195 / stream 4
+// 合计 700：mutation 500 / query 196 / stream 4
 var Procedures = []Procedure{
 	{Name: "agents.scan", Kind: "mutation", Dangerous: false, Surfaces: []string{"chat", "settings"}},
 	{Name: "agents.setSettings", Kind: "mutation", Dangerous: false, Surfaces: []string{"chat", "settings"}},
@@ -522,6 +522,9 @@ var Procedures = []Procedure{
 	{Name: "project.skillRead", Kind: "query", Dangerous: false, Surfaces: []string{"chat"}},
 	{Name: "project.skillSave", Kind: "mutation", Dangerous: true, Surfaces: []string{"chat"}},
 	{Name: "project.skillsList", Kind: "query", Dangerous: false, Surfaces: []string{"chat"}},
+	{Name: "project.sshConfigHosts", Kind: "query", Dangerous: false, Surfaces: []string{"chat"}},
+	{Name: "project.sshListDir", Kind: "mutation", Dangerous: true, Surfaces: []string{"chat"}},
+	{Name: "project.sshTest", Kind: "mutation", Dangerous: true, Surfaces: []string{"chat"}},
 	{Name: "project.update", Kind: "mutation", Dangerous: true, Surfaces: []string{"chat"}},
 	{Name: "providerLink.accept", Kind: "mutation", Dangerous: false, Surfaces: []string{"chat"}},
 	{Name: "providerLink.connect", Kind: "mutation", Dangerous: false, Surfaces: []string{"chat"}},
@@ -1352,6 +1355,9 @@ var ProcProjectSkillDelete = CallSpec[ProjectSkillDeleteInputT, ProjectSkillDele
 var ProcProjectSkillRead = CallSpec[ProjectSkillReadInputT, ProjectSkillReadOutputT]{Name: "project.skillRead"}
 var ProcProjectSkillSave = CallSpec[ProjectSkillSaveInputT, ProjectSkillSaveOutputT]{Name: "project.skillSave"}
 var ProcProjectSkillsList = CallSpec[ProjectSkillsListInputT, ProjectSkillsListOutputT]{Name: "project.skillsList"}
+var ProcProjectSshConfigHosts = CallSpec[ProjectSshConfigHostsInputT, ProjectSshConfigHostsOutputT]{Name: "project.sshConfigHosts"}
+var ProcProjectSshListDir = CallSpec[ProjectSshListDirInputT, ProjectSshListDirOutputT]{Name: "project.sshListDir"}
+var ProcProjectSshTest = CallSpec[ProjectSshTestInputT, ProjectSshTestOutputT]{Name: "project.sshTest"}
 var ProcProjectUpdate = CallSpec[ProjectUpdateInputT, ProjectUpdateOutputT]{Name: "project.update"}
 var ProcProviderLinkAccept = CallSpec[ProviderLinkAcceptInputT, ProviderLinkAcceptOutputT]{Name: "providerLink.accept"}
 var ProcProviderLinkConnect = CallSpec[ProviderLinkConnectInputT, ProviderLinkConnectOutputT]{Name: "providerLink.connect"}
@@ -2052,6 +2058,9 @@ var SpecNames = map[string]string{
 	"ProcProjectSkillRead":                     "project.skillRead",
 	"ProcProjectSkillSave":                     "project.skillSave",
 	"ProcProjectSkillsList":                    "project.skillsList",
+	"ProcProjectSshConfigHosts":                "project.sshConfigHosts",
+	"ProcProjectSshListDir":                    "project.sshListDir",
+	"ProcProjectSshTest":                       "project.sshTest",
 	"ProcProjectUpdate":                        "project.update",
 	"ProcProviderLinkAccept":                   "providerLink.accept",
 	"ProcProviderLinkConnect":                  "providerLink.connect",

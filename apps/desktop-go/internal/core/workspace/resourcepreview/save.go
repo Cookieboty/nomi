@@ -46,6 +46,16 @@ func (s *Service) Save(url, revision, content string) SaveResult {
 	if !ok || s.expired(cap) {
 		return saveFail("expired")
 	}
+	if strings.HasPrefix(cap.path, "ssh://") {
+		res := s.saveRemoteSSH(cap, revision, content)
+		if res.OK {
+			s.mu.Lock()
+			cap.revision = res.Revision
+			s.items[token] = cap
+			s.mu.Unlock()
+		}
+		return res
+	}
 	if cap.revision == "" {
 		return saveFail("readonly")
 	}

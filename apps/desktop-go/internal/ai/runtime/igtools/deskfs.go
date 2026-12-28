@@ -25,6 +25,7 @@ import (
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/ai/bundleigbase/tools"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/ai/runtime/aifacade"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/i18n"
+	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/foundation/sshremote"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/workspace/codesandbox"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/workspace/computer"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/workspace/desktop"
@@ -92,6 +93,9 @@ type DeskDeps struct {
 	// HomeDir：解析用户主目录（测试可注入）；nil 时回退 os.UserHomeDir。
 	HomeDir func() (string, error)
 
+	// Remote：SSH 远程项目文件系统与命令执行管理器（可选）
+	Remote *sshremote.Manager
+
 	Platform string // process.platform
 }
 
@@ -140,6 +144,7 @@ func DeskDepsFor(s *desktop.Service, shellEnv func() []string) DeskDeps {
 		Say:            s.Say,
 		Code:           sandbox.New(sandbox.Options{}),
 		Shell:          &WorkspaceShell{Env: shellEnv},
+		Remote:         sshremote.Default(),
 		Platform:       desktop.Platform(),
 	}
 }
@@ -631,6 +636,9 @@ func (k *deskKit) baseTools() []tools.Definition {
 					if IsConversationFilesRoot(str0(i, "path")) {
 						return k.listConversationFiles(ctx, i, ec)
 					}
+					if ws := k.workspace(ctx, ec); isSSHWorkspace(ws) {
+						return k.remoteList(ctx, i, ws)
+					}
 					g, err := k.guard(ctx, i.Get("path"), "read", false, k.workspace(ctx, ec))
 					if err != nil {
 						return nil, "", err
@@ -777,6 +785,9 @@ func (k *deskKit) search(ctx context.Context, i *u.Obj, ec tools.ExecContext) (a
 	}
 	b := k.d.Broker
 	ws := k.workspace(ctx, ec)
+	if isSSHWorkspace(ws) {
+		return k.remoteSearch(ctx, i, ws)
+	}
 	var roots []string
 	switch {
 	case i.Has("root"):
@@ -879,6 +890,9 @@ func (k *deskKit) write(ctx context.Context, i *u.Obj, ec tools.ExecContext) (an
 		tool = "fs_trash"
 	}
 	ws := k.workspace(ctx, ec)
+	if isSSHWorkspace(ws) {
+		return k.remoteWrite(ctx, i, ws)
+	}
 	var t target
 	var err error
 	if mode == "create" {

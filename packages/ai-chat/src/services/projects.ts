@@ -50,9 +50,52 @@ export interface ProjectSkillDoc {
   files: string[];
 }
 
+export type ProjectKind = 'local' | 'ssh';
+export type ProjectSshAuthKind = 'config' | 'agent' | 'key' | 'password';
+
+export interface ProjectSshConfig {
+  host: string;
+  port?: number;
+  user?: string;
+  authKind?: ProjectSshAuthKind;
+  keyPath?: string;
+  configAlias?: string;
+  hasPassword?: boolean;
+  hasPassphrase?: boolean;
+}
+
+export interface ProjectSshInput {
+  host: string;
+  port?: number;
+  user?: string;
+  authKind?: ProjectSshAuthKind;
+  keyPath?: string;
+  configAlias?: string;
+  password?: string;
+  passphrase?: string;
+  clearSecrets?: boolean;
+}
+
+export interface SshConfigHost {
+  alias: string;
+  hostName: string;
+  user?: string;
+  port?: number;
+  identityFile?: string;
+}
+
+export interface ProjectSshDirEntry {
+  name: string;
+  path: string;
+  isDir: boolean;
+  symlink?: boolean;
+}
+
 export interface Project {
   id: string;
   name: string;
+  kind?: ProjectKind;
+  ssh?: ProjectSshConfig;
   color?: ProjectColor;
   primary: string;
   folders: string[];
@@ -60,6 +103,86 @@ export interface Project {
   missing?: string[];
   createdAt: number;
   updatedAt: number;
+}
+
+/** 是否为 SSH 远程项目 */
+export const isRemoteProject = (p: Pick<Project, 'kind' | 'primary'> | undefined): boolean =>
+  !!p && (p.kind === 'ssh' || p.primary.toLowerCase().startsWith('ssh://'));
+
+/** 将 ssh://user@host:2222/srv/app 格式化为易读显示（普通本地路径原样返回） */
+export function formatProjectFolder(dir: string): string {
+  if (!dir.toLowerCase().startsWith('ssh://')) return dir;
+  try {
+    const u = new URL(dir);
+    const auth = u.username ? `${decodeURIComponent(u.username)}@` : '';
+    const port = u.port && u.port !== '22' ? `:${u.port}` : '';
+    return `${auth}${u.hostname}${port}:${decodeURIComponent(u.pathname || '/')}`;
+  } catch {
+    return dir;
+  }
+}
+
+/** 规范化 SSH 主机键（user@host:port），用于分组与去重 */
+export function sshHostKey(
+  p: Pick<Project, 'kind' | 'primary' | 'ssh'> | undefined,
+): string | null {
+  if (!isRemoteProject(p) || !p) return null;
+  if (p.ssh?.host) {
+    const user = (p.ssh.user ?? '').trim();
+    const host = p.ssh.host.trim().toLowerCase();
+    const port = p.ssh.port && p.ssh.port > 0 ? p.ssh.port : 22;
+    return `${user}@${host}:${port}`;
+  }
+  try {
+    const u = new URL(p.primary);
+    const user = u.username ? decodeURIComponent(u.username) : '';
+    const host = u.hostname.toLowerCase();
+    const port = u.port ? Number(u.port) : 22;
+    return `${user}@${host}:${port}`;
+  } catch {
+    return null;
+  }
+}
+
+/** 远程主机显示名：优先使用 configAlias，其次 user@host(:port) */
+export function sshHostLabel(p: Pick<Project, 'kind' | 'primary' | 'ssh'>): string {
+  if (p.ssh?.configAlias) return p.ssh.configAlias;
+  if (p.ssh?.host) {
+    const user = p.ssh.user ? `${p.ssh.user}@` : '';
+    const port = p.ssh.port && p.ssh.port !== 22 ? `:${p.ssh.port}` : '';
+    return `${user}${p.ssh.host}${port}`;
+  }
+  try {
+    const u = new URL(p.primary);
+    const user = u.username ? `${decodeURIComponent(u.username)}@` : '';
+    const port = u.port && u.port !== '22' ? `:${u.port}` : '';
+    return `${user}${u.hostname}${port}`;
+  } catch {
+    return p.primary;
+  }
+}
+
+/** 提取非敏感 SSH 连接参数，用于在同主机新建项目时预填 */
+export function sshInitialFromProject(
+  p: Pick<Project, 'ssh'> | undefined,
+): Partial<ProjectSshInput> | undefined {
+  if (!p?.ssh) return undefined;
+  return {
+    host: p.ssh.host,
+    port: p.ssh.port ?? 22,
+    user: p.ssh.user ?? '',
+    authKind: p.ssh.authKind ?? 'config',
+    keyPath: p.ssh.keyPath ?? '',
+    configAlias: p.ssh.configAlias,
+  };
+}
+
+/** 规范化 ~/.ssh/config 主机键，用于与已保存的 SSH 项目主机去重 */
+export function sshConfigHostKey(h: SshConfigHost): string {
+  const user = (h.user ?? '').trim();
+  const host = (h.hostName || h.alias).trim().toLowerCase();
+  const port = h.port && h.port > 0 ? h.port : 22;
+  return `${user}@${host}:${port}`;
 }
 
 let projects: readonly Project[] = [];
@@ -135,8 +258,17 @@ const baseName = (p: string) =>
     .pop() || p;
 
 /** 项目的悬停提示：名字 + 全部文件夹（主文件夹标 ★） */
-export const projectTitle = (p: Project) =>
-  [p.name, ...[p.primary, ...p.folders].map((d, i) => (i === 0 ? `★ ${d}` : `  ${d}`))].join('\n');
+export const projectTitle = (p: Project) => {
+  const head = isRemoteProject(p)
+    ? `${p.name} [SSH${p.ssh?.host ? ` · ${p.ssh.user ? `${p.ssh.user}@` : ''}${p.ssh.host}` : ''}]`
+    : p.name;
+  return [
+    head,
+    ...[p.primary, ...p.folders].map((d, i) =>
+      i === 0 ? `★ ${formatProjectFolder(d)}` : `  ${formatProjectFolder(d)}`,
+    ),
+  ].join('\n');
+};
 
 /**
  * 会话在哪：有项目时是项目名（悬停看全部文件夹），否则是 agent 标签的工作目录（目录名）。
@@ -181,6 +313,8 @@ export const projectsClient = {
   available: () => hasTransport(),
   create: async (input: {
     name?: string;
+    kind?: ProjectKind;
+    ssh?: ProjectSshInput;
     color?: ProjectColor;
     primary: string;
     folders?: string[];
@@ -188,6 +322,8 @@ export const projectsClient = {
   update: async (input: {
     id: string;
     name?: string;
+    kind?: ProjectKind;
+    ssh?: ProjectSshInput;
     color?: ProjectColor | '';
     primary?: string;
     folders?: string[];
@@ -196,6 +332,14 @@ export const projectsClient = {
     await api.project.remove({ id });
     set(projects.filter((p) => p.id !== id));
   },
+  sshConfigHosts: async (): Promise<SshConfigHost[]> => {
+    if (!hasTransport() || !api?.project?.sshConfigHosts) return [];
+    const list = await api.project.sshConfigHosts();
+    return Array.isArray(list) ? list : [];
+  },
+  sshTest: (input: { projectId?: string; ssh: ProjectSshInput }) => api.project.sshTest(input),
+  sshListDir: (input: { projectId?: string; ssh: ProjectSshInput; path?: string }) =>
+    api.project.sshListDir(input),
 };
 
 export const projectRulesClient = {

@@ -16,26 +16,16 @@ import (
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/foundation/utils"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/intelligence/tasks"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/projects"
+	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/foundation/sshremote"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/workspace/desktop"
 )
 
 // wireProjects：建项目存储，注册 project.*，把项目接到 Nomi 的权限 broker 上
-func wireProjects(router *contract.Router, userData string, b *desktop.PermissionBroker) *projects.Store {
-	s := projects.New(projects.Deps{
-		File:   filepath.Join(userData, "projects.json"),
-		Check:  b.CheckProjectFolder,
-		Inside: b.InsideDir,
-		Emit:   func(l []projects.View) { router.Emit("project.changed", l) },
-	})
+func wireProjects(router *contract.Router, userData string, b *desktop.PermissionBroker, rm *sshremote.Manager) *projects.Store {
+	s := projects.New(projects.Deps{File: filepath.Join(userData, "projects.json"), Check: b.CheckProjectFolder, Inside: b.InsideDir, Emit: func(l []projects.View) { router.Emit("project.changed", l) }, Remote: rm})
 	codinghandlers.RegisterProjects(router, s)
-	b.ProjectRoots = func(id string) (string, []string) {
-		r := s.Roots(id)
-		return r.Primary, r.Extra
-	}
-	b.ProjectName = func(id string) string {
-		p, _ := s.Get(id)
-		return p.Name
-	}
+	b.ProjectRoots = func(id string) (string, []string) { r := s.Roots(id); return r.Primary, r.Extra }
+	b.ProjectName = func(id string) string { p, _ := s.Get(id); return p.Name }
 	return s
 }
 

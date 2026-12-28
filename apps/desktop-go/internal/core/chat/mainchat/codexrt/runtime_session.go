@@ -46,39 +46,82 @@ func (r *Runtime) prepare(ctx context.Context, previous string) (w *worker, sid 
 	if closed {
 		return nil, "", errors.New("owner closed"), false
 	}
-	w = r.spawn()
-	r.mu.Lock()
-	if r.closed {
+	binID, hasBinID := binaryIdentityFor(r.config.Executable)
+	skipped := rejectedCompatKeys(binID, hasBinID)
+	for attempt := 0; attempt <= len(windowsCompatOverrides); attempt++ {
+		r.mu.Lock()
+		closed = r.closed
 		r.mu.Unlock()
-		_ = stop(context.Background(), w)
-		return nil, "", errors.New("owner closed"), false
-	}
-	r.worker = w
-	r.mu.Unlock()
-	w.mu.Lock()
-	drv := w.driver
-	w.mu.Unlock()
-	if drv == nil {
-		return w, "", errors.New("driver unavailable"), false
-	}
-	// ResumeID is deliberately never passed: initialize alone is not
-	// resume evidence, and the old thread is resumed explicitly below.
-	start := drv.Start(clisdk.StartOptions{Cwd: r.config.Cwd})
-	if _, err = awaitFuture(ctx, start); err != nil {
-		return w, "", &startupError{err}, false
-	}
-	w.mu.Lock()
-	failure := w.failure
-	drv = w.driver
-	w.mu.Unlock()
-	if failure != "" {
-		if drv == nil || drv.Closed() {
-			// The app-server died or closed the protocol during
-			// initialize/startup, before any thread request was made.
-			return w, "", &startupError{err: errors.New("native protocol invalid before thread request")}, false
+		if closed {
+			return nil, "", errors.New("owner closed"), false
 		}
-		// The process is alive but not usable: not proven startup failure.
-		return w, "", errors.New("native protocol invalid"), false
+		if ctx.Err() != nil {
+			return nil, "", &startupError{ctx.Err()}, false
+		}
+		var appliedCompat []string
+		w, appliedCompat = r.spawnWithCompat(skipped)
+		r.mu.Lock()
+		if r.closed {
+			r.mu.Unlock()
+			_ = stop(context.Background(), w)
+			return nil, "", errors.New("owner closed"), false
+		}
+		r.worker = w
+		r.mu.Unlock()
+		w.mu.Lock()
+		drv := w.driver
+		w.mu.Unlock()
+		if drv == nil {
+			return w, "", errors.New("driver unavailable"), false
+		}
+		// ResumeID is deliberately never passed: initialize alone is not
+		// resume evidence, and the old thread is resumed explicitly below.
+		start := drv.Start(clisdk.StartOptions{Cwd: r.config.Cwd})
+		var startErr error
+		if _, err = awaitFuture(ctx, start); err != nil {
+			startErr = err
+		} else {
+			w.mu.Lock()
+			failure := w.failure
+			drv = w.driver
+			w.mu.Unlock()
+			if failure != "" {
+				if drv == nil || drv.Closed() {
+					// The app-server died or closed the protocol during
+					// initialize/startup, before any thread request was made.
+					startErr = errors.New("native protocol invalid before thread request")
+				} else {
+					// The process is alive but not usable: not proven startup failure.
+					return w, "", errors.New("native protocol invalid"), false
+				}
+			}
+		}
+		if startErr == nil {
+			break
+		}
+		if ctx.Err() == nil && len(appliedCompat) > 0 {
+			if !stop(ctx, w) {
+				return w, "", &startupError{startErr}, false
+			}
+			w.mu.Lock()
+			stderr := w.stderr
+			w.mu.Unlock()
+			rejected := rejectedOptionalCompatKeys(stderr, appliedCompat)
+			var newlyRejected []string
+			for _, k := range rejected {
+				if !skipped[k] {
+					newlyRejected = append(newlyRejected, k)
+				}
+			}
+			if len(newlyRejected) > 0 {
+				rememberRejectedCompatKeys(binID, hasBinID, newlyRejected)
+				for _, k := range newlyRejected {
+					skipped[k] = true
+				}
+				continue
+			}
+		}
+		return w, "", &startupError{startErr}, false
 	}
 	if previous != "" {
 		sid, err, missing = r.resumeThread(ctx, w, previous)

@@ -1,5 +1,12 @@
 import { AIProvider } from '@nomi-ai/ai-sdk-client/react';
-import { createLogger, LocaleRoot, initLocale, initTheme, installTitleTooltips } from '@nomi-ai/ui';
+import {
+  createLogger,
+  LocaleRoot,
+  initLocale,
+  initTheme,
+  installContextMenuGuard,
+  installTitleTooltips,
+} from '@nomi-ai/ui';
 import React from 'react';
 import ReactDOM from 'react-dom/client';
 
@@ -27,8 +34,9 @@ const log = createLogger('main');
 installHostBackends();
 initTheme();
 initLocale();
-// 原生 title 悬停提示统一换成自绘提示
+// 原生 title 悬停提示统一换成自绘提示；禁止空白区域原生右键菜单（避免误触刷新）
 installTitleTooltips();
+installContextMenuGuard();
 initChatBackground();
 initWorkbench();
 initPlugins();

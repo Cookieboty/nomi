@@ -27,6 +27,7 @@ export { Slider } from './Slider';
 export type { SliderProps } from './Slider';
 export type { DateTimeFieldProps, DateTimeKind } from './DateTimeField';
 export { installTitleTooltips } from './titleTooltips';
+export { installContextMenuGuard, shouldAllowNativeContextMenu } from './contextMenuGuard';
 export { ModelPicker, formatContext, splitModelRef, truncDigits } from './ModelPicker';
 export type { ModelPickerProps, PickerModel, PickerProvider } from './ModelPicker';
 export {

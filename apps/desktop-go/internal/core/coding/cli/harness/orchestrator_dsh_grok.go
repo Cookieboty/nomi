@@ -127,11 +127,19 @@ func (o *Orchestrator) promptImageDir(tabID string) string {
 func (o *Orchestrator) runGrok(tab *util.Obj, prompt string, signal *util.AbortSignal, images []cli.NormalizedImage) *util.Future[*util.Obj] {
 	return util.AsyncFuture(func() (*util.Obj, error) {
 		launch := o.launchFor(tab)
-		bin, prefix := resolveSessionBin("grok", launch.official)
-		if bin == "" {
-			return nil, errors.New(i18n.T("electron.common.grok-not-found-set-nomi-use-mock-cli"))
+		cwd := str(tab, "cwd")
+		isRemote := isSSHDir(cwd)
+		var bin string
+		var prefix []string
+		if isRemote {
+			bin = remoteCliBin("grok")
+		} else {
+			bin, prefix = resolveSessionBin("grok", launch.official)
+			if bin == "" {
+				return nil, errors.New(i18n.T("electron.common.grok-not-found-set-nomi-use-mock-cli"))
+			}
 		}
-		useNode := IsScript(bin)
+		useNode := !isRemote && IsScript(bin)
 		var argv []string
 		if len(images) > 0 {
 			a, err := cli.GrokPromptFileArgv(o.promptImageDir(str(tab, "id")), prompt, images)
@@ -151,10 +159,18 @@ func (o *Orchestrator) runGrok(tab *util.Obj, prompt string, signal *util.AbortS
 		if sid, ok := tab.Get("cliSessionId").(string); ok && sid != "" {
 			argv = append(argv, "--resume", sid)
 		}
-		if cwd := str(tab, "cwd"); cwd != "" {
-			argv = append(argv, "--cwd", cwd)
+		if cwd != "" {
+			if isRemote {
+				argv = append(argv, "--cwd", remotePOSIXPath(cwd))
+			} else {
+				argv = append(argv, "--cwd", cwd)
+			}
 		}
-		for _, d := range o.extraDirs(tab) {
+		extraDirs := o.extraDirs(tab)
+		if isRemote {
+			extraDirs = remotePOSIXDirs(extraDirs)
+		}
+		for _, d := range extraDirs {
 			argv = append(argv, "--add-dir", d)
 		}
 		cmd, args := bin, append(prefix, argv...)

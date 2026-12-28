@@ -8,6 +8,7 @@ import (
 
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/clisdk"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/i18n"
+	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/foundation/sshremote"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/jsutil"
 )
 
@@ -25,6 +26,9 @@ func samePath(a, b string) bool {
 }
 
 func validDir(cwd string) string {
+	if isSSHDir(cwd) {
+		return sshremote.CleanURI(cwd)
+	}
 	abs, _ := filepath.Abs(cwd)
 	if st, err := os.Stat(abs); err != nil || !st.IsDir() {
 		throw(i18n.T("electron.common.invalid-working-directory"))

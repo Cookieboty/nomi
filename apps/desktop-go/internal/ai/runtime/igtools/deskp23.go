@@ -409,6 +409,9 @@ func (k *deskKit) workspaceTools() []tools.Definition {
 			if err != nil {
 				return nil, "", err
 			}
+			if isSSHWorkspace(ws) {
+				return k.remoteWorkspaceRun(ctx, cmd, ts, ws, runCwd, ec)
+			}
 			dec, err := k.confirmFor(ctx, "workspace_run", "在 "+runCwd+" 里执行命令？", u.NewObj("cwd", runCwd, "command", cmd),
 				strp("$ "+cmd+"\n（工作目录："+runCwd+"）"), runConfirm(), ws, ec.UserText)
 			if err != nil {

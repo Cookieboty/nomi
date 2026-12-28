@@ -32,6 +32,33 @@ func TestMain(m *testing.M) {
 }
 
 func runFakeCodexImageServer() {
+	if logPath := os.Getenv("FAKE_CODEX_SPAWN_LOG"); logPath != "" {
+		if f, err := os.OpenFile(logPath, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o600); err == nil {
+			_, _ = f.WriteString(strings.Join(os.Args[1:], " ") + "\n")
+			_ = f.Close()
+		}
+	}
+	if failMsg := os.Getenv("FAKE_CODEX_STARTUP_FAIL_STDERR"); failMsg != "" {
+		fmt.Fprintln(os.Stderr, failMsg)
+		os.Exit(1)
+	}
+	if rawReject := os.Getenv("FAKE_CODEX_REJECT_CONFIG_KEYS"); rawReject != "" {
+		rejectSet := map[string]bool{}
+		for _, k := range strings.Split(rawReject, ",") {
+			if k = strings.TrimSpace(k); k != "" {
+				rejectSet[k] = true
+			}
+		}
+		for i := 1; i+1 < len(os.Args); i++ {
+			if os.Args[i] == "-c" {
+				key, _, ok := strings.Cut(os.Args[i+1], "=")
+				if ok && rejectSet[key] {
+					fmt.Fprintf(os.Stderr, "Error: unknown configuration field `%s` for -c/--config. Use a dedicated flag or set the key in config.toml.\n", key)
+					os.Exit(1)
+				}
+			}
+		}
+	}
 	capPath := os.Getenv("CAPTURE_INPUT_PATH")
 	send := func(v any) {
 		b, _ := json.Marshal(v)
@@ -718,5 +745,165 @@ func TestCodexRuntimeNormalizesLargeMcpToolImages(t *testing.T) {
 		if !bytes.Equal(diskBytes, rawImages[i]) {
 			t.Fatalf("persisted image %s bytes differ from original %d", name, i)
 		}
+	}
+}
+
+func readSpawnLogLines(t *testing.T, path string) []string {
+	t.Helper()
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatalf("read spawn log: %v", err)
+	}
+	var lines []string
+	for _, line := range strings.Split(string(raw), "\n") {
+		if strings.TrimSpace(line) != "" {
+			lines = append(lines, line)
+		}
+	}
+	return lines
+}
+
+func TestCodexStartupAutoFallbackAndCache(t *testing.T) {
+	if runtime.GOOS != "windows" {
+		t.Skip("Windows compatibility overrides are only appended on Windows")
+	}
+	t.Cleanup(clearCompatRejectionCache)
+	exe, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	t.Run("rejects_sandbox_private_desktop_and_caches", func(t *testing.T) {
+		clearCompatRejectionCache()
+		dir := t.TempDir()
+		spawnLog := filepath.Join(dir, "spawns.log")
+		t.Setenv("GO_WANT_FAKE_CODEX", "1")
+		t.Setenv("FAKE_CODEX_REJECT_CONFIG_KEYS", "windows.sandbox_private_desktop")
+		t.Setenv("FAKE_CODEX_SPAWN_LOG", spawnLog)
+
+		f1 := New(func(string) (Config, error) {
+			return Config{Executable: exe, Cwd: dir, ConfigDir: dir}, nil
+		})
+		defer f1.Release("fb-1")
+		target1, err := f1.Target("fb-1")
+		if err != nil {
+			t.Fatal(err)
+		}
+		ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+		defer cancel()
+		rec1 := target1.Runtime.Recover(ctx, cr.RecoveryRequest{
+			Token: cr.AttemptToken{ConversationID: "fb-1", AttemptID: "a1", Generation: 1},
+		})
+		if rec1.Kind != cr.RecoveryNew || rec1.NativeSessionID != "th-img-1" {
+			t.Fatalf("rec1 = %+v", rec1)
+		}
+		lines := readSpawnLogLines(t, spawnLog)
+		if len(lines) != 2 {
+			t.Fatalf("expected 2 spawns (initial + fallback), got %d: %v", len(lines), lines)
+		}
+		if !strings.Contains(lines[0], "windows.sandbox_private_desktop=false") || !strings.Contains(lines[0], "features.unified_exec=false") {
+			t.Fatalf("spawn 1 missing expected compat flags: %q", lines[0])
+		}
+		if strings.Contains(lines[1], "windows.sandbox_private_desktop=false") || !strings.Contains(lines[1], "features.unified_exec=false") {
+			t.Fatalf("spawn 2 unexpected compat flags: %q", lines[1])
+		}
+
+		// Second runtime sharing the same executable must hit the cache on attempt 1.
+		f2 := New(func(string) (Config, error) {
+			return Config{Executable: exe, Cwd: dir, ConfigDir: dir}, nil
+		})
+		defer f2.Release("fb-2")
+		target2, err := f2.Target("fb-2")
+		if err != nil {
+			t.Fatal(err)
+		}
+		rec2 := target2.Runtime.Recover(ctx, cr.RecoveryRequest{
+			Token: cr.AttemptToken{ConversationID: "fb-2", AttemptID: "a1", Generation: 1},
+		})
+		if rec2.Kind != cr.RecoveryNew || rec2.NativeSessionID != "th-img-1" {
+			t.Fatalf("rec2 = %+v", rec2)
+		}
+		lines = readSpawnLogLines(t, spawnLog)
+		if len(lines) != 3 {
+			t.Fatalf("expected 3 total spawns (cache hit for 2nd runtime), got %d: %v", len(lines), lines)
+		}
+		if strings.Contains(lines[2], "windows.sandbox_private_desktop=false") || !strings.Contains(lines[2], "features.unified_exec=false") {
+			t.Fatalf("spawn 3 unexpected compat flags: %q", lines[2])
+		}
+	})
+
+	t.Run("rejects_both_optional_windows_compat_keys", func(t *testing.T) {
+		clearCompatRejectionCache()
+		dir := t.TempDir()
+		spawnLog := filepath.Join(dir, "spawns.log")
+		t.Setenv("GO_WANT_FAKE_CODEX", "1")
+		t.Setenv("FAKE_CODEX_REJECT_CONFIG_KEYS", "windows.sandbox_private_desktop,features.unified_exec")
+		t.Setenv("FAKE_CODEX_SPAWN_LOG", spawnLog)
+
+		f := New(func(string) (Config, error) {
+			return Config{Executable: exe, Cwd: dir, ConfigDir: dir}, nil
+		})
+		defer f.Release("fb-both")
+		target, err := f.Target("fb-both")
+		if err != nil {
+			t.Fatal(err)
+		}
+		ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+		defer cancel()
+		rec := target.Runtime.Recover(ctx, cr.RecoveryRequest{
+			Token: cr.AttemptToken{ConversationID: "fb-both", AttemptID: "a1", Generation: 1},
+		})
+		if rec.Kind != cr.RecoveryNew || rec.NativeSessionID != "th-img-1" {
+			t.Fatalf("rec = %+v", rec)
+		}
+		lines := readSpawnLogLines(t, spawnLog)
+		last := lines[len(lines)-1]
+		if strings.Contains(last, "windows.sandbox_private_desktop=false") || strings.Contains(last, "features.unified_exec=false") {
+			t.Fatalf("final spawn still had rejected compat flags: %q", last)
+		}
+		if !strings.Contains(last, `sandbox_mode="workspace-write"`) {
+			t.Fatalf("final spawn missing required sandbox_mode flag: %q", last)
+		}
+	})
+}
+
+func TestCodexStartupFailureIncludesStderrDetail(t *testing.T) {
+	t.Cleanup(clearCompatRejectionCache)
+	clearCompatRejectionCache()
+	exe, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	dir := t.TempDir()
+	spawnLog := filepath.Join(dir, "spawns.log")
+	t.Setenv("GO_WANT_FAKE_CODEX", "1")
+	t.Setenv("FAKE_CODEX_STARTUP_FAIL_STDERR", "Error: unknown configuration field `sandbox_mode` for -c/--config.")
+	t.Setenv("FAKE_CODEX_SPAWN_LOG", spawnLog)
+
+	f := New(func(string) (Config, error) {
+		return Config{Executable: exe, Cwd: dir, ConfigDir: dir}, nil
+	})
+	defer f.Release("fail-detail")
+	target, err := f.Target("fail-detail")
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+	defer cancel()
+	rec := target.Runtime.Recover(ctx, cr.RecoveryRequest{
+		Token: cr.AttemptToken{ConversationID: "fail-detail", AttemptID: "a1", Generation: 1},
+	})
+	if rec.Kind != cr.RecoveryError {
+		t.Fatalf("expected RecoveryError, got %+v", rec)
+	}
+	if !strings.HasPrefix(rec.Detail, "official CLI startup/initialization failed before user input:") {
+		t.Fatalf("unexpected Detail prefix: %q", rec.Detail)
+	}
+	if !strings.Contains(rec.Detail, "unknown configuration field") || !strings.Contains(rec.Detail, "sandbox_mode") {
+		t.Fatalf("Detail missing stderr diagnostics: %q", rec.Detail)
+	}
+	lines := readSpawnLogLines(t, spawnLog)
+	if len(lines) != 1 {
+		t.Fatalf("expected exactly 1 spawn for non-optional key failure, got %d: %v", len(lines), lines)
 	}
 }

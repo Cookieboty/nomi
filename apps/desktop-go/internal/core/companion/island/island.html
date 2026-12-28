@@ -803,6 +803,7 @@
       });
       el.addEventListener('mouseenter', () => { hovered = true; clearTimeout(timer); });
       el.addEventListener('mouseleave', () => { hovered = false; if (notice) timer = setTimeout(dismissNotice, 1500); });
+      window.addEventListener('contextmenu', (e) => { e.preventDefault(); }, false);
     </script>
   </body>
 </html>

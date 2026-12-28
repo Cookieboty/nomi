@@ -259,6 +259,7 @@ func wireHarness(router *contract.Router, userData, home string, hp hostPorts, g
 			p, _ := projs.FindContaining(dir)
 			return p.ID
 		},
+		Remote: projs.Remote(),
 	})
 	harnessOrch = o // coding_wiring.go（cliUpdate / history / delegate）共用同一编排器
 	bindAskUserHarness(o)
@@ -272,7 +273,7 @@ func wireHarness(router *contract.Router, userData, home string, hp hostPorts, g
 		offGw = gw.OnChange(func() { go o.ReconcileEmptyTabs() })
 	}
 	codinghandlers.RegisterHarness(router, func() *harness.Orchestrator { return o })
-	codinghandlers.RegisterOpenTerminal(router, cwdCheck, terminal.OpenAt)
+	codinghandlers.RegisterOpenTerminal(router, projs.TerminalDirCheck(cwdCheck), terminal.OpenTarget)
 	go plugins.Start()
 	return plugins, func() {
 		if offGw != nil {

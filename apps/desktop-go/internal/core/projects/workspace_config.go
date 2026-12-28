@@ -253,6 +253,9 @@ func writeFileAtomic(path string, data []byte) error {
 
 // ListRules 列出项目主目录的规范文件状态。
 func (s *Store) ListRules(projectID string) ([]RuleFile, error) {
+	if p, ok := s.Get(projectID); ok && p.IsSSH() {
+		return s.listRulesRemote(projectID)
+	}
 	primaryReal, err := s.resolvePrimaryRoot(projectID)
 	if err != nil {
 		return nil, err
@@ -295,6 +298,9 @@ func (s *Store) ReadRule(projectID, rel string) (RuleContent, error) {
 	if !allowedRuleFiles[rel] {
 		return RuleContent{}, ErrInvalidRulePath
 	}
+	if p, ok := s.Get(projectID); ok && p.IsSSH() {
+		return s.readRuleRemote(projectID, rel)
+	}
 	primaryReal, err := s.resolvePrimaryRoot(projectID)
 	if err != nil {
 		return RuleContent{}, err
@@ -332,6 +338,9 @@ func (s *Store) WriteRule(projectID, rel, content string) error {
 	if len(content) > maxConfigBytes {
 		return ErrConfigTooLarge
 	}
+	if p, ok := s.Get(projectID); ok && p.IsSSH() {
+		return s.writeRuleRemote(projectID, rel, content)
+	}
 	primaryReal, err := s.resolvePrimaryRoot(projectID)
 	if err != nil {
 		return err
@@ -355,6 +364,9 @@ func (s *Store) DeleteRule(projectID, rel string) error {
 	rel = strings.TrimSpace(rel)
 	if !allowedRuleFiles[rel] {
 		return ErrInvalidRulePath
+	}
+	if p, ok := s.Get(projectID); ok && p.IsSSH() {
+		return s.deleteRuleRemote(projectID, rel)
 	}
 	primaryReal, err := s.resolvePrimaryRoot(projectID)
 	if err != nil {
@@ -460,6 +472,9 @@ func listSkillFiles(skillDir string) []string {
 
 // ListSkills 列出项目目录下的所有项目级 Skill（.agents/skills、.claude/skills、.grok/skills）。
 func (s *Store) ListSkills(projectID string) ([]SkillInfo, error) {
+	if p, ok := s.Get(projectID); ok && p.IsSSH() {
+		return s.listSkillsRemote(projectID)
+	}
 	primaryReal, err := s.resolvePrimaryRoot(projectID)
 	if err != nil {
 		return nil, err
@@ -527,6 +542,9 @@ func (s *Store) ReadSkill(projectID, scopeDir, name string) (SkillDoc, error) {
 	if !skillNameRe.MatchString(name) {
 		return SkillDoc{}, ErrInvalidSkillName
 	}
+	if p, ok := s.Get(projectID); ok && p.IsSSH() {
+		return s.readSkillRemote(projectID, scopeDir, name)
+	}
 	primaryReal, err := s.resolvePrimaryRoot(projectID)
 	if err != nil {
 		return SkillDoc{}, err
@@ -581,6 +599,9 @@ func (s *Store) SaveSkill(projectID, scopeDir string, meta SkillMeta, body, orig
 	rendered := buildProjectSkillMd(meta, body)
 	if len(rendered) > maxConfigBytes {
 		return SkillMeta{}, ErrConfigTooLarge
+	}
+	if p, ok := s.Get(projectID); ok && p.IsSSH() {
+		return s.saveSkillRemote(projectID, scopeDir, meta, body, originalName)
 	}
 	primaryReal, err := s.resolvePrimaryRoot(projectID)
 	if err != nil {
@@ -703,6 +724,9 @@ func (s *Store) DeleteSkill(projectID, scopeDir, name string) error {
 	}
 	if !skillNameRe.MatchString(name) {
 		return ErrInvalidSkillName
+	}
+	if p, ok := s.Get(projectID); ok && p.IsSSH() {
+		return s.deleteSkillRemote(projectID, scopeDir, name)
 	}
 	primaryReal, err := s.resolvePrimaryRoot(projectID)
 	if err != nil {

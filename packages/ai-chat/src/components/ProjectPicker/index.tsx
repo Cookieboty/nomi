@@ -6,6 +6,8 @@
 import { Icon, t, useLocale, usePresence } from '@nomi-ai/ui';
 import {
   IconCheck as Check,
+  IconChevronDown as ChevronDown,
+  IconCloud as Cloud,
   IconFolder as Folder,
   IconFolderX as FolderX,
   IconSearch as Search,
@@ -14,12 +16,23 @@ import {
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 
-import { projectRoots, projectTitle, useProjects } from '../../services/projects';
+import {
+  isRemoteProject,
+  projectRoots,
+  projectTitle,
+  sshHostKey,
+  useProjects,
+  type ProjectKind,
+  type ProjectSshInput,
+} from '../../services/projects';
 import { isImeComposing } from '../../utils/keyboard';
 import { projectColorVar } from '../../utils/projectColors';
 import { ProjectDialog } from '../ProjectDialog';
 
 import styles from './index.module.css';
+
+export type ProjectEnvScope =
+  'all' | 'local' | { kind: 'ssh'; hostKey?: string; initialSsh?: Partial<ProjectSshInput> };
 
 export const ProjectPicker: React.FC<{
   value: string | undefined;
@@ -31,6 +44,10 @@ export const ProjectPicker: React.FC<{
   className?: string;
   size?: 'sm' | 'ms';
   variant?: 'outline' | 'ghost';
+  /** 按钮尾部显示下拉箭头（用于三栏胶囊栏） */
+  chevron?: boolean;
+  /** 按运行环境筛选下拉列表并预置新建项目类型 */
+  envScope?: ProjectEnvScope;
   /** 可以不用项目：菜单底部多一项「不使用项目」；没有值时按钮显示 emptyLabel */
   onClear?: () => void;
   emptyLabel?: string;
@@ -43,6 +60,8 @@ export const ProjectPicker: React.FC<{
   className,
   size = 'sm',
   variant = 'outline',
+  chevron = false,
+  envScope = 'all',
   onClear,
   emptyLabel,
 }) => {
@@ -89,14 +108,29 @@ export const ProjectPicker: React.FC<{
     };
   }, [open]);
 
+  const scopedProjects = (() => {
+    if (envScope === 'local') return projects.filter((p) => !isRemoteProject(p));
+    if (typeof envScope === 'object' && envScope.kind === 'ssh') {
+      const remoteAll = projects.filter(isRemoteProject);
+      if (!envScope.hostKey) return remoteAll;
+      const byHost = remoteAll.filter((p) => sshHostKey(p) === envScope.hostKey);
+      return byHost.length > 0 ? byHost : remoteAll;
+    }
+    return projects;
+  })();
+
   const q = query.trim().toLowerCase();
   const shown = q
-    ? projects.filter(
+    ? scopedProjects.filter(
         (p) =>
           p.name.toLowerCase().includes(q) ||
           projectRoots(p).some((d) => d.toLowerCase().includes(q)),
       )
-    : projects;
+    : scopedProjects;
+  const createKind: ProjectKind =
+    typeof envScope === 'object' && envScope.kind === 'ssh' ? 'ssh' : 'local';
+  const createInitialSsh =
+    typeof envScope === 'object' && envScope.kind === 'ssh' ? envScope.initialSsh : undefined;
   const apply = (id: string) => {
     setOpen(false);
     if (id !== value) void onChange(id);
@@ -129,7 +163,7 @@ export const ProjectPicker: React.FC<{
           }
           aria-hidden
         >
-          <Icon icon={Folder} size={14} />
+          <Icon icon={isRemoteProject(current) ? Cloud : Folder} size={14} />
         </span>
         <span
           className={styles.path}
@@ -139,6 +173,7 @@ export const ProjectPicker: React.FC<{
           {label}
         </span>
         {extra > 0 && <span className={styles.count}>+{extra}</span>}
+        {chevron && <Icon icon={ChevronDown} size={12} className={styles.chevron} />}
       </button>
       {menuP.value &&
         createPortal(
@@ -167,7 +202,7 @@ export const ProjectPicker: React.FC<{
                 }}
               />
             </label>
-            {projects.length === 0 && (
+            {scopedProjects.length === 0 && (
               <div className={styles.empty}>{t('ui.cli-monitor.project-none-yet')}</div>
             )}
             {shown.map((p) => (
@@ -188,7 +223,7 @@ export const ProjectPicker: React.FC<{
                   }
                   aria-hidden
                 >
-                  <Icon icon={Folder} size={14} />
+                  <Icon icon={isRemoteProject(p) ? Cloud : Folder} size={14} />
                 </span>
                 <span className={styles.itemPath}>{p.name}</span>
                 {p.folders.length > 0 && <span className={styles.count}>+{p.folders.length}</span>}
@@ -233,7 +268,12 @@ export const ProjectPicker: React.FC<{
           document.body,
         )}
       {creating && (
-        <ProjectDialog onClose={() => setCreating(false)} onSaved={(p) => void onChange(p.id)} />
+        <ProjectDialog
+          initialKind={createKind}
+          initialSsh={createInitialSsh}
+          onClose={() => setCreating(false)}
+          onSaved={(p) => void onChange(p.id)}
+        />
       )}
     </span>
   );

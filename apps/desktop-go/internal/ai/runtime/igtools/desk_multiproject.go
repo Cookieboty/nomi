@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/ai/bundleigbase/tools"
+	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/foundation/sshremote"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/workspace/desktop"
 )
 
@@ -71,6 +72,26 @@ func (k *deskKit) workspaceForProject(ctx context.Context, projectID string) des
 }
 
 func workspaceContainsPath(ws desktop.Workspace, raw string) bool {
+	if isSSHWorkspace(ws) {
+		raw = strings.TrimSpace(strings.ReplaceAll(raw, `\`, "/"))
+		if raw == "" {
+			return false
+		}
+		target := raw
+		if !sshremote.IsURI(raw) {
+			if p, err := sshremote.ParseURI(ws.Primary); err == nil {
+				if u, err := sshremote.FormatURI(p.Host, p.User, p.Port, raw); err == nil {
+					target = u
+				}
+			}
+		}
+		for _, root := range ws.Roots() {
+			if sshremote.InsideURI(target, root) {
+				return true
+			}
+		}
+		return false
+	}
 	raw = expandUserHome(strings.TrimSpace(raw))
 	if raw == "" || ws.Empty() {
 		return false
@@ -317,6 +338,16 @@ func (k *deskKit) resolveWorkspaceRunTarget(ctx context.Context, reqProj, reqCwd
 		}
 	}
 	runCwd := ws.Primary
+	if isSSHWorkspace(ws) {
+		if reqCwd != "" {
+			_, uri, _, err := k.resolveRemotePath(ws, reqCwd)
+			if err != nil {
+				return desktop.Workspace{}, "", err
+			}
+			runCwd = uri
+		}
+		return ws, runCwd, nil
+	}
 	if reqCwd != "" {
 		g, err := k.guard(ctx, reqCwd, "read", false, ws)
 		if err != nil {

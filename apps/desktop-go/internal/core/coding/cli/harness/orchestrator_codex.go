@@ -165,17 +165,28 @@ func (o *Orchestrator) ensureCodexLive(tab *util.Obj, signal *util.AbortSignal) 
 		if err != nil {
 			return nil, err
 		}
-		bin, prefix := resolveSessionBin("codex", launch.official)
-		if bin == "" {
-			throw(i18n.T("electron.common.codex-not-found-set-nomi-use-mock-cli"))
-		}
-		if len(prefix) == 0 {
-			bin = cli.UnwrapWindowsCodexBin(bin, runtime.GOARCH)
-		}
-		useNode := IsScript(bin)
 		tabCwd := str(tabSnap, "cwd")
+		isRemote := isSSHDir(tabCwd)
+		var bin string
+		var prefix []string
+		if isRemote {
+			bin = remoteCliBin("codex")
+		} else {
+			bin, prefix = resolveSessionBin("codex", launch.official)
+			if bin == "" {
+				throw(i18n.T("electron.common.codex-not-found-set-nomi-use-mock-cli"))
+			}
+			if len(prefix) == 0 {
+				bin = cli.UnwrapWindowsCodexBin(bin, runtime.GOARCH)
+			}
+		}
+		useNode := !isRemote && IsScript(bin)
 		o.checkCwd(tabCwd)
-		mcpArgs, mcpEnv := o.codexComputerArgsAndEnv(tabSnap)
+		var mcpArgs []string
+		var mcpEnv *util.Obj
+		if !isRemote {
+			mcpArgs, mcpEnv = o.codexComputerArgsAndEnv(tabSnap)
+		}
 		argv := append(append([]string{"app-server"}, launch.args...), mcpArgs...)
 		cmd, args := bin, append(prefix, argv...)
 		if useNode {
@@ -333,7 +344,11 @@ func (o *Orchestrator) ensureCodexLive(tab *util.Obj, signal *util.AbortSignal) 
 		o.mu.Unlock()
 
 		startErr := func() error {
-			if _, err := driver.Start(clisdk.StartOptions{Cwd: tabCwd, ResumeID: resume, Signal: signal}).Wait(); err != nil {
+			startCwd := tabCwd
+			if isSSHDir(startCwd) {
+				startCwd = remotePOSIXPath(startCwd)
+			}
+			if _, err := driver.Start(clisdk.StartOptions{Cwd: startCwd, ResumeID: resume, Signal: signal}).Wait(); err != nil {
 				return err
 			}
 			o.mu.Lock()
@@ -470,7 +485,11 @@ func (o *Orchestrator) runCodexLive(tab *util.Obj, prompt string, signal *util.A
 		o.mu.Unlock()
 
 		params := util.NewObj("cwd", str(tab, "cwd"))
-		params.Assign(drivers.CodexTurnPolicy(str(tab, "permissionMode"), codexNet, live.sandboxed, o.extraDirs(tab)))
+		turnExtra := o.extraDirs(tab)
+		if isSSHDir(str(tab, "cwd")) {
+			turnExtra = remotePOSIXDirs(turnExtra)
+		}
+		params.Assign(drivers.CodexTurnPolicy(str(tab, "permissionMode"), codexNet, live.sandboxed, turnExtra))
 		if model != nil && *model != "" {
 			params.Set("model", *model)
 		}
@@ -755,23 +774,37 @@ func (o *Orchestrator) runCodex(tab *util.Obj, prompt string, staged []cli.Norma
 			return nil, errors.New(i18n.T("electron.common.codex-compact-needs-app-server"))
 		}
 		launch := o.launchFor(tab)
-		bin, prefix := resolveSessionBin("codex", launch.official)
-		if bin == "" {
-			return nil, errors.New(i18n.T("electron.common.codex-not-found-set-nomi-use-mock-cli"))
+		isRemote := isSSHDir(str(tab, "cwd"))
+		var bin string
+		var prefix []string
+		if isRemote {
+			bin = remoteCliBin("codex")
+		} else {
+			bin, prefix = resolveSessionBin("codex", launch.official)
+			if bin == "" {
+				return nil, errors.New(i18n.T("electron.common.codex-not-found-set-nomi-use-mock-cli"))
+			}
 		}
-		useNode := IsScript(bin)
+		useNode := !isRemote && IsScript(bin)
 		o.mu.Lock()
 		net := o.codexNetwork
 		o.mu.Unlock()
 		sandbox := cli.PermissionLaunchFor("codex", str(tab, "permissionMode"), &net).Args
-		if o.SandboxActive() {
+		if !isRemote && o.SandboxActive() {
 			sandbox = []string{"-c", `sandbox_mode="danger-full-access"`}
 		} else if extra := o.extraDirs(tab); len(extra) > 0 {
+			if isRemote {
+				extra = remotePOSIXDirs(extra)
+			}
 			// 项目的其余文件夹：exec / exec resume 都认的配置覆盖（exec resume 没有 --add-dir）
 			roots, _ := json.Marshal(extra)
 			sandbox = append(sandbox, "-c", "sandbox_workspace_write.writable_roots="+string(roots))
 		}
-		mcpArgs, mcpEnv := o.codexComputerArgsAndEnv(tab)
+		var mcpArgs []string
+		var mcpEnv *util.Obj
+		if !isRemote {
+			mcpArgs, mcpEnv = o.codexComputerArgsAndEnv(tab)
+		}
 		sandbox = append(append([]string{}, sandbox...), mcpArgs...)
 		ov := o.effectiveOverrides(tab)
 		modelArgs := append(append([]string{}, launch.args...), cli.OverrideArgs("codex", ov.model, ptrAny(ov.effort))...)

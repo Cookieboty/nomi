@@ -13,6 +13,7 @@ import (
 
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/ai/bundleigbase/tools"
 	tr "github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/i18n"
+	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/foundation/sshremote"
 )
 
 // PermissionBroker：授权作用域 / 工具策略 / 确认请求 / 云端外发同意
@@ -408,6 +409,15 @@ func (b *PermissionBroker) WorkspaceOf(projectID any) Workspace {
 	if primary == "" {
 		b.OnWorkspaceRejected(id, "not a project the user created")
 		return Workspace{}
+	}
+	if sshremote.IsURI(primary) {
+		ws := Workspace{ProjectID: id, Primary: sshremote.CleanURI(primary)}
+		for _, d := range extra {
+			if sshremote.IsURI(d) {
+				ws.Extra = append(ws.Extra, sshremote.CleanURI(d))
+			}
+		}
+		return ws
 	}
 	env := b.workspaceEnv()
 	r := CheckWorkspaceRoot(primary, env)

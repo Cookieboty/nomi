@@ -131,6 +131,10 @@
   color: var(--cd-color-text-subtle);
   font-size: var(--cd-font-size-xs);
 }
+.chevron {
+  flex: none;
+  opacity: 0.65;
+}
 .itemMeta {
   min-width: 0;
   overflow: hidden;

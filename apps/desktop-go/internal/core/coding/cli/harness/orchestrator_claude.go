@@ -618,11 +618,19 @@ func (o *Orchestrator) ensureClaudeLive(tab *util.Obj, spawnLaunch *tabLaunch) *
 		o.teardownClaudeLive(id)
 	}
 
-	bin, prefix := resolveSessionBin("claude", launch.official)
-	if bin == "" {
-		throw(i18n.T("electron.common.claude-code-not-found-set-nomi-use-mock"))
+	tabCwd := str(tabSnap, "cwd")
+	isRemote := isSSHDir(tabCwd)
+	var bin string
+	var prefix []string
+	if isRemote {
+		bin = remoteCliBin("claude")
+	} else {
+		bin, prefix = resolveSessionBin("claude", launch.official)
+		if bin == "" {
+			throw(i18n.T("electron.common.claude-code-not-found-set-nomi-use-mock"))
+		}
 	}
-	useNode := IsScript(bin)
+	useNode := !isRemote && IsScript(bin)
 	capKey := claudeCapKey(launch, ov)
 	launchMode := o.claudeLaunchMode(tabSnap, capKey)
 	o.mu.Lock()
@@ -642,10 +650,16 @@ func (o *Orchestrator) ensureClaudeLive(tab *util.Obj, spawnLaunch *tabLaunch) *
 	argv = append(argv, cli.PermissionLaunchFor("claude", launchMode, nil).Args...)
 	argv = append(argv, cli.OverrideArgs("claude", ov.model, ptrAny(ov.effort))...)
 	argv = append(argv, launch.args...)
-	argv = append(argv, o.claudeSandboxArgs()...)
-	argv = append(argv, o.claudeComputerArgs(tabSnap)...)
+	if !isRemote {
+		argv = append(argv, o.claudeSandboxArgs()...)
+		argv = append(argv, o.claudeComputerArgs(tabSnap)...)
+	}
 	// 项目的其余文件夹（进程常驻：项目改了由 ProjectChanged 断开，下一轮按新的文件夹重启）
-	for _, d := range o.extraDirs(tabSnap) {
+	extraDirs := o.extraDirs(tabSnap)
+	if isRemote {
+		extraDirs = remotePOSIXDirs(extraDirs)
+	}
+	for _, d := range extraDirs {
 		argv = append(argv, "--add-dir", d)
 	}
 	if sid, _ := tabSnap.Get("cliSessionId").(string); sid != "" {
@@ -661,7 +675,6 @@ func (o *Orchestrator) ensureClaudeLive(tab *util.Obj, spawnLaunch *tabLaunch) *
 	if spawnLaunch != nil {
 		sl = spawnLaunch
 	}
-	tabCwd := str(tabSnap, "cwd")
 	o.checkCwd(tabCwd)
 	cmd, args := bin, append(prefix, argv...)
 	if useNode {

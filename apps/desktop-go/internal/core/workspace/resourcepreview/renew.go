@@ -25,6 +25,9 @@ func (s *Service) Renew(url string) Result {
 	if !ok {
 		return fail("expired")
 	}
+	if strings.HasPrefix(cap.path, "ssh://") {
+		return s.renewRemoteSSH(token, cap)
+	}
 	if cap.revision == "" || cap.info == nil || cap.path == "" {
 		return fail("readonly")
 	}

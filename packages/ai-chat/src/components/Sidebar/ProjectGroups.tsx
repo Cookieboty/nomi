@@ -3,6 +3,7 @@ import {
   IconCheck as Check,
   IconChevronDown as ChevronDown,
   IconChevronUp as ChevronUp,
+  IconCloud as Cloud,
   IconDots as Ellipsis,
   IconFolder as Folder,
   IconFolderOpen as FolderOpen,
@@ -22,6 +23,7 @@ import { hasTransport } from '../../services/api';
 import { useDelegatePresets, type RunnerPreset } from '../../services/delegateClient';
 import { useGatewayState } from '../../services/nomiModel';
 import { getInstalledPlugins, getPluginStudios, subscribePlugins } from '../../services/plugins';
+import { isRemoteProject } from '../../services/projects';
 import { findPluginForStudioType, useStudioSummary } from '../../services/studio';
 import { getWorkbenchState, subscribeWorkbench } from '../../services/workbench';
 import { CONVERSATION_BACKENDS, type ConversationBackend } from '../../types/chat';
@@ -345,7 +347,10 @@ export const ProjectGroups: React.FC<{
                     }
                     aria-hidden
                   >
-                    <Icon icon={isCollapsed ? Folder : FolderOpen} size={16} />
+                    <Icon
+                      icon={isRemoteProject(g.project) ? Cloud : isCollapsed ? Folder : FolderOpen}
+                      size={16}
+                    />
                   </span>
                   <span className={ws.wsLabel}>{name}</span>
                   {g.pinnedAt ? (
@@ -466,6 +471,7 @@ export const ProjectGroups: React.FC<{
             strictBins
             lastBackend={newMenuP.value.group.items[0]?.backend}
             importProjectId={newMenuP.value.group.project.id}
+            remoteProject={isRemoteProject(newMenuP.value.group.project)}
             onImported={() => setNewFor(null)}
             onImportArchive={onImportArchive}
             testId="workspace-new-chat-menu"

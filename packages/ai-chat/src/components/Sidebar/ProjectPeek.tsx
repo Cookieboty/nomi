@@ -4,6 +4,7 @@
  */
 import { Icon, t, useLocale } from '@nomi-ai/ui';
 import {
+  IconCloud as Cloud,
   IconFolder as Folder,
   IconFolderRoot as FolderRoot,
   IconMessageCircle as MessageCircle,
@@ -14,7 +15,7 @@ import {
 import React, { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { createPortal } from 'react-dom';
 
-import { projectRoots } from '../../services/projects';
+import { formatProjectFolder, isRemoteProject, projectRoots } from '../../services/projects';
 import { projectColorVar } from '../../utils/projectColors';
 import { workspaceKey } from '../../utils/workspacePath';
 
@@ -193,7 +194,7 @@ export const ProjectPeek: React.FC<{
           }
           aria-hidden
         >
-          <Icon icon={Folder} size={16} />
+          <Icon icon={isRemoteProject(group.project) ? Cloud : Folder} size={16} />
         </span>
         <span className={styles.title} title={group.project.name}>
           {group.project.name}
@@ -221,7 +222,10 @@ export const ProjectPeek: React.FC<{
       <div className={styles.folders} data-testid="project-peek-folders">
         {folders.map((dir, idx) => {
           const isMissing = missingSet.has(workspaceKey(dir));
-          const tip = isMissing ? `${dir}\n${t('ui.cli-monitor.project-folder-missing')}` : dir;
+          const display = formatProjectFolder(dir);
+          const tip = isMissing
+            ? `${display}\n${t('ui.cli-monitor.project-folder-missing')}`
+            : display;
           return (
             <div
               key={dir}
@@ -230,9 +234,12 @@ export const ProjectPeek: React.FC<{
               data-primary={idx === 0 || undefined}
               data-missing={isMissing || undefined}
             >
-              <Icon icon={idx === 0 ? FolderRoot : Folder} size={14} />
+              <Icon
+                icon={isRemoteProject(group.project) ? Cloud : idx === 0 ? FolderRoot : Folder}
+                size={14}
+              />
               <span className={styles.folderPath} title={tip}>
-                {dir}
+                {display}
               </span>
             </div>
           );
