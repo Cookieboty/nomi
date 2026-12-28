@@ -14,6 +14,9 @@ func (s *Service) External(cwd, raw, home string, allowOutside bool) Result {
 	if len(raw) == 0 || len(raw) > 8192 || strings.IndexFunc(raw, unicode.IsControl) >= 0 {
 		return fail("invalid")
 	}
+	if strings.HasPrefix(strings.ToLower(strings.TrimSpace(cwd)), "ssh://") || strings.HasPrefix(strings.ToLower(strings.TrimSpace(raw)), "ssh://") {
+		return fail("unsupported")
+	}
 	u, err := url.Parse(raw)
 	if err == nil && (strings.EqualFold(u.Scheme, "http") || strings.EqualFold(u.Scheme, "https")) {
 		if u.Hostname() == "" || u.User != nil || strings.Contains(u.Host, "\\") {

@@ -263,9 +263,82 @@ export const ProjectColor = z.enum([
   'slate',
 ]);
 
+export const ProjectKind = z.enum(['local', 'ssh']);
+
+export const ProjectSshAuthKind = z.enum(['config', 'agent', 'key', 'password']);
+
+/** 落盘并下发给视图的 SSH 配置（不含密码 / 私钥口令，只给 hasPassword / hasPassphrase 标记） */
+export const ProjectSshConfig = loose({
+  host: z.string(),
+  port: z.number().int().min(1).max(65535).optional(),
+  user: z.string().optional(),
+  authKind: ProjectSshAuthKind.optional(),
+  keyPath: z.string().optional(),
+  configAlias: z.string().optional(),
+  hasPassword: z.boolean().optional(),
+  hasPassphrase: z.boolean().optional(),
+});
+
+/** 创建 / 编辑 / 探测 SSH 连接时的入参（密码与口令仅写入系统钥匙串，不落盘） */
+export const ProjectSshInput = z.object({
+  host: z.string().min(1).max(255),
+  port: z.number().int().min(1).max(65535).optional(),
+  user: z.string().max(128).optional(),
+  authKind: ProjectSshAuthKind.optional(),
+  keyPath: z.string().max(1024).optional(),
+  configAlias: z.string().max(255).optional(),
+  password: z.string().max(1024).optional(),
+  passphrase: z.string().max(1024).optional(),
+  /** 编辑已有项目时，若显式清除已保存的凭据 */
+  clearSecrets: z.boolean().optional(),
+});
+
+export const SshConfigHost = loose({
+  alias: z.string(),
+  hostName: z.string(),
+  user: z.string().optional(),
+  port: z.number().int().optional(),
+  identityFile: z.string().optional(),
+});
+
+export const ProjectSshProbeInput = z.object({
+  projectId: z.string().max(200).optional(),
+  ssh: ProjectSshInput,
+});
+
+export const ProjectSshTestResult = loose({
+  ok: z.boolean(),
+  platform: z.string().optional(),
+  homeDir: z.string().optional(),
+  error: z.string().optional(),
+});
+
+export const ProjectSshListDirInput = z.object({
+  projectId: z.string().max(200).optional(),
+  ssh: ProjectSshInput,
+  path: z.string().max(4096).optional(),
+});
+
+export const ProjectSshDirEntry = loose({
+  name: z.string(),
+  path: z.string(),
+  isDir: z.boolean(),
+  symlink: z.boolean().optional(),
+});
+
+export const ProjectSshListDirResult = loose({
+  ok: z.boolean(),
+  path: z.string(),
+  parent: z.string().optional(),
+  entries: z.array(ProjectSshDirEntry),
+  error: z.string().optional(),
+});
+
 export const Project = loose({
   id: z.string(),
   name: z.string(),
+  kind: ProjectKind.optional(),
+  ssh: ProjectSshConfig.optional(),
   primary: z.string(),
   folders: z.array(z.string()),
   missing: z.array(z.string()).optional(),
@@ -277,6 +350,8 @@ export const Project = loose({
 /** 新建项目：primary 必填，其余文件夹可选；name 为空时用主文件夹的目录名 */
 export const ProjectCreateInput = z.object({
   name: z.string().optional(),
+  kind: ProjectKind.optional(),
+  ssh: ProjectSshInput.optional(),
   primary: z.string(),
   folders: z.array(z.string()).optional(),
   color: ProjectColor.optional(),
@@ -286,6 +361,8 @@ export const ProjectCreateInput = z.object({
 export const ProjectUpdateInput = z.object({
   id: z.string(),
   name: z.string().optional(),
+  kind: ProjectKind.optional(),
+  ssh: ProjectSshInput.optional(),
   primary: z.string().optional(),
   folders: z.array(z.string()).optional(),
   color: z.union([ProjectColor, z.literal('')]).optional(),

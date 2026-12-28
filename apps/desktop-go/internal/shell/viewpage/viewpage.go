@@ -41,6 +41,40 @@ const hostScript = `(() => {
     post('` + OpenExternalPrefix + `' + url);
   }, true);
   window.open = (href) => { const url = external(String(href)); if (url) post('` + OpenExternalPrefix + `' + url); return null; };
+  // 禁止空白区域与非编辑区域的原生右键菜单（避免误触 WebView「刷新」/「返回」；冒泡阶段执行，不阻断自定义右键菜单）
+  const nonTextInputs = { button: 1, checkbox: 1, color: 1, file: 1, hidden: 1, image: 1, radio: 1, range: 1, reset: 1, submit: 1 };
+  const allowNativeCtx = (e) => {
+    const raw = e.target;
+    const el = raw && raw.nodeType === 1 ? raw : raw && raw.parentElement;
+    if (!el) return false;
+    if (el.closest && el.closest('[data-allow-native-contextmenu]')) return true;
+    if (el.tagName === 'TEXTAREA') return !el.disabled;
+    if (el.tagName === 'INPUT') {
+      if (el.disabled) return false;
+      const t = (el.getAttribute('type') || 'text').trim().toLowerCase();
+      return !nonTextInputs[t];
+    }
+    if (el.isContentEditable || (el.closest && el.closest('[contenteditable]:not([contenteditable="false"])'))) return true;
+    const sel = window.getSelection && window.getSelection();
+    if (!sel || sel.isCollapsed || !String(sel).trim() || !sel.rangeCount) return false;
+    const isKb = e.pointerType === '' || (e.button === 0 && e.clientX === 0 && e.clientY === 0);
+    for (let i = 0; i < sel.rangeCount; i += 1) {
+      const r = sel.getRangeAt(i);
+      if (isKb) {
+        try { if (r.intersectsNode && r.intersectsNode(el)) return true; } catch (_) {}
+        continue;
+      }
+      const rects = r.getClientRects && r.getClientRects();
+      if (!rects) continue;
+      for (let j = 0; j < rects.length; j += 1) {
+        const rc = rects[j];
+        if (!rc || (rc.width === 0 && rc.height === 0)) continue;
+        if (e.clientX >= rc.left - 4 && e.clientX <= rc.right + 4 && e.clientY >= rc.top - 4 && e.clientY <= rc.bottom + 4) return true;
+      }
+    }
+    return false;
+  };
+  addEventListener('contextmenu', (e) => { if (!e.defaultPrevented && !allowNativeCtx(e)) e.preventDefault(); }, false);
 })();
 `
 

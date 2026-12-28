@@ -273,6 +273,9 @@ func (o *Orchestrator) spawnCLI(tab *util.Obj, command string, args []string, cw
 	if !exists {
 		throw(i18n.T("electron.common.tab-was-closed"))
 	}
+	if isSSHDir(cwd) {
+		return o.spawnRemoteCLI(tab, command, args, cwd, env)
+	}
 	spec := o.sandboxSpec(tab, cwd, env)
 	if msg := sandboxCwdBlockedError(spec); msg != "" {
 		o.mu.Lock()

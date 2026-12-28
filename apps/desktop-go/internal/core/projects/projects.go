@@ -10,6 +10,7 @@
 package projects
 
 import (
+	"context"
 	"crypto/rand"
 	"encoding/hex"
 	"encoding/json"
@@ -22,17 +23,56 @@ import (
 	"time"
 
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/foundation/utils"
+	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/foundation/sshremote"
 )
+
+// Kind constants for local vs SSH remote projects.
+const (
+	KindLocal = "local"
+	KindSSH   = "ssh"
+)
+
+// SSHConfig stores non-secret SSH metadata persisted in projects.json.
+type SSHConfig struct {
+	Host          string `json:"host"`
+	Port          int    `json:"port,omitempty"`
+	User          string `json:"user,omitempty"`
+	AuthKind      string `json:"authKind,omitempty"`
+	KeyPath       string `json:"keyPath,omitempty"`
+	ConfigAlias   string `json:"configAlias,omitempty"`
+	HasPassword   bool   `json:"hasPassword,omitempty"`
+	HasPassphrase bool   `json:"hasPassphrase,omitempty"`
+}
+
+// SSHInput carries SSH configuration + transient credentials for Create/Update.
+type SSHInput struct {
+	Host         string
+	Port         int
+	User         string
+	AuthKind     string
+	KeyPath      string
+	ConfigAlias  string
+	Password     string
+	Passphrase   string
+	ClearSecrets bool
+}
 
 // Project：落盘的项目
 type Project struct {
-	ID        string   `json:"id"`
-	Name      string   `json:"name"`
-	Primary   string   `json:"primary"`
-	Folders   []string `json:"folders"`
-	Color     string   `json:"color,omitempty"`
-	CreatedAt int64    `json:"createdAt"`
-	UpdatedAt int64    `json:"updatedAt"`
+	ID        string     `json:"id"`
+	Name      string     `json:"name"`
+	Kind      string     `json:"kind,omitempty"`
+	SSH       *SSHConfig `json:"ssh,omitempty"`
+	Primary   string     `json:"primary"`
+	Folders   []string   `json:"folders"`
+	Color     string     `json:"color,omitempty"`
+	CreatedAt int64      `json:"createdAt"`
+	UpdatedAt int64      `json:"updatedAt"`
+}
+
+// IsSSH reports whether p is an SSH remote project.
+func (p Project) IsSSH() bool {
+	return p.Kind == KindSSH || sshremote.IsURI(p.Primary)
 }
 
 // ValidColor：项目自定义显示颜色允许的语义色键（"" 表示默认无自定义颜色）
@@ -87,6 +127,7 @@ type Deps struct {
 	Inside func(child, parent string) bool
 	Emit   func([]View)
 	Now    func() int64
+	Remote *sshremote.Manager
 }
 
 type doc struct {
@@ -143,10 +184,56 @@ func New(d Deps) *Store {
 					p.Folders = []string{}
 				}
 				s.list = append(s.list, p)
+				if p.IsSSH() && d.Remote != nil {
+					d.Remote.RegisterProjectAuthority(p.ID, p.Primary)
+				}
 			}
 		}
 	}
+	if d.Remote != nil {
+		d.Remote.SetProjectResolver(func(projectID string) (sshremote.Config, string, bool) {
+			p, ok := s.Get(projectID)
+			if !ok || !p.IsSSH() || p.SSH == nil {
+				return sshremote.Config{}, "", false
+			}
+			return sshremote.Config{
+				Host: p.SSH.Host, Port: p.SSH.Port, User: p.SSH.User,
+				AuthKind: p.SSH.AuthKind, KeyPath: p.SSH.KeyPath, ConfigAlias: p.SSH.ConfigAlias,
+			}, p.Primary, true
+		})
+		d.Remote.SetProjectLister(func() []struct{ ID, Primary string } {
+			s.mu.Lock()
+			list := slices.Clone(s.list)
+			s.mu.Unlock()
+			var out []struct{ ID, Primary string }
+			for _, p := range list {
+				if p.IsSSH() {
+					out = append(out, struct{ ID, Primary string }{ID: p.ID, Primary: p.Primary})
+				}
+			}
+			return out
+		})
+	}
 	return s
+}
+
+// Remote returns the injected SSH remote manager (may be nil).
+func (s *Store) Remote() *sshremote.Manager { return s.d.Remote }
+
+// TerminalDirCheck wraps a local cwd checker to allow project-owned ssh:// URIs.
+func (s *Store) TerminalDirCheck(localCheck func(dir string) string) func(dir string) string {
+	return func(dir string) string {
+		if sshremote.IsURI(dir) {
+			if s.Contains(dir) {
+				return ""
+			}
+			return "SSH project not found"
+		}
+		if localCheck == nil {
+			return "unavailable"
+		}
+		return localCheck(dir)
+	}
 }
 
 // Existed：启动时 projects.json 已经在（不再做首启迁移）
@@ -190,6 +277,10 @@ func (s *Store) check(dir string) (string, string) {
 func (s *Store) view(p Project) View {
 	v := View{Project: p}
 	v.Folders = slices.Clone(p.Folders)
+	if p.IsSSH() {
+		// Never block synchronous List() on remote network calls.
+		return v
+	}
 	for _, f := range append([]string{p.Primary}, p.Folders...) {
 		if _, reason := s.check(f); reason != "" {
 			v.Missing = append(v.Missing, f)
@@ -228,6 +319,16 @@ func (s *Store) Roots(id string) Roots {
 	if !ok {
 		return Roots{}
 	}
+	if p.IsSSH() {
+		r := Roots{Primary: sshremote.CleanURI(p.Primary)}
+		for _, f := range p.Folders {
+			c := sshremote.CleanURI(f)
+			if c != "" && c != r.Primary && !slices.Contains(r.Extra, c) {
+				r.Extra = append(r.Extra, c)
+			}
+		}
+		return r
+	}
 	prim, reason := s.check(p.Primary)
 	if reason != "" {
 		return Roots{}
@@ -246,11 +347,30 @@ func (s *Store) Contains(dir string) bool {
 	if dir == "" {
 		return false
 	}
+	if sshremote.IsURI(dir) {
+		s.mu.Lock()
+		list := slices.Clone(s.list)
+		s.mu.Unlock()
+		for _, p := range list {
+			if !p.IsSSH() {
+				continue
+			}
+			for _, f := range append([]string{p.Primary}, p.Folders...) {
+				if sshremote.InsideURI(dir, f) {
+					return true
+				}
+			}
+		}
+		return false
+	}
 	real, _ := s.check(dir)
 	s.mu.Lock()
 	list := slices.Clone(s.list)
 	s.mu.Unlock()
 	for _, p := range list {
+		if p.IsSSH() {
+			continue
+		}
 		for _, f := range append([]string{p.Primary}, p.Folders...) {
 			if s.d.Inside(dir, f) || (real != "" && s.d.Inside(real, f)) {
 				return true
@@ -269,6 +389,24 @@ func (s *Store) FindContaining(dir string) (Project, bool) {
 	if dir == "" {
 		return Project{}, false
 	}
+	if sshremote.IsURI(dir) {
+		s.mu.Lock()
+		list := slices.Clone(s.list)
+		s.mu.Unlock()
+		var best Project
+		bestLen := -1
+		for _, p := range list {
+			if !p.IsSSH() {
+				continue
+			}
+			for _, f := range append([]string{p.Primary}, p.Folders...) {
+				if sshremote.InsideURI(dir, f) && len(f) > bestLen {
+					best, bestLen = p, len(f)
+				}
+			}
+		}
+		return best, bestLen >= 0
+	}
 	real, _ := s.check(dir)
 	s.mu.Lock()
 	list := slices.Clone(s.list)
@@ -276,6 +414,9 @@ func (s *Store) FindContaining(dir string) (Project, bool) {
 	var best Project
 	bestLen := -1
 	for _, p := range list {
+		if p.IsSSH() {
+			continue
+		}
 		for _, f := range append([]string{p.Primary}, p.Folders...) {
 			cands := []string{f}
 			if fr, reason := s.check(f); reason == "" && fr != f {
@@ -294,10 +435,24 @@ func (s *Store) FindContaining(dir string) (Project, bool) {
 
 // FindByPrimary：主文件夹是 dir 的项目（迁移、「选择文件夹…」快捷建项目时复用）
 func (s *Store) FindByPrimary(dir string) (Project, bool) {
+	if sshremote.IsURI(dir) {
+		canon := sshremote.CleanURI(dir)
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		for _, p := range s.list {
+			if p.IsSSH() && sshremote.CleanURI(p.Primary) == canon {
+				return p, true
+			}
+		}
+		return Project{}, false
+	}
 	real, _ := s.check(dir)
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	for _, p := range s.list {
+		if p.IsSSH() {
+			continue
+		}
 		if same(p.Primary, dir) || (real != "" && same(p.Primary, real)) {
 			return p, true
 		}
@@ -363,7 +518,223 @@ func defaultName(primary, name string) string {
 	if n := strings.TrimSpace(name); n != "" {
 		return n
 	}
+	if sshremote.IsURI(primary) {
+		return sshremote.BaseName(primary)
+	}
 	return filepath.Base(filepath.Clean(primary))
+}
+
+func sshConfigFromInput(in SSHInput) sshremote.Config {
+	return sshremote.Config{
+		Host:        strings.TrimSpace(in.Host),
+		Port:        in.Port,
+		User:        strings.TrimSpace(in.User),
+		AuthKind:    strings.TrimSpace(in.AuthKind),
+		KeyPath:     strings.TrimSpace(in.KeyPath),
+		ConfigAlias: strings.TrimSpace(in.ConfigAlias),
+	}
+}
+
+func (s *Store) normalizeSSH(ctx context.Context, projectID string, cfg sshremote.Config, creds sshremote.Credentials, primary string, folders []string) (string, []string, *SSHConfig, error) {
+	if s.d.Remote == nil {
+		return "", nil, nil, errors.New("SSH remote manager is unavailable")
+	}
+	host, user, port, _ := s.d.Remote.EffectiveConfig(cfg)
+	if host == "" {
+		return "", nil, nil, &FolderError{Dir: "", Reason: "missing SSH host"}
+	}
+	var all []string
+	seen := map[string]bool{}
+	add := func(raw string) error {
+		raw = strings.TrimSpace(raw)
+		if raw == "" {
+			return nil
+		}
+		rp := raw
+		if sshremote.IsURI(raw) {
+			p, err := sshremote.ParseURI(raw)
+			if err != nil {
+				return &FolderError{Dir: raw, Reason: err.Error()}
+			}
+			rp = p.RemotePath
+		}
+		canonPath, remoteHome, err := s.d.Remote.ExpandDirOnConfig(ctx, cfg, creds, projectID, rp)
+		if err != nil {
+			return &FolderError{Dir: rp, Reason: err.Error()}
+		}
+		if sshremote.IsBroadRemotePath(canonPath, remoteHome) {
+			return &FolderError{Dir: canonPath, Reason: "too broad or protected"}
+		}
+		uri, err := sshremote.FormatURI(host, user, port, canonPath)
+		if err != nil {
+			return &FolderError{Dir: canonPath, Reason: err.Error()}
+		}
+		if seen[uri] {
+			return nil
+		}
+		for _, prev := range all {
+			if sshremote.InsideURI(uri, prev) || sshremote.InsideURI(prev, uri) {
+				return &FolderError{Dir: uri, Reason: "nested:" + prev}
+			}
+		}
+		seen[uri] = true
+		all = append(all, uri)
+		return nil
+	}
+	if strings.TrimSpace(primary) == "" {
+		return "", nil, nil, &FolderError{Dir: "", Reason: "missing primary folder"}
+	}
+	if err := add(primary); err != nil {
+		return "", nil, nil, err
+	}
+	for _, f := range folders {
+		if err := add(f); err != nil {
+			return "", nil, nil, err
+		}
+	}
+	authKind := cfg.AuthKind
+	if authKind == "" {
+		authKind = sshremote.AuthConfig
+	}
+	outCfg := &SSHConfig{
+		Host:        host,
+		Port:        port,
+		User:        user,
+		AuthKind:    authKind,
+		KeyPath:     cfg.KeyPath,
+		ConfigAlias: cfg.ConfigAlias,
+	}
+	return all[0], all[1:], outCfg, nil
+}
+
+// CreateSSH creates an SSH remote project, validating remote directories and storing secrets in the OS keyring.
+func (s *Store) CreateSSH(ctx context.Context, name string, sshIn SSHInput, primary string, folders []string, color string) (View, error) {
+	if !ValidColor(color) {
+		color = ""
+	}
+	cfg := sshConfigFromInput(sshIn)
+	creds := sshremote.Credentials{Password: sshIn.Password, Passphrase: sshIn.Passphrase}
+	primURI, restURIs, savedSSH, err := s.normalizeSSH(ctx, "", cfg, creds, primary, folders)
+	if err != nil {
+		return View{}, err
+	}
+	id := newID()
+	if creds.Password != "" || creds.Passphrase != "" {
+		if err := sshremote.SaveCredentials(id, creds); err != nil {
+			return View{}, err
+		}
+	}
+	savedSSH.HasPassword = creds.Password != ""
+	savedSSH.HasPassphrase = creds.Passphrase != ""
+	now := s.d.Now()
+	p := Project{
+		ID: id, Name: defaultName(primURI, name), Kind: KindSSH, SSH: savedSSH,
+		Primary: primURI, Folders: restURIs, Color: color, CreatedAt: now, UpdatedAt: now,
+	}
+	s.mu.Lock()
+	s.list = append(s.list, p)
+	err = s.saveLocked()
+	if err != nil {
+		s.list = s.list[:len(s.list)-1]
+	}
+	s.mu.Unlock()
+	if err != nil {
+		_ = sshremote.DeleteCredentials(id)
+		return View{}, err
+	}
+	if s.d.Remote != nil {
+		s.d.Remote.RegisterProjectAuthority(id, primURI)
+	}
+	s.emit()
+	return s.view(p), nil
+}
+
+// UpdateSSH edits an SSH remote project, updating keyring credentials only when provided or cleared.
+func (s *Store) UpdateSSH(ctx context.Context, id string, name, primary *string, folders []string, foldersSet bool, color *string, sshIn *SSHInput) (View, error) {
+	cur, ok := s.Get(id)
+	if !ok {
+		return View{}, ErrNotFound
+	}
+	next := cur
+	next.Kind = KindSSH
+	if name != nil {
+		next.Name = defaultName(cur.Primary, *name)
+	}
+	if color != nil && ValidColor(*color) {
+		next.Color = *color
+	}
+	cfg := sshremote.Config{}
+	if cur.SSH != nil {
+		cfg = sshremote.Config{
+			Host: cur.SSH.Host, Port: cur.SSH.Port, User: cur.SSH.User,
+			AuthKind: cur.SSH.AuthKind, KeyPath: cur.SSH.KeyPath, ConfigAlias: cur.SSH.ConfigAlias,
+		}
+	}
+	creds, _ := sshremote.LoadCredentials(id)
+	secretsDirty := false
+	if sshIn != nil {
+		cfg = sshConfigFromInput(*sshIn)
+		if sshIn.ClearSecrets {
+			creds = sshremote.Credentials{}
+			secretsDirty = true
+		} else {
+			if sshIn.Password != "" {
+				creds.Password = sshIn.Password
+				secretsDirty = true
+			}
+			if sshIn.Passphrase != "" {
+				creds.Passphrase = sshIn.Passphrase
+				secretsDirty = true
+			}
+		}
+	}
+	prim := cur.Primary
+	if primary != nil {
+		prim = *primary
+	}
+	rest := cur.Folders
+	if foldersSet {
+		rest = folders
+	}
+	if sshIn != nil || primary != nil || foldersSet {
+		primURI, restURIs, savedSSH, err := s.normalizeSSH(ctx, id, cfg, creds, prim, rest)
+		if err != nil {
+			return View{}, err
+		}
+		if secretsDirty {
+			if err := sshremote.SaveCredentials(id, creds); err != nil {
+				return View{}, err
+			}
+		}
+		savedSSH.HasPassword = creds.Password != ""
+		savedSSH.HasPassphrase = creds.Passphrase != ""
+		next.Primary, next.Folders, next.SSH = primURI, restURIs, savedSSH
+	}
+	next.UpdatedAt = s.d.Now()
+	s.mu.Lock()
+	idx := slices.IndexFunc(s.list, func(p Project) bool { return p.ID == id })
+	if idx < 0 {
+		s.mu.Unlock()
+		return View{}, ErrNotFound
+	}
+	s.list[idx] = next
+	err := s.saveLocked()
+	if err != nil {
+		s.list[idx] = cur
+	}
+	s.mu.Unlock()
+	if err != nil {
+		return View{}, err
+	}
+	if s.d.Remote != nil && (sshIn != nil || primary != nil || foldersSet) {
+		s.d.Remote.InvalidateProject(id)
+		s.d.Remote.RegisterProjectAuthority(id, next.Primary)
+	}
+	s.emit()
+	if sshIn != nil || primary != nil || foldersSet {
+		s.changed(id)
+	}
+	return s.view(next), nil
 }
 
 // Create：新建
@@ -470,6 +841,10 @@ func (s *Store) Remove(id string) error {
 	if err != nil {
 		return err
 	}
+	if s.d.Remote != nil {
+		s.d.Remote.InvalidateProject(id)
+	}
+	_ = sshremote.DeleteCredentials(id)
 	s.emit()
 	s.changed(id)
 	return nil

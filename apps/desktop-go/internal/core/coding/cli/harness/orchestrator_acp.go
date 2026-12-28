@@ -176,27 +176,36 @@ func (o *Orchestrator) ensureAcpLive(tab *util.Obj, signal *util.AbortSignal) *u
 			return nil, errors.New(i18n.T("electron.common.cli-not-found-set-nomi-use-mock", builtin.FullName(backend)))
 		}
 		name := acpDisplayName(backend)
+		tabCwd := str(tabSnap, "cwd")
+		isRemote := isSSHDir(tabCwd)
 		var bin string
 		var argv []string
 		var prefix []string
 		{
-			found, leading := resolveSessionBin(backend, launch.official)
-			prefix = leading
-			if found == "" {
-				throw(i18n.T("electron.common.cli-not-found-set-nomi-use-mock", builtin.FullName(backend)))
+			if isRemote {
+				bin = remoteCliBin(backend)
+			} else {
+				found, leading := resolveSessionBin(backend, launch.official)
+				prefix = leading
+				if found == "" {
+					throw(i18n.T("electron.common.cli-not-found-set-nomi-use-mock", builtin.FullName(backend)))
+				}
+				bin = found
 			}
-			bin = found
 			var extra []string
 			if backend == "dsh" {
-				if clisession.RepairDshPatchIfNeeded(backend, o.home) {
+				if !isRemote && clisession.RepairDshPatchIfNeeded(backend, o.home) {
 					o.d.Logger.Info("dsh: repaired empty cordis.patch.yml", nil)
 				}
 				extra = spawnLaunch.args
 			}
-			argv = clisession.BuildAcpArgs(backend, o.extraDirs(tabSnap), extra)
+			acpExtraDirs := o.extraDirs(tabSnap)
+			if isRemote {
+				acpExtraDirs = remotePOSIXDirs(acpExtraDirs)
+			}
+			argv = clisession.BuildAcpArgs(backend, acpExtraDirs, extra)
 		}
-		useNode := IsScript(bin)
-		tabCwd := str(tabSnap, "cwd")
+		useNode := !isRemote && IsScript(bin)
 		o.checkCwd(tabCwd)
 		cmd, args := bin, append(prefix, argv...)
 		if useNode {
@@ -391,7 +400,13 @@ func (o *Orchestrator) ensureAcpLive(tab *util.Obj, signal *util.AbortSignal) *u
 			if acpCap := builtin.Acp(backend); acpCap != nil && acpCap.SessionMeta != nil {
 				sessMeta = acpCap.SessionMeta(str(tabSnap, "permissionMode"))
 			}
-			r, err := driver.Start(clisdk.StartOptions{Cwd: tabCwd, ResumeID: resume, Signal: signal, AdditionalDirectories: o.extraDirs(tabSnap),
+			startCwd := tabCwd
+			startExtra := o.extraDirs(tabSnap)
+			if isSSHDir(startCwd) {
+				startCwd = remotePOSIXPath(startCwd)
+				startExtra = remotePOSIXDirs(startExtra)
+			}
+			r, err := driver.Start(clisdk.StartOptions{Cwd: startCwd, ResumeID: resume, Signal: signal, AdditionalDirectories: startExtra,
 				McpServers: mcpServers, SessionMeta: sessMeta}).Wait()
 			if err == nil {
 				if cli.LocalAuthSupported(backend) {

@@ -13,6 +13,7 @@ import (
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/coding/cli"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/coding/cli/gemini"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/coding/cli/harness"
+	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/foundation/sshremote"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/jsutil"
 )
 
@@ -325,6 +326,9 @@ func RegisterHarness(r *contract.Router, get func() *harness.Orchestrator) {
 	}))
 	// 拖到系统磁盘：发一条 WebKit 能 fetch 的能力地址（DownloadURL 用），不读内容
 	contract.CallTyped(r, gen.ProcHarnessWorkspaceDragUrl, plainFn(func(in gen.HarnessWorkspaceDragUrlInputT) (gen.HarnessWorkspaceDragUrlOutputT, error) {
+		if sshremote.IsURI(in.Cwd) {
+			return contract.Transcode[gen.HarnessWorkspaceDragUrlOutputT](util.NewObj("ok", false, "code", "unsupported", "reason", "SSH remote workspace"))
+		}
 		abs, code, reason := cli.ResolveWorkspacePath(h().KnownDir(in.Cwd), in.Path)
 		if code != "" {
 			return contract.Transcode[gen.HarnessWorkspaceDragUrlOutputT](util.NewObj("ok", false, "code", code, "reason", reason))
@@ -346,6 +350,9 @@ func RegisterHarness(r *contract.Router, get func() *harness.Orchestrator) {
 	}))
 	// 拖到系统磁盘：起一次原生拖拽（真实文件，带内容）。网页拖拽在 WebKit 里做不到。
 	contract.CallTyped(r, gen.ProcHarnessWorkspaceDragOut, plainFn(func(in gen.HarnessWorkspaceDragOutInputT) (gen.HarnessWorkspaceDragOutOutputT, error) {
+		if sshremote.IsURI(in.Cwd) {
+			return contract.Transcode[gen.HarnessWorkspaceDragOutOutputT](util.NewObj("ok", false, "supported", false, "code", "unsupported", "reason", "SSH remote workspace"))
+		}
 		return contract.Transcode[gen.HarnessWorkspaceDragOutOutputT](cli.BeginWorkspaceFileDrag(h().KnownDir(in.Cwd), in.Paths))
 	}))
 	contract.CallTyped(r, gen.ProcHarnessWorkspaceWrite, plainFn(func(in gen.HarnessWorkspaceWriteInputT) (gen.HarnessWorkspaceWriteOutputT, error) {

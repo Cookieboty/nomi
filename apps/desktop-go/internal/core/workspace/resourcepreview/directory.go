@@ -30,13 +30,22 @@ type DirectoryResult struct {
 // previous listing. Browsing does not grant Open/Save access to any returned file.
 func (s *Service) ListDirectory(url, input string) DirectoryResult {
 	fail := func(code string) DirectoryResult { return DirectoryResult{Code: code} }
-	if !strings.HasPrefix(url, Prefix) || !filepath.IsAbs(input) || strings.ContainsRune(input, 0) {
+	if !strings.HasPrefix(url, Prefix) || strings.ContainsRune(input, 0) {
 		return fail("invalid")
 	}
 	token := strings.TrimPrefix(url, Prefix)
 	s.mu.Lock()
 	cap, ok := s.items[token]
 	s.mu.Unlock()
+	if strings.HasPrefix(cap.path, "ssh://") {
+		if !ok || s.expired(cap) {
+			return fail("expired")
+		}
+		return s.listRemoteDirectory(cap, input)
+	}
+	if !filepath.IsAbs(input) {
+		return fail("invalid")
+	}
 	if !ok || s.expired(cap) || (cap.scoped && s.access(cap.path, "read").Kind == "") {
 		return fail("expired")
 	}

@@ -23,6 +23,7 @@ import (
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/companion/charcontract"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/foundation/utils"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/i18n"
+	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/foundation/sshremote"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/workspace/resourcepreview"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/jsutil"
 )
@@ -93,6 +94,8 @@ type Deps struct {
 	// ProjectFor：dir 所在项目的 id（嵌套时取最具体的）；不在任何项目里返回 ""。
 	// 从本机历史打开的会话按工作目录归进项目
 	ProjectFor func(dir string) string
+	// Remote：SSH 远程项目执行器（文件树 / Git / 远程 CLI 子进程）
+	Remote *sshremote.Manager
 	// ComputerMcp：agent 可用的桌面操作 MCP（computer_mcp.go）；nil 或返回 nil = 不注入。
 	// label 是 agent 名（确认卡片上显示），readOnly = 计划模式（只给读界面的工具）
 	ComputerMcp func(tabID, label string, readOnly bool) *McpLaunch
@@ -166,6 +169,9 @@ func isGeneratedTabTitle(title, backend string) bool {
 
 // realDir = realDir：Windows 用 native realpath（展开 8.3 短名）；读不到时 path.resolve。
 func realDir(p string) string {
+	if isSSHDir(p) {
+		return sshremote.CleanURI(p)
+	}
 	if r, err := jsRealpath(p); err == nil {
 		return r
 	}
@@ -492,6 +498,9 @@ func (o *Orchestrator) RecentCwds() []string {
 }
 
 func winKey(p string) string {
+	if isSSHDir(p) {
+		return sshremote.CleanURI(p)
+	}
 	r := realDir(p)
 	if runtime.GOOS == "windows" {
 		return strings.ToLower(r)
@@ -551,6 +560,9 @@ func throw(msg string) { panic(util.JSError{Message: msg}) }
 // SuggestCommitMessage = suggestCommitMessage(cwd, paths)。
 func (o *Orchestrator) SuggestCommitMessage(cwd, paths any) *util.Obj {
 	dir := o.KnownDir(cwd)
+	if isSSHDir(dir) {
+		return util.NewObj("ok", false, "code", "unsupported")
+	}
 	if o.d.Complete == nil {
 		return util.NewObj("ok", false, "code", "error")
 	}
@@ -627,6 +639,9 @@ func num(o *util.Obj, k string) float64 { f, _ := o.Get(k).(float64); return f }
 // ListWorktrees = listWorktrees(cwd)。
 func (o *Orchestrator) ListWorktrees(cwd any) *util.Obj {
 	dir := o.KnownDir(cwd)
+	if isSSHDir(dir) {
+		return nil
+	}
 	r := cli.GitWorktrees(dir)
 	var wts []*util.Obj
 	if r != nil {
@@ -1575,32 +1590,64 @@ func (o *Orchestrator) SlashExpandIn(backend, cwd, id, args any) *util.Obj {
 	return cli.ExpandSlash(asSlashBackend(backend), o.KnownDir(cwd), jsStr(id), clisdk.Slice0(jsStr(args), 4000), nodeHomedir())
 }
 func (o *Orchestrator) WorkspaceReadIn(cwd, p any) *util.Obj {
-	return cli.ReadWorkspaceFile(o.KnownDir(cwd), jsStr(p))
+	d := o.KnownDir(cwd)
+	if isSSHDir(d) {
+		return o.remoteWorkspaceRead(d, jsStr(p))
+	}
+	return cli.ReadWorkspaceFile(d, jsStr(p))
 }
 func (o *Orchestrator) WorkspaceWriteIn(cwd, p, content any) *util.Obj {
-	return cli.WriteWorkspaceFile(o.KnownDir(cwd), jsStr(p), jsStr(content))
+	d := o.KnownDir(cwd)
+	if isSSHDir(d) {
+		return o.remoteWorkspaceWrite(d, jsStr(p), jsStr(content))
+	}
+	return cli.WriteWorkspaceFile(d, jsStr(p), jsStr(content))
 }
 func (o *Orchestrator) WorkspaceDeleteIn(cwd, p any) *util.Obj {
-	return cli.DeleteWorkspaceFile(o.KnownDir(cwd), jsStr(p))
+	d := o.KnownDir(cwd)
+	if isSSHDir(d) {
+		return o.remoteWorkspaceRemove(d, jsStr(p))
+	}
+	return cli.DeleteWorkspaceFile(d, jsStr(p))
 }
 
 // WorkspaceRevealIn：在文件管理器里定位工作区内的路径（空路径 = 工作区目录自己）。
 func (o *Orchestrator) WorkspaceRevealIn(cwd, p any) *util.Obj {
-	return cli.RevealWorkspacePath(o.KnownDir(cwd), jsStr(p))
+	d := o.KnownDir(cwd)
+	if isSSHDir(d) {
+		return util.NewObj("ok", false, "code", "unsupported", "reason", "SSH remote folder cannot be opened in local file manager")
+	}
+	return cli.RevealWorkspacePath(d, jsStr(p))
 }
 
 // WorkspaceClipboardFilesIn：把工作区内的文件放进系统剪贴板（cut 为剪切）。
 func (o *Orchestrator) WorkspaceClipboardFilesIn(cwd any, paths []string, cut bool) *util.Obj {
-	return cli.ClipboardWorkspaceFiles(o.KnownDir(cwd), paths, cut)
+	d := o.KnownDir(cwd)
+	if isSSHDir(d) {
+		return util.NewObj("ok", false, "supported", false, "code", "unsupported", "reason", "SSH remote files cannot be copied to OS clipboard")
+	}
+	return cli.ClipboardWorkspaceFiles(d, paths, cut)
 }
 
 // WorkspaceTrashIn：把工作区内的文件移到系统废纸篓（文件列表右键菜单的「删除文件」）。
 func (o *Orchestrator) WorkspaceTrashIn(cwd, p any) *util.Obj {
-	return cli.TrashWorkspacePath(o.KnownDir(cwd), jsStr(p))
+	d := o.KnownDir(cwd)
+	if isSSHDir(d) {
+		return o.remoteWorkspaceRemove(d, jsStr(p))
+	}
+	return cli.TrashWorkspacePath(d, jsStr(p))
 }
 func (o *Orchestrator) WorkspaceGitCheckoutIn(cwd, p any) *util.Obj {
-	return cli.GitCheckoutWorkspaceFile(o.KnownDir(cwd), jsStr(p))
+	d := o.KnownDir(cwd)
+	if isSSHDir(d) {
+		return o.remoteGitDiscard(d, []string{jsStr(p)})
+	}
+	return cli.GitCheckoutWorkspaceFile(d, jsStr(p))
 }
 func (o *Orchestrator) WorkspaceListIn(cwd any) *util.Obj {
-	return cli.ListWorkspaceTree(o.KnownDir(cwd))
+	d := o.KnownDir(cwd)
+	if isSSHDir(d) {
+		return o.remoteWorkspaceList(d)
+	}
+	return cli.ListWorkspaceTree(d)
 }

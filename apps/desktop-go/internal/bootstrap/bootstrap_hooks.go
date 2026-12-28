@@ -7,6 +7,7 @@ import (
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/intelligence/filewatch"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/intelligence/hooks"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/projects"
+	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/foundation/sshremote"
 )
 
 // wireFileWatch starts the on-demand filesystem watcher on active project roots (never $HOME).
@@ -17,7 +18,7 @@ func (a *bootstrapApp) wireFileWatch(projs *projects.Store) {
 		seen := map[string]struct{}{}
 		for _, v := range projs.List() {
 			for _, r := range projs.Roots(v.ID).All() {
-				if r == "" {
+				if r == "" || sshremote.IsURI(r) {
 					continue
 				}
 				if _, ok := seen[r]; ok {

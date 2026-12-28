@@ -34,6 +34,7 @@ import {
   type ExternalAgentDriver,
 } from '../../services/extAgents';
 import type { GatewayState } from '../../services/gatewayClient';
+import { isRemoteProject, useProject } from '../../services/projects';
 import type { ConversationBackend } from '../../types/chat';
 import { isExtAgentBackend } from '../../types/chat';
 import { endpointDisplayName, endpointKeyOf } from '../../utils/endpointBadge';
@@ -61,6 +62,8 @@ export interface NewChatMenuProps {
   /** 新会话的项目（没选 = 不指定）；不传时不显示项目选择（如侧栏「最近」：新会话不在任何项目里） */
   project?: { chosen: string | undefined; set: (projectId: string) => void };
   importProjectId?: string;
+  /** 目标项目是否为 SSH 远程项目：远程项目不在本机判定 CLI 是否已安装 */
+  remoteProject?: boolean;
   onImported?: () => void;
   /** 导入会话（ZIP）：统一交给调用方处理（CLI 归档要建同端点标签）；不传则走内置的 Nomi 导入 */
   onImportArchive?: (projectId?: string | null) => void | Promise<void>;
@@ -85,6 +88,7 @@ export const NewChatMenu: React.FC<NewChatMenuProps> = ({
   lastBackend,
   project,
   importProjectId,
+  remoteProject,
   onImported,
   onPick,
   presets,
@@ -101,7 +105,10 @@ export const NewChatMenu: React.FC<NewChatMenuProps> = ({
   const ref = useRef<HTMLDivElement>(null);
   const [customizing, setCustomizing] = useState(false);
 
-  const missing = (b: ConversationBackend) => isBackendMissing(b, bins, strictBins);
+  const targetProject = useProject(importProjectId ?? project?.chosen);
+  const isRemote = remoteProject ?? isRemoteProject(targetProject);
+  const missing = (b: ConversationBackend) =>
+    isRemote ? false : isBackendMissing(b, bins, strictBins);
   const customAgents = useSyncExternalStore(subscribeCustomAgents, getCustomAgents).filter(
     (a) => a.enabled,
   );
@@ -121,13 +128,13 @@ export const NewChatMenu: React.FC<NewChatMenuProps> = ({
     }
     return resolveNewChatBackends({
       backends,
-      bins,
-      strictBins,
+      bins: isRemote ? {} : bins,
+      strictBins: isRemote ? false : strictBins,
       hideUninstalled: customization.hideUninstalled,
       customBackends: customization.customBackends,
       sidebarAgentOrder: customization.sidebarAgentOrder,
     });
-  }, [backends, bins, strictBins, customization]);
+  }, [backends, bins, strictBins, isRemote, customization]);
 
   useEffect(() => {
     if (!customizing) {

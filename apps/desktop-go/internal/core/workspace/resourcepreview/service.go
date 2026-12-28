@@ -18,6 +18,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/foundation/sshremote"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/workspace/desktop"
 )
 
@@ -54,6 +55,7 @@ type Service struct {
 	// ProjectRoots：path 所在项目此刻可用的文件夹（realpath，已经过项目文件夹的校验）。
 	// 项目的文件夹都是用户加过的工作区：链接跳到同项目的附加文件夹或别的项目文件夹时不再要求逐个文件授权，并且可以编辑
 	ProjectRoots func(path string) []string
+	Remote       *sshremote.Manager
 	Permissions  *desktop.PermissionBroker
 	OpenExternal func(string) error
 	OpenFile     func(string) error
@@ -199,6 +201,10 @@ func (s *Service) Open(cwd, input, home string, allowOutside bool, source ...boo
 	p := input
 	if strings.ContainsRune(p, 0) || strings.TrimSpace(p) == "" {
 		return fail("invalid")
+	}
+	if sshremote.IsURI(cwd) || sshremote.IsURI(p) {
+		isSource := len(source) > 0 && source[0]
+		return s.openRemote(cwd, p, isSource)
 	}
 	p = normalizeWindowsDrivePath(p)
 	isHome := strings.HasPrefix(p, "~/") || strings.HasPrefix(p, `~\`)
@@ -537,6 +543,10 @@ func (s *Service) Middleware(next http.Handler) http.Handler {
 			return
 		}
 		if v.info == nil {
+			if sshremote.IsURI(v.path) {
+				s.serveRemoteSSH(w, v.path)
+				return
+			}
 			serveRemote(w, r, v.path)
 			return
 		}

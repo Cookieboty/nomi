@@ -81,6 +81,9 @@ func IsolateGhEnv(env *util.Obj, emptyConfigDir string) *util.Obj {
 // cwdErr：工作目录不符合策略（Deps.CwdCheck：与 Nomi 对话工作区同一套，不能过宽、不能在受保护文件夹里）
 // 时给用户看的错误。选目录、新建标签、每次起 CLI 前都查。
 func (o *Orchestrator) cwdErr(dir string) error {
+	if isSSHDir(dir) {
+		return nil
+	}
 	if o.d.CwdCheck == nil || dir == "" {
 		return nil
 	}

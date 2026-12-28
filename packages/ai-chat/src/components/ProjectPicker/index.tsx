@@ -6,6 +6,7 @@
 import { Icon, t, useLocale, usePresence } from '@nomi-ai/ui';
 import {
   IconCheck as Check,
+  IconCloud as Cloud,
   IconFolder as Folder,
   IconFolderX as FolderX,
   IconSearch as Search,
@@ -14,7 +15,7 @@ import {
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 
-import { projectRoots, projectTitle, useProjects } from '../../services/projects';
+import { isRemoteProject, projectRoots, projectTitle, useProjects } from '../../services/projects';
 import { isImeComposing } from '../../utils/keyboard';
 import { projectColorVar } from '../../utils/projectColors';
 import { ProjectDialog } from '../ProjectDialog';
@@ -129,7 +130,7 @@ export const ProjectPicker: React.FC<{
           }
           aria-hidden
         >
-          <Icon icon={Folder} size={14} />
+          <Icon icon={isRemoteProject(current) ? Cloud : Folder} size={14} />
         </span>
         <span
           className={styles.path}
@@ -188,7 +189,7 @@ export const ProjectPicker: React.FC<{
                   }
                   aria-hidden
                 >
-                  <Icon icon={Folder} size={14} />
+                  <Icon icon={isRemoteProject(p) ? Cloud : Folder} size={14} />
                 </span>
                 <span className={styles.itemPath}>{p.name}</span>
                 {p.folders.length > 0 && <span className={styles.count}>+{p.folders.length}</span>}

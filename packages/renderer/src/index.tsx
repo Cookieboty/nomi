@@ -1,4 +1,10 @@
-import { LocaleRoot, initLocale, initTheme, installTitleTooltips } from '@nomi-ai/ui';
+import {
+  LocaleRoot,
+  initLocale,
+  initTheme,
+  installContextMenuGuard,
+  installTitleTooltips,
+} from '@nomi-ai/ui';
 import React from 'react';
 import ReactDOM from 'react-dom/client';
 
@@ -15,8 +21,9 @@ import { installHostBackends, isGoHost } from './services/api';
 installHostBackends();
 initTheme();
 initLocale();
-// 原生 title 悬停提示统一换成自绘提示
+// 原生 title 悬停提示统一换成自绘提示；禁止空白区域原生右键菜单（避免误触刷新）
 installTitleTooltips();
+installContextMenuGuard();
 // 桌面角色被关闭时不朗读
 initMascotPresence();
 

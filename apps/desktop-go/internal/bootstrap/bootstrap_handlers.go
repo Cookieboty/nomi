@@ -38,6 +38,7 @@ import (
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/provider/providerlink"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/provider/usage"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/shellhandlers"
+	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/foundation/sshremote"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/workspace/desktop"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/workspace/resourcepreview"
 	gwnet "github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/gateway/net"
@@ -138,7 +139,10 @@ func (a *bootstrapApp) initHandlers() {
 	gatewayRequests := wireGatewayRequests(a.userData, a.shellP)
 	gatewayRequestsRef.Store(gatewayRequests)
 	a.addCleanup("gateway-requests", gatewayRequests.Dispose)
-	projs := wireProjects(a.router, a.userData, a.desktopSvc.Broker)
+	sshMgr := sshremote.NewManager(a.userData)
+	sshremote.SetDefault(sshMgr)
+	a.addCleanup("sshremote", sshMgr.CloseAll)
+	projs := wireProjects(a.router, a.userData, a.desktopSvc.Broker, sshMgr)
 	botrt.RegisterProjectTools(a.toolRegistry, projs)
 	if a.bundle != nil && a.bundle.Studio != nil {
 		a.bundle.Studio.SetProjectRootResolver(func(projectID string) string {
@@ -155,6 +159,7 @@ func (a *bootstrapApp) initHandlers() {
 	}
 	a.wireFileWatch(projs)
 	a.previewResources = resourcepreview.New(a.userData)
+	a.previewResources.Remote = sshMgr
 	a.previewResources.Permissions = a.desktopSvc.Broker
 	a.previewResources.ProjectRoots = projectRootsOf(projs)
 	a.previewResources.OpenExternal = a.ports.OpenExternal
@@ -379,7 +384,8 @@ func (a *bootstrapApp) initHandlers() {
 			}
 			return harnessOrch.AllTabPids()
 		},
-		Emit: func(event string, data any) { a.router.EmitTo(event, data, "chat") },
+		Emit:           func(event string, data any) { a.router.EmitTo(event, data, "chat") },
+		StartRemotePTY: sideterminal.RemotePTYStarter(sshMgr),
 	})
 	a.addCleanup("side-terminal", sideTermMgr.CloseAll)
 	sideterminal.Register(a.router, sideTermMgr)

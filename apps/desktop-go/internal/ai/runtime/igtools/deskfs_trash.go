@@ -28,6 +28,9 @@ func writeExcl(p, text string) error {
 
 func (k *deskKit) trash(ctx context.Context, i *u.Obj, ec tools.ExecContext) (any, string, error) {
 	ws := k.workspace(ctx, ec)
+	if isSSHWorkspace(ws) {
+		return k.remoteTrash(ctx, i, ws)
+	}
 	g, err := k.guard(ctx, i.Get("path"), "write", false, ws)
 	if err != nil {
 		return nil, "", err

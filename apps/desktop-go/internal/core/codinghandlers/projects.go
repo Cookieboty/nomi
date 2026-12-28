@@ -11,6 +11,7 @@ import (
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/contract/gen"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/i18n"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/projects"
+	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/foundation/sshremote"
 )
 
 // projectErr：存储层的错误 → 契约错误码
@@ -53,10 +54,100 @@ func optColor(c string) *string {
 	return &c
 }
 
+func optStr(s string) *string {
+	if s == "" {
+		return nil
+	}
+	return &s
+}
+
+func optInt64(n int) *int64 {
+	if n <= 0 {
+		return nil
+	}
+	v := int64(n)
+	return &v
+}
+
+func optBool(b bool) *bool {
+	if !b {
+		return nil
+	}
+	return &b
+}
+
+func derefStrPtr(p *string) string {
+	if p == nil {
+		return ""
+	}
+	return *p
+}
+
+func derefInt64Ptr(p *int64) int {
+	if p == nil {
+		return 0
+	}
+	return int(*p)
+}
+
+func derefBoolPtr(p *bool) bool {
+	return p != nil && *p
+}
+
+func toSSHConfigItem(c *projects.SSHConfig) *gen.ProjectListOutputItemSsh {
+	if c == nil {
+		return nil
+	}
+	return &gen.ProjectListOutputItemSsh{
+		Host:          c.Host,
+		Port:          optInt64(c.Port),
+		User:          optStr(c.User),
+		AuthKind:      optStr(c.AuthKind),
+		KeyPath:       optStr(c.KeyPath),
+		ConfigAlias:   optStr(c.ConfigAlias),
+		HasPassword:   optBool(c.HasPassword),
+		HasPassphrase: optBool(c.HasPassphrase),
+	}
+}
+
+func toSSHConfigCreate(c *projects.SSHConfig) *gen.ProjectCreateOutputSsh {
+	if c == nil {
+		return nil
+	}
+	return &gen.ProjectCreateOutputSsh{
+		Host:          c.Host,
+		Port:          optInt64(c.Port),
+		User:          optStr(c.User),
+		AuthKind:      optStr(c.AuthKind),
+		KeyPath:       optStr(c.KeyPath),
+		ConfigAlias:   optStr(c.ConfigAlias),
+		HasPassword:   optBool(c.HasPassword),
+		HasPassphrase: optBool(c.HasPassphrase),
+	}
+}
+
+func toSSHConfigUpdate(c *projects.SSHConfig) *gen.ProjectUpdateOutputSsh {
+	if c == nil {
+		return nil
+	}
+	return &gen.ProjectUpdateOutputSsh{
+		Host:          c.Host,
+		Port:          optInt64(c.Port),
+		User:          optStr(c.User),
+		AuthKind:      optStr(c.AuthKind),
+		KeyPath:       optStr(c.KeyPath),
+		ConfigAlias:   optStr(c.ConfigAlias),
+		HasPassword:   optBool(c.HasPassword),
+		HasPassphrase: optBool(c.HasPassphrase),
+	}
+}
+
 func toProjectListItem(v projects.View) gen.ProjectListOutputItem {
 	return gen.ProjectListOutputItem{
 		Id:        v.ID,
 		Name:      v.Name,
+		Kind:      optStr(v.Kind),
+		Ssh:       toSSHConfigItem(v.SSH),
 		Primary:   v.Primary,
 		Folders:   projectFoldersOrEmpty(v.Folders),
 		Missing:   v.Missing,
@@ -70,6 +161,8 @@ func toProjectCreateOutput(v projects.View) gen.ProjectCreateOutput {
 	return gen.ProjectCreateOutput{
 		Id:        v.ID,
 		Name:      v.Name,
+		Kind:      optStr(v.Kind),
+		Ssh:       toSSHConfigCreate(v.SSH),
 		Primary:   v.Primary,
 		Folders:   projectFoldersOrEmpty(v.Folders),
 		Missing:   v.Missing,
@@ -83,6 +176,8 @@ func toProjectUpdateOutput(v projects.View) gen.ProjectUpdateOutput {
 	return gen.ProjectUpdateOutput{
 		Id:        v.ID,
 		Name:      v.Name,
+		Kind:      optStr(v.Kind),
+		Ssh:       toSSHConfigUpdate(v.SSH),
 		Primary:   v.Primary,
 		Folders:   projectFoldersOrEmpty(v.Folders),
 		Missing:   v.Missing,
@@ -105,14 +200,28 @@ func RegisterProjects(r *contract.Router, s *projects.Store) {
 		}
 		return out, nil
 	})
-	contract.CallTyped(r, gen.ProcProjectCreate, func(_ context.Context, _ contract.Caller, in gen.ProjectCreateInput) (gen.ProjectCreateOutput, error) {
-		name := ""
-		if in.Name != nil {
-			name = *in.Name
-		}
-		color := ""
-		if in.Color != nil {
-			color = *in.Color
+	contract.CallTyped(r, gen.ProcProjectCreate, func(ctx context.Context, _ contract.Caller, in gen.ProjectCreateInput) (gen.ProjectCreateOutput, error) {
+		name := derefStrPtr(in.Name)
+		color := derefStrPtr(in.Color)
+		if derefStrPtr(in.Kind) == projects.KindSSH {
+			if in.Ssh == nil {
+				return gen.ProjectCreateOutput{}, &contract.Error{Code: "BAD_INPUT", Message: "missing SSH configuration"}
+			}
+			v, err := s.CreateSSH(ctx, name, projects.SSHInput{
+				Host:         in.Ssh.Host,
+				Port:         derefInt64Ptr(in.Ssh.Port),
+				User:         derefStrPtr(in.Ssh.User),
+				AuthKind:     derefStrPtr(in.Ssh.AuthKind),
+				KeyPath:      derefStrPtr(in.Ssh.KeyPath),
+				ConfigAlias:  derefStrPtr(in.Ssh.ConfigAlias),
+				Password:     derefStrPtr(in.Ssh.Password),
+				Passphrase:   derefStrPtr(in.Ssh.Passphrase),
+				ClearSecrets: derefBoolPtr(in.Ssh.ClearSecrets),
+			}, in.Primary, in.Folders, color)
+			if err != nil {
+				return gen.ProjectCreateOutput{}, projectErr(err)
+			}
+			return toProjectCreateOutput(v), nil
 		}
 		v, err := s.CreateWithColor(name, in.Primary, in.Folders, color)
 		if err != nil {
@@ -120,7 +229,30 @@ func RegisterProjects(r *contract.Router, s *projects.Store) {
 		}
 		return toProjectCreateOutput(v), nil
 	})
-	contract.CallTyped(r, gen.ProcProjectUpdate, func(_ context.Context, _ contract.Caller, in gen.ProjectUpdateInput) (gen.ProjectUpdateOutput, error) {
+	contract.CallTyped(r, gen.ProcProjectUpdate, func(ctx context.Context, _ contract.Caller, in gen.ProjectUpdateInput) (gen.ProjectUpdateOutput, error) {
+		cur, exists := s.Get(in.Id)
+		isSSH := derefStrPtr(in.Kind) == projects.KindSSH || (exists && cur.IsSSH()) || in.Ssh != nil
+		if isSSH {
+			var sshIn *projects.SSHInput
+			if in.Ssh != nil {
+				sshIn = &projects.SSHInput{
+					Host:         in.Ssh.Host,
+					Port:         derefInt64Ptr(in.Ssh.Port),
+					User:         derefStrPtr(in.Ssh.User),
+					AuthKind:     derefStrPtr(in.Ssh.AuthKind),
+					KeyPath:      derefStrPtr(in.Ssh.KeyPath),
+					ConfigAlias:  derefStrPtr(in.Ssh.ConfigAlias),
+					Password:     derefStrPtr(in.Ssh.Password),
+					Passphrase:   derefStrPtr(in.Ssh.Passphrase),
+					ClearSecrets: derefBoolPtr(in.Ssh.ClearSecrets),
+				}
+			}
+			v, err := s.UpdateSSH(ctx, in.Id, in.Name, in.Primary, in.Folders, in.Folders != nil, in.Color, sshIn)
+			if err != nil {
+				return gen.ProjectUpdateOutput{}, projectErr(err)
+			}
+			return toProjectUpdateOutput(v), nil
+		}
 		v, err := s.UpdateWithColor(in.Id, in.Name, in.Primary, in.Folders, in.Folders != nil, in.Color)
 		if err != nil {
 			return gen.ProjectUpdateOutput{}, projectErr(err)
@@ -257,5 +389,83 @@ func RegisterProjects(r *contract.Router, s *projects.Store) {
 			return gen.ProjectSkillDeleteOutputT{}, projectErr(err)
 		}
 		return gen.ProjectSkillDeleteOutputT{Ok: true}, nil
+	})
+	contract.CallTyped(r, gen.ProcProjectSshConfigHosts, func(context.Context, contract.Caller, gen.ProjectSshConfigHostsInputT) (gen.ProjectSshConfigHostsOutputT, error) {
+		rm := s.Remote()
+		if rm == nil {
+			return []gen.ProjectSshConfigHostsOutputItem{}, nil
+		}
+		hosts := rm.ListConfigHosts()
+		out := make([]gen.ProjectSshConfigHostsOutputItem, 0, len(hosts))
+		for _, h := range hosts {
+			out = append(out, gen.ProjectSshConfigHostsOutputItem{
+				Alias:        h.Alias,
+				HostName:     h.HostName,
+				User:         optStr(h.User),
+				Port:         optInt64(h.Port),
+				IdentityFile: optStr(h.IdentityFile),
+			})
+		}
+		return out, nil
+	})
+	contract.CallTyped(r, gen.ProcProjectSshTest, func(ctx context.Context, _ contract.Caller, in gen.ProjectSshTestInputT) (gen.ProjectSshTestOutputT, error) {
+		rm := s.Remote()
+		if rm == nil {
+			return gen.ProjectSshTestOutputT{Ok: false, Error: optStr("SSH remote manager unavailable")}, nil
+		}
+		cfg := sshremote.Config{
+			Host:        in.Ssh.Host,
+			Port:        derefInt64Ptr(in.Ssh.Port),
+			User:        derefStrPtr(in.Ssh.User),
+			AuthKind:    derefStrPtr(in.Ssh.AuthKind),
+			KeyPath:     derefStrPtr(in.Ssh.KeyPath),
+			ConfigAlias: derefStrPtr(in.Ssh.ConfigAlias),
+		}
+		creds := sshremote.Credentials{
+			Password:   derefStrPtr(in.Ssh.Password),
+			Passphrase: derefStrPtr(in.Ssh.Passphrase),
+		}
+		res := rm.TestConnection(ctx, cfg, creds, derefStrPtr(in.ProjectId))
+		return gen.ProjectSshTestOutputT{
+			Ok:       res.OK,
+			Platform: optStr(res.Platform),
+			HomeDir:  optStr(res.HomeDir),
+			Error:    optStr(res.Error),
+		}, nil
+	})
+	contract.CallTyped(r, gen.ProcProjectSshListDir, func(ctx context.Context, _ contract.Caller, in gen.ProjectSshListDirInputT) (gen.ProjectSshListDirOutputT, error) {
+		rm := s.Remote()
+		if rm == nil {
+			return gen.ProjectSshListDirOutputT{Ok: false, Path: "", Entries: []gen.ProjectSshListDirOutputEntriesItem{}, Error: optStr("SSH remote manager unavailable")}, nil
+		}
+		cfg := sshremote.Config{
+			Host:        in.Ssh.Host,
+			Port:        derefInt64Ptr(in.Ssh.Port),
+			User:        derefStrPtr(in.Ssh.User),
+			AuthKind:    derefStrPtr(in.Ssh.AuthKind),
+			KeyPath:     derefStrPtr(in.Ssh.KeyPath),
+			ConfigAlias: derefStrPtr(in.Ssh.ConfigAlias),
+		}
+		creds := sshremote.Credentials{
+			Password:   derefStrPtr(in.Ssh.Password),
+			Passphrase: derefStrPtr(in.Ssh.Passphrase),
+		}
+		res := rm.ListDirWithConfig(ctx, cfg, creds, derefStrPtr(in.ProjectId), derefStrPtr(in.Path))
+		entries := make([]gen.ProjectSshListDirOutputEntriesItem, 0, len(res.Entries))
+		for _, e := range res.Entries {
+			entries = append(entries, gen.ProjectSshListDirOutputEntriesItem{
+				Name:    e.Name,
+				Path:    e.Path,
+				IsDir:   e.IsDir,
+				Symlink: optBool(e.Symlink),
+			})
+		}
+		return gen.ProjectSshListDirOutputT{
+			Ok:      res.OK,
+			Path:    res.Path,
+			Parent:  optStr(res.Parent),
+			Entries: entries,
+			Error:   optStr(res.Error),
+		}, nil
 	})
 }

@@ -21676,6 +21676,36 @@ type PluginsSetSettingsOutput struct {
 
 type PluginsUninstallInput = BlackboardsDeleteInput
 
+// ProjectCreateInputKind 枚举：local | ssh
+type ProjectCreateInputKind = string
+
+const (
+	ProjectCreateInputKindLocal ProjectCreateInputKind = "local"
+	ProjectCreateInputKindSsh   ProjectCreateInputKind = "ssh"
+)
+
+// ProjectCreateInputSshAuthKind 枚举：config | agent | key | password
+type ProjectCreateInputSshAuthKind = string
+
+const (
+	ProjectCreateInputSshAuthKindConfig   ProjectCreateInputSshAuthKind = "config"
+	ProjectCreateInputSshAuthKindAgent    ProjectCreateInputSshAuthKind = "agent"
+	ProjectCreateInputSshAuthKindKey      ProjectCreateInputSshAuthKind = "key"
+	ProjectCreateInputSshAuthKindPassword ProjectCreateInputSshAuthKind = "password"
+)
+
+type ProjectCreateInputSsh struct {
+	Host         string                         `json:"host"`
+	Port         *int64                         `json:"port,omitempty"`
+	User         *string                        `json:"user,omitempty"`
+	AuthKind     *ProjectCreateInputSshAuthKind `json:"authKind,omitempty"`
+	KeyPath      *string                        `json:"keyPath,omitempty"`
+	ConfigAlias  *string                        `json:"configAlias,omitempty"`
+	Password     *string                        `json:"password,omitempty"`
+	Passphrase   *string                        `json:"passphrase,omitempty"`
+	ClearSecrets *bool                          `json:"clearSecrets,omitempty"`
+}
+
 // ProjectCreateInputColor 枚举：blue | purple | green | amber | rose | teal | orange | slate
 type ProjectCreateInputColor = string
 
@@ -21692,9 +21722,51 @@ const (
 
 type ProjectCreateInput struct {
 	Name    *string                  `json:"name,omitempty"`
+	Kind    *ProjectCreateInputKind  `json:"kind,omitempty"`
+	Ssh     *ProjectCreateInputSsh   `json:"ssh,omitempty"`
 	Primary string                   `json:"primary"`
 	Folders []string                 `json:"folders,omitempty"`
 	Color   *ProjectCreateInputColor `json:"color,omitempty"`
+}
+
+// ProjectCreateOutputKind 枚举：local | ssh
+type ProjectCreateOutputKind = string
+
+const (
+	ProjectCreateOutputKindLocal ProjectCreateOutputKind = "local"
+	ProjectCreateOutputKindSsh   ProjectCreateOutputKind = "ssh"
+)
+
+// ProjectCreateOutputSshAuthKind 枚举：config | agent | key | password
+type ProjectCreateOutputSshAuthKind = string
+
+const (
+	ProjectCreateOutputSshAuthKindConfig   ProjectCreateOutputSshAuthKind = "config"
+	ProjectCreateOutputSshAuthKindAgent    ProjectCreateOutputSshAuthKind = "agent"
+	ProjectCreateOutputSshAuthKindKey      ProjectCreateOutputSshAuthKind = "key"
+	ProjectCreateOutputSshAuthKindPassword ProjectCreateOutputSshAuthKind = "password"
+)
+
+type ProjectCreateOutputSsh struct {
+	Host          string                          `json:"host"`
+	Port          *int64                          `json:"port,omitempty"`
+	User          *string                         `json:"user,omitempty"`
+	AuthKind      *ProjectCreateOutputSshAuthKind `json:"authKind,omitempty"`
+	KeyPath       *string                         `json:"keyPath,omitempty"`
+	ConfigAlias   *string                         `json:"configAlias,omitempty"`
+	HasPassword   *bool                           `json:"hasPassword,omitempty"`
+	HasPassphrase *bool                           `json:"hasPassphrase,omitempty"`
+	Extra         map[string]json.RawMessage      `json:"-"`
+}
+
+func (x *ProjectCreateOutputSsh) UnmarshalJSON(data []byte) error {
+	type plain ProjectCreateOutputSsh
+	return unmarshalLooseJSON(data, (*plain)(x), &x.Extra, "host", "port", "user", "authKind", "keyPath", "configAlias", "hasPassword", "hasPassphrase")
+}
+
+func (x ProjectCreateOutputSsh) MarshalJSON() ([]byte, error) {
+	type plain ProjectCreateOutputSsh
+	return marshalLooseJSON(plain(x), x.Extra)
 }
 
 // ProjectCreateOutputColor 枚举：blue | purple | green | amber | rose | teal | orange | slate
@@ -21714,6 +21786,8 @@ const (
 type ProjectCreateOutput struct {
 	Id        string                     `json:"id"`
 	Name      string                     `json:"name"`
+	Kind      *ProjectCreateOutputKind   `json:"kind,omitempty"`
+	Ssh       *ProjectCreateOutputSsh    `json:"ssh,omitempty"`
 	Primary   string                     `json:"primary"`
 	Folders   []string                   `json:"folders"`
 	Missing   []string                   `json:"missing,omitempty"`
@@ -21725,11 +21799,51 @@ type ProjectCreateOutput struct {
 
 func (x *ProjectCreateOutput) UnmarshalJSON(data []byte) error {
 	type plain ProjectCreateOutput
-	return unmarshalLooseJSON(data, (*plain)(x), &x.Extra, "id", "name", "primary", "folders", "missing", "color", "createdAt", "updatedAt")
+	return unmarshalLooseJSON(data, (*plain)(x), &x.Extra, "id", "name", "kind", "ssh", "primary", "folders", "missing", "color", "createdAt", "updatedAt")
 }
 
 func (x ProjectCreateOutput) MarshalJSON() ([]byte, error) {
 	type plain ProjectCreateOutput
+	return marshalLooseJSON(plain(x), x.Extra)
+}
+
+// ProjectListOutputItemKind 枚举：local | ssh
+type ProjectListOutputItemKind = string
+
+const (
+	ProjectListOutputItemKindLocal ProjectListOutputItemKind = "local"
+	ProjectListOutputItemKindSsh   ProjectListOutputItemKind = "ssh"
+)
+
+// ProjectListOutputItemSshAuthKind 枚举：config | agent | key | password
+type ProjectListOutputItemSshAuthKind = string
+
+const (
+	ProjectListOutputItemSshAuthKindConfig   ProjectListOutputItemSshAuthKind = "config"
+	ProjectListOutputItemSshAuthKindAgent    ProjectListOutputItemSshAuthKind = "agent"
+	ProjectListOutputItemSshAuthKindKey      ProjectListOutputItemSshAuthKind = "key"
+	ProjectListOutputItemSshAuthKindPassword ProjectListOutputItemSshAuthKind = "password"
+)
+
+type ProjectListOutputItemSsh struct {
+	Host          string                            `json:"host"`
+	Port          *int64                            `json:"port,omitempty"`
+	User          *string                           `json:"user,omitempty"`
+	AuthKind      *ProjectListOutputItemSshAuthKind `json:"authKind,omitempty"`
+	KeyPath       *string                           `json:"keyPath,omitempty"`
+	ConfigAlias   *string                           `json:"configAlias,omitempty"`
+	HasPassword   *bool                             `json:"hasPassword,omitempty"`
+	HasPassphrase *bool                             `json:"hasPassphrase,omitempty"`
+	Extra         map[string]json.RawMessage        `json:"-"`
+}
+
+func (x *ProjectListOutputItemSsh) UnmarshalJSON(data []byte) error {
+	type plain ProjectListOutputItemSsh
+	return unmarshalLooseJSON(data, (*plain)(x), &x.Extra, "host", "port", "user", "authKind", "keyPath", "configAlias", "hasPassword", "hasPassphrase")
+}
+
+func (x ProjectListOutputItemSsh) MarshalJSON() ([]byte, error) {
+	type plain ProjectListOutputItemSsh
 	return marshalLooseJSON(plain(x), x.Extra)
 }
 
@@ -21750,6 +21864,8 @@ const (
 type ProjectListOutputItem struct {
 	Id        string                      `json:"id"`
 	Name      string                      `json:"name"`
+	Kind      *ProjectListOutputItemKind  `json:"kind,omitempty"`
+	Ssh       *ProjectListOutputItemSsh   `json:"ssh,omitempty"`
 	Primary   string                      `json:"primary"`
 	Folders   []string                    `json:"folders"`
 	Missing   []string                    `json:"missing,omitempty"`
@@ -21761,7 +21877,7 @@ type ProjectListOutputItem struct {
 
 func (x *ProjectListOutputItem) UnmarshalJSON(data []byte) error {
 	type plain ProjectListOutputItem
-	return unmarshalLooseJSON(data, (*plain)(x), &x.Extra, "id", "name", "primary", "folders", "missing", "color", "createdAt", "updatedAt")
+	return unmarshalLooseJSON(data, (*plain)(x), &x.Extra, "id", "name", "kind", "ssh", "primary", "folders", "missing", "color", "createdAt", "updatedAt")
 }
 
 func (x ProjectListOutputItem) MarshalJSON() ([]byte, error) {
@@ -21984,12 +22100,213 @@ func (x ProjectSkillsListOutputItem) MarshalJSON() ([]byte, error) {
 	return marshalLooseJSON(plain(x), x.Extra)
 }
 
+type ProjectSshConfigHostsOutputItem struct {
+	Alias        string                     `json:"alias"`
+	HostName     string                     `json:"hostName"`
+	User         *string                    `json:"user,omitempty"`
+	Port         *int64                     `json:"port,omitempty"`
+	IdentityFile *string                    `json:"identityFile,omitempty"`
+	Extra        map[string]json.RawMessage `json:"-"`
+}
+
+func (x *ProjectSshConfigHostsOutputItem) UnmarshalJSON(data []byte) error {
+	type plain ProjectSshConfigHostsOutputItem
+	return unmarshalLooseJSON(data, (*plain)(x), &x.Extra, "alias", "hostName", "user", "port", "identityFile")
+}
+
+func (x ProjectSshConfigHostsOutputItem) MarshalJSON() ([]byte, error) {
+	type plain ProjectSshConfigHostsOutputItem
+	return marshalLooseJSON(plain(x), x.Extra)
+}
+
+// ProjectSshListDirInputSshAuthKind 枚举：config | agent | key | password
+type ProjectSshListDirInputSshAuthKind = string
+
+const (
+	ProjectSshListDirInputSshAuthKindConfig   ProjectSshListDirInputSshAuthKind = "config"
+	ProjectSshListDirInputSshAuthKindAgent    ProjectSshListDirInputSshAuthKind = "agent"
+	ProjectSshListDirInputSshAuthKindKey      ProjectSshListDirInputSshAuthKind = "key"
+	ProjectSshListDirInputSshAuthKindPassword ProjectSshListDirInputSshAuthKind = "password"
+)
+
+type ProjectSshListDirInputSsh struct {
+	Host         string                             `json:"host"`
+	Port         *int64                             `json:"port,omitempty"`
+	User         *string                            `json:"user,omitempty"`
+	AuthKind     *ProjectSshListDirInputSshAuthKind `json:"authKind,omitempty"`
+	KeyPath      *string                            `json:"keyPath,omitempty"`
+	ConfigAlias  *string                            `json:"configAlias,omitempty"`
+	Password     *string                            `json:"password,omitempty"`
+	Passphrase   *string                            `json:"passphrase,omitempty"`
+	ClearSecrets *bool                              `json:"clearSecrets,omitempty"`
+}
+
+type ProjectSshListDirInput struct {
+	ProjectId *string                   `json:"projectId,omitempty"`
+	Ssh       ProjectSshListDirInputSsh `json:"ssh"`
+	Path      *string                   `json:"path,omitempty"`
+}
+
+type ProjectSshListDirOutputEntriesItem struct {
+	Name    string                     `json:"name"`
+	Path    string                     `json:"path"`
+	IsDir   bool                       `json:"isDir"`
+	Symlink *bool                      `json:"symlink,omitempty"`
+	Extra   map[string]json.RawMessage `json:"-"`
+}
+
+func (x *ProjectSshListDirOutputEntriesItem) UnmarshalJSON(data []byte) error {
+	type plain ProjectSshListDirOutputEntriesItem
+	return unmarshalLooseJSON(data, (*plain)(x), &x.Extra, "name", "path", "isDir", "symlink")
+}
+
+func (x ProjectSshListDirOutputEntriesItem) MarshalJSON() ([]byte, error) {
+	type plain ProjectSshListDirOutputEntriesItem
+	return marshalLooseJSON(plain(x), x.Extra)
+}
+
+type ProjectSshListDirOutput struct {
+	Ok      bool                                 `json:"ok"`
+	Path    string                               `json:"path"`
+	Parent  *string                              `json:"parent,omitempty"`
+	Entries []ProjectSshListDirOutputEntriesItem `json:"entries"`
+	Error   *string                              `json:"error,omitempty"`
+	Extra   map[string]json.RawMessage           `json:"-"`
+}
+
+func (x *ProjectSshListDirOutput) UnmarshalJSON(data []byte) error {
+	type plain ProjectSshListDirOutput
+	return unmarshalLooseJSON(data, (*plain)(x), &x.Extra, "ok", "path", "parent", "entries", "error")
+}
+
+func (x ProjectSshListDirOutput) MarshalJSON() ([]byte, error) {
+	type plain ProjectSshListDirOutput
+	return marshalLooseJSON(plain(x), x.Extra)
+}
+
+// ProjectSshTestInputSshAuthKind 枚举：config | agent | key | password
+type ProjectSshTestInputSshAuthKind = string
+
+const (
+	ProjectSshTestInputSshAuthKindConfig   ProjectSshTestInputSshAuthKind = "config"
+	ProjectSshTestInputSshAuthKindAgent    ProjectSshTestInputSshAuthKind = "agent"
+	ProjectSshTestInputSshAuthKindKey      ProjectSshTestInputSshAuthKind = "key"
+	ProjectSshTestInputSshAuthKindPassword ProjectSshTestInputSshAuthKind = "password"
+)
+
+type ProjectSshTestInputSsh struct {
+	Host         string                          `json:"host"`
+	Port         *int64                          `json:"port,omitempty"`
+	User         *string                         `json:"user,omitempty"`
+	AuthKind     *ProjectSshTestInputSshAuthKind `json:"authKind,omitempty"`
+	KeyPath      *string                         `json:"keyPath,omitempty"`
+	ConfigAlias  *string                         `json:"configAlias,omitempty"`
+	Password     *string                         `json:"password,omitempty"`
+	Passphrase   *string                         `json:"passphrase,omitempty"`
+	ClearSecrets *bool                           `json:"clearSecrets,omitempty"`
+}
+
+type ProjectSshTestInput struct {
+	ProjectId *string                `json:"projectId,omitempty"`
+	Ssh       ProjectSshTestInputSsh `json:"ssh"`
+}
+
+type ProjectSshTestOutput struct {
+	Ok       bool                       `json:"ok"`
+	Platform *string                    `json:"platform,omitempty"`
+	HomeDir  *string                    `json:"homeDir,omitempty"`
+	Error    *string                    `json:"error,omitempty"`
+	Extra    map[string]json.RawMessage `json:"-"`
+}
+
+func (x *ProjectSshTestOutput) UnmarshalJSON(data []byte) error {
+	type plain ProjectSshTestOutput
+	return unmarshalLooseJSON(data, (*plain)(x), &x.Extra, "ok", "platform", "homeDir", "error")
+}
+
+func (x ProjectSshTestOutput) MarshalJSON() ([]byte, error) {
+	type plain ProjectSshTestOutput
+	return marshalLooseJSON(plain(x), x.Extra)
+}
+
+// ProjectUpdateInputKind 枚举：local | ssh
+type ProjectUpdateInputKind = string
+
+const (
+	ProjectUpdateInputKindLocal ProjectUpdateInputKind = "local"
+	ProjectUpdateInputKindSsh   ProjectUpdateInputKind = "ssh"
+)
+
+// ProjectUpdateInputSshAuthKind 枚举：config | agent | key | password
+type ProjectUpdateInputSshAuthKind = string
+
+const (
+	ProjectUpdateInputSshAuthKindConfig   ProjectUpdateInputSshAuthKind = "config"
+	ProjectUpdateInputSshAuthKindAgent    ProjectUpdateInputSshAuthKind = "agent"
+	ProjectUpdateInputSshAuthKindKey      ProjectUpdateInputSshAuthKind = "key"
+	ProjectUpdateInputSshAuthKindPassword ProjectUpdateInputSshAuthKind = "password"
+)
+
+type ProjectUpdateInputSsh struct {
+	Host         string                         `json:"host"`
+	Port         *int64                         `json:"port,omitempty"`
+	User         *string                        `json:"user,omitempty"`
+	AuthKind     *ProjectUpdateInputSshAuthKind `json:"authKind,omitempty"`
+	KeyPath      *string                        `json:"keyPath,omitempty"`
+	ConfigAlias  *string                        `json:"configAlias,omitempty"`
+	Password     *string                        `json:"password,omitempty"`
+	Passphrase   *string                        `json:"passphrase,omitempty"`
+	ClearSecrets *bool                          `json:"clearSecrets,omitempty"`
+}
+
 type ProjectUpdateInput struct {
-	Id      string   `json:"id"`
-	Name    *string  `json:"name,omitempty"`
-	Primary *string  `json:"primary,omitempty"`
-	Folders []string `json:"folders,omitempty"`
-	Color   *string  `json:"color,omitempty"`
+	Id      string                  `json:"id"`
+	Name    *string                 `json:"name,omitempty"`
+	Kind    *ProjectUpdateInputKind `json:"kind,omitempty"`
+	Ssh     *ProjectUpdateInputSsh  `json:"ssh,omitempty"`
+	Primary *string                 `json:"primary,omitempty"`
+	Folders []string                `json:"folders,omitempty"`
+	Color   *string                 `json:"color,omitempty"`
+}
+
+// ProjectUpdateOutputKind 枚举：local | ssh
+type ProjectUpdateOutputKind = string
+
+const (
+	ProjectUpdateOutputKindLocal ProjectUpdateOutputKind = "local"
+	ProjectUpdateOutputKindSsh   ProjectUpdateOutputKind = "ssh"
+)
+
+// ProjectUpdateOutputSshAuthKind 枚举：config | agent | key | password
+type ProjectUpdateOutputSshAuthKind = string
+
+const (
+	ProjectUpdateOutputSshAuthKindConfig   ProjectUpdateOutputSshAuthKind = "config"
+	ProjectUpdateOutputSshAuthKindAgent    ProjectUpdateOutputSshAuthKind = "agent"
+	ProjectUpdateOutputSshAuthKindKey      ProjectUpdateOutputSshAuthKind = "key"
+	ProjectUpdateOutputSshAuthKindPassword ProjectUpdateOutputSshAuthKind = "password"
+)
+
+type ProjectUpdateOutputSsh struct {
+	Host          string                          `json:"host"`
+	Port          *int64                          `json:"port,omitempty"`
+	User          *string                         `json:"user,omitempty"`
+	AuthKind      *ProjectUpdateOutputSshAuthKind `json:"authKind,omitempty"`
+	KeyPath       *string                         `json:"keyPath,omitempty"`
+	ConfigAlias   *string                         `json:"configAlias,omitempty"`
+	HasPassword   *bool                           `json:"hasPassword,omitempty"`
+	HasPassphrase *bool                           `json:"hasPassphrase,omitempty"`
+	Extra         map[string]json.RawMessage      `json:"-"`
+}
+
+func (x *ProjectUpdateOutputSsh) UnmarshalJSON(data []byte) error {
+	type plain ProjectUpdateOutputSsh
+	return unmarshalLooseJSON(data, (*plain)(x), &x.Extra, "host", "port", "user", "authKind", "keyPath", "configAlias", "hasPassword", "hasPassphrase")
+}
+
+func (x ProjectUpdateOutputSsh) MarshalJSON() ([]byte, error) {
+	type plain ProjectUpdateOutputSsh
+	return marshalLooseJSON(plain(x), x.Extra)
 }
 
 // ProjectUpdateOutputColor 枚举：blue | purple | green | amber | rose | teal | orange | slate
@@ -22009,6 +22326,8 @@ const (
 type ProjectUpdateOutput struct {
 	Id        string                     `json:"id"`
 	Name      string                     `json:"name"`
+	Kind      *ProjectUpdateOutputKind   `json:"kind,omitempty"`
+	Ssh       *ProjectUpdateOutputSsh    `json:"ssh,omitempty"`
 	Primary   string                     `json:"primary"`
 	Folders   []string                   `json:"folders"`
 	Missing   []string                   `json:"missing,omitempty"`
@@ -22020,7 +22339,7 @@ type ProjectUpdateOutput struct {
 
 func (x *ProjectUpdateOutput) UnmarshalJSON(data []byte) error {
 	type plain ProjectUpdateOutput
-	return unmarshalLooseJSON(data, (*plain)(x), &x.Extra, "id", "name", "primary", "folders", "missing", "color", "createdAt", "updatedAt")
+	return unmarshalLooseJSON(data, (*plain)(x), &x.Extra, "id", "name", "kind", "ssh", "primary", "folders", "missing", "color", "createdAt", "updatedAt")
 }
 
 func (x ProjectUpdateOutput) MarshalJSON() ([]byte, error) {
@@ -33959,6 +34278,46 @@ type EventPluginsMarketplaceCatalogChanged struct {
 	Sources []EventPluginsMarketplaceCatalogChangedSourcesItem `json:"sources"`
 }
 
+// EventProjectChangedItemKind 枚举：local | ssh
+type EventProjectChangedItemKind = string
+
+const (
+	EventProjectChangedItemKindLocal EventProjectChangedItemKind = "local"
+	EventProjectChangedItemKindSsh   EventProjectChangedItemKind = "ssh"
+)
+
+// EventProjectChangedItemSshAuthKind 枚举：config | agent | key | password
+type EventProjectChangedItemSshAuthKind = string
+
+const (
+	EventProjectChangedItemSshAuthKindConfig   EventProjectChangedItemSshAuthKind = "config"
+	EventProjectChangedItemSshAuthKindAgent    EventProjectChangedItemSshAuthKind = "agent"
+	EventProjectChangedItemSshAuthKindKey      EventProjectChangedItemSshAuthKind = "key"
+	EventProjectChangedItemSshAuthKindPassword EventProjectChangedItemSshAuthKind = "password"
+)
+
+type EventProjectChangedItemSsh struct {
+	Host          string                              `json:"host"`
+	Port          *int64                              `json:"port,omitempty"`
+	User          *string                             `json:"user,omitempty"`
+	AuthKind      *EventProjectChangedItemSshAuthKind `json:"authKind,omitempty"`
+	KeyPath       *string                             `json:"keyPath,omitempty"`
+	ConfigAlias   *string                             `json:"configAlias,omitempty"`
+	HasPassword   *bool                               `json:"hasPassword,omitempty"`
+	HasPassphrase *bool                               `json:"hasPassphrase,omitempty"`
+	Extra         map[string]json.RawMessage          `json:"-"`
+}
+
+func (x *EventProjectChangedItemSsh) UnmarshalJSON(data []byte) error {
+	type plain EventProjectChangedItemSsh
+	return unmarshalLooseJSON(data, (*plain)(x), &x.Extra, "host", "port", "user", "authKind", "keyPath", "configAlias", "hasPassword", "hasPassphrase")
+}
+
+func (x EventProjectChangedItemSsh) MarshalJSON() ([]byte, error) {
+	type plain EventProjectChangedItemSsh
+	return marshalLooseJSON(plain(x), x.Extra)
+}
+
 // EventProjectChangedItemColor 枚举：blue | purple | green | amber | rose | teal | orange | slate
 type EventProjectChangedItemColor = string
 
@@ -33976,6 +34335,8 @@ const (
 type EventProjectChangedItem struct {
 	Id        string                        `json:"id"`
 	Name      string                        `json:"name"`
+	Kind      *EventProjectChangedItemKind  `json:"kind,omitempty"`
+	Ssh       *EventProjectChangedItemSsh   `json:"ssh,omitempty"`
 	Primary   string                        `json:"primary"`
 	Folders   []string                      `json:"folders"`
 	Missing   []string                      `json:"missing,omitempty"`
@@ -33987,7 +34348,7 @@ type EventProjectChangedItem struct {
 
 func (x *EventProjectChangedItem) UnmarshalJSON(data []byte) error {
 	type plain EventProjectChangedItem
-	return unmarshalLooseJSON(data, (*plain)(x), &x.Extra, "id", "name", "primary", "folders", "missing", "color", "createdAt", "updatedAt")
+	return unmarshalLooseJSON(data, (*plain)(x), &x.Extra, "id", "name", "kind", "ssh", "primary", "folders", "missing", "color", "createdAt", "updatedAt")
 }
 
 func (x EventProjectChangedItem) MarshalJSON() ([]byte, error) {
@@ -36916,6 +37277,18 @@ type ProjectSkillSaveOutputT = ProjectSkillSaveOutput
 // ProjectSkillsListInputT 是 project.skillsList 的入参
 type ProjectSkillsListInputT = ProjectSkillsListInput
 type ProjectSkillsListOutputT = []ProjectSkillsListOutputItem
+
+// ProjectSshConfigHostsInputT 是 project.sshConfigHosts 的入参
+type ProjectSshConfigHostsInputT = any
+type ProjectSshConfigHostsOutputT = []ProjectSshConfigHostsOutputItem
+
+// ProjectSshListDirInputT 是 project.sshListDir 的入参
+type ProjectSshListDirInputT = ProjectSshListDirInput
+type ProjectSshListDirOutputT = ProjectSshListDirOutput
+
+// ProjectSshTestInputT 是 project.sshTest 的入参
+type ProjectSshTestInputT = ProjectSshTestInput
+type ProjectSshTestOutputT = ProjectSshTestOutput
 
 // ProjectUpdateInputT 是 project.update 的入参
 type ProjectUpdateInputT = ProjectUpdateInput

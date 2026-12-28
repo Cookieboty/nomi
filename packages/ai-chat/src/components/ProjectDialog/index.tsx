@@ -9,6 +9,8 @@ import { Button, Icon, Modal, SegmentedControl, t, useLocale } from '@nomi-ai/ui
 import {
   IconCheck as Check,
   IconChevronDown as ChevronDown,
+  IconCloud as Cloud,
+  IconDeviceDesktop as Desktop,
   IconFolder as Folder,
   IconFolderOpen as FolderOpen,
   IconPlus as Plus,
@@ -19,7 +21,15 @@ import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 
 import { harnessClient } from '../../services/harnessClient';
-import { projectRoots, projectsClient, type Project } from '../../services/projects';
+import {
+  formatProjectFolder,
+  isRemoteProject,
+  projectRoots,
+  projectsClient,
+  type Project,
+  type ProjectKind,
+  type ProjectSshInput,
+} from '../../services/projects';
 import { isImeComposing } from '../../utils/keyboard';
 import { PROJECT_COLORS, projectColorVar, type ProjectColor } from '../../utils/projectColors';
 import { workspaceKey } from '../../utils/workspacePath';
@@ -29,6 +39,8 @@ import styles from './index.module.css';
 import { placeAddFolderMenu } from './placeMenu';
 import { ProjectRulesTab } from './ProjectRulesTab';
 import { ProjectSkillsTab } from './ProjectSkillsTab';
+import { SshFolderBrowser } from './SshFolderBrowser';
+import { RemoteResourceEmpty, SshConnectionFields } from './SshProjectSection';
 
 const PROJECT_COLOR_KEYS = {
   blue: 'ui.cli-monitor.project-color-blue',
@@ -264,6 +276,17 @@ export const ProjectDialog: React.FC<ProjectDialogProps> = ({ project, onClose, 
   const editing = !!project;
   const [tab, setTab] = useState<ProjectDialogTab>('basic');
   const [subTabDirty, setSubTabDirty] = useState(false);
+  const [kind, setKind] = useState<ProjectKind>(isRemoteProject(project) ? 'ssh' : 'local');
+  const [ssh, setSsh] = useState<ProjectSshInput>({
+    host: project?.ssh?.host ?? '',
+    port: project?.ssh?.port ?? 22,
+    user: project?.ssh?.user ?? '',
+    authKind: project?.ssh?.authKind ?? 'config',
+    keyPath: project?.ssh?.keyPath ?? '',
+    configAlias: project?.ssh?.configAlias,
+  });
+  const [browsingRemote, setBrowsingRemote] = useState(false);
+  const [remoteHome, setRemoteHome] = useState<string | undefined>();
   const [name, setName] = useState(project?.name ?? '');
   const [color, setColor] = useState<ProjectColor | ''>(project?.color ?? '');
   const [folders, setFolders] = useState<string[]>(project ? projectRoots(project) : []);
@@ -272,6 +295,7 @@ export const ProjectDialog: React.FC<ProjectDialogProps> = ({ project, onClose, 
   const [recentCwds, setRecentCwds] = useState<string[]>([]);
   const recentPromiseRef = useRef<Promise<string[]>>(Promise.resolve([]));
   const missing = new Set((project?.missing ?? []).map(workspaceKey));
+  const isSSH = kind === 'ssh';
 
   useEffect(() => {
     let alive = true;
@@ -330,9 +354,18 @@ export const ProjectDialog: React.FC<ProjectDialogProps> = ({ project, onClose, 
 
   const submit = async () => {
     if (!primary || busy) return;
+    if (isSSH && !ssh.host.trim()) {
+      setError(t('ui.cli-monitor.project-ssh-host-required'));
+      return;
+    }
     setBusy(true);
     setError('');
-    const base = { name: name.trim() || baseName(primary), primary, folders: folders.slice(1) };
+    const base = {
+      name: name.trim() || baseName(primary),
+      primary,
+      folders: folders.slice(1),
+      ...(isSSH ? { kind: 'ssh' as const, ssh } : {}),
+    };
     try {
       const saved = project
         ? await projectsClient.update({ id: project.id, ...base, color })
@@ -385,7 +418,7 @@ export const ProjectDialog: React.FC<ProjectDialogProps> = ({ project, onClose, 
       </Button>
       <Button
         variant="primary"
-        disabled={!primary || busy}
+        disabled={!primary || busy || (isSSH && !ssh.host.trim())}
         onClick={() => void submit()}
         data-testid="project-submit"
       >
@@ -444,13 +477,50 @@ export const ProjectDialog: React.FC<ProjectDialogProps> = ({ project, onClose, 
             void submit();
           }}
         >
+          {!editing && (
+            <div className={styles.kindSwitch}>
+              <SegmentedControl
+                value={kind}
+                aria-label={t('ui.cli-monitor.project-create-title')}
+                data-testid="project-kind-tabs"
+                onChange={(next) => {
+                  setKind(next);
+                  setFolders([]);
+                  setBrowsingRemote(false);
+                  setError('');
+                }}
+                options={[
+                  {
+                    value: 'local',
+                    label: (
+                      <>
+                        <Icon icon={Desktop} size={14} />
+                        {t('ui.cli-monitor.project-location-local')}
+                      </>
+                    ),
+                    testId: 'project-kind-local',
+                  },
+                  {
+                    value: 'ssh',
+                    label: (
+                      <>
+                        <Icon icon={Cloud} size={14} />
+                        {t('ui.cli-monitor.project-location-remote')}
+                      </>
+                    ),
+                    testId: 'project-kind-ssh',
+                  },
+                ]}
+              />
+            </div>
+          )}
           <label className={styles.nameField}>
             <span
               className={styles.nameIcon}
               style={color ? { color: projectColorVar(color) } : undefined}
               aria-hidden
             >
-              <Icon icon={Folder} size={16} />
+              <Icon icon={isSSH ? Cloud : Folder} size={16} />
             </span>
             <input
               className={styles.nameInput}
@@ -506,21 +576,67 @@ export const ProjectDialog: React.FC<ProjectDialogProps> = ({ project, onClose, 
               })}
             </div>
           </div>
-          <div className={styles.sectionLabel}>{t('ui.cli-monitor.project-folders')}</div>
+          {isSSH && (
+            <SshConnectionFields
+              projectId={project?.id}
+              value={ssh}
+              hasPassword={project?.ssh?.hasPassword}
+              hasPassphrase={project?.ssh?.hasPassphrase}
+              onChange={(next) => {
+                setError('');
+                setSsh(next);
+              }}
+              onTested={(h) => {
+                if (h) setRemoteHome(h);
+              }}
+            />
+          )}
+          <div className={styles.sectionLabel}>
+            {isSSH
+              ? t('ui.cli-monitor.project-ssh-remote-resources')
+              : t('ui.cli-monitor.project-folders')}
+          </div>
+          {isSSH && browsingRemote && (
+            <SshFolderBrowser
+              projectId={project?.id}
+              ssh={ssh}
+              initialPath={remoteHome || '~'}
+              onSelect={(selected) => {
+                addMany([selected]);
+                setBrowsingRemote(false);
+              }}
+              onClose={() => setBrowsingRemote(false)}
+            />
+          )}
           <div className={styles.box} data-testid="project-folders">
             {folders.length === 0 ? (
-              <AddFolderMenu
-                exclude={folders}
-                recent={recentCwds}
-                ensureRecent={() => recentPromiseRef.current}
-                onAddMany={addMany}
-                variant="empty"
-              />
+              isSSH ? (
+                <RemoteResourceEmpty
+                  disabled={!ssh.host.trim()}
+                  onBrowse={() => {
+                    if (!ssh.host.trim()) {
+                      setError(t('ui.cli-monitor.project-ssh-host-required'));
+                      return;
+                    }
+                    setBrowsingRemote(true);
+                  }}
+                  onAddManual={(p) => addMany([p])}
+                />
+              ) : (
+                <AddFolderMenu
+                  exclude={folders}
+                  recent={recentCwds}
+                  ensureRecent={() => recentPromiseRef.current}
+                  onAddMany={addMany}
+                  variant="empty"
+                />
+              )
             ) : (
               <>
                 <div className={styles.folderList}>
                   {folders.map((p, i) => {
                     const bad = missing.has(workspaceKey(p));
+                    const shownPath = isSSH ? formatProjectFolder(p) : p;
                     return (
                       <div
                         key={p}
@@ -529,12 +645,12 @@ export const ProjectDialog: React.FC<ProjectDialogProps> = ({ project, onClose, 
                         data-primary={i === 0 || undefined}
                         data-missing={bad || undefined}
                       >
-                        <Icon icon={Folder} size={16} />
-                        <span className={styles.rowName} title={p}>
+                        <Icon icon={isSSH ? Cloud : Folder} size={16} />
+                        <span className={styles.rowName} title={shownPath}>
                           {baseName(p)}
                         </span>
-                        <span className={styles.rowPath} title={p}>
-                          {bad ? t('ui.cli-monitor.project-folder-missing') : p}
+                        <span className={styles.rowPath} title={shownPath}>
+                          {bad ? t('ui.cli-monitor.project-folder-missing') : shownPath}
                         </span>
                         {i === 0 ? (
                           <span
@@ -567,13 +683,26 @@ export const ProjectDialog: React.FC<ProjectDialogProps> = ({ project, onClose, 
                     );
                   })}
                 </div>
-                <AddFolderMenu
-                  exclude={folders}
-                  recent={recentCwds}
-                  ensureRecent={() => recentPromiseRef.current}
-                  onAddMany={addMany}
-                  variant="row"
-                />
+                {isSSH ? (
+                  <button
+                    type="button"
+                    className={styles.addRow}
+                    disabled={!ssh.host.trim()}
+                    onClick={() => setBrowsingRemote(true)}
+                    data-testid="project-ssh-add-folder"
+                  >
+                    <Icon icon={Plus} size={16} />
+                    {t('ui.cli-monitor.project-ssh-add-folder')}
+                  </button>
+                ) : (
+                  <AddFolderMenu
+                    exclude={folders}
+                    recent={recentCwds}
+                    ensureRecent={() => recentPromiseRef.current}
+                    onAddMany={addMany}
+                    variant="row"
+                  />
+                )}
               </>
             )}
           </div>

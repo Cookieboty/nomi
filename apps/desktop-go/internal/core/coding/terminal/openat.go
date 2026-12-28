@@ -1,11 +1,88 @@
 package terminal
 
 import (
-	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/procbox"
 	"errors"
+	"fmt"
 	"os/exec"
 	"runtime"
+	"strings"
+
+	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/foundation/sshremote"
+	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/procbox"
 )
+
+// OpenTarget opens a local directory or ssh:// project URI in an OS terminal window.
+func OpenTarget(dir string) error {
+	if sshremote.IsURI(dir) {
+		p, err := sshremote.ParseURI(dir)
+		if err != nil {
+			return err
+		}
+		return OpenSSHAt(p.Host, p.User, p.Port, p.RemotePath)
+	}
+	return OpenAt(dir)
+}
+
+// OpenSSHAt opens an OS terminal window running ssh into the given remote POSIX directory.
+func OpenSSHAt(host, user string, port int, remotePath string) error {
+	return openSSHAt(runtime.GOOS, host, user, port, remotePath, exec.LookPath, start)
+}
+
+func sshShellQuote(s string) string {
+	return "'" + strings.ReplaceAll(s, "'", `'\''`) + "'"
+}
+
+func openSSHAt(goos, host, user string, port int, remotePath string, look func(string) (string, error), run func(*exec.Cmd) error) error {
+	target := strings.TrimSpace(host)
+	if u := strings.TrimSpace(user); u != "" {
+		target = u + "@" + target
+	}
+	sshArgs := []string{}
+	if port > 0 && port != 22 {
+		sshArgs = append(sshArgs, "-p", fmt.Sprintf("%d", port))
+	}
+	if remotePath == "" {
+		remotePath = "/"
+	}
+	remoteCmd := fmt.Sprintf(`cd -- %s 2>/dev/null || cd "$HOME"; exec "${SHELL:-/bin/sh}" -l`, sshShellQuote(remotePath))
+	sshArgs = append(sshArgs, "-t", target, remoteCmd)
+
+	switch goos {
+	case "darwin":
+		full := "ssh"
+		for _, a := range sshArgs {
+			full += " " + sshShellQuote(a)
+		}
+		script := fmt.Sprintf(`tell application "Terminal" to do script %q`, full)
+		_ = run(exec.Command("osascript", "-e", script))
+		return run(exec.Command("open", "-a", "Terminal"))
+	case "windows":
+		if wt, err := look("wt.exe"); err == nil {
+			return run(exec.Command(wt, append([]string{"ssh"}, sshArgs...)...))
+		}
+		c := exec.Command("cmd.exe", append([]string{"/c", "start", "", "ssh"}, sshArgs...)...)
+		procbox.HideWindow(c)
+		return run(c)
+	default:
+		for _, t := range []struct {
+			bin  string
+			args []string
+		}{
+			{"x-terminal-emulator", append([]string{"-e", "ssh"}, sshArgs...)},
+			{"gnome-terminal", append([]string{"--", "ssh"}, sshArgs...)},
+			{"konsole", append([]string{"-e", "ssh"}, sshArgs...)},
+			{"xfce4-terminal", []string{"-e", "ssh " + strings.Join(sshArgs, " ")}},
+			{"xterm", append([]string{"-e", "ssh"}, sshArgs...)},
+		} {
+			p, err := look(t.bin)
+			if err != nil {
+				continue
+			}
+			return run(exec.Command(p, t.args...))
+		}
+		return ErrNoTerminal
+	}
+}
 
 // ErrNoTerminal：本机找不到能打开的终端程序（Linux 上没装常见的终端）
 var ErrNoTerminal = errors.New("TERMINAL_NOT_FOUND")

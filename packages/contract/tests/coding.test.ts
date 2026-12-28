@@ -136,6 +136,8 @@ describe('appContract · D3 coding', () => {
       'project.ruleWrite',
       'project.skillDelete',
       'project.skillSave',
+      'project.sshListDir',
+      'project.sshTest',
       'project.update',
       'swarm.merge',
       'swarm.pauseAll',

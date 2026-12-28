@@ -22,6 +22,14 @@ func (m *Manager) isProjectDirValid(dir string) bool {
 // resolveWorkspaceDir 仅解析经过安全校验的真实项目/工作区目录（绝不回退 HomeDir / Getwd）。
 func (m *Manager) resolveWorkspaceDir(projectID, requestedCwd string, explicitCwd bool) string {
 	requested := strings.TrimSpace(requestedCwd)
+	if strings.HasPrefix(strings.ToLower(requested), "ssh://") {
+		return ""
+	}
+	if projectID != "" && m.deps.ProjectPrimary != nil {
+		if prim := strings.TrimSpace(m.deps.ProjectPrimary(projectID)); strings.HasPrefix(strings.ToLower(prim), "ssh://") {
+			return ""
+		}
+	}
 	if explicitCwd && requested != "" {
 		cleaned := filepath.Clean(requested)
 		if m.isProjectDirValid(cleaned) {

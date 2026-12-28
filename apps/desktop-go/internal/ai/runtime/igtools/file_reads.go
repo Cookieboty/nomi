@@ -22,6 +22,9 @@ func (k *deskKit) statFile(ctx context.Context, i *u.Obj, ec tools.ExecContext) 
 		}
 		return u.NewObj("path", ConversationFilesRoot, "type", "dir", "readable", false), "", nil
 	}
+	if ws := k.workspace(ctx, ec); isSSHWorkspace(ws) {
+		return k.remoteStat(ctx, i, ws)
+	}
 	file, err := k.readFile(ctx, str0(i, "path"), ec)
 	if err != nil {
 		return nil, "", err
@@ -42,6 +45,9 @@ func (k *deskKit) statFile(ctx context.Context, i *u.Obj, ec tools.ExecContext) 
 }
 
 func (k *deskKit) readText(ctx context.Context, i *u.Obj, ec tools.ExecContext) (any, string, error) {
+	if ws := k.workspace(ctx, ec); isSSHWorkspace(ws) {
+		return k.remoteReadText(ctx, i, ec, ws)
+	}
 	file, err := k.readFile(ctx, str0(i, "path"), ec)
 	if err != nil {
 		return nil, "", err
@@ -80,6 +86,9 @@ func (k *deskKit) readText(ctx context.Context, i *u.Obj, ec tools.ExecContext) 
 }
 
 func (k *deskKit) summarizeFile(ctx context.Context, i *u.Obj, ec tools.ExecContext) (any, string, error) {
+	if ws := k.workspace(ctx, ec); isSSHWorkspace(ws) {
+		return k.remoteSummarize(ctx, i, ec, ws)
+	}
 	file, err := k.readFile(ctx, str0(i, "path"), ec)
 	if err != nil {
 		return nil, "", err

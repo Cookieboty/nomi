@@ -36,6 +36,7 @@ type Deps struct {
 	HomeDir            func() string
 	Emit               func(event string, data any)
 	StartPTY           func(StartOptions) (PTY, error)
+	StartRemotePTY     func(ctx context.Context, remoteURI string, cols, rows uint16) (PTY, error)
 }
 
 // ListProcessesInput 对应契约 sideTerminal.listProcesses 的入参。
@@ -257,6 +258,12 @@ func (m *Manager) isAllowed(dir string) string {
 func (m *Manager) resolveDir(projectID, requestedCwd string, explicitCwd bool) (dir, reason, message string) {
 	requested := strings.TrimSpace(requestedCwd)
 	if explicitCwd && requested != "" {
+		if strings.HasPrefix(strings.ToLower(requested), "ssh://") {
+			if m.deps.StartRemotePTY == nil {
+				return "", "unsupported", "SSH remote terminal unavailable"
+			}
+			return requested, "", ""
+		}
 		cleaned := filepath.Clean(requested)
 		if !isExistingDir(cleaned) {
 			return "", "failed", "invalid working directory"
@@ -269,6 +276,12 @@ func (m *Manager) resolveDir(projectID, requestedCwd string, explicitCwd bool) (
 
 	if projectID != "" && m.deps.ProjectPrimary != nil {
 		if prim := strings.TrimSpace(m.deps.ProjectPrimary(projectID)); prim != "" {
+			if strings.HasPrefix(strings.ToLower(prim), "ssh://") {
+				if m.deps.StartRemotePTY == nil {
+					return "", "unsupported", "SSH remote terminal unavailable"
+				}
+				return prim, "", ""
+			}
 			cleaned := filepath.Clean(prim)
 			if isExistingDir(cleaned) && m.isAllowed(cleaned) == "" {
 				return cleaned, "", ""
@@ -277,9 +290,21 @@ func (m *Manager) resolveDir(projectID, requestedCwd string, explicitCwd bool) (
 	}
 
 	if requested != "" {
+		if strings.HasPrefix(strings.ToLower(requested), "ssh://") {
+			if m.deps.StartRemotePTY == nil {
+				return "", "unsupported", "SSH remote terminal unavailable"
+			}
+			return requested, "", ""
+		}
 		cleanedReq := filepath.Clean(requested)
 		if m.deps.FindProjectPrimary != nil {
 			if prim := strings.TrimSpace(m.deps.FindProjectPrimary(cleanedReq)); prim != "" {
+				if strings.HasPrefix(strings.ToLower(prim), "ssh://") {
+					if m.deps.StartRemotePTY == nil {
+						return "", "unsupported", "SSH remote terminal unavailable"
+					}
+					return prim, "", ""
+				}
 				cleanedPrim := filepath.Clean(prim)
 				if isExistingDir(cleanedPrim) && m.isAllowed(cleanedPrim) == "" {
 					return cleanedPrim, "", ""
@@ -503,15 +528,21 @@ func (m *Manager) OpenOwnedContext(ctx context.Context, in OpenInput, owner int)
 	}
 
 	cols, rows := clampSize(in.Cols, in.Rows)
-	p, err := m.deps.StartPTY(StartOptions{
-		Dir:  dir,
-		Cols: cols,
-		Rows: rows,
-		ExtraEnv: []string{
-			"NOMI_SIDE_TERMINAL_ID=" + in.ID,
-			"NOMI_WORKSPACE_CWD=" + dir,
-		},
-	})
+	var p PTY
+	var err error
+	if strings.HasPrefix(strings.ToLower(dir), "ssh://") && m.deps.StartRemotePTY != nil {
+		p, err = m.deps.StartRemotePTY(ctx, dir, cols, rows)
+	} else {
+		p, err = m.deps.StartPTY(StartOptions{
+			Dir:  dir,
+			Cols: cols,
+			Rows: rows,
+			ExtraEnv: []string{
+				"NOMI_SIDE_TERMINAL_ID=" + in.ID,
+				"NOMI_WORKSPACE_CWD=" + dir,
+			},
+		})
+	}
 	if err != nil {
 		clearPending()
 		if errors.Is(err, ErrUnsupported) {
