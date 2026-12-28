@@ -21,7 +21,7 @@
 - `Enter` 发送，`Alt/Option+Enter` 或 `Shift+Enter` 换行；输入框为空时按 `↑` 找回上一条提问；输入 `/` 打开 [斜杠命令](slash-commands.md)。
 - 输入栏一行（Codex 式，按钮都不带边框）：左边是「+」菜单和权限模式，右边是模型选择、语音和发送。「+」里是给这条消息加东西的：添加图片或文件（和拖入 / 粘贴一样）、引用文件或文件夹（插入 `@`，有工作区时）、交给 agent（Nomi 对话，列出已安装的，选了之后输入框上方显示「交给 X」，与 `/agent` 相同）、知识库问答开关；agent 标签里还有「插件 / 命令」。模型在模型按钮里换，设置在左侧导航栏最下面。
 - 每条回复下写着它用的模型；同一会话中途换了模型时，末尾会出现一行提示：新模型会接着之前的上下文继续。
-- 会话详细程度：全局默认在「设置 → 通用 → 外观 → 会话详细程度」（初始「显示思考」），新会话和没有单独设置的会话用它；标题栏的菜单可以给当前会话单独选一档，优先于全局默认，各会话分别记住，重启后保留（agent 按它的会话记，关掉标签再从历史打开同一个会话仍在；分叉出的新会话跟随全局）；菜单底部「跟随全局设置」清掉这个会话的单独选择。Nomi 对话和 agent 标签都适用：
+- 会话详细程度：全局默认在「设置 → 外观 → 主题与布局 → 会话详细程度」（初始「显示思考」），新会话和没有单独设置的会话用它；标题栏的菜单可以给当前会话单独选一档，优先于全局默认，各会话分别记住，重启后保留（agent 按它的会话记，关掉标签再从历史打开同一个会话仍在；分叉出的新会话跟随全局）；菜单底部「跟随全局设置」清掉这个会话的单独选择。Nomi 对话和 agent 标签都适用：
   - **精简**：两段回复之间的工具调用按类型各合成一行（探索 / 命令 / 编辑 / 其它，同类不必相邻，每段每类最多一行，按第一次出现排序），如「已探索 3 个文件、2 次搜索」「已运行 2 条命令」「已编辑 1 个文件 +12 −3」；进行中的那一类显示正在做的那一步（如「运行命令 pnpm test」），失败数标在对应那一行上；点开是这一类的每一步，再点开看参数与输出。思考不单独显示（一段只有思考时显示一行「已思考」）。子任务卡片、中途插入的消息和生成的图片照常单独显示。
   - **显示思考**：工具调用同样按类型各一行；两段回复之间的思考合并成一块单独显示（进行中展开，结束后折叠，耗时只算思考）。
   - **详细**：每次工具调用单独一行，不合并；参数与输出、思考内容和子代理都默认展开。
@@ -67,9 +67,14 @@
 - 需要能看图的模型；本机视觉模型（如 Ollama 的 `qwen2.5vl`、`llava`）也可以。开启「仅本地模型可读文件」时不会发给云端；云端模型第一次收到图片前会征得你的同意。
 - 其它文件最多附 10 个：不超过 200 KB 的文本文件连内容一起发，其余只发本机路径，由模型用工具去读。
 
-## 生成图片与素材库
+## 生成图片、视频与素材库
 
-在「设置 → 模型与供应商 → 分配」给 Nomi 选一个图片生成模型（默认「自动」，按对话模型挑同一家的图片模型），之后直接让 Nomi 画图即可。生成的图片和 agent 产出的图片都会进侧栏的**素材库**：
+在「设置 → 模型与 Agents → 任务与成本路由」给 Nomi 分别选择图片生成模型（默认「自动」，按对话模型挑同一家的图片模型）和视频生成模型：
+
+- **视频生成**：选好视频模型后，Nomi 可调用 `video_generate` 使用 Seedance、通义万相 Wan 等模型按提示词文生视频，或传入参考图做图生视频（i2v）；尺寸与时长按模型能力自适应，生成的视频支持在对话气泡内直接播放（本地通过 Range 请求分段加载）。
+- **生图路由**：按模型能力自动匹配接口，例如 DashScope `wan2.6+` / `qwen-image-2.x+` 走多模态消息接口（旧版 `wan` / `qwen-image` 保留异步文生图接口），支持识别 Gemini Nano Banana，并对火山方舟 Seedream 的组图能力做门控。
+
+生成的图片和 agent 产出的图片都会进侧栏的**素材库**：
 
 - 按分类（插画 / 人物 / 风景 / 动物 / 其他）、来源和搜索（提示词、文件名、标签）筛选，右上角是已用空间（全部图片的实际大小）。
 - 生成后自动分类：先按提示词的关键词分，再让辅助模型分一次（和命令审核同一个模型；没配、或模型在云端而你还没同意发送时只用关键词）；以前的图按关键词显示。
@@ -118,7 +123,7 @@ Nomi 可以把具体的开发、文档、审查、调研任务交给本机的 ag
 - 视图：`packages/ai-chat/src`（`App.tsx` 只做组装，各部分的状态在 `app/`：面板开关、命令与快捷键、斜杠命令、右栏；`components/Sidebar`、`components/MessageInput`、`components/AssetLibrary`）。
 - 会话存储：内核 `apps/desktop-go/internal/core/chat/convstore`（契约 `conversations.*`，处理函数 `internal/core/shellhandlers/conversations.go`）；视图 `packages/ai-chat/src/services/conversationStore.ts`（同步门面 + 消息缓存 + 有序写队列）、`conversationBoot.ts`（启动时取索引、迁移）、`conversationMigration.ts`（旧 localStorage 导入）、`components/BootScreen`（启动画面）；退出前等写入：`shellhandlers.ConversationWrites`（`main.go` 的 `OnShutdown`）。
 - 跨轮上下文：内核在一轮结束时发 `steps` 块（这一轮工具循环实际发出的消息，`internal/ai/runtime/aisdk/provider.go`），视图存进回复的 `steps`，下一轮原样带回（`services/history.ts`）；新召回的记忆存在用户消息的 `memory` 上、放在用户原话前面发，不进 system；压缩时合并到压缩消息上（`services/compaction.ts`）。
-- 内核：图片生成 `internal/ai/runtime/igtools/image.go`，素材库 `internal/core/chat/chatassets`，委派 `internal/core/coding/cli/harness`。
+- 内核：图片生成 `internal/ai/runtime/igtools/image.go`，视频生成 `internal/ai/runtime/igtools/video.go`，素材库 `internal/core/chat/chatassets`，委派 `internal/core/coding/cli/harness`。
 
 ## 文件侧栏与专注阅读
 

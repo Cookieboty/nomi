@@ -70,7 +70,7 @@ Go + Wails · macOS Apple 芯片安装包约 30 MB · MIT · [源代码](https:/
 
 ## 离开电脑，照样能审改动
 
-在桌面端的 **设置 → 隐私与权限 → 手机** 打开「允许手机连接」，用同一 Wi-Fi 下的 iOS 或 Android 设备扫码配对。
+在桌面端的 **设置 → 实验性功能** 打开「允许手机连接」，用同一 Wi-Fi 下的 iOS 或 Android 设备扫码配对。
 
 电脑保持开机联网，手机就能查看 Git 差异、批准一次命令，或驳回并附上修改意见。外出时可使用自己的隧道或端到端加密中继。中继服务器只需运行独立的 `mobilecp-relay`，无需安装 Nomi 桌面端。
 
@@ -87,10 +87,10 @@ Go + Wails · macOS Apple 芯片安装包约 30 MB · MIT · [源代码](https:/
 <details>
 <summary>查看支持的 CLI、模型网关与更多工具</summary>
 
-- **CLI** 支持 Claude Code、Codex、Gemini CLI、Grok、dsh、Kimi Code、MiniMax Code 和 Antigravity CLI。也可通过 ACP 插件扩展。
+- **CLI** 支持 Claude Code、Codex、Gemini CLI、Grok、dsh、Kimi Code、MiniMax Code、Antigravity CLI 和 Cursor Agent。也可通过 ACP 插件扩展。
 - **[统一网关](docs/development/gateway.md)** 在 Messages、Responses、Chat Completions 和 Gemini 之间转换请求。[第三方供应商](docs/features/providers.md)配置仅用于 Nomi 启动的进程，保留 CLI 原有的全局配置。
 - **侧边工作区** 可以并排打开 Git 差异、项目文件、分屏终端、运行轨迹和内嵌浏览器。
-- **[对话](docs/features/chat.md)** 支持 [MCP 与技能](docs/features/mcp-skills.md)、[长期记忆](docs/features/memory.md)、[带引用的知识库](docs/features/knowledge-base.md)、图片生成、[定时任务](docs/features/scheduling-calendar.md)和[语音](docs/features/voice.md)。[桌面角色](docs/features/mascot.md)默认关闭。
+- **[对话](docs/features/chat.md)** 支持 [MCP 与技能](docs/features/mcp-skills.md)、[长期记忆](docs/features/memory.md)、[带引用的知识库](docs/features/knowledge-base.md)、图片与视频生成、[定时任务](docs/features/scheduling-calendar.md)和[语音](docs/features/voice.md)。[桌面角色](docs/features/mascot.md)默认不内置且默认关闭，可按需从插件市场安装。
 
 [工作区截图](docs/screenshots/workspace.webp) · [权限设置](docs/screenshots/permission-modes.webp) · [模型路由](docs/screenshots/settings-providers.webp) · [全部截图](docs/screenshots/)
 
@@ -146,10 +146,10 @@ flowchart LR
     Swarm["蜂群内核<br/>共享消息板 · Worktree 隔离 · @对话接力"]
     Agents["agent 驱动<br/>ACP · stream-json · app-server · exec"]
     Tools["工具：文件 · 命令 · 浏览器 · MCP · 技能<br/>命令风险审核 + 外部内容污点"]
-    Mem["记忆 · 知识库 · 日程 · 生图"]
+    Mem["记忆 · 知识库 · 日程 · 生图与生视频"]
     GW["统一网关<br/>Messages ⇄ Responses ⇄ Chat ⇄ Gemini"]
   end
-  CLI["Claude Code · Codex · Gemini CLI · Grok · dsh · Kimi Code · MiniMax Code · Antigravity CLI"]
+  CLI["Claude Code · Codex · Gemini CLI · Grok · dsh · Kimi Code · MiniMax Code · Antigravity CLI · Cursor Agent"]
   Up["OpenAI · Anthropic · DeepSeek · GLM · Kimi · Qwen<br/>· 第三方 · Ollama / 本地模型"]
   View -- "回环 WebSocket + 一次性令牌" --> Contract
   Phone -- "局域网 TLS / 自备通道 / 自托管 E2E 中继" --> MCP
@@ -183,9 +183,15 @@ pnpm test         # 视图与共享包的单元测试
 
 `pnpm run doctor` 检查开发环境。桌面应用细节见 [apps/desktop-go](apps/desktop-go/README.md)，手机端细节见 [apps/mobile](apps/mobile/README.md)，打包与发布见 [docs/RELEASE.md](docs/RELEASE.md)，开发指南见 [docs/development](docs/development/)。欢迎 PR，提交前请看 [AGENTS.md](AGENTS.md) 里的约定。
 
-## 第三方供应商接入
+## 插件生态与第三方供应商接入
 
-中转站、模型平台可以在自己的网页上放一个「添加到 Nomi」按钮，用户点一下就把你加进 Nomi：
+Nomi 采用零内置角色轻量内核。桌面角色、扩展主题与动态视觉套装、第三方模型供应商插件均以独立仓库维护在 [`nomi-agents`](https://github.com/nomi-agents) 组织下，可在 **设置 → 插件市场** 经 SHA-256 校验一键安装或本地导入：
+
+- [`nomi-agents/nomi-characters`](https://github.com/nomi-agents/nomi-characters) — 官方桌面角色（`Nomi·诺米`）与三档模板（`.nomiplugin`：`static` / `sprite` / `rive`）
+- [`nomi-agents/nomi-themes`](https://github.com/nomi-agents/nomi-themes) — 工作台主题、动态视觉套装与三档模板（`.nomiplugin`）
+- [`nomi-agents/nomi-plugins`](https://github.com/nomi-agents/nomi-plugins) — 纯声明式模型供应商插件（零可执行代码）与模板
+
+中转站、模型平台也可以在自己的网页上放一个「添加到 Nomi」按钮，用户点一下就把你加进 Nomi：
 
 - `nomi://provider/import`：直接导入地址和 Key，几行模板就能接，兼容 Cherry Studio 的导入格式；
 - `nomi://provider/connect`：网页授权（OAuth + PKCE），Key 不出现在链接里。

@@ -10,13 +10,13 @@
 
 ### 1. 获取模板（无需克隆主仓库）
 
-在 Nomi 应用内打开 **设置 → 工作台工坊 → 插件 → 角色模板**，一键导出任意档位模板 `.zip`：
+从独立官方角色仓库 [`nomi-agents/nomi-characters`](https://github.com/nomi-agents/nomi-characters) 的 `templates/` 获取任意档位模板（或运行 `npm run init -- my-character`）：
 
 - **`static`（入门）**：单张透明底 `.webp` / `.png` / `.svg` 立绘即可运行。
 - **`sprite`（进阶）**：包含 `sprite/manifest.json` 分层骨架示例与 `mapping.json` 映射。
 - **`rive`（专业）**：包含 Rive 动画契约说明、低功耗 `static/` 回退槽位、语音清单模板与配套背景示例。
 
-或者在仓库内使用脚手架命令：
+或者在主仓库内使用脚手架命令：
 
 ```bash
 pnpm character:init -- ../my-character.pack my-character
@@ -58,8 +58,8 @@ my-character.nomiplugin (zip)
 ### 3. 本地导入与校验
 
 1. 将目录内容打包为 `.zip`（确保 `manifest.json` 位于归档根目录），可重命名为 `.nomiplugin`。
-2. 在 Nomi 应用 **设置 → 通用 → 桌面角色** 或 **设置 → 工作台工坊 → 插件** 点击 **「导入本地插件 (.nomiplugin)」**。
-3. 纯资产角色包（`TierSafe`）校验通过后自动启用；若当前未激活其他角色则立即激活，若已有激活角色则进入候选池供用户在 **设置 → 通用 → 桌面角色** 下拉切换。
+2. 在 Nomi 应用 **设置 → 通用**（桌面角色区「导入本地角色包」）或 **设置 → 插件市场** 点击 **「导入本地插件」** 选择 `.nomiplugin` 文件。
+3. 纯资产角色包（`TierSafe`）校验通过后自动启用；若当前未激活其他角色则立即激活，若已有激活角色则进入候选池供用户在 **设置 → 通用** 的桌面角色组下拉切换。
 
 ### 4. 发布到官方或第三方市场源
 

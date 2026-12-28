@@ -31,11 +31,11 @@ Go 进程（apps/desktop-go）
 
 | 位置                                  | 作用                                                                                                                                                                                                                               |
 | ------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `apps/desktop-go/internal/core`       | 业务模块：agent 编排、用量、网关供应商存储、桌面能力、知识库、记忆、日程、本机模型、扩展、语音、更新、诊断……与契约处理函数                                                                                                         |
-| `apps/desktop-go/internal/ai`         | AI 运行时：供应商与路由、LLM 客户端、MCP 桥、AI 门面                                                                                                                                                                               |
+| `apps/desktop-go/internal/core`       | 业务模块：agent 编排、用量、网关供应商存储、统一插件市场预拉取与缓存（`app/plugins`）、声明式供应商插件（`intelligence/extensions/plugins`）、桌面能力、知识库、记忆、日程、本机模型、语音、更新、诊断……与契约处理函数             |
+| `apps/desktop-go/internal/ai`         | AI 运行时：供应商与路由、LLM 客户端、生图与生视频工具（`runtime/igtools`）、MCP 桥、AI 门面                                                                                                                                        |
 | `apps/desktop-go/internal/gateway`    | 统一网关：Messages / Responses / Chat / Gemini 的请求 IR 与流式互转                                                                                                                                                                |
 | `apps/desktop-go/internal/clisdk`     | agent 插件契约与共享会话驱动 acp / stream-json / app-server / exec，见 `docs/development/coding-agents.md`                                                                                                                         |
-| `apps/desktop-go/internal/cliplugins` | 内置 agent 插件（claude / codex / gemini / grok / dsh）：启动注入、权限档位、官方账号、历史扫描等                                                                                                                                  |
+| `apps/desktop-go/internal/cliplugins` | 9 个内置 agent 插件（claude / codex / dsh / grok / gemini / kimi / minimax / antigravity / cursor）：启动注入、权限档位、官方账号、历史扫描等                                                                                      |
 | `packages/renderer`                   | 桌面角色窗口壳：透明窗口、气泡、工具栏、右键菜单，以及把契约事件接到 `avatar-runtime` 的薄适配层（`src/avatar`、`src/ai`）                                                                                                         |
 | `packages/avatar-runtime`             | 角色引擎（纯浏览器）：Rive / sprite / static 后端、表情与动作驱动、命中区与互动、口型消费，角色包见 [character-pack](../character-pack/README.md)；默认零内置角色，官方角色作为 `.nomiplugin` 发布于 `nomi-agents/nomi-characters` |
 | `packages/ai-chat`                    | 对话窗口：对话、设置、引导与功能面板                                                                                                                                                                                               |
@@ -79,8 +79,7 @@ flowchart LR
   gw --> up
 ```
 
-- **插件**：`internal/clisdk` 定义契约（清单、能力接口、会话驱动、多选项权限回答）与四种会话驱动；`internal/cliplugins` 是五个内置插件。
-  只有内置插件（不再支持用户添加的「外部 CLI」）；视图要的清单与界面信息在 `@nomi-ai/cli-catalog`。
+- **插件**：`internal/clisdk` 定义契约（清单、能力接口、会话驱动、多选项权限回答）与四种会话驱动；`internal/cliplugins` 提供 9 个内置插件（claude / codex / dsh / grok / gemini / kimi / minimax / antigravity / cursor），另支持通过 `internal/core/intelligence/customagents` 接入外部 ACP Agent。视图要的清单与界面信息在 `@nomi-ai/cli-catalog`。
 - **编排**：`internal/core/coding/cli/harness` 管标签、持久化、来源（官方 / 第三方）、官方账号目录、回收与升级重启；协议细节都在驱动里，
   每个 CLI 的解析（流式、历史转录、模型目录、斜杠布局）在插件里。
 - **网关分层**：请求方向经供应商适配器（`providers/`）和模型适配器（`models/`：目录、族规则、请求规则、错误修正器）；响应方向经

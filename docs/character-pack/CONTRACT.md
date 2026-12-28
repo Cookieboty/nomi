@@ -98,8 +98,8 @@ AI and character only exchange **semantic** events (`emotion(name, weight)`, `ac
 `gesture(name)`); the pack maps them to its own resources. `emotions` point at expressions,
 `activities` and `gestures` at motions. Values are one resource id or a list (runtime picks one).
 Names outside the vocabulary and names the pack does not map are ignored. A pack **without**
-`mapping.json` gets the engine default mapping (the same as the official pack,
-[`characters/nomi/mapping.json`](../../characters/nomi/mapping.json)); a pack with one gets exactly
+`mapping.json` gets the engine default mapping (matching the official `com.nomi.character.nomi`
+plugin in `nomi-agents/nomi-characters`); a pack with one gets exactly
 what it maps.
 
 ```json
@@ -190,7 +190,7 @@ with warnings when `assets.onboarding` is explicitly declared or any file exists
 Ids: `head` / `face` / `body` / `hand` / `hem` (lower garment; formerly `skirt`).
 Declared in `manifest.layout.hitboxes` (ratios of the character box) + optional `layout.bubbleAnchor`.
 Without hitboxes the renderer classifies touches with its geometry heuristic (the official
-`characters/nomi` pack declares none).
+`com.nomi.character.nomi` plugin declares none).
 Legacy `layout/hitboxes.json` is still read and merged; packs that still ship `skirt` are
 normalized to `hem` on load (`migrateHitboxIds()`).
 

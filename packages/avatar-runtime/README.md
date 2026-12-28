@@ -34,7 +34,7 @@ events.emit({ type: 'emotion', name: 'happy' });
 
 ```bash
 pnpm --filter @nomi-ai/avatar-runtime demo                                  # characters/test-dummy
-AVATAR_DEMO_PACK=characters/nomi pnpm --filter @nomi-ai/avatar-runtime demo # 官方包（Rive）
+AVATAR_DEMO_PACK=../nomi-characters/plugins/com.nomi.character.nomi/character pnpm --filter @nomi-ai/avatar-runtime demo # 官方角色插件（Rive）
 ```
 
 `demo/` 是一个 Vite 开发页：假的事件源（按钮、口型正弦波）+ 互动输出日志，没有窗口宿主（不拖窗口、不点击穿透）。

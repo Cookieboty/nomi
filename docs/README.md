@@ -15,15 +15,15 @@ Nomi·诺米的官网是 https://withnomi.app。让每一种 AI 能力，都为�
 
 ### Agent 工作台
 
-| 模块                                                    | 说明                                                                                    |
-| ------------------------------------------------------- | --------------------------------------------------------------------------------------- |
-| [agents](features/coding-agents.md)                     | Claude Code / Codex / Gemini CLI / Grok / dsh：账号与第三方供应商、权限模式、工坊、会话 |
-| [Agent 看板](development/agent-board.md)                | 谁在干活、做到哪了、内存与 CPU；内存守护自动暂停 / 恢复                                 |
-| [agent 监视](features/agent-monitor.md)                 | 本机编程工具的进度提醒                                                                  |
-| [斜杠命令](features/slash-commands.md)                  | 输入 `/` 弹出命令，内置命令在界面里执行，其余转给 CLI                                   |
-| [隐私与安全](features/privacy-security.md)              | 数据位置、仅本地模式、外发保护、权限确认、导出与清除、手机连接（默认关）                |
-| [手机远程连接](features/mobile-control-reachability.md) | 用自备通道（Tailscale / WireGuard / Cloudflare Tunnel / frp）在局域网外连电脑           |
-| [自建手机中继](features/mobile-relay.md)                | 用 Linux、systemd 和 Caddy 部署中继，扫码配对并验证外网连接                             |
+| 模块                                                    | 说明                                                                                                                                               |
+| ------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
+| [agents](features/coding-agents.md)                     | Claude Code / Codex / Gemini CLI / Grok / dsh / Kimi Code / MiniMax Code / Antigravity CLI / Cursor Agent 及外部 ACP：账号、供应商、权限模式、会话 |
+| [Agent 看板](development/agent-board.md)                | 谁在干活、做到哪了、内存与 CPU；内存守护自动暂停 / 恢复                                                                                            |
+| [agent 监视](features/agent-monitor.md)                 | 本机编程工具的进度提醒                                                                                                                             |
+| [斜杠命令](features/slash-commands.md)                  | 输入 `/` 弹出命令，内置命令在界面里执行，其余转给 CLI                                                                                              |
+| [隐私与安全](features/privacy-security.md)              | 数据位置、仅本地模式、外发保护、权限确认、导出与清除、手机连接（默认关）                                                                           |
+| [手机远程连接](features/mobile-control-reachability.md) | 用自备通道（Tailscale / WireGuard / Cloudflare Tunnel / frp）在局域网外连电脑                                                                      |
+| [自建手机中继](features/mobile-relay.md)                | 用 Linux、systemd 和 Caddy 部署中继，扫码配对并验证外网连接                                                                                        |
 
 ### 模型与工具
 
@@ -36,22 +36,23 @@ Nomi·诺米的官网是 https://withnomi.app。让每一种 AI 能力，都为�
 
 ### Nomi
 
-| 模块                                          | 说明                                                                       |
-| --------------------------------------------- | -------------------------------------------------------------------------- |
-| [AI 对话](features/chat.md)                   | Agents 模式与 CLI 模式、图片与文件、生成图片与素材库、命令面板、交给 agent |
-| [知识库](features/knowledge-base.md)          | 基于你的文件夹回答，并给出引用                                             |
-| [长期记忆](features/memory.md)                | Nomi 记得什么、怎么想起、怎么管理                                          |
-| [日程与任务](features/scheduling-calendar.md) | 提醒、定时任务、主动聊天、免打扰、持续任务、应用与账号                     |
-| [桌面角色诺米](features/mascot.md)            | 可选，可随时关掉：动作、显示方式、工具栏、大小与互动设置                   |
-| [语音](features/voice.md)                     | 语音输入、唤醒词、诺米的声音                                               |
-| [灵动岛通知](features/dynamic-island.md)      | macOS 刘海处的通知                                                         |
+| 模块                                          | 说明                                                                              |
+| --------------------------------------------- | --------------------------------------------------------------------------------- |
+| [AI 对话](features/chat.md)                   | Agents 模式与 CLI 模式、图片与文件、生成图片 / 视频与素材库、命令面板、交给 agent |
+| [知识库](features/knowledge-base.md)          | 基于你的文件夹回答，并给出引用                                                    |
+| [长期记忆](features/memory.md)                | Nomi 记得什么、怎么想起、怎么管理                                                 |
+| [日程与任务](features/scheduling-calendar.md) | 提醒、定时任务、主动聊天、免打扰、持续任务、应用与账号                            |
+| [桌面角色](features/mascot.md)                | 默认不内置，可从插件市场按需安装官方 `Nomi·诺米` 或自定义角色并随时切换 / 关闭    |
+| [语音](features/voice.md)                     | 语音输入、唤醒词、诺米的声音                                                      |
+| [灵动岛通知](features/dynamic-island.md)      | macOS 刘海处的通知                                                                |
 
 ### 应用
 
-| 模块                                  | 说明                                       |
-| ------------------------------------- | ------------------------------------------ |
-| [个性化](features/personalization.md) | 主题、应用图标、侧栏、快捷键、语言、无障碍 |
-| [自动更新](features/auto-update.md)   | 后台下载，确认后原地安装并重启             |
+| 模块                                          | 说明                                                               |
+| --------------------------------------------- | ------------------------------------------------------------------ |
+| [个性化](features/personalization.md)         | 主题与布局、动态背景、应用图标、快捷键、语言、无障碍               |
+| [插件市场](integrations/workbench-plugins.md) | 角色、主题、工作台扩展与模型供应商插件的统一安装、热重载与本地导入 |
+| [自动更新](features/auto-update.md)           | 后台下载，确认后原地安装并重启                                     |
 
 ### 角色包与接入
 
@@ -88,15 +89,15 @@ Desktop app (Go on Wails, `apps/desktop-go`). Nomi is an agent too, and the desk
 
 ### Agent workbench
 
-| Module                                                        | About                                                                                            |
-| ------------------------------------------------------------- | ------------------------------------------------------------------------------------------------ |
-| [Agents](features/coding-agents.md)                           | Claude Code / Codex / Gemini CLI / Grok / dsh: accounts, providers, permission modes, workbench  |
-| [Agent board](development/agent-board.md)                     | Who is working, how far along, memory and CPU; the memory guard pauses and resumes               |
-| [Agent monitor](features/agent-monitor.md)                    | Progress notices for local coding tools                                                          |
-| [Slash commands](features/slash-commands.md)                  | `/` palette; built-ins run in the UI, the rest go to the CLI                                     |
-| [Privacy & security](features/privacy-security.md)            | Data location, local-only mode, outbound masking, prompts, export, phone link (off by default)   |
-| [Phone reachability](features/mobile-control-reachability.md) | Reach the computer off-LAN via your own tunnel (Tailscale / WireGuard / Cloudflare Tunnel / frp) |
-| [Self-hosted relay](features/mobile-relay.en.md)              | Deploy with Linux, systemd and Caddy, pair your phone and verify access over cellular            |
+| Module                                                        | About                                                                                                                  |
+| ------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------- |
+| [Agents](features/coding-agents.md)                           | Claude Code / Codex / Gemini CLI / Grok / dsh / Kimi Code / MiniMax Code / Antigravity CLI / Cursor Agent & custom ACP |
+| [Agent board](development/agent-board.md)                     | Who is working, how far along, memory and CPU; the memory guard pauses and resumes                                     |
+| [Agent monitor](features/agent-monitor.md)                    | Progress notices for local coding tools                                                                                |
+| [Slash commands](features/slash-commands.md)                  | `/` palette; built-ins run in the UI, the rest go to the CLI                                                           |
+| [Privacy & security](features/privacy-security.md)            | Data location, local-only mode, outbound masking, prompts, export, phone link (off by default)                         |
+| [Phone reachability](features/mobile-control-reachability.md) | Reach the computer off-LAN via your own tunnel (Tailscale / WireGuard / Cloudflare Tunnel / frp)                       |
+| [Self-hosted relay](features/mobile-relay.en.md)              | Deploy with Linux, systemd and Caddy, pair your phone and verify access over cellular                                  |
 
 ### Models & tools
 
@@ -109,22 +110,23 @@ Desktop app (Go on Wails, `apps/desktop-go`). Nomi is an agent too, and the desk
 
 ### Nomi
 
-| Module                                              | About                                                                        |
-| --------------------------------------------------- | ---------------------------------------------------------------------------- |
-| [AI chat](features/chat.md)                         | Assistant and workbench, images and files, image generation, command palette |
-| [Knowledge base](features/knowledge-base.md)        | Answers from your folders, with citations                                    |
-| [Long-term memory](features/memory.md)              | What Nomi remembers and how to manage it                                     |
-| [Schedule & tasks](features/scheduling-calendar.md) | Reminders, jobs, proactive chat, DND, persistent tasks, apps & accounts      |
-| [Desktop character](features/mascot.md)             | Optional, close it any time: actions, display modes, toolbar, size, settings |
-| [Voice](features/voice.md)                          | Speech input, wake word, the character's voice                               |
-| [Dynamic Island](features/dynamic-island.md)        | Notch-style notices on macOS                                                 |
+| Module                                              | About                                                                                        |
+| --------------------------------------------------- | -------------------------------------------------------------------------------------------- |
+| [AI chat](features/chat.md)                         | Agents & CLI modes, images & files, image & video generation, asset library, command palette |
+| [Knowledge base](features/knowledge-base.md)        | Answers from your folders, with citations                                                    |
+| [Long-term memory](features/memory.md)              | What Nomi remembers and how to manage it                                                     |
+| [Schedule & tasks](features/scheduling-calendar.md) | Reminders, jobs, proactive chat, DND, persistent tasks, apps & accounts                      |
+| [Desktop character](features/mascot.md)             | Optional and not bundled; install official `Nomi·诺米` or custom characters on demand        |
+| [Voice](features/voice.md)                          | Speech input, wake word, the character's voice                                               |
+| [Dynamic Island](features/dynamic-island.md)        | Notch-style notices on macOS                                                                 |
 
 ### App
 
-| Module                                         | About                                                                  |
-| ---------------------------------------------- | ---------------------------------------------------------------------- |
-| [Personalization](features/personalization.md) | Themes, app icons, sidebar, shortcuts, language, accessibility         |
-| [Auto-update](features/auto-update.md)         | Background download; installs in place and relaunches when you confirm |
+| Module                                                  | About                                                                                        |
+| ------------------------------------------------------- | -------------------------------------------------------------------------------------------- |
+| [Personalization](features/personalization.md)          | Themes & layout, dynamic backgrounds, app icons, shortcuts, language, accessibility          |
+| [Plugin marketplace](integrations/workbench-plugins.md) | Unified install, hot reload, and local import for characters, themes, extensions & providers |
+| [Auto-update](features/auto-update.md)                  | Background download; installs in place and relaunches when you confirm                       |
 
 ### Character packs & integrations
 

@@ -67,7 +67,7 @@ Both checks should print `ok`. Run `sudo mobilecp-relayctl restart` to restart, 
 
 ## 4. Connect your computer and phone
 
-1. On desktop, open **Settings → Privacy & Permissions → Phone**, enable **Allow phone connections**, and confirm the experimental feature prompt.
+1. On desktop, open **Settings → Experimental features**, enable **Allow phone connections**, and confirm the experimental feature prompt.
 2. Under **Relay (recommended)**, enter `wss://relay.example.com` and the access secret from step 2. Enable **Connect through relay**. Omit the `/healthz` and `/v1/mailbox/` paths.
 3. On a **new phone**, scan a fresh pairing QR code generated after enabling the relay. QR pairing works across networks. Short codes require the same LAN. For an **already paired phone**, open the app on the same Wi-Fi to sync the settings. Pair again if the desktop reports a missing relay key.
 4. Turn off Wi-Fi on the phone and reconnect over cellular. Check the connection status for the relay indicator and open an existing session to confirm recent updates appear. A working direct connection, including a VPN or tunnel, takes priority.
