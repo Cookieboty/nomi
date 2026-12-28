@@ -202,11 +202,9 @@
       "contactPop.issues": "遇到问题或有新想法？去 GitHub Issues 反馈",
       "contact.yxf.alt": "作者微信 · 言萧凡 二维码",
       "contact.yxf.cap": "作者微信 · 言萧凡",
-      "contact.author.alt": "作者微信 · Tomo 二维码",
-      "contact.author.cap": "作者微信 · Tomo",
       "contact.group.alt": "Nomi.诺米 用户体验群二维码",
       "contact.group.cap": "Nomi.诺米 用户体验群",
-      "contact.group.valid": "该二维码 7 天内有效（2026 年 12 月 27 日前）。"
+      "contact.group.valid": "该二维码 7 天内有效（2027 年 1 月 4 日前）。"
     },
     en: {
       "contactPop.title": "Contact",
@@ -215,11 +213,9 @@
       "contactPop.issues": "Found a bug or have an idea? Open a GitHub Issue",
       "contact.yxf.alt": "Author WeChat QR code · 言萧凡",
       "contact.yxf.cap": "Author WeChat · 言萧凡",
-      "contact.author.alt": "Author WeChat QR code · Tomo",
-      "contact.author.cap": "Author WeChat · Tomo",
       "contact.group.alt": "Nomi.诺米 user group QR code",
       "contact.group.cap": "Nomi.诺米 user group",
-      "contact.group.valid": "This QR is valid for 7 days (before 27 Dec 2026)."
+      "contact.group.valid": "This QR is valid for 7 days (before 4 Jan 2027)."
     }
   };
 
@@ -275,7 +271,7 @@
   }
 
   var V = "20261201c";
-  var GROUP_V = "20261220q";
+  var GROUP_V = "20261228q";
   var pop, backdrop, built = false, opener = null;
 
   function assetPrefix() {
@@ -311,7 +307,6 @@
       '<button type="button" class="cpop-close" data-i18n-aria-label="contactPop.close" aria-label="关闭">&times;</button></div>' +
       '<div class="cpop-grid">' +
         card("qr-author-yxf", "contact.yxf.alt", "contact.yxf.cap", null, 720, 960, V) +
-        card("qr-author", "contact.author.alt", "contact.author.cap", null, 720, 960, V) +
         card("qr-group", "contact.group.alt", "contact.group.cap", "contact.group.valid", 720, 960, GROUP_V) +
       "</div>" +
       '<p class="cpop-hint" data-i18n="contactPop.hint">长按识别二维码</p>' +
