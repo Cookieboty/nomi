@@ -29,7 +29,7 @@ CHARACTER_PACK=../my-character.pack pnpm build
 
 1. **零内置角色默认构建**：未设置 `CHARACTER_PACK` 时，Vite 插件输出空角色数据（`virtual:character-pack` / `virtual:character-static-art` 均为 `null`），安装包不包含任何角色立绘、语音或 Rive 文件。
 2. **`.nomiplugin` 自包含插件**：角色插件把 `static/`（支持 `.webp` / `.png` / `.svg`）、`rive/character.riv`、`voice/` 与配套 `backgrounds/` 全部打包在同一个 `.nomiplugin` 中，安装后离线即用。
-3. **三档角色模板与本地导入**：应用内提供 `static` / `sprite` / `rive` 三档离线模板导出（`character.exportTemplate`）与原生文件选择框安全导入（`plugins.importLocal`）。
+3. **创作者模板归口子仓库与本地导入**：`static` / `sprite` / `rive` 创作者模板与脚手架统一维护于 [`nomi-agents/nomi-characters`](https://github.com/nomi-agents/nomi-characters)；桌面端仅提供原生文件选择框安全导入（`plugins.importLocal`）。
 4. **多角色候选池与热切换**：`character.Service` 汇总已启用插件贡献的角色（`userData/character-pack` 覆盖优先）；支持 `character.list` / `character.select` 与 `character.packChanged` 零重启热切换。
 5. **契约减负**：`onboarding/*.webp` 已改为可选；`mode: "rive"` 允许同时提供 `assets.static` 作为默认低功耗静态立绘；无硬编码 `Nomi-full` / `NomiFull` 默认值。
 6. **主仓夹具**：主仓仅保留极小的 CC0 替身包 [`characters/test-dummy`](../../characters/test-dummy) 用于契约测试与 `pnpm build:stand-in` 泄漏检查。

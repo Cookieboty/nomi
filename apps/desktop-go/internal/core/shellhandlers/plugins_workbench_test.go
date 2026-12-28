@@ -89,17 +89,17 @@ func TestPluginsAndWorkbenchHandlers(t *testing.T) {
 	if err := json.Unmarshal(lb, &list); err != nil {
 		t.Fatalf("unexpected plugins.list output: %s err=%v", string(lb), err)
 	}
-	var installed, library bool
+	var installed, retiredLibrary bool
 	for _, plugin := range list {
 		if plugin.ID == "test.wb" && !plugin.Builtin {
 			installed = true
 		}
-		if plugin.ID == "nomi.artifact-library" && plugin.Builtin && !plugin.Enabled {
-			library = true
+		if plugin.ID == "nomi.artifact-library" {
+			retiredLibrary = true
 		}
 	}
-	if !installed || !library {
-		t.Fatalf("missing installed plugin or opt-in library: %s", lb)
+	if !installed || retiredLibrary {
+		t.Fatalf("expected installed plugin and no built-in artifact-library: %s", lb)
 	}
 
 	// marketplace sources CRUD

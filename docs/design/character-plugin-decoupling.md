@@ -91,9 +91,9 @@ com.nomi.character.nomi.nomiplugin (zip)
 
 与 `nomi-agents/nomi-themes` 保持同构：仓库内按一目录一插件组织（`plugins/<id>/`、`templates/<id>/`），`.gitignore` 忽略 `dist/` 与 `catalog.json` 以消除多人 PR 合并冲突；提供零依赖脚本 `scripts/{init,validate,pack,build-catalog}.mjs`、中英 `CONTRIBUTING.md`、`PULL_REQUEST_TEMPLATE.md`，以及 `ci.yml`（PR 自动校验）和 `publish-catalog.yml`（合入 `main` 后动态打包并发布至 `catalog` Release）。
 
-### 4.3 三档创作者模板与离线导出
+### 4.3 三档创作者模板（子仓库维护）
 
-应用内置离线模板导出过程 `character.exportTemplate`（`static` / `sprite` / `rive`），不依赖克隆主仓或搭建开发环境即可一键导出可编辑 `.zip` 模板：
+桌面客户端不内置创作者脚手架导出；想制作或定制角色包，请直接前往 [`nomi-agents/nomi-characters`](https://github.com/nomi-agents/nomi-characters) 查看 `templates/` 与脚手架脚本：
 
 | 档位 | 模式     | 适用场景           | 交付内容                                                                       |
 | :--- | :------- | :----------------- | :----------------------------------------------------------------------------- |

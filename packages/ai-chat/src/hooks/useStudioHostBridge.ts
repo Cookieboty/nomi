@@ -3,7 +3,12 @@ import { useEffect, useRef } from 'react';
 
 import { confirmDialog } from '../components/ConfirmDialog';
 import type { SelectionActions } from '../contexts/SelectionActionsContext';
-import { hasEffectivePluginPermission, registerLocalBridgeHandler } from '../services/pluginBridge';
+import { api, hasTransport } from '../services/api';
+import {
+  broadcastBridgeEvent,
+  hasEffectivePluginPermission,
+  registerLocalBridgeHandler,
+} from '../services/pluginBridge';
 import { getInstalledPlugins } from '../services/plugins';
 import { findPluginForStudioType, initStudio, subscribeStudioHandoff } from '../services/studio';
 import type { PluginStudioTarget } from '../utils/sideTabs';
@@ -86,14 +91,32 @@ function buildStudioContextMarkdown(params: Record<string, unknown>): {
 export function useStudioHostBridge(opts: {
   selectionActions: SelectionActions;
   openPluginStudio?: (target: PluginStudioTarget) => void;
+  openDocument?: (docId: string) => void;
+  attachArtifact?: (
+    doc: { id: string; title: string; contentVersion?: number; projectId?: string },
+    intent: 'reference' | 'edit' | 'derive',
+  ) => void;
+  openMarket?: (kind?: string) => void;
 }): void {
   const actionsRef = useRef(opts.selectionActions);
   const openStudioRef = useRef(opts.openPluginStudio);
+  const openDocRef = useRef(opts.openDocument);
+  const attachRef = useRef(opts.attachArtifact);
+  const openMarketRef = useRef(opts.openMarket);
 
   useEffect(() => {
     actionsRef.current = opts.selectionActions;
     openStudioRef.current = opts.openPluginStudio;
-  }, [opts.selectionActions, opts.openPluginStudio]);
+    openDocRef.current = opts.openDocument;
+    attachRef.current = opts.attachArtifact;
+    openMarketRef.current = opts.openMarket;
+  }, [
+    opts.selectionActions,
+    opts.openPluginStudio,
+    opts.openDocument,
+    opts.attachArtifact,
+    opts.openMarket,
+  ]);
 
   const sendHistoryRef = useRef<Map<string, number[]>>(new Map());
 
@@ -174,6 +197,10 @@ export function useStudioHostBridge(opts: {
           code: 'BAD_INPUT',
         });
       }
+      if (studioType === 'markdown') {
+        openDocRef.current?.(docId);
+        return { opened: true, docId };
+      }
       const plugin = findPluginForStudioType(studioType, ctx.pluginId);
       if (!plugin) {
         throw Object.assign(new Error('no matching enabled studio plugin'), {
@@ -188,6 +215,40 @@ export function useStudioHostBridge(opts: {
       });
       return { opened: true, docId };
     });
+
+    const offAttachArtifact = registerLocalBridgeHandler('artifacts.attachRef', (ctx, params) => {
+      if (!hasEffectivePluginPermission(ctx.pluginId, 'bridge:chat.attach')) {
+        throw Object.assign(new Error('missing required permission: bridge:chat.attach'), {
+          code: 'PERMISSION_DENIED',
+        });
+      }
+      const docId = typeof params.docId === 'string' ? params.docId.trim() : '';
+      const title = typeof params.title === 'string' ? params.title.trim() : '';
+      const version = typeof params.version === 'number' ? params.version : 0;
+      const intent =
+        params.intent === 'edit' || params.intent === 'derive' ? params.intent : 'reference';
+      if (!docId || !title || version < 1) {
+        throw Object.assign(new Error('docId, title, and positive version are required'), {
+          code: 'BAD_INPUT',
+        });
+      }
+      attachRef.current?.({ id: docId, title, contentVersion: version }, intent);
+      return { attached: true, docId, intent };
+    });
+
+    const offOpenMarket = registerLocalBridgeHandler('ui.openMarketplace', (_ctx, params) => {
+      const kind = typeof params.kind === 'string' ? params.kind : 'workbench';
+      openMarketRef.current?.(kind);
+      return { opened: true };
+    });
+
+    const offImages = hasTransport()
+      ? api.on('chatAssets.changed', () => {
+          broadcastBridgeEvent('artifacts.imagesChanged', {}, (mount) =>
+            hasEffectivePluginPermission(mount.pluginId, 'bridge:artifacts.read'),
+          );
+        })
+      : () => undefined;
 
     const offHandoff = subscribeStudioHandoff((ev) => {
       const plugin = findPluginForStudioType(ev.targetStudioType);
@@ -205,6 +266,9 @@ export function useStudioHostBridge(opts: {
       offAttach();
       offSend();
       offOpenTab();
+      offAttachArtifact();
+      offOpenMarket();
+      offImages();
       offHandoff();
     };
   }, []);

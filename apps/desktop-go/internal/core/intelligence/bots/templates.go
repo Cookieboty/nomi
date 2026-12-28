@@ -403,7 +403,7 @@ func (s *Service) SetPluginTemplates(templates []BotTemplate) {
 
 // ListTemplates returns built-in templates plus active plugin-contributed templates.
 func (s *Service) ListTemplates() []BotTemplate {
-	base := builtinTemplates()
+	base := append(builtinTemplates(), builtinEngineeringWorkflowTemplates()...)
 	s.mu.RLock()
 	plugs := append([]BotTemplate(nil), s.pluginTemplates...)
 	s.mu.RUnlock()

@@ -3,7 +3,6 @@ package mascothandlers
 import (
 	"context"
 	"errors"
-	"os"
 
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/contract"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/contract/gen"
@@ -30,29 +29,6 @@ func installCharacterHandlers(r *contract.Router, d Deps) {
 			return gen.CharacterSelectOutputT{}, err
 		}
 		return contract.Transcode[gen.CharacterSelectOutputT](snap)
-	})
-	contract.CallTyped(r, gen.ProcCharacterExportTemplate, func(_ context.Context, _ contract.Caller, in gen.CharacterExportTemplateInputT) (gen.CharacterExportTemplateOutputT, error) {
-		if d.SaveFile == nil {
-			return nil, &contract.Error{Code: "UNAVAILABLE", Message: "no save dialog"}
-		}
-		data, defaultName, err := character.BuildTemplateZip(in.Mode)
-		if err != nil {
-			return nil, bad(err)
-		}
-		title := "Export character starter template"
-		if d.T != nil {
-			if translated := d.T("ui.chat-settings.character-template-export-title"); translated != "" && translated != "ui.chat-settings.character-template-export-title" {
-				title = translated
-			}
-		}
-		path, err := d.SaveFile(title, defaultName, "Zip Archive", []string{"zip"})
-		if err != nil || path == "" {
-			return nil, err
-		}
-		if err := os.WriteFile(path, data, 0o644); err != nil {
-			return nil, err
-		}
-		return &path, nil
 	})
 	// 远程 .riv 下载链路已随自包含 .nomiplugin 角色插件下线；保留轻量兼容过程避免破坏既有契约调用方。
 	idleAssets := func() gen.CharacterAssetsOutputT {

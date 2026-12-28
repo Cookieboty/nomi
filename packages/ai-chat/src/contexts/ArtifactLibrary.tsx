@@ -27,8 +27,17 @@ export const LIBRARY_ID = 'nomi.artifact-library';
 export function useLibraryPlugin() {
   const plugins = useSyncExternalStore(subscribePlugins, getInstalledPlugins);
   const { safeMode } = useSyncExternalStore(subscribeWorkbench, getWorkbenchState);
-  const plugin = plugins.find((p) => p.builtin && p.id === LIBRARY_ID);
-  return { plugin, safeMode, enabled: !!plugin?.enabled && !plugin.error && !safeMode };
+  const plugin = plugins.find(
+    (p) =>
+      p.enabled &&
+      !p.error &&
+      (p.id === LIBRARY_ID ||
+        (p.resolvedUISlots?.some((s) => s.slot === 'workbench.page') &&
+          (p.grantedPermissions ?? []).includes('bridge:artifacts.read'))),
+  );
+  const vaultSlot = plugin?.resolvedUISlots?.find((s) => s.slot === 'workbench.page');
+  const slotKey = plugin && vaultSlot ? `${plugin.id}:${vaultSlot.id}` : null;
+  return { plugin, safeMode, enabled: !!plugin && !safeMode, slotKey };
 }
 
 export type DraftArtifact = ArtifactRef & { title: string };
@@ -74,6 +83,7 @@ export function ArtifactLibraryProvider({
   openLibrary,
   leave,
   toast,
+  attachRef,
   children,
 }: React.PropsWithChildren<{
   sessionId?: string;
@@ -85,8 +95,12 @@ export function ArtifactLibraryProvider({
   openLibrary: () => void;
   leave: () => void;
   toast: (text: string) => void;
+  attachRef?: React.MutableRefObject<
+    ((doc: DocumentTarget, intent: ArtifactRef['intent']) => void) | null
+  >;
 }>) {
-  const { enabled } = useLibraryPlugin();
+  const { safeMode } = useLibraryPlugin();
+  const enabled = !safeMode;
   const [pending, setPending] = useState<SaveRequest>();
   const [drafts, setDrafts] = useState<Record<string, DraftArtifact[]>>({});
   const key = active ? JSON.stringify([sessionId, projectId]) : '';
@@ -135,6 +149,24 @@ export function ArtifactLibraryProvider({
     await api.studio.saveAnswer({ ...request, title });
     toast(t('ui.media.artifact-saved'));
   }
+  const attach = (doc: DocumentTarget, intent: ArtifactRef['intent']) => {
+    if (!active || (doc.projectId ?? '') !== (projectId ?? '') || !doc.contentVersion) {
+      toast(t('ui.media.artifact-scope'));
+      return;
+    }
+    const updated = mergeArtifact(refs, {
+      docId: doc.id,
+      version: doc.contentVersion,
+      title: doc.title,
+      intent,
+    });
+    if (updated.length > 12) {
+      toast(t('ui.media.artifact-limit'));
+      return;
+    }
+    setRefs(updated);
+    leave();
+  };
   const actions: LibraryActions = {
     enabled,
     sessionId: active ? sessionId : undefined,
@@ -168,24 +200,7 @@ export function ArtifactLibraryProvider({
       setPending(undefined);
       leave();
     },
-    attach(doc, intent) {
-      if (!active || (doc.projectId ?? '') !== (projectId ?? '') || !doc.contentVersion) {
-        toast(t('ui.media.artifact-scope'));
-        return;
-      }
-      const updated = mergeArtifact(refs, {
-        docId: doc.id,
-        version: doc.contentVersion,
-        title: doc.title,
-        intent,
-      });
-      if (updated.length > 12) {
-        toast(t('ui.media.artifact-limit'));
-        return;
-      }
-      setRefs(updated);
-      leave();
-    },
+    attach,
     async finish(snapshot) {
       const edit = snapshot.find((x) => x.intent === 'edit');
       const head = edit ? await api.studio.getDoc({ docId: edit.docId }).catch(() => null) : null;
@@ -209,6 +224,13 @@ export function ArtifactLibraryProvider({
       });
     },
   };
+  useEffect(() => {
+    if (!attachRef) return;
+    attachRef.current = actions.attach;
+    return () => {
+      attachRef.current = null;
+    };
+  });
   return <Library.Provider value={actions}>{children}</Library.Provider>;
 }
 

@@ -30,10 +30,9 @@ if (!process.argv.includes('--skip-build')) {
     'build',
     '--filter=@nomi-ai/renderer',
     '--filter=@nomi-ai/ai-chat',
-    '--filter=@nomi-ai/studio-canvas',
     '--output-logs=errors-only',
   ];
-  console.info(`== turbo build renderer + ai-chat + studio-canvas`);
+  console.info(`== turbo build renderer + ai-chat`);
   const r = spawnSync(process.execPath, argv, { cwd: root, stdio: 'inherit' });
   if (r.status !== 0) process.exit(r.status ?? 1);
 }
@@ -52,14 +51,6 @@ for (const [pkg, out] of [
   // 内置角色包（dist/character，renderer 整包 ~22MB、ai-chat 引导插画）不嵌进程序：安装包里已有
   // resources/characters/nomi（内核读它），Go 资产服务器从那里提供 ./character/…（main.go builtinPackMiddleware）
   rmSync(path.join(dist, out, 'character'), { recursive: true, force: true });
-}
-
-// 同步官方内置 Studio 插件到 frontend/dist/builtin-plugins/<id>/ 供 Go embed 分发
-const canvasDist = path.join(root, 'packages', 'studio-canvas', 'dist');
-if (existsSync(path.join(canvasDist, 'manifest.json'))) {
-  cpSync(canvasDist, path.join(dist, 'builtin-plugins', 'nomi.studio.canvas'), {
-    recursive: true,
-  });
 }
 
 // Wails 的资产服务器以「第一个含 index.html 的目录」为根（assetserver findPathToFile）：根目录没有 index.html 时

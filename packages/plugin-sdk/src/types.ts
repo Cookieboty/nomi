@@ -1,7 +1,8 @@
 export type PluginTrustTier = 'safe' | 'sandboxed' | 'native';
 
-export type PluginAgentContribType = 'custom' | 'acp' | 'http';
+export type PluginAgentContribType = 'custom' | 'acp' | 'acp-cli' | 'http' | 'role';
 export type PluginHookContribRuntime = 'declarative' | 'wasm' | 'process' | 'http';
+export type PluginToolContribRuntime = 'declarative-http' | 'wasm';
 
 export type PluginStudioCapability =
   'multiPage' | 'pinComment' | 'revisions' | 'handoffIn' | 'handoffOut' | 'export';
@@ -11,8 +12,11 @@ export type PluginBridgePermission =
   | 'bridge:studio.read'
   | 'bridge:studio.write'
   | 'bridge:studio.export'
+  | 'bridge:artifacts.read'
+  | 'bridge:artifacts.write'
   | 'bridge:chat.attach'
   | 'bridge:chat.send'
+  | 'bridge:ui.dialog'
   | 'bridge:bots.trigger';
 
 export interface PluginAgentContrib {
@@ -46,7 +50,20 @@ export interface PluginStudioContrib {
 export interface PluginCommandContrib {
   id: string;
   title: Record<string, string>;
+  description?: Record<string, string>;
   category?: string;
+  argumentHint?: string;
+  entry?: string;
+  prompt?: string;
+}
+
+export interface PluginToolContrib {
+  name: string;
+  description: string;
+  runtime: PluginToolContribRuntime;
+  entry: string;
+  readOnly?: boolean;
+  inputSchema?: Record<string, unknown>;
 }
 
 export interface PluginContributes {
@@ -61,8 +78,12 @@ export interface PluginContributes {
   hooks?: PluginHookContrib[];
   uiSlots?: PluginUISlotContrib[];
   bots?: string[];
+  workflows?: string[];
   connectors?: string[];
   studios?: PluginStudioContrib[];
+  studioTemplates?: string[];
+  providers?: string[];
+  tools?: PluginToolContrib[];
   commands?: PluginCommandContrib[];
 }
 

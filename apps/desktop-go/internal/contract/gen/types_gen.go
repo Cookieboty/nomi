@@ -3594,19 +3594,6 @@ func (x CharacterEnsureAssetsOutput) MarshalJSON() ([]byte, error) {
 	return marshalLooseJSON(plain(x), x.Extra)
 }
 
-// CharacterExportTemplateInputMode 枚举：static | sprite | rive
-type CharacterExportTemplateInputMode = string
-
-const (
-	CharacterExportTemplateInputModeStatic CharacterExportTemplateInputMode = "static"
-	CharacterExportTemplateInputModeSprite CharacterExportTemplateInputMode = "sprite"
-	CharacterExportTemplateInputModeRive   CharacterExportTemplateInputMode = "rive"
-)
-
-type CharacterExportTemplateInput struct {
-	Mode CharacterExportTemplateInputMode `json:"mode"`
-}
-
 // CharacterGetActivePackOutputSource 枚举：userData | plugin | resources | builtin | none
 type CharacterGetActivePackOutputSource = string
 
@@ -20337,12 +20324,6 @@ type PluginsBridgeCallOutput struct {
 
 type PluginsDeleteMarketplaceSourceInput = BlackboardsDeleteInput
 
-type PluginsDownloadMarketplaceArchiveInput struct {
-	SourceId string  `json:"sourceId"`
-	PluginId string  `json:"pluginId"`
-	Version  *string `json:"version,omitempty"`
-}
-
 type PluginsExportBundleInput struct {
 	Id                     string            `json:"id"`
 	Version                string            `json:"version"`
@@ -20355,18 +20336,25 @@ type PluginsExportBundleInput struct {
 	IncludeCustomThemeIds  []string          `json:"includeCustomThemeIds,omitempty"`
 }
 
+type PluginsGetCliSharingOutput struct {
+	GlobalEnabled    bool                `json:"globalEnabled"`
+	DisabledByPlugin map[string][]string `json:"disabledByPlugin"`
+}
+
 type PluginsGrantInput struct {
 	Id          string   `json:"id"`
 	Permissions []string `json:"permissions"`
 }
 
-// PluginsGrantOutputManifestContributesAgentsItemType 枚举：custom | acp | http
+// PluginsGrantOutputManifestContributesAgentsItemType 枚举：custom | acp | acp-cli | http | role
 type PluginsGrantOutputManifestContributesAgentsItemType = string
 
 const (
 	PluginsGrantOutputManifestContributesAgentsItemTypeCustom PluginsGrantOutputManifestContributesAgentsItemType = "custom"
 	PluginsGrantOutputManifestContributesAgentsItemTypeAcp    PluginsGrantOutputManifestContributesAgentsItemType = "acp"
+	PluginsGrantOutputManifestContributesAgentsItemTypeAcpCli PluginsGrantOutputManifestContributesAgentsItemType = "acp-cli"
 	PluginsGrantOutputManifestContributesAgentsItemTypeHttp   PluginsGrantOutputManifestContributesAgentsItemType = "http"
+	PluginsGrantOutputManifestContributesAgentsItemTypeRole   PluginsGrantOutputManifestContributesAgentsItemType = "role"
 )
 
 type PluginsGrantOutputManifestContributesAgentsItem struct {
@@ -20407,27 +20395,52 @@ type PluginsGrantOutputManifestContributesStudiosItem struct {
 	Capabilities   []string          `json:"capabilities,omitempty"`
 }
 
+// PluginsGrantOutputManifestContributesToolsItemRuntime 枚举：declarative-http | wasm
+type PluginsGrantOutputManifestContributesToolsItemRuntime = string
+
+const (
+	PluginsGrantOutputManifestContributesToolsItemRuntimeDeclarativeHttp PluginsGrantOutputManifestContributesToolsItemRuntime = "declarative-http"
+	PluginsGrantOutputManifestContributesToolsItemRuntimeWasm            PluginsGrantOutputManifestContributesToolsItemRuntime = "wasm"
+)
+
+type PluginsGrantOutputManifestContributesToolsItem struct {
+	Name        string                                                `json:"name"`
+	Description string                                                `json:"description"`
+	Runtime     PluginsGrantOutputManifestContributesToolsItemRuntime `json:"runtime"`
+	Entry       string                                                `json:"entry"`
+	ReadOnly    *bool                                                 `json:"readOnly,omitempty"`
+	InputSchema map[string]any                                        `json:"inputSchema,omitempty"`
+}
+
 type PluginsGrantOutputManifestContributesCommandsItem struct {
-	Id       string            `json:"id"`
-	Title    map[string]string `json:"title"`
-	Category *string           `json:"category,omitempty"`
+	Id           string            `json:"id"`
+	Title        map[string]string `json:"title"`
+	Description  map[string]string `json:"description,omitempty"`
+	Category     *string           `json:"category,omitempty"`
+	ArgumentHint *string           `json:"argumentHint,omitempty"`
+	Entry        *string           `json:"entry,omitempty"`
+	Prompt       *string           `json:"prompt,omitempty"`
 }
 
 type PluginsGrantOutputManifestContributes struct {
-	Themes      []string                                            `json:"themes,omitempty"`
-	Styles      []string                                            `json:"styles,omitempty"`
-	Backgrounds []string                                            `json:"backgrounds,omitempty"`
-	Layouts     []string                                            `json:"layouts,omitempty"`
-	Characters  []string                                            `json:"characters,omitempty"`
-	Agents      []PluginsGrantOutputManifestContributesAgentsItem   `json:"agents,omitempty"`
-	Skills      []string                                            `json:"skills,omitempty"`
-	McpServers  []string                                            `json:"mcpServers,omitempty"`
-	Hooks       []PluginsGrantOutputManifestContributesHooksItem    `json:"hooks,omitempty"`
-	UiSlots     []PluginsGrantOutputManifestContributesUiSlotsItem  `json:"uiSlots,omitempty"`
-	Bots        []string                                            `json:"bots,omitempty"`
-	Connectors  []string                                            `json:"connectors,omitempty"`
-	Studios     []PluginsGrantOutputManifestContributesStudiosItem  `json:"studios,omitempty"`
-	Commands    []PluginsGrantOutputManifestContributesCommandsItem `json:"commands,omitempty"`
+	Themes          []string                                            `json:"themes,omitempty"`
+	Styles          []string                                            `json:"styles,omitempty"`
+	Backgrounds     []string                                            `json:"backgrounds,omitempty"`
+	Layouts         []string                                            `json:"layouts,omitempty"`
+	Characters      []string                                            `json:"characters,omitempty"`
+	Agents          []PluginsGrantOutputManifestContributesAgentsItem   `json:"agents,omitempty"`
+	Skills          []string                                            `json:"skills,omitempty"`
+	McpServers      []string                                            `json:"mcpServers,omitempty"`
+	Hooks           []PluginsGrantOutputManifestContributesHooksItem    `json:"hooks,omitempty"`
+	UiSlots         []PluginsGrantOutputManifestContributesUiSlotsItem  `json:"uiSlots,omitempty"`
+	Bots            []string                                            `json:"bots,omitempty"`
+	Workflows       []string                                            `json:"workflows,omitempty"`
+	Connectors      []string                                            `json:"connectors,omitempty"`
+	Studios         []PluginsGrantOutputManifestContributesStudiosItem  `json:"studios,omitempty"`
+	StudioTemplates []string                                            `json:"studioTemplates,omitempty"`
+	Providers       []string                                            `json:"providers,omitempty"`
+	Tools           []PluginsGrantOutputManifestContributesToolsItem    `json:"tools,omitempty"`
+	Commands        []PluginsGrantOutputManifestContributesCommandsItem `json:"commands,omitempty"`
 }
 
 type PluginsGrantOutputManifest struct {
@@ -20453,12 +20466,13 @@ const (
 	PluginsGrantOutputTierNative    PluginsGrantOutputTier = "native"
 )
 
-// PluginsGrantOutputInstallOrigin 枚举：marketplace | local-import | builtin | dev
+// PluginsGrantOutputInstallOrigin 枚举：marketplace | local-import | url-import | builtin | dev
 type PluginsGrantOutputInstallOrigin = string
 
 const (
 	PluginsGrantOutputInstallOriginMarketplace PluginsGrantOutputInstallOrigin = "marketplace"
 	PluginsGrantOutputInstallOriginLocalImport PluginsGrantOutputInstallOrigin = "local-import"
+	PluginsGrantOutputInstallOriginUrlImport   PluginsGrantOutputInstallOrigin = "url-import"
 	PluginsGrantOutputInstallOriginBuiltin     PluginsGrantOutputInstallOrigin = "builtin"
 	PluginsGrantOutputInstallOriginDev         PluginsGrantOutputInstallOrigin = "dev"
 )
@@ -20508,13 +20522,15 @@ type PluginsGrantOutput struct {
 	ResolvedStudios            []PluginsGrantOutputResolvedStudiosItem `json:"resolvedStudios,omitempty"`
 }
 
-// PluginsImportLocalOutputManifestContributesAgentsItemType 枚举：custom | acp | http
+// PluginsImportLocalOutputManifestContributesAgentsItemType 枚举：custom | acp | acp-cli | http | role
 type PluginsImportLocalOutputManifestContributesAgentsItemType = string
 
 const (
 	PluginsImportLocalOutputManifestContributesAgentsItemTypeCustom PluginsImportLocalOutputManifestContributesAgentsItemType = "custom"
 	PluginsImportLocalOutputManifestContributesAgentsItemTypeAcp    PluginsImportLocalOutputManifestContributesAgentsItemType = "acp"
+	PluginsImportLocalOutputManifestContributesAgentsItemTypeAcpCli PluginsImportLocalOutputManifestContributesAgentsItemType = "acp-cli"
 	PluginsImportLocalOutputManifestContributesAgentsItemTypeHttp   PluginsImportLocalOutputManifestContributesAgentsItemType = "http"
+	PluginsImportLocalOutputManifestContributesAgentsItemTypeRole   PluginsImportLocalOutputManifestContributesAgentsItemType = "role"
 )
 
 type PluginsImportLocalOutputManifestContributesAgentsItem struct {
@@ -20542,23 +20558,44 @@ type PluginsImportLocalOutputManifestContributesUiSlotsItem = PluginsGrantOutput
 
 type PluginsImportLocalOutputManifestContributesStudiosItem = PluginsGrantOutputManifestContributesStudiosItem
 
+// PluginsImportLocalOutputManifestContributesToolsItemRuntime 枚举：declarative-http | wasm
+type PluginsImportLocalOutputManifestContributesToolsItemRuntime = string
+
+const (
+	PluginsImportLocalOutputManifestContributesToolsItemRuntimeDeclarativeHttp PluginsImportLocalOutputManifestContributesToolsItemRuntime = "declarative-http"
+	PluginsImportLocalOutputManifestContributesToolsItemRuntimeWasm            PluginsImportLocalOutputManifestContributesToolsItemRuntime = "wasm"
+)
+
+type PluginsImportLocalOutputManifestContributesToolsItem struct {
+	Name        string                                                      `json:"name"`
+	Description string                                                      `json:"description"`
+	Runtime     PluginsImportLocalOutputManifestContributesToolsItemRuntime `json:"runtime"`
+	Entry       string                                                      `json:"entry"`
+	ReadOnly    *bool                                                       `json:"readOnly,omitempty"`
+	InputSchema map[string]any                                              `json:"inputSchema,omitempty"`
+}
+
 type PluginsImportLocalOutputManifestContributesCommandsItem = PluginsGrantOutputManifestContributesCommandsItem
 
 type PluginsImportLocalOutputManifestContributes struct {
-	Themes      []string                                                  `json:"themes,omitempty"`
-	Styles      []string                                                  `json:"styles,omitempty"`
-	Backgrounds []string                                                  `json:"backgrounds,omitempty"`
-	Layouts     []string                                                  `json:"layouts,omitempty"`
-	Characters  []string                                                  `json:"characters,omitempty"`
-	Agents      []PluginsImportLocalOutputManifestContributesAgentsItem   `json:"agents,omitempty"`
-	Skills      []string                                                  `json:"skills,omitempty"`
-	McpServers  []string                                                  `json:"mcpServers,omitempty"`
-	Hooks       []PluginsImportLocalOutputManifestContributesHooksItem    `json:"hooks,omitempty"`
-	UiSlots     []PluginsImportLocalOutputManifestContributesUiSlotsItem  `json:"uiSlots,omitempty"`
-	Bots        []string                                                  `json:"bots,omitempty"`
-	Connectors  []string                                                  `json:"connectors,omitempty"`
-	Studios     []PluginsImportLocalOutputManifestContributesStudiosItem  `json:"studios,omitempty"`
-	Commands    []PluginsImportLocalOutputManifestContributesCommandsItem `json:"commands,omitempty"`
+	Themes          []string                                                  `json:"themes,omitempty"`
+	Styles          []string                                                  `json:"styles,omitempty"`
+	Backgrounds     []string                                                  `json:"backgrounds,omitempty"`
+	Layouts         []string                                                  `json:"layouts,omitempty"`
+	Characters      []string                                                  `json:"characters,omitempty"`
+	Agents          []PluginsImportLocalOutputManifestContributesAgentsItem   `json:"agents,omitempty"`
+	Skills          []string                                                  `json:"skills,omitempty"`
+	McpServers      []string                                                  `json:"mcpServers,omitempty"`
+	Hooks           []PluginsImportLocalOutputManifestContributesHooksItem    `json:"hooks,omitempty"`
+	UiSlots         []PluginsImportLocalOutputManifestContributesUiSlotsItem  `json:"uiSlots,omitempty"`
+	Bots            []string                                                  `json:"bots,omitempty"`
+	Workflows       []string                                                  `json:"workflows,omitempty"`
+	Connectors      []string                                                  `json:"connectors,omitempty"`
+	Studios         []PluginsImportLocalOutputManifestContributesStudiosItem  `json:"studios,omitempty"`
+	StudioTemplates []string                                                  `json:"studioTemplates,omitempty"`
+	Providers       []string                                                  `json:"providers,omitempty"`
+	Tools           []PluginsImportLocalOutputManifestContributesToolsItem    `json:"tools,omitempty"`
+	Commands        []PluginsImportLocalOutputManifestContributesCommandsItem `json:"commands,omitempty"`
 }
 
 type PluginsImportLocalOutputManifest struct {
@@ -20584,12 +20621,13 @@ const (
 	PluginsImportLocalOutputTierNative    PluginsImportLocalOutputTier = "native"
 )
 
-// PluginsImportLocalOutputInstallOrigin 枚举：marketplace | local-import | builtin | dev
+// PluginsImportLocalOutputInstallOrigin 枚举：marketplace | local-import | url-import | builtin | dev
 type PluginsImportLocalOutputInstallOrigin = string
 
 const (
 	PluginsImportLocalOutputInstallOriginMarketplace PluginsImportLocalOutputInstallOrigin = "marketplace"
 	PluginsImportLocalOutputInstallOriginLocalImport PluginsImportLocalOutputInstallOrigin = "local-import"
+	PluginsImportLocalOutputInstallOriginUrlImport   PluginsImportLocalOutputInstallOrigin = "url-import"
 	PluginsImportLocalOutputInstallOriginBuiltin     PluginsImportLocalOutputInstallOrigin = "builtin"
 	PluginsImportLocalOutputInstallOriginDev         PluginsImportLocalOutputInstallOrigin = "dev"
 )
@@ -20620,15 +20658,21 @@ type PluginsImportLocalOutput struct {
 	ResolvedStudios            []PluginsImportLocalOutputResolvedStudiosItem `json:"resolvedStudios,omitempty"`
 }
 
-type PluginsInstallFromMarketplaceInput = PluginsDownloadMarketplaceArchiveInput
+type PluginsInstallFromMarketplaceInput struct {
+	SourceId string  `json:"sourceId"`
+	PluginId string  `json:"pluginId"`
+	Version  *string `json:"version,omitempty"`
+}
 
-// PluginsInstallFromMarketplaceOutputManifestContributesAgentsItemType 枚举：custom | acp | http
+// PluginsInstallFromMarketplaceOutputManifestContributesAgentsItemType 枚举：custom | acp | acp-cli | http | role
 type PluginsInstallFromMarketplaceOutputManifestContributesAgentsItemType = string
 
 const (
 	PluginsInstallFromMarketplaceOutputManifestContributesAgentsItemTypeCustom PluginsInstallFromMarketplaceOutputManifestContributesAgentsItemType = "custom"
 	PluginsInstallFromMarketplaceOutputManifestContributesAgentsItemTypeAcp    PluginsInstallFromMarketplaceOutputManifestContributesAgentsItemType = "acp"
+	PluginsInstallFromMarketplaceOutputManifestContributesAgentsItemTypeAcpCli PluginsInstallFromMarketplaceOutputManifestContributesAgentsItemType = "acp-cli"
 	PluginsInstallFromMarketplaceOutputManifestContributesAgentsItemTypeHttp   PluginsInstallFromMarketplaceOutputManifestContributesAgentsItemType = "http"
+	PluginsInstallFromMarketplaceOutputManifestContributesAgentsItemTypeRole   PluginsInstallFromMarketplaceOutputManifestContributesAgentsItemType = "role"
 )
 
 type PluginsInstallFromMarketplaceOutputManifestContributesAgentsItem struct {
@@ -20656,23 +20700,44 @@ type PluginsInstallFromMarketplaceOutputManifestContributesUiSlotsItem = Plugins
 
 type PluginsInstallFromMarketplaceOutputManifestContributesStudiosItem = PluginsGrantOutputManifestContributesStudiosItem
 
+// PluginsInstallFromMarketplaceOutputManifestContributesToolsItemRuntime 枚举：declarative-http | wasm
+type PluginsInstallFromMarketplaceOutputManifestContributesToolsItemRuntime = string
+
+const (
+	PluginsInstallFromMarketplaceOutputManifestContributesToolsItemRuntimeDeclarativeHttp PluginsInstallFromMarketplaceOutputManifestContributesToolsItemRuntime = "declarative-http"
+	PluginsInstallFromMarketplaceOutputManifestContributesToolsItemRuntimeWasm            PluginsInstallFromMarketplaceOutputManifestContributesToolsItemRuntime = "wasm"
+)
+
+type PluginsInstallFromMarketplaceOutputManifestContributesToolsItem struct {
+	Name        string                                                                 `json:"name"`
+	Description string                                                                 `json:"description"`
+	Runtime     PluginsInstallFromMarketplaceOutputManifestContributesToolsItemRuntime `json:"runtime"`
+	Entry       string                                                                 `json:"entry"`
+	ReadOnly    *bool                                                                  `json:"readOnly,omitempty"`
+	InputSchema map[string]any                                                         `json:"inputSchema,omitempty"`
+}
+
 type PluginsInstallFromMarketplaceOutputManifestContributesCommandsItem = PluginsGrantOutputManifestContributesCommandsItem
 
 type PluginsInstallFromMarketplaceOutputManifestContributes struct {
-	Themes      []string                                                             `json:"themes,omitempty"`
-	Styles      []string                                                             `json:"styles,omitempty"`
-	Backgrounds []string                                                             `json:"backgrounds,omitempty"`
-	Layouts     []string                                                             `json:"layouts,omitempty"`
-	Characters  []string                                                             `json:"characters,omitempty"`
-	Agents      []PluginsInstallFromMarketplaceOutputManifestContributesAgentsItem   `json:"agents,omitempty"`
-	Skills      []string                                                             `json:"skills,omitempty"`
-	McpServers  []string                                                             `json:"mcpServers,omitempty"`
-	Hooks       []PluginsInstallFromMarketplaceOutputManifestContributesHooksItem    `json:"hooks,omitempty"`
-	UiSlots     []PluginsInstallFromMarketplaceOutputManifestContributesUiSlotsItem  `json:"uiSlots,omitempty"`
-	Bots        []string                                                             `json:"bots,omitempty"`
-	Connectors  []string                                                             `json:"connectors,omitempty"`
-	Studios     []PluginsInstallFromMarketplaceOutputManifestContributesStudiosItem  `json:"studios,omitempty"`
-	Commands    []PluginsInstallFromMarketplaceOutputManifestContributesCommandsItem `json:"commands,omitempty"`
+	Themes          []string                                                             `json:"themes,omitempty"`
+	Styles          []string                                                             `json:"styles,omitempty"`
+	Backgrounds     []string                                                             `json:"backgrounds,omitempty"`
+	Layouts         []string                                                             `json:"layouts,omitempty"`
+	Characters      []string                                                             `json:"characters,omitempty"`
+	Agents          []PluginsInstallFromMarketplaceOutputManifestContributesAgentsItem   `json:"agents,omitempty"`
+	Skills          []string                                                             `json:"skills,omitempty"`
+	McpServers      []string                                                             `json:"mcpServers,omitempty"`
+	Hooks           []PluginsInstallFromMarketplaceOutputManifestContributesHooksItem    `json:"hooks,omitempty"`
+	UiSlots         []PluginsInstallFromMarketplaceOutputManifestContributesUiSlotsItem  `json:"uiSlots,omitempty"`
+	Bots            []string                                                             `json:"bots,omitempty"`
+	Workflows       []string                                                             `json:"workflows,omitempty"`
+	Connectors      []string                                                             `json:"connectors,omitempty"`
+	Studios         []PluginsInstallFromMarketplaceOutputManifestContributesStudiosItem  `json:"studios,omitempty"`
+	StudioTemplates []string                                                             `json:"studioTemplates,omitempty"`
+	Providers       []string                                                             `json:"providers,omitempty"`
+	Tools           []PluginsInstallFromMarketplaceOutputManifestContributesToolsItem    `json:"tools,omitempty"`
+	Commands        []PluginsInstallFromMarketplaceOutputManifestContributesCommandsItem `json:"commands,omitempty"`
 }
 
 type PluginsInstallFromMarketplaceOutputManifest struct {
@@ -20698,12 +20763,13 @@ const (
 	PluginsInstallFromMarketplaceOutputTierNative    PluginsInstallFromMarketplaceOutputTier = "native"
 )
 
-// PluginsInstallFromMarketplaceOutputInstallOrigin 枚举：marketplace | local-import | builtin | dev
+// PluginsInstallFromMarketplaceOutputInstallOrigin 枚举：marketplace | local-import | url-import | builtin | dev
 type PluginsInstallFromMarketplaceOutputInstallOrigin = string
 
 const (
 	PluginsInstallFromMarketplaceOutputInstallOriginMarketplace PluginsInstallFromMarketplaceOutputInstallOrigin = "marketplace"
 	PluginsInstallFromMarketplaceOutputInstallOriginLocalImport PluginsInstallFromMarketplaceOutputInstallOrigin = "local-import"
+	PluginsInstallFromMarketplaceOutputInstallOriginUrlImport   PluginsInstallFromMarketplaceOutputInstallOrigin = "url-import"
 	PluginsInstallFromMarketplaceOutputInstallOriginBuiltin     PluginsInstallFromMarketplaceOutputInstallOrigin = "builtin"
 	PluginsInstallFromMarketplaceOutputInstallOriginDev         PluginsInstallFromMarketplaceOutputInstallOrigin = "dev"
 )
@@ -20734,13 +20800,156 @@ type PluginsInstallFromMarketplaceOutput struct {
 	ResolvedStudios            []PluginsInstallFromMarketplaceOutputResolvedStudiosItem `json:"resolvedStudios,omitempty"`
 }
 
-// PluginsListOutputItemManifestContributesAgentsItemType 枚举：custom | acp | http
+type PluginsInstallFromUrlInput struct {
+	Url    string  `json:"url"`
+	Sha256 *string `json:"sha256,omitempty"`
+}
+
+// PluginsInstallFromUrlOutputManifestContributesAgentsItemType 枚举：custom | acp | acp-cli | http | role
+type PluginsInstallFromUrlOutputManifestContributesAgentsItemType = string
+
+const (
+	PluginsInstallFromUrlOutputManifestContributesAgentsItemTypeCustom PluginsInstallFromUrlOutputManifestContributesAgentsItemType = "custom"
+	PluginsInstallFromUrlOutputManifestContributesAgentsItemTypeAcp    PluginsInstallFromUrlOutputManifestContributesAgentsItemType = "acp"
+	PluginsInstallFromUrlOutputManifestContributesAgentsItemTypeAcpCli PluginsInstallFromUrlOutputManifestContributesAgentsItemType = "acp-cli"
+	PluginsInstallFromUrlOutputManifestContributesAgentsItemTypeHttp   PluginsInstallFromUrlOutputManifestContributesAgentsItemType = "http"
+	PluginsInstallFromUrlOutputManifestContributesAgentsItemTypeRole   PluginsInstallFromUrlOutputManifestContributesAgentsItemType = "role"
+)
+
+type PluginsInstallFromUrlOutputManifestContributesAgentsItem struct {
+	Type  PluginsInstallFromUrlOutputManifestContributesAgentsItemType `json:"type"`
+	Entry string                                                       `json:"entry"`
+}
+
+// PluginsInstallFromUrlOutputManifestContributesHooksItemRuntime 枚举：declarative | wasm | process | http
+type PluginsInstallFromUrlOutputManifestContributesHooksItemRuntime = string
+
+const (
+	PluginsInstallFromUrlOutputManifestContributesHooksItemRuntimeDeclarative PluginsInstallFromUrlOutputManifestContributesHooksItemRuntime = "declarative"
+	PluginsInstallFromUrlOutputManifestContributesHooksItemRuntimeWasm        PluginsInstallFromUrlOutputManifestContributesHooksItemRuntime = "wasm"
+	PluginsInstallFromUrlOutputManifestContributesHooksItemRuntimeProcess     PluginsInstallFromUrlOutputManifestContributesHooksItemRuntime = "process"
+	PluginsInstallFromUrlOutputManifestContributesHooksItemRuntimeHttp        PluginsInstallFromUrlOutputManifestContributesHooksItemRuntime = "http"
+)
+
+type PluginsInstallFromUrlOutputManifestContributesHooksItem struct {
+	Event   string                                                         `json:"event"`
+	Runtime PluginsInstallFromUrlOutputManifestContributesHooksItemRuntime `json:"runtime"`
+	Entry   string                                                         `json:"entry"`
+}
+
+type PluginsInstallFromUrlOutputManifestContributesUiSlotsItem = PluginsGrantOutputManifestContributesUiSlotsItem
+
+type PluginsInstallFromUrlOutputManifestContributesStudiosItem = PluginsGrantOutputManifestContributesStudiosItem
+
+// PluginsInstallFromUrlOutputManifestContributesToolsItemRuntime 枚举：declarative-http | wasm
+type PluginsInstallFromUrlOutputManifestContributesToolsItemRuntime = string
+
+const (
+	PluginsInstallFromUrlOutputManifestContributesToolsItemRuntimeDeclarativeHttp PluginsInstallFromUrlOutputManifestContributesToolsItemRuntime = "declarative-http"
+	PluginsInstallFromUrlOutputManifestContributesToolsItemRuntimeWasm            PluginsInstallFromUrlOutputManifestContributesToolsItemRuntime = "wasm"
+)
+
+type PluginsInstallFromUrlOutputManifestContributesToolsItem struct {
+	Name        string                                                         `json:"name"`
+	Description string                                                         `json:"description"`
+	Runtime     PluginsInstallFromUrlOutputManifestContributesToolsItemRuntime `json:"runtime"`
+	Entry       string                                                         `json:"entry"`
+	ReadOnly    *bool                                                          `json:"readOnly,omitempty"`
+	InputSchema map[string]any                                                 `json:"inputSchema,omitempty"`
+}
+
+type PluginsInstallFromUrlOutputManifestContributesCommandsItem = PluginsGrantOutputManifestContributesCommandsItem
+
+type PluginsInstallFromUrlOutputManifestContributes struct {
+	Themes          []string                                                     `json:"themes,omitempty"`
+	Styles          []string                                                     `json:"styles,omitempty"`
+	Backgrounds     []string                                                     `json:"backgrounds,omitempty"`
+	Layouts         []string                                                     `json:"layouts,omitempty"`
+	Characters      []string                                                     `json:"characters,omitempty"`
+	Agents          []PluginsInstallFromUrlOutputManifestContributesAgentsItem   `json:"agents,omitempty"`
+	Skills          []string                                                     `json:"skills,omitempty"`
+	McpServers      []string                                                     `json:"mcpServers,omitempty"`
+	Hooks           []PluginsInstallFromUrlOutputManifestContributesHooksItem    `json:"hooks,omitempty"`
+	UiSlots         []PluginsInstallFromUrlOutputManifestContributesUiSlotsItem  `json:"uiSlots,omitempty"`
+	Bots            []string                                                     `json:"bots,omitempty"`
+	Workflows       []string                                                     `json:"workflows,omitempty"`
+	Connectors      []string                                                     `json:"connectors,omitempty"`
+	Studios         []PluginsInstallFromUrlOutputManifestContributesStudiosItem  `json:"studios,omitempty"`
+	StudioTemplates []string                                                     `json:"studioTemplates,omitempty"`
+	Providers       []string                                                     `json:"providers,omitempty"`
+	Tools           []PluginsInstallFromUrlOutputManifestContributesToolsItem    `json:"tools,omitempty"`
+	Commands        []PluginsInstallFromUrlOutputManifestContributesCommandsItem `json:"commands,omitempty"`
+}
+
+type PluginsInstallFromUrlOutputManifest struct {
+	SchemaVersion    int64                                           `json:"schemaVersion"`
+	Id               string                                          `json:"id"`
+	Version          string                                          `json:"version"`
+	BridgeApiVersion *string                                         `json:"bridgeApiVersion,omitempty"`
+	Name             map[string]string                               `json:"name"`
+	Description      map[string]string                               `json:"description,omitempty"`
+	Author           *string                                         `json:"author,omitempty"`
+	MinNomiVersion   *string                                         `json:"minNomiVersion,omitempty"`
+	Permissions      []string                                        `json:"permissions,omitempty"`
+	SettingsSchema   map[string]any                                  `json:"settingsSchema,omitempty"`
+	Contributes      *PluginsInstallFromUrlOutputManifestContributes `json:"contributes,omitempty"`
+}
+
+// PluginsInstallFromUrlOutputTier 枚举：safe | sandboxed | native
+type PluginsInstallFromUrlOutputTier = string
+
+const (
+	PluginsInstallFromUrlOutputTierSafe      PluginsInstallFromUrlOutputTier = "safe"
+	PluginsInstallFromUrlOutputTierSandboxed PluginsInstallFromUrlOutputTier = "sandboxed"
+	PluginsInstallFromUrlOutputTierNative    PluginsInstallFromUrlOutputTier = "native"
+)
+
+// PluginsInstallFromUrlOutputInstallOrigin 枚举：marketplace | local-import | url-import | builtin | dev
+type PluginsInstallFromUrlOutputInstallOrigin = string
+
+const (
+	PluginsInstallFromUrlOutputInstallOriginMarketplace PluginsInstallFromUrlOutputInstallOrigin = "marketplace"
+	PluginsInstallFromUrlOutputInstallOriginLocalImport PluginsInstallFromUrlOutputInstallOrigin = "local-import"
+	PluginsInstallFromUrlOutputInstallOriginUrlImport   PluginsInstallFromUrlOutputInstallOrigin = "url-import"
+	PluginsInstallFromUrlOutputInstallOriginBuiltin     PluginsInstallFromUrlOutputInstallOrigin = "builtin"
+	PluginsInstallFromUrlOutputInstallOriginDev         PluginsInstallFromUrlOutputInstallOrigin = "dev"
+)
+
+type PluginsInstallFromUrlOutputResolvedStylesItem = PluginsGrantOutputResolvedStylesItem
+
+type PluginsInstallFromUrlOutputResolvedUISlotsItem = PluginsGrantOutputResolvedUISlotsItem
+
+type PluginsInstallFromUrlOutputResolvedStudiosItem = PluginsGrantOutputResolvedStudiosItem
+
+type PluginsInstallFromUrlOutput struct {
+	Builtin                    *bool                                            `json:"builtin,omitempty"`
+	Id                         string                                           `json:"id"`
+	Manifest                   PluginsInstallFromUrlOutputManifest              `json:"manifest"`
+	Enabled                    bool                                             `json:"enabled"`
+	Tier                       PluginsInstallFromUrlOutputTier                  `json:"tier"`
+	Settings                   map[string]any                                   `json:"settings,omitempty"`
+	RuntimeRevision            string                                           `json:"runtimeRevision"`
+	MarketplaceSourceId        *string                                          `json:"marketplaceSourceId,omitempty"`
+	InstallOrigin              *PluginsInstallFromUrlOutputInstallOrigin        `json:"installOrigin,omitempty"`
+	RequiresMarketplaceInstall *bool                                            `json:"requiresMarketplaceInstall,omitempty"`
+	InstalledAt                int64                                            `json:"installedAt"`
+	GrantedPermissions         []string                                         `json:"grantedPermissions,omitempty"`
+	GrantedAt                  *int64                                           `json:"grantedAt,omitempty"`
+	Error                      *string                                          `json:"error,omitempty"`
+	ResolvedStyles             []PluginsInstallFromUrlOutputResolvedStylesItem  `json:"resolvedStyles,omitempty"`
+	ResolvedUISlots            []PluginsInstallFromUrlOutputResolvedUISlotsItem `json:"resolvedUISlots,omitempty"`
+	ResolvedStudios            []PluginsInstallFromUrlOutputResolvedStudiosItem `json:"resolvedStudios,omitempty"`
+}
+
+// PluginsListOutputItemManifestContributesAgentsItemType 枚举：custom | acp | acp-cli | http | role
 type PluginsListOutputItemManifestContributesAgentsItemType = string
 
 const (
 	PluginsListOutputItemManifestContributesAgentsItemTypeCustom PluginsListOutputItemManifestContributesAgentsItemType = "custom"
 	PluginsListOutputItemManifestContributesAgentsItemTypeAcp    PluginsListOutputItemManifestContributesAgentsItemType = "acp"
+	PluginsListOutputItemManifestContributesAgentsItemTypeAcpCli PluginsListOutputItemManifestContributesAgentsItemType = "acp-cli"
 	PluginsListOutputItemManifestContributesAgentsItemTypeHttp   PluginsListOutputItemManifestContributesAgentsItemType = "http"
+	PluginsListOutputItemManifestContributesAgentsItemTypeRole   PluginsListOutputItemManifestContributesAgentsItemType = "role"
 )
 
 type PluginsListOutputItemManifestContributesAgentsItem struct {
@@ -20768,23 +20977,44 @@ type PluginsListOutputItemManifestContributesUiSlotsItem = PluginsGrantOutputMan
 
 type PluginsListOutputItemManifestContributesStudiosItem = PluginsGrantOutputManifestContributesStudiosItem
 
+// PluginsListOutputItemManifestContributesToolsItemRuntime 枚举：declarative-http | wasm
+type PluginsListOutputItemManifestContributesToolsItemRuntime = string
+
+const (
+	PluginsListOutputItemManifestContributesToolsItemRuntimeDeclarativeHttp PluginsListOutputItemManifestContributesToolsItemRuntime = "declarative-http"
+	PluginsListOutputItemManifestContributesToolsItemRuntimeWasm            PluginsListOutputItemManifestContributesToolsItemRuntime = "wasm"
+)
+
+type PluginsListOutputItemManifestContributesToolsItem struct {
+	Name        string                                                   `json:"name"`
+	Description string                                                   `json:"description"`
+	Runtime     PluginsListOutputItemManifestContributesToolsItemRuntime `json:"runtime"`
+	Entry       string                                                   `json:"entry"`
+	ReadOnly    *bool                                                    `json:"readOnly,omitempty"`
+	InputSchema map[string]any                                           `json:"inputSchema,omitempty"`
+}
+
 type PluginsListOutputItemManifestContributesCommandsItem = PluginsGrantOutputManifestContributesCommandsItem
 
 type PluginsListOutputItemManifestContributes struct {
-	Themes      []string                                               `json:"themes,omitempty"`
-	Styles      []string                                               `json:"styles,omitempty"`
-	Backgrounds []string                                               `json:"backgrounds,omitempty"`
-	Layouts     []string                                               `json:"layouts,omitempty"`
-	Characters  []string                                               `json:"characters,omitempty"`
-	Agents      []PluginsListOutputItemManifestContributesAgentsItem   `json:"agents,omitempty"`
-	Skills      []string                                               `json:"skills,omitempty"`
-	McpServers  []string                                               `json:"mcpServers,omitempty"`
-	Hooks       []PluginsListOutputItemManifestContributesHooksItem    `json:"hooks,omitempty"`
-	UiSlots     []PluginsListOutputItemManifestContributesUiSlotsItem  `json:"uiSlots,omitempty"`
-	Bots        []string                                               `json:"bots,omitempty"`
-	Connectors  []string                                               `json:"connectors,omitempty"`
-	Studios     []PluginsListOutputItemManifestContributesStudiosItem  `json:"studios,omitempty"`
-	Commands    []PluginsListOutputItemManifestContributesCommandsItem `json:"commands,omitempty"`
+	Themes          []string                                               `json:"themes,omitempty"`
+	Styles          []string                                               `json:"styles,omitempty"`
+	Backgrounds     []string                                               `json:"backgrounds,omitempty"`
+	Layouts         []string                                               `json:"layouts,omitempty"`
+	Characters      []string                                               `json:"characters,omitempty"`
+	Agents          []PluginsListOutputItemManifestContributesAgentsItem   `json:"agents,omitempty"`
+	Skills          []string                                               `json:"skills,omitempty"`
+	McpServers      []string                                               `json:"mcpServers,omitempty"`
+	Hooks           []PluginsListOutputItemManifestContributesHooksItem    `json:"hooks,omitempty"`
+	UiSlots         []PluginsListOutputItemManifestContributesUiSlotsItem  `json:"uiSlots,omitempty"`
+	Bots            []string                                               `json:"bots,omitempty"`
+	Workflows       []string                                               `json:"workflows,omitempty"`
+	Connectors      []string                                               `json:"connectors,omitempty"`
+	Studios         []PluginsListOutputItemManifestContributesStudiosItem  `json:"studios,omitempty"`
+	StudioTemplates []string                                               `json:"studioTemplates,omitempty"`
+	Providers       []string                                               `json:"providers,omitempty"`
+	Tools           []PluginsListOutputItemManifestContributesToolsItem    `json:"tools,omitempty"`
+	Commands        []PluginsListOutputItemManifestContributesCommandsItem `json:"commands,omitempty"`
 }
 
 type PluginsListOutputItemManifest struct {
@@ -20810,12 +21040,13 @@ const (
 	PluginsListOutputItemTierNative    PluginsListOutputItemTier = "native"
 )
 
-// PluginsListOutputItemInstallOrigin 枚举：marketplace | local-import | builtin | dev
+// PluginsListOutputItemInstallOrigin 枚举：marketplace | local-import | url-import | builtin | dev
 type PluginsListOutputItemInstallOrigin = string
 
 const (
 	PluginsListOutputItemInstallOriginMarketplace PluginsListOutputItemInstallOrigin = "marketplace"
 	PluginsListOutputItemInstallOriginLocalImport PluginsListOutputItemInstallOrigin = "local-import"
+	PluginsListOutputItemInstallOriginUrlImport   PluginsListOutputItemInstallOrigin = "url-import"
 	PluginsListOutputItemInstallOriginBuiltin     PluginsListOutputItemInstallOrigin = "builtin"
 	PluginsListOutputItemInstallOriginDev         PluginsListOutputItemInstallOrigin = "dev"
 )
@@ -21012,13 +21243,15 @@ type PluginsRefreshMarketplaceCatalogOutput struct {
 
 type PluginsReloadInput = BlackboardsDeleteInput
 
-// PluginsReloadOutputManifestContributesAgentsItemType 枚举：custom | acp | http
+// PluginsReloadOutputManifestContributesAgentsItemType 枚举：custom | acp | acp-cli | http | role
 type PluginsReloadOutputManifestContributesAgentsItemType = string
 
 const (
 	PluginsReloadOutputManifestContributesAgentsItemTypeCustom PluginsReloadOutputManifestContributesAgentsItemType = "custom"
 	PluginsReloadOutputManifestContributesAgentsItemTypeAcp    PluginsReloadOutputManifestContributesAgentsItemType = "acp"
+	PluginsReloadOutputManifestContributesAgentsItemTypeAcpCli PluginsReloadOutputManifestContributesAgentsItemType = "acp-cli"
 	PluginsReloadOutputManifestContributesAgentsItemTypeHttp   PluginsReloadOutputManifestContributesAgentsItemType = "http"
+	PluginsReloadOutputManifestContributesAgentsItemTypeRole   PluginsReloadOutputManifestContributesAgentsItemType = "role"
 )
 
 type PluginsReloadOutputManifestContributesAgentsItem struct {
@@ -21046,23 +21279,44 @@ type PluginsReloadOutputManifestContributesUiSlotsItem = PluginsGrantOutputManif
 
 type PluginsReloadOutputManifestContributesStudiosItem = PluginsGrantOutputManifestContributesStudiosItem
 
+// PluginsReloadOutputManifestContributesToolsItemRuntime 枚举：declarative-http | wasm
+type PluginsReloadOutputManifestContributesToolsItemRuntime = string
+
+const (
+	PluginsReloadOutputManifestContributesToolsItemRuntimeDeclarativeHttp PluginsReloadOutputManifestContributesToolsItemRuntime = "declarative-http"
+	PluginsReloadOutputManifestContributesToolsItemRuntimeWasm            PluginsReloadOutputManifestContributesToolsItemRuntime = "wasm"
+)
+
+type PluginsReloadOutputManifestContributesToolsItem struct {
+	Name        string                                                 `json:"name"`
+	Description string                                                 `json:"description"`
+	Runtime     PluginsReloadOutputManifestContributesToolsItemRuntime `json:"runtime"`
+	Entry       string                                                 `json:"entry"`
+	ReadOnly    *bool                                                  `json:"readOnly,omitempty"`
+	InputSchema map[string]any                                         `json:"inputSchema,omitempty"`
+}
+
 type PluginsReloadOutputManifestContributesCommandsItem = PluginsGrantOutputManifestContributesCommandsItem
 
 type PluginsReloadOutputManifestContributes struct {
-	Themes      []string                                             `json:"themes,omitempty"`
-	Styles      []string                                             `json:"styles,omitempty"`
-	Backgrounds []string                                             `json:"backgrounds,omitempty"`
-	Layouts     []string                                             `json:"layouts,omitempty"`
-	Characters  []string                                             `json:"characters,omitempty"`
-	Agents      []PluginsReloadOutputManifestContributesAgentsItem   `json:"agents,omitempty"`
-	Skills      []string                                             `json:"skills,omitempty"`
-	McpServers  []string                                             `json:"mcpServers,omitempty"`
-	Hooks       []PluginsReloadOutputManifestContributesHooksItem    `json:"hooks,omitempty"`
-	UiSlots     []PluginsReloadOutputManifestContributesUiSlotsItem  `json:"uiSlots,omitempty"`
-	Bots        []string                                             `json:"bots,omitempty"`
-	Connectors  []string                                             `json:"connectors,omitempty"`
-	Studios     []PluginsReloadOutputManifestContributesStudiosItem  `json:"studios,omitempty"`
-	Commands    []PluginsReloadOutputManifestContributesCommandsItem `json:"commands,omitempty"`
+	Themes          []string                                             `json:"themes,omitempty"`
+	Styles          []string                                             `json:"styles,omitempty"`
+	Backgrounds     []string                                             `json:"backgrounds,omitempty"`
+	Layouts         []string                                             `json:"layouts,omitempty"`
+	Characters      []string                                             `json:"characters,omitempty"`
+	Agents          []PluginsReloadOutputManifestContributesAgentsItem   `json:"agents,omitempty"`
+	Skills          []string                                             `json:"skills,omitempty"`
+	McpServers      []string                                             `json:"mcpServers,omitempty"`
+	Hooks           []PluginsReloadOutputManifestContributesHooksItem    `json:"hooks,omitempty"`
+	UiSlots         []PluginsReloadOutputManifestContributesUiSlotsItem  `json:"uiSlots,omitempty"`
+	Bots            []string                                             `json:"bots,omitempty"`
+	Workflows       []string                                             `json:"workflows,omitempty"`
+	Connectors      []string                                             `json:"connectors,omitempty"`
+	Studios         []PluginsReloadOutputManifestContributesStudiosItem  `json:"studios,omitempty"`
+	StudioTemplates []string                                             `json:"studioTemplates,omitempty"`
+	Providers       []string                                             `json:"providers,omitempty"`
+	Tools           []PluginsReloadOutputManifestContributesToolsItem    `json:"tools,omitempty"`
+	Commands        []PluginsReloadOutputManifestContributesCommandsItem `json:"commands,omitempty"`
 }
 
 type PluginsReloadOutputManifest struct {
@@ -21088,12 +21342,13 @@ const (
 	PluginsReloadOutputTierNative    PluginsReloadOutputTier = "native"
 )
 
-// PluginsReloadOutputInstallOrigin 枚举：marketplace | local-import | builtin | dev
+// PluginsReloadOutputInstallOrigin 枚举：marketplace | local-import | url-import | builtin | dev
 type PluginsReloadOutputInstallOrigin = string
 
 const (
 	PluginsReloadOutputInstallOriginMarketplace PluginsReloadOutputInstallOrigin = "marketplace"
 	PluginsReloadOutputInstallOriginLocalImport PluginsReloadOutputInstallOrigin = "local-import"
+	PluginsReloadOutputInstallOriginUrlImport   PluginsReloadOutputInstallOrigin = "url-import"
 	PluginsReloadOutputInstallOriginBuiltin     PluginsReloadOutputInstallOrigin = "builtin"
 	PluginsReloadOutputInstallOriginDev         PluginsReloadOutputInstallOrigin = "dev"
 )
@@ -21132,15 +21387,25 @@ type PluginsSaveMarketplaceSourceInput = PluginsMarketplaceSourcesOutputItem
 
 type PluginsSaveMarketplaceSourceOutput = PluginsMarketplaceSourcesOutputItem
 
+type PluginsSetCliSharingInput struct {
+	PluginId *string `json:"pluginId,omitempty"`
+	CliId    *string `json:"cliId,omitempty"`
+	Enabled  bool    `json:"enabled"`
+}
+
+type PluginsSetCliSharingOutput = PluginsGetCliSharingOutput
+
 type PluginsSetEnabledInput = BotsSetEnabledInput
 
-// PluginsSetEnabledOutputManifestContributesAgentsItemType 枚举：custom | acp | http
+// PluginsSetEnabledOutputManifestContributesAgentsItemType 枚举：custom | acp | acp-cli | http | role
 type PluginsSetEnabledOutputManifestContributesAgentsItemType = string
 
 const (
 	PluginsSetEnabledOutputManifestContributesAgentsItemTypeCustom PluginsSetEnabledOutputManifestContributesAgentsItemType = "custom"
 	PluginsSetEnabledOutputManifestContributesAgentsItemTypeAcp    PluginsSetEnabledOutputManifestContributesAgentsItemType = "acp"
+	PluginsSetEnabledOutputManifestContributesAgentsItemTypeAcpCli PluginsSetEnabledOutputManifestContributesAgentsItemType = "acp-cli"
 	PluginsSetEnabledOutputManifestContributesAgentsItemTypeHttp   PluginsSetEnabledOutputManifestContributesAgentsItemType = "http"
+	PluginsSetEnabledOutputManifestContributesAgentsItemTypeRole   PluginsSetEnabledOutputManifestContributesAgentsItemType = "role"
 )
 
 type PluginsSetEnabledOutputManifestContributesAgentsItem struct {
@@ -21168,23 +21433,44 @@ type PluginsSetEnabledOutputManifestContributesUiSlotsItem = PluginsGrantOutputM
 
 type PluginsSetEnabledOutputManifestContributesStudiosItem = PluginsGrantOutputManifestContributesStudiosItem
 
+// PluginsSetEnabledOutputManifestContributesToolsItemRuntime 枚举：declarative-http | wasm
+type PluginsSetEnabledOutputManifestContributesToolsItemRuntime = string
+
+const (
+	PluginsSetEnabledOutputManifestContributesToolsItemRuntimeDeclarativeHttp PluginsSetEnabledOutputManifestContributesToolsItemRuntime = "declarative-http"
+	PluginsSetEnabledOutputManifestContributesToolsItemRuntimeWasm            PluginsSetEnabledOutputManifestContributesToolsItemRuntime = "wasm"
+)
+
+type PluginsSetEnabledOutputManifestContributesToolsItem struct {
+	Name        string                                                     `json:"name"`
+	Description string                                                     `json:"description"`
+	Runtime     PluginsSetEnabledOutputManifestContributesToolsItemRuntime `json:"runtime"`
+	Entry       string                                                     `json:"entry"`
+	ReadOnly    *bool                                                      `json:"readOnly,omitempty"`
+	InputSchema map[string]any                                             `json:"inputSchema,omitempty"`
+}
+
 type PluginsSetEnabledOutputManifestContributesCommandsItem = PluginsGrantOutputManifestContributesCommandsItem
 
 type PluginsSetEnabledOutputManifestContributes struct {
-	Themes      []string                                                 `json:"themes,omitempty"`
-	Styles      []string                                                 `json:"styles,omitempty"`
-	Backgrounds []string                                                 `json:"backgrounds,omitempty"`
-	Layouts     []string                                                 `json:"layouts,omitempty"`
-	Characters  []string                                                 `json:"characters,omitempty"`
-	Agents      []PluginsSetEnabledOutputManifestContributesAgentsItem   `json:"agents,omitempty"`
-	Skills      []string                                                 `json:"skills,omitempty"`
-	McpServers  []string                                                 `json:"mcpServers,omitempty"`
-	Hooks       []PluginsSetEnabledOutputManifestContributesHooksItem    `json:"hooks,omitempty"`
-	UiSlots     []PluginsSetEnabledOutputManifestContributesUiSlotsItem  `json:"uiSlots,omitempty"`
-	Bots        []string                                                 `json:"bots,omitempty"`
-	Connectors  []string                                                 `json:"connectors,omitempty"`
-	Studios     []PluginsSetEnabledOutputManifestContributesStudiosItem  `json:"studios,omitempty"`
-	Commands    []PluginsSetEnabledOutputManifestContributesCommandsItem `json:"commands,omitempty"`
+	Themes          []string                                                 `json:"themes,omitempty"`
+	Styles          []string                                                 `json:"styles,omitempty"`
+	Backgrounds     []string                                                 `json:"backgrounds,omitempty"`
+	Layouts         []string                                                 `json:"layouts,omitempty"`
+	Characters      []string                                                 `json:"characters,omitempty"`
+	Agents          []PluginsSetEnabledOutputManifestContributesAgentsItem   `json:"agents,omitempty"`
+	Skills          []string                                                 `json:"skills,omitempty"`
+	McpServers      []string                                                 `json:"mcpServers,omitempty"`
+	Hooks           []PluginsSetEnabledOutputManifestContributesHooksItem    `json:"hooks,omitempty"`
+	UiSlots         []PluginsSetEnabledOutputManifestContributesUiSlotsItem  `json:"uiSlots,omitempty"`
+	Bots            []string                                                 `json:"bots,omitempty"`
+	Workflows       []string                                                 `json:"workflows,omitempty"`
+	Connectors      []string                                                 `json:"connectors,omitempty"`
+	Studios         []PluginsSetEnabledOutputManifestContributesStudiosItem  `json:"studios,omitempty"`
+	StudioTemplates []string                                                 `json:"studioTemplates,omitempty"`
+	Providers       []string                                                 `json:"providers,omitempty"`
+	Tools           []PluginsSetEnabledOutputManifestContributesToolsItem    `json:"tools,omitempty"`
+	Commands        []PluginsSetEnabledOutputManifestContributesCommandsItem `json:"commands,omitempty"`
 }
 
 type PluginsSetEnabledOutputManifest struct {
@@ -21210,12 +21496,13 @@ const (
 	PluginsSetEnabledOutputTierNative    PluginsSetEnabledOutputTier = "native"
 )
 
-// PluginsSetEnabledOutputInstallOrigin 枚举：marketplace | local-import | builtin | dev
+// PluginsSetEnabledOutputInstallOrigin 枚举：marketplace | local-import | url-import | builtin | dev
 type PluginsSetEnabledOutputInstallOrigin = string
 
 const (
 	PluginsSetEnabledOutputInstallOriginMarketplace PluginsSetEnabledOutputInstallOrigin = "marketplace"
 	PluginsSetEnabledOutputInstallOriginLocalImport PluginsSetEnabledOutputInstallOrigin = "local-import"
+	PluginsSetEnabledOutputInstallOriginUrlImport   PluginsSetEnabledOutputInstallOrigin = "url-import"
 	PluginsSetEnabledOutputInstallOriginBuiltin     PluginsSetEnabledOutputInstallOrigin = "builtin"
 	PluginsSetEnabledOutputInstallOriginDev         PluginsSetEnabledOutputInstallOrigin = "dev"
 )
@@ -21251,13 +21538,15 @@ type PluginsSetSettingsInput struct {
 	Settings map[string]any `json:"settings"`
 }
 
-// PluginsSetSettingsOutputManifestContributesAgentsItemType 枚举：custom | acp | http
+// PluginsSetSettingsOutputManifestContributesAgentsItemType 枚举：custom | acp | acp-cli | http | role
 type PluginsSetSettingsOutputManifestContributesAgentsItemType = string
 
 const (
 	PluginsSetSettingsOutputManifestContributesAgentsItemTypeCustom PluginsSetSettingsOutputManifestContributesAgentsItemType = "custom"
 	PluginsSetSettingsOutputManifestContributesAgentsItemTypeAcp    PluginsSetSettingsOutputManifestContributesAgentsItemType = "acp"
+	PluginsSetSettingsOutputManifestContributesAgentsItemTypeAcpCli PluginsSetSettingsOutputManifestContributesAgentsItemType = "acp-cli"
 	PluginsSetSettingsOutputManifestContributesAgentsItemTypeHttp   PluginsSetSettingsOutputManifestContributesAgentsItemType = "http"
+	PluginsSetSettingsOutputManifestContributesAgentsItemTypeRole   PluginsSetSettingsOutputManifestContributesAgentsItemType = "role"
 )
 
 type PluginsSetSettingsOutputManifestContributesAgentsItem struct {
@@ -21285,23 +21574,44 @@ type PluginsSetSettingsOutputManifestContributesUiSlotsItem = PluginsGrantOutput
 
 type PluginsSetSettingsOutputManifestContributesStudiosItem = PluginsGrantOutputManifestContributesStudiosItem
 
+// PluginsSetSettingsOutputManifestContributesToolsItemRuntime 枚举：declarative-http | wasm
+type PluginsSetSettingsOutputManifestContributesToolsItemRuntime = string
+
+const (
+	PluginsSetSettingsOutputManifestContributesToolsItemRuntimeDeclarativeHttp PluginsSetSettingsOutputManifestContributesToolsItemRuntime = "declarative-http"
+	PluginsSetSettingsOutputManifestContributesToolsItemRuntimeWasm            PluginsSetSettingsOutputManifestContributesToolsItemRuntime = "wasm"
+)
+
+type PluginsSetSettingsOutputManifestContributesToolsItem struct {
+	Name        string                                                      `json:"name"`
+	Description string                                                      `json:"description"`
+	Runtime     PluginsSetSettingsOutputManifestContributesToolsItemRuntime `json:"runtime"`
+	Entry       string                                                      `json:"entry"`
+	ReadOnly    *bool                                                       `json:"readOnly,omitempty"`
+	InputSchema map[string]any                                              `json:"inputSchema,omitempty"`
+}
+
 type PluginsSetSettingsOutputManifestContributesCommandsItem = PluginsGrantOutputManifestContributesCommandsItem
 
 type PluginsSetSettingsOutputManifestContributes struct {
-	Themes      []string                                                  `json:"themes,omitempty"`
-	Styles      []string                                                  `json:"styles,omitempty"`
-	Backgrounds []string                                                  `json:"backgrounds,omitempty"`
-	Layouts     []string                                                  `json:"layouts,omitempty"`
-	Characters  []string                                                  `json:"characters,omitempty"`
-	Agents      []PluginsSetSettingsOutputManifestContributesAgentsItem   `json:"agents,omitempty"`
-	Skills      []string                                                  `json:"skills,omitempty"`
-	McpServers  []string                                                  `json:"mcpServers,omitempty"`
-	Hooks       []PluginsSetSettingsOutputManifestContributesHooksItem    `json:"hooks,omitempty"`
-	UiSlots     []PluginsSetSettingsOutputManifestContributesUiSlotsItem  `json:"uiSlots,omitempty"`
-	Bots        []string                                                  `json:"bots,omitempty"`
-	Connectors  []string                                                  `json:"connectors,omitempty"`
-	Studios     []PluginsSetSettingsOutputManifestContributesStudiosItem  `json:"studios,omitempty"`
-	Commands    []PluginsSetSettingsOutputManifestContributesCommandsItem `json:"commands,omitempty"`
+	Themes          []string                                                  `json:"themes,omitempty"`
+	Styles          []string                                                  `json:"styles,omitempty"`
+	Backgrounds     []string                                                  `json:"backgrounds,omitempty"`
+	Layouts         []string                                                  `json:"layouts,omitempty"`
+	Characters      []string                                                  `json:"characters,omitempty"`
+	Agents          []PluginsSetSettingsOutputManifestContributesAgentsItem   `json:"agents,omitempty"`
+	Skills          []string                                                  `json:"skills,omitempty"`
+	McpServers      []string                                                  `json:"mcpServers,omitempty"`
+	Hooks           []PluginsSetSettingsOutputManifestContributesHooksItem    `json:"hooks,omitempty"`
+	UiSlots         []PluginsSetSettingsOutputManifestContributesUiSlotsItem  `json:"uiSlots,omitempty"`
+	Bots            []string                                                  `json:"bots,omitempty"`
+	Workflows       []string                                                  `json:"workflows,omitempty"`
+	Connectors      []string                                                  `json:"connectors,omitempty"`
+	Studios         []PluginsSetSettingsOutputManifestContributesStudiosItem  `json:"studios,omitempty"`
+	StudioTemplates []string                                                  `json:"studioTemplates,omitempty"`
+	Providers       []string                                                  `json:"providers,omitempty"`
+	Tools           []PluginsSetSettingsOutputManifestContributesToolsItem    `json:"tools,omitempty"`
+	Commands        []PluginsSetSettingsOutputManifestContributesCommandsItem `json:"commands,omitempty"`
 }
 
 type PluginsSetSettingsOutputManifest struct {
@@ -21327,12 +21637,13 @@ const (
 	PluginsSetSettingsOutputTierNative    PluginsSetSettingsOutputTier = "native"
 )
 
-// PluginsSetSettingsOutputInstallOrigin 枚举：marketplace | local-import | builtin | dev
+// PluginsSetSettingsOutputInstallOrigin 枚举：marketplace | local-import | url-import | builtin | dev
 type PluginsSetSettingsOutputInstallOrigin = string
 
 const (
 	PluginsSetSettingsOutputInstallOriginMarketplace PluginsSetSettingsOutputInstallOrigin = "marketplace"
 	PluginsSetSettingsOutputInstallOriginLocalImport PluginsSetSettingsOutputInstallOrigin = "local-import"
+	PluginsSetSettingsOutputInstallOriginUrlImport   PluginsSetSettingsOutputInstallOrigin = "url-import"
 	PluginsSetSettingsOutputInstallOriginBuiltin     PluginsSetSettingsOutputInstallOrigin = "builtin"
 	PluginsSetSettingsOutputInstallOriginDev         PluginsSetSettingsOutputInstallOrigin = "dev"
 )
@@ -23557,6 +23868,35 @@ type StudioListRevisionsOutputItem struct {
 	Timestamp       float64                                                    `json:"timestamp"`
 	AffectedItemIds []string                                                   `json:"affectedItemIds"`
 	ItemSnapshots   map[string]StudioListRevisionsOutputItemItemSnapshotsValue `json:"itemSnapshots,omitempty"`
+}
+
+type StudioListTemplatesInput struct {
+	StudioType *string `json:"studioType,omitempty"`
+}
+
+type StudioListTemplatesOutputItemStarterItemsItem struct {
+	Id          *string  `json:"id,omitempty"`
+	PageTitle   *string  `json:"pageTitle,omitempty"`
+	Title       string   `json:"title"`
+	Group       *string  `json:"group,omitempty"`
+	Variant     *string  `json:"variant,omitempty"`
+	ContentType string   `json:"contentType"`
+	Payload     string   `json:"payload"`
+	W           *float64 `json:"w,omitempty"`
+	H           *float64 `json:"h,omitempty"`
+}
+
+type StudioListTemplatesOutputItem struct {
+	Id           string                                          `json:"id"`
+	PluginId     *string                                         `json:"pluginId,omitempty"`
+	Builtin      *bool                                           `json:"builtin,omitempty"`
+	StudioType   string                                          `json:"studioType"`
+	Category     *string                                         `json:"category,omitempty"`
+	Title        map[string]string                               `json:"title"`
+	Description  map[string]string                               `json:"description,omitempty"`
+	Guidance     *string                                         `json:"guidance,omitempty"`
+	StarterBody  *string                                         `json:"starterBody,omitempty"`
+	StarterItems []StudioListTemplatesOutputItemStarterItemsItem `json:"starterItems,omitempty"`
 }
 
 type StudioPatchItemsInputPatchesItemLayout = StudioAcceptRevisionOutputItemsValueLayout
@@ -27764,19 +28104,6 @@ func (x *ThemeCustomSaveOutput) UnmarshalJSON(data []byte) error {
 func (x ThemeCustomSaveOutput) MarshalJSON() ([]byte, error) {
 	type plain ThemeCustomSaveOutput
 	return marshalLooseJSON(plain(x), x.Extra)
-}
-
-// ThemeExportTemplateInputMode 枚举：palette | workbench-suite | sandboxed-pro
-type ThemeExportTemplateInputMode = string
-
-const (
-	ThemeExportTemplateInputModePalette        ThemeExportTemplateInputMode = "palette"
-	ThemeExportTemplateInputModeWorkbenchSuite ThemeExportTemplateInputMode = "workbench-suite"
-	ThemeExportTemplateInputModeSandboxedPro   ThemeExportTemplateInputMode = "sandboxed-pro"
-)
-
-type ThemeExportTemplateInput struct {
-	Mode ThemeExportTemplateInputMode `json:"mode"`
 }
 
 // ThemeGetOutputResolved 枚举：light | dark | obsidian | alabaster
@@ -33423,13 +33750,15 @@ func (x EventOnboardingShow) MarshalJSON() ([]byte, error) {
 
 type EventPersonaChanged = PersonaGetOutput
 
-// EventPluginsChangedItemManifestContributesAgentsItemType 枚举：custom | acp | http
+// EventPluginsChangedItemManifestContributesAgentsItemType 枚举：custom | acp | acp-cli | http | role
 type EventPluginsChangedItemManifestContributesAgentsItemType = string
 
 const (
 	EventPluginsChangedItemManifestContributesAgentsItemTypeCustom EventPluginsChangedItemManifestContributesAgentsItemType = "custom"
 	EventPluginsChangedItemManifestContributesAgentsItemTypeAcp    EventPluginsChangedItemManifestContributesAgentsItemType = "acp"
+	EventPluginsChangedItemManifestContributesAgentsItemTypeAcpCli EventPluginsChangedItemManifestContributesAgentsItemType = "acp-cli"
 	EventPluginsChangedItemManifestContributesAgentsItemTypeHttp   EventPluginsChangedItemManifestContributesAgentsItemType = "http"
+	EventPluginsChangedItemManifestContributesAgentsItemTypeRole   EventPluginsChangedItemManifestContributesAgentsItemType = "role"
 )
 
 type EventPluginsChangedItemManifestContributesAgentsItem struct {
@@ -33457,23 +33786,44 @@ type EventPluginsChangedItemManifestContributesUiSlotsItem = PluginsGrantOutputM
 
 type EventPluginsChangedItemManifestContributesStudiosItem = PluginsGrantOutputManifestContributesStudiosItem
 
+// EventPluginsChangedItemManifestContributesToolsItemRuntime 枚举：declarative-http | wasm
+type EventPluginsChangedItemManifestContributesToolsItemRuntime = string
+
+const (
+	EventPluginsChangedItemManifestContributesToolsItemRuntimeDeclarativeHttp EventPluginsChangedItemManifestContributesToolsItemRuntime = "declarative-http"
+	EventPluginsChangedItemManifestContributesToolsItemRuntimeWasm            EventPluginsChangedItemManifestContributesToolsItemRuntime = "wasm"
+)
+
+type EventPluginsChangedItemManifestContributesToolsItem struct {
+	Name        string                                                     `json:"name"`
+	Description string                                                     `json:"description"`
+	Runtime     EventPluginsChangedItemManifestContributesToolsItemRuntime `json:"runtime"`
+	Entry       string                                                     `json:"entry"`
+	ReadOnly    *bool                                                      `json:"readOnly,omitempty"`
+	InputSchema map[string]any                                             `json:"inputSchema,omitempty"`
+}
+
 type EventPluginsChangedItemManifestContributesCommandsItem = PluginsGrantOutputManifestContributesCommandsItem
 
 type EventPluginsChangedItemManifestContributes struct {
-	Themes      []string                                                 `json:"themes,omitempty"`
-	Styles      []string                                                 `json:"styles,omitempty"`
-	Backgrounds []string                                                 `json:"backgrounds,omitempty"`
-	Layouts     []string                                                 `json:"layouts,omitempty"`
-	Characters  []string                                                 `json:"characters,omitempty"`
-	Agents      []EventPluginsChangedItemManifestContributesAgentsItem   `json:"agents,omitempty"`
-	Skills      []string                                                 `json:"skills,omitempty"`
-	McpServers  []string                                                 `json:"mcpServers,omitempty"`
-	Hooks       []EventPluginsChangedItemManifestContributesHooksItem    `json:"hooks,omitempty"`
-	UiSlots     []EventPluginsChangedItemManifestContributesUiSlotsItem  `json:"uiSlots,omitempty"`
-	Bots        []string                                                 `json:"bots,omitempty"`
-	Connectors  []string                                                 `json:"connectors,omitempty"`
-	Studios     []EventPluginsChangedItemManifestContributesStudiosItem  `json:"studios,omitempty"`
-	Commands    []EventPluginsChangedItemManifestContributesCommandsItem `json:"commands,omitempty"`
+	Themes          []string                                                 `json:"themes,omitempty"`
+	Styles          []string                                                 `json:"styles,omitempty"`
+	Backgrounds     []string                                                 `json:"backgrounds,omitempty"`
+	Layouts         []string                                                 `json:"layouts,omitempty"`
+	Characters      []string                                                 `json:"characters,omitempty"`
+	Agents          []EventPluginsChangedItemManifestContributesAgentsItem   `json:"agents,omitempty"`
+	Skills          []string                                                 `json:"skills,omitempty"`
+	McpServers      []string                                                 `json:"mcpServers,omitempty"`
+	Hooks           []EventPluginsChangedItemManifestContributesHooksItem    `json:"hooks,omitempty"`
+	UiSlots         []EventPluginsChangedItemManifestContributesUiSlotsItem  `json:"uiSlots,omitempty"`
+	Bots            []string                                                 `json:"bots,omitempty"`
+	Workflows       []string                                                 `json:"workflows,omitempty"`
+	Connectors      []string                                                 `json:"connectors,omitempty"`
+	Studios         []EventPluginsChangedItemManifestContributesStudiosItem  `json:"studios,omitempty"`
+	StudioTemplates []string                                                 `json:"studioTemplates,omitempty"`
+	Providers       []string                                                 `json:"providers,omitempty"`
+	Tools           []EventPluginsChangedItemManifestContributesToolsItem    `json:"tools,omitempty"`
+	Commands        []EventPluginsChangedItemManifestContributesCommandsItem `json:"commands,omitempty"`
 }
 
 type EventPluginsChangedItemManifest struct {
@@ -33499,12 +33849,13 @@ const (
 	EventPluginsChangedItemTierNative    EventPluginsChangedItemTier = "native"
 )
 
-// EventPluginsChangedItemInstallOrigin 枚举：marketplace | local-import | builtin | dev
+// EventPluginsChangedItemInstallOrigin 枚举：marketplace | local-import | url-import | builtin | dev
 type EventPluginsChangedItemInstallOrigin = string
 
 const (
 	EventPluginsChangedItemInstallOriginMarketplace EventPluginsChangedItemInstallOrigin = "marketplace"
 	EventPluginsChangedItemInstallOriginLocalImport EventPluginsChangedItemInstallOrigin = "local-import"
+	EventPluginsChangedItemInstallOriginUrlImport   EventPluginsChangedItemInstallOrigin = "url-import"
 	EventPluginsChangedItemInstallOriginBuiltin     EventPluginsChangedItemInstallOrigin = "builtin"
 	EventPluginsChangedItemInstallOriginDev         EventPluginsChangedItemInstallOrigin = "dev"
 )
@@ -33533,6 +33884,12 @@ type EventPluginsChangedItem struct {
 	ResolvedStyles             []EventPluginsChangedItemResolvedStylesItem  `json:"resolvedStyles,omitempty"`
 	ResolvedUISlots            []EventPluginsChangedItemResolvedUISlotsItem `json:"resolvedUISlots,omitempty"`
 	ResolvedStudios            []EventPluginsChangedItemResolvedStudiosItem `json:"resolvedStudios,omitempty"`
+}
+
+type EventPluginsInstallOffer struct {
+	Url    string  `json:"url"`
+	Host   string  `json:"host"`
+	Sha256 *string `json:"sha256,omitempty"`
 }
 
 // EventPluginsMarketplaceCatalogChangedEntriesItemKind 枚举：character | character-template | theme | theme-template | workbench | agent
@@ -34839,10 +35196,6 @@ type CharacterAssetsOutputT = CharacterAssetsOutput
 // CharacterEnsureAssetsInputT 是 character.ensureAssets 的入参
 type CharacterEnsureAssetsInputT = any
 type CharacterEnsureAssetsOutputT = CharacterEnsureAssetsOutput
-
-// CharacterExportTemplateInputT 是 character.exportTemplate 的入参
-type CharacterExportTemplateInputT = CharacterExportTemplateInput
-type CharacterExportTemplateOutputT = *string
 
 // CharacterGetActivePackInputT 是 character.getActivePack 的入参
 type CharacterGetActivePackInputT = any
@@ -36444,13 +36797,13 @@ type PluginsBridgeCallOutputT = PluginsBridgeCallOutput
 type PluginsDeleteMarketplaceSourceInputT = PluginsDeleteMarketplaceSourceInput
 type PluginsDeleteMarketplaceSourceOutputT = any
 
-// PluginsDownloadMarketplaceArchiveInputT 是 plugins.downloadMarketplaceArchive 的入参
-type PluginsDownloadMarketplaceArchiveInputT = PluginsDownloadMarketplaceArchiveInput
-type PluginsDownloadMarketplaceArchiveOutputT = *string
-
 // PluginsExportBundleInputT 是 plugins.exportBundle 的入参
 type PluginsExportBundleInputT = PluginsExportBundleInput
 type PluginsExportBundleOutputT = *string
+
+// PluginsGetCliSharingInputT 是 plugins.getCliSharing 的入参
+type PluginsGetCliSharingInputT = any
+type PluginsGetCliSharingOutputT = PluginsGetCliSharingOutput
 
 // PluginsGrantInputT 是 plugins.grant 的入参
 type PluginsGrantInputT = PluginsGrantInput
@@ -36463,6 +36816,10 @@ type PluginsImportLocalOutputT = *PluginsImportLocalOutput
 // PluginsInstallFromMarketplaceInputT 是 plugins.installFromMarketplace 的入参
 type PluginsInstallFromMarketplaceInputT = PluginsInstallFromMarketplaceInput
 type PluginsInstallFromMarketplaceOutputT = PluginsInstallFromMarketplaceOutput
+
+// PluginsInstallFromUrlInputT 是 plugins.installFromUrl 的入参
+type PluginsInstallFromUrlInputT = PluginsInstallFromUrlInput
+type PluginsInstallFromUrlOutputT = PluginsInstallFromUrlOutput
 
 // PluginsListInputT 是 plugins.list 的入参
 type PluginsListInputT = any
@@ -36499,6 +36856,10 @@ type PluginsSaveLoopbackMarketplaceSourceOutputT = PluginsSaveLoopbackMarketplac
 // PluginsSaveMarketplaceSourceInputT 是 plugins.saveMarketplaceSource 的入参
 type PluginsSaveMarketplaceSourceInputT = PluginsSaveMarketplaceSourceInput
 type PluginsSaveMarketplaceSourceOutputT = PluginsSaveMarketplaceSourceOutput
+
+// PluginsSetCliSharingInputT 是 plugins.setCliSharing 的入参
+type PluginsSetCliSharingInputT = PluginsSetCliSharingInput
+type PluginsSetCliSharingOutputT = PluginsSetCliSharingOutput
 
 // PluginsSetEnabledInputT 是 plugins.setEnabled 的入参
 type PluginsSetEnabledInputT = PluginsSetEnabledInput
@@ -36756,6 +37117,10 @@ type StudioListDocsOutputT = []StudioListDocsOutputItem
 type StudioListRevisionsInputT = StudioListRevisionsInput
 type StudioListRevisionsOutputT = []StudioListRevisionsOutputItem
 
+// StudioListTemplatesInputT 是 studio.listTemplates 的入参
+type StudioListTemplatesInputT = StudioListTemplatesInput
+type StudioListTemplatesOutputT = []StudioListTemplatesOutputItem
+
 // StudioPatchItemsInputT 是 studio.patchItems 的入参
 type StudioPatchItemsInputT = StudioPatchItemsInput
 type StudioPatchItemsOutputT = StudioPatchItemsOutput
@@ -37007,14 +37372,6 @@ type ThemeCustomPickBackgroundOutputT = *string
 // ThemeCustomSaveInputT 是 theme.customSave 的入参
 type ThemeCustomSaveInputT = ThemeCustomSaveInput
 type ThemeCustomSaveOutputT = ThemeCustomSaveOutput
-
-// ThemeCustomTemplateInputT 是 theme.customTemplate 的入参
-type ThemeCustomTemplateInputT = any
-type ThemeCustomTemplateOutputT = *string
-
-// ThemeExportTemplateInputT 是 theme.exportTemplate 的入参
-type ThemeExportTemplateInputT = ThemeExportTemplateInput
-type ThemeExportTemplateOutputT = *string
 
 // ThemeGetInputT 是 theme.get 的入参
 type ThemeGetInputT = any
@@ -37405,6 +37762,7 @@ type EventOnboardingProfileChangedT = EventOnboardingProfileChanged
 type EventOnboardingShowT = EventOnboardingShow
 type EventPersonaChangedT = EventPersonaChanged
 type EventPluginsChangedT = []EventPluginsChangedItem
+type EventPluginsInstallOfferT = EventPluginsInstallOffer
 type EventPluginsMarketplaceCatalogChangedT = EventPluginsMarketplaceCatalogChanged
 type EventProjectChangedT = []EventProjectChangedItem
 type EventProviderLinkChangedT = []EventProviderLinkChangedItem

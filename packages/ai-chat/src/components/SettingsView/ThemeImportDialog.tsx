@@ -1,20 +1,21 @@
 /**
- * 导入主题包：弹窗里拖入文件，或点一下用系统选择框选；可以下载模板照着改。
+ * 导入主题包：弹窗里拖入文件，或点一下用系统选择框选；定制模板请前往官方主题子仓库。
  * 取消选择不算失败（什么也不显示）；只有文件本身不对才在弹窗里提示。
  */
 import { Button, Icon, Modal, ModalHostContext, t as tr, type CustomThemeDef } from '@nomi-ai/ui';
-import { IconFileDownload as FileDown, IconUpload as Upload } from '@tabler/icons-react';
+import { IconExternalLink as ExternalLink, IconUpload as Upload } from '@tabler/icons-react';
 import React, { useState } from 'react';
 
 import {
   THEME_DROP_MAX_BYTES,
-  downloadThemeTemplate,
   importThemePack,
   importThemePackFile,
   themeErrorText,
 } from '../../services/customThemes';
 
 import styles from './ThemeImportDialog.module.css';
+
+const THEME_REPO_URL = 'https://github.com/nomi-agents/nomi-themes';
 
 export interface ThemeImportDialogProps {
   onClose: () => void;
@@ -64,15 +65,6 @@ export const ThemeImportDialog: React.FC<ThemeImportDialogProps> = ({ onClose, o
     void run(() => importThemePackFile(file));
   };
 
-  const template = () =>
-    void downloadThemeTemplate().then(
-      (path) => {
-        if (path)
-          setStatus({ text: tr('ui.chat-settings.theme-template-saved', path), error: false });
-      },
-      (e: unknown) => setStatus({ text: themeErrorText(e), error: true }),
-    );
-
   // 设置页里的 Modal 默认内嵌；这里要真正的弹窗
   return (
     <ModalHostContext.Provider value={null}>
@@ -83,15 +75,16 @@ export const ThemeImportDialog: React.FC<ThemeImportDialogProps> = ({ onClose, o
         data-testid="theme-import-dialog"
         footer={
           <>
-            <Button
-              variant="ghost"
-              className={styles.template}
-              onClick={template}
-              data-testid="theme-template"
+            <a
+              className={styles.repoLink}
+              href={THEME_REPO_URL}
+              target="_blank"
+              rel="noreferrer"
+              data-testid="theme-repo-link"
             >
-              <Icon icon={FileDown} size={14} />
-              {tr('ui.chat-settings.theme-download-template')}
-            </Button>
+              <Icon icon={ExternalLink} size={14} />
+              {tr('ui.chat-settings.theme-customization-docs')}
+            </a>
             <Button onClick={onClose}>{tr('ui.foundation.cancel')}</Button>
           </>
         }

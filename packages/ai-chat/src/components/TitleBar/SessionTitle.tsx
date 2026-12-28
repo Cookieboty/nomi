@@ -40,7 +40,6 @@ import { type ProjectColor, projectColorVar } from '../../utils/projectColors';
 import { aggregateSessionChanges } from '../../utils/sessionChanges';
 import { nomiSessionKey } from '../../utils/sessionPanes';
 import { titlebarMenuTop } from '../../utils/titlebarMenu';
-import { useAssets } from '../AssetLibrary/useAssets';
 import chatHeaderStyles from '../ChatHeader/index.module.css';
 import { confirmDialog, promptDialog } from '../ConfirmDialog';
 import { ConversationMenu } from '../ConversationMenu';
@@ -299,21 +298,16 @@ const SessionArtifactsToggle: React.FC<{
   const pane = useSubagentPane();
   const studioSummary = useStudioSummary();
   const { enabled } = useLibraryPlugin();
-  const { items: images } = useAssets(enabled && hasTransport() && !!sessionId);
   const count = useMemo(() => {
     const norm = normalizeArtifactSessionId(sessionId);
     if (!norm) return 0;
     const normCount = studioSummary.bySession[norm]?.docCount ?? 0;
     const legacyCount =
       sessionId && sessionId !== norm ? (studioSummary.bySession[sessionId]?.docCount ?? 0) : 0;
-    const studioCount = normCount + legacyCount;
-    const imgCount = (images ?? []).filter(
-      (img) => normalizeArtifactSessionId(img.conversationId) === norm,
-    ).length;
-    return studioCount + imgCount;
-  }, [sessionId, studioSummary.bySession, images]);
+    return normCount + legacyCount;
+  }, [sessionId, studioSummary.bySession]);
 
-  if (!enabled || !count || !pane?.openArtifacts || !hasTransport()) return null;
+  if (!count || (!enabled && !pane?.openArtifacts) || !hasTransport()) return null;
   const label = t('ui.session-workspace.artifacts-tab');
   return (
     <Tooltip placement="bottom" content={label} bubbleClassName={bubbleClassName}>
@@ -322,7 +316,7 @@ const SessionArtifactsToggle: React.FC<{
         className="app-titlebar-btn"
         aria-label={label}
         data-testid="session-artifacts-toggle"
-        onClick={() => pane.openArtifacts()}
+        onClick={() => pane?.openArtifacts()}
       >
         <Icon icon={IconStack2} size={16} />
         {count > 0 && <span className="app-titlebar-badge">{count}</span>}

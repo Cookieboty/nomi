@@ -192,8 +192,9 @@ func Install(d Deps) *Bundle {
 	b.Plugins = plugins.NewMarketplaceOnly(filepath.Join(d.UserData, "plugins"), func(list []plugins.InstalledPlugin) {
 		r.Emit("plugins.changed", list)
 	})
-	if err := b.Plugins.RegisterLibrary(); err != nil {
-		log.Printf("[plugins] register artifact library: %v", err)
+	b.Plugins.PruneRetiredBuiltins(plugins.LibraryID, plugins.CanvasID)
+	if err := b.Plugins.RegisterACPAgentsPack(); err != nil {
+		log.Printf("[plugins] register acp agents pack: %v", err)
 	}
 	for _, bfs := range d.BuiltinPluginFS {
 		if _, err := b.Plugins.RegisterBuiltinFS(bfs); err != nil {

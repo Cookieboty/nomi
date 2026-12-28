@@ -38,7 +38,11 @@ export interface PluginPagesHostControl {
   onClose: () => void;
 }
 
-export function usePluginPagesHost(collapsed: boolean, control?: PluginPagesHostControl) {
+export function usePluginPagesHost(
+  collapsed: boolean,
+  control?: PluginPagesHostControl,
+  pageContext?: { sessionId?: string | null; projectId?: string | null },
+) {
   const wb = useSyncExternalStore(subscribeWorkbench, getWorkbenchState);
   const plugins = useSyncExternalStore(subscribePlugins, getInstalledPlugins);
   const locale = useLocale();
@@ -135,6 +139,14 @@ export function usePluginPagesHost(collapsed: boolean, control?: PluginPagesHost
   }, [available, items, collapsed, navActive, openKey, show]);
 
   const hasMounted = Object.keys(mounted).length > 0 || (openItem !== null && openKey !== null);
+  const pageSessionId = pageContext?.sessionId;
+  const pageProjectId = pageContext?.projectId;
+  const frameContext = useMemo(() => {
+    const ctx: Record<string, unknown> = {};
+    if (pageSessionId) ctx.sessionId = pageSessionId;
+    if (pageProjectId) ctx.projectId = pageProjectId;
+    return Object.keys(ctx).length > 0 ? ctx : undefined;
+  }, [pageSessionId, pageProjectId]);
 
   const page =
     available && hasMounted ? (
@@ -156,7 +168,7 @@ export function usePluginPagesHost(collapsed: boolean, control?: PluginPagesHost
                   <span className={styles.pluginId}>{item.pluginId}</span>
                 </div>
                 <div className={styles.frameWrap}>
-                  <PluginSlotFrame slotItem={item} visible={open} />
+                  <PluginSlotFrame slotItem={item} visible={open} context={frameContext} />
                 </div>
               </div>
             </div>

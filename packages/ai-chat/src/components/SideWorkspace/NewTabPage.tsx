@@ -12,7 +12,6 @@ import {
   IconMessageCirclePlus as MessageCirclePlus,
   IconRoute as RouteIcon,
   IconSearch as Search,
-  IconStack2 as Stack2,
   IconTerminal2 as TerminalIcon,
 } from '@tabler/icons-react';
 import React, { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
@@ -83,7 +82,6 @@ export const NewTabPage: React.FC<{
   hasSessionTrace?: boolean;
   onOpenChanges: () => void;
   onOpenFiles: () => void;
-  onOpenArtifacts?: () => void;
   onOpenSideChat: () => void;
   onOpenTrace?: () => void;
   onOpenBrowser: (url: string) => void;
@@ -102,7 +100,6 @@ export const NewTabPage: React.FC<{
   hasSessionTrace = false,
   onOpenChanges,
   onOpenFiles,
-  onOpenArtifacts,
   onOpenSideChat,
   onOpenTrace,
   onOpenBrowser,
@@ -252,19 +249,6 @@ export const NewTabPage: React.FC<{
           disabled: !hasWorkspace,
           onClick: onOpenChanges,
         },
-        ...(onOpenArtifacts
-          ? [
-              {
-                id: 'artifacts',
-                testId: 'new-tab-open-artifacts',
-                icon: Stack2,
-                label: t('ui.session-workspace.artifacts-tab'),
-                description: t('ui.session-workspace.artifacts-new-tab-desc'),
-                tone: 'accent' as const,
-                onClick: onOpenArtifacts,
-              },
-            ]
-          : []),
       ],
     },
     {

@@ -62,6 +62,7 @@
   "ui.workbench.market-sources-title": "目录源管理",
   "ui.workbench.market-source-official-characters": "官方角色目录",
   "ui.workbench.market-source-official-themes": "官方主题目录",
+  "ui.workbench.market-source-official-workbench": "官方工作台扩展目录",
   "ui.workbench.market-retry": "立即重试",
   "ui.workbench.market-offline-hint": "网络或代理暂时无法连接部分市场源，你仍可导入本地 .nomiplugin 包或稍后重试。",
   "ui.workbench.market-char-mode-rive": "Rive 动态",
@@ -90,5 +91,16 @@
   "ui.workbench.blend-multiply": "正片叠底",
   "ui.workbench.blend-overlay": "叠加对比",
   "ui.workbench.blend-soft-light": "柔光混合",
-  "ui.workbench.blend-color-dodge": "颜色减淡"
+  "ui.workbench.blend-color-dodge": "颜色减淡",
+  "ui.workbench.plugin-cli-share-title": "共享给 Coding Agents",
+  "ui.workbench.plugin-cli-share-desc": "自动同步该插件的 Skills、MCP、命令、角色与沙箱工具到所选 Agent 会话",
+  "ui.workbench.plugin-install-url-btn": "从 URL 安装",
+  "ui.workbench.plugin-install-url-title": "输入 GitHub 仓库或 .nomiplugin HTTPS 链接",
+  "ui.workbench.plugin-deeplink-title": "确认安装外部插件",
+  "ui.workbench.plugin-deeplink-confirm": "是否从 {0} 下载并安装此插件？\n{1}",
+  "ui.workbench.attention-title": "有 {0} 项扩展需要处理",
+  "ui.workbench.attention-needs-grant": "「{0}」等待权限确认后方可启用",
+  "ui.workbench.attention-review-action": "审查并启用",
+  "ui.workbench.attention-missing-settings": "「{0}」缺少必填配置：{1}",
+  "ui.workbench.attention-configure-action": "前往配置"
 }

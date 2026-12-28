@@ -55,6 +55,7 @@ Go 进程（apps/desktop-go）
 | [`nomi-agents/nomi-characters`](https://github.com/nomi-agents/nomi-characters) | 官方桌面角色插件（`.nomiplugin`）、Rive 源文件与三套创作者模板（Static / Sprite / Rive） |
 | [`nomi-agents/nomi-themes`](https://github.com/nomi-agents/nomi-themes)         | 官方工作台主题、动态视觉套装与三档主题创作者模板                                         |
 | [`nomi-agents/nomi-plugins`](https://github.com/nomi-agents/nomi-plugins)       | 官方与社区声明式模型供应商插件、外部仓库 Commit 锁定指针（`catalog/`）与脚手架模板       |
+| [`nomi-agents/nomi-workbench`](https://github.com/nomi-agents/nomi-workbench)   | 官方工作台扩展与 Studio 编辑器插件（空间画板、产物库、起步模板及后续视频工作台/PPT 等）  |
 
 ## Agents 与统一网关
 

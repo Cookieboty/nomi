@@ -67,6 +67,7 @@ interface WorkbenchMarketplaceGroupProps {
   onError: (msg: string) => void;
   formatError: (err: unknown) => string;
   onImportLocal?: () => void;
+  onInstallUrl?: () => void;
   importingLocal?: boolean;
   /** Additional local-import button for provider plugins when viewing `provider` */
   onImportProviderLocal?: () => void;
@@ -85,21 +86,18 @@ interface WorkbenchMarketplaceGroupProps {
   unified?: boolean;
 }
 
-type RawEntryKind = 'character' | 'character-template' | 'theme' | 'theme-template' | 'workbench';
+type RawEntryKind = 'character' | 'theme' | 'workbench';
 
 function inferEntryKind(c: PluginMarketplaceCatalogEntry): RawEntryKind {
-  if (c.kind === 'character' || c.kind === 'character-template') return c.kind;
-  if (c.kind === 'theme' || c.kind === 'theme-template') return c.kind;
+  if (c.kind === 'character') return 'character';
+  if (c.kind === 'theme') return 'theme';
   const tags = c.tags ?? [];
-  if (tags.includes('character-template')) return 'character-template';
   if (tags.includes('character')) return 'character';
-  if (tags.includes('theme-template')) return 'theme-template';
   if (tags.includes('theme')) return 'theme';
   return 'workbench';
 }
 
 function matchesKindFilter(raw: RawEntryKind, filter: MarketplaceKindFilter): boolean {
-  if (raw === 'character-template' || raw === 'theme-template') return false;
   if (filter === 'all') return true;
   if (filter === 'provider' || filter === 'installed') return false;
   return raw === filter;
@@ -108,6 +106,7 @@ function matchesKindFilter(raw: RawEntryKind, filter: MarketplaceKindFilter): bo
 function friendlySourceName(id: string, fallback?: string): string {
   if (id === 'official-characters') return t('ui.workbench.market-source-official-characters');
   if (id === 'official-themes') return t('ui.workbench.market-source-official-themes');
+  if (id === 'official-workbench') return t('ui.workbench.market-source-official-workbench');
   return fallback || id;
 }
 
@@ -154,10 +153,7 @@ function needsPermissionGrant(p: InstalledPlugin): boolean {
   return (p.manifest.permissions ?? []).some((perm) => !granted.has(perm));
 }
 
-async function ensureThemePluginEnabled(
-  p: InstalledPlugin,
-  locale: string,
-): Promise<InstalledPlugin> {
+async function ensurePluginEnabled(p: InstalledPlugin, locale: string): Promise<InstalledPlugin> {
   if (p.enabled) return p;
   if (needsPermissionGrant(p)) {
     const lang = locale.startsWith('zh') ? 'zh' : 'en';
@@ -195,6 +191,7 @@ export const WorkbenchMarketplaceGroup: React.FC<WorkbenchMarketplaceGroupProps>
   onError,
   formatError,
   onImportLocal,
+  onInstallUrl,
   importingLocal,
   onImportProviderLocal,
   importingProviderLocal,
@@ -274,6 +271,9 @@ export const WorkbenchMarketplaceGroup: React.FC<WorkbenchMarketplaceGroupProps>
   const filteredCatalog = useMemo(() => {
     const q = marketQuery.trim().toLowerCase();
     return catalog.filter((c) => {
+      if (c.kind?.endsWith('-template')) {
+        return false;
+      }
       if (!matchesKindFilter(inferEntryKind(c), kindFilter)) {
         return false;
       }
@@ -342,12 +342,17 @@ export const WorkbenchMarketplaceGroup: React.FC<WorkbenchMarketplaceGroupProps>
     try {
       let result = await installFromMarketplace(entry.sourceId, entry.id, entry.version);
       if (result) {
+        const entryKind = inferEntryKind(entry);
         const isTheme =
-          inferEntryKind(entry) === 'theme' ||
-          (result.manifest.contributes?.themes?.length ?? 0) > 0;
-        if (isTheme) {
-          result = await ensureThemePluginEnabled(result, locale);
-          if (result.enabled) {
+          entryKind === 'theme' || (result.manifest.contributes?.themes?.length ?? 0) > 0;
+        const shouldAutoEnable =
+          isTheme ||
+          (entryKind === 'workbench' &&
+            ((result.manifest.contributes?.studios?.length ?? 0) > 0 ||
+              (result.manifest.contributes?.uiSlots?.length ?? 0) > 0));
+        if (shouldAutoEnable) {
+          result = await ensurePluginEnabled(result, locale);
+          if (isTheme && result.enabled) {
             await activatePluginTheme(result.id);
           }
         }
@@ -414,18 +419,32 @@ export const WorkbenchMarketplaceGroup: React.FC<WorkbenchMarketplaceGroupProps>
               {t('ui.foundation.plugin-import-local')}
             </Button>
           ) : (
-            onImportLocal && (
-              <Button
-                size="sm"
-                variant="secondary"
-                disabled={importingLocal}
-                data-testid="plugins-import-local"
-                onClick={onImportLocal}
-              >
-                <Icon icon={IconFolderOpen} size={14} />
-                {t('ui.chat-settings.plugin-import-local')}
-              </Button>
-            )
+            <>
+              {onInstallUrl && (
+                <Button
+                  size="sm"
+                  variant="secondary"
+                  disabled={importingLocal}
+                  data-testid="plugins-install-url"
+                  onClick={onInstallUrl}
+                >
+                  <Icon icon={IconDownload} size={14} />
+                  {t('ui.workbench.plugin-install-url-btn')}
+                </Button>
+              )}
+              {onImportLocal && (
+                <Button
+                  size="sm"
+                  variant="secondary"
+                  disabled={importingLocal}
+                  data-testid="plugins-import-local"
+                  onClick={onImportLocal}
+                >
+                  <Icon icon={IconFolderOpen} size={14} />
+                  {t('ui.chat-settings.plugin-import-local')}
+                </Button>
+              )}
+            </>
           )}
           {kindFilter !== 'provider' && (
             <Button
@@ -647,6 +666,7 @@ export const WorkbenchMarketplaceGroup: React.FC<WorkbenchMarketplaceGroupProps>
                       replacing &&
                       current.marketplaceSourceId === entry.sourceId &&
                       current.manifest.version === entry.version;
+                    const updateAvailable = replacing && !sameVersion;
                     const sizeLabel = formatPackageSize(entry.packageBytes);
                     const themeSwatch: [string, string, string, string] | null =
                       entry.swatch && entry.swatch.length >= 4
@@ -719,10 +739,25 @@ export const WorkbenchMarketplaceGroup: React.FC<WorkbenchMarketplaceGroupProps>
                             </span>
                           </div>
                         ) : (
-                          <div className={marketStyles.extStage}>
-                            <span className={marketStyles.extIconTile} aria-hidden="true">
-                              <Icon icon={IconPuzzle} size={20} />
-                            </span>
+                          <div
+                            className={
+                              previewSrc ? marketStyles.extPreviewStage : marketStyles.extStage
+                            }
+                          >
+                            {previewSrc ? (
+                              <img
+                                src={previewSrc}
+                                alt={title}
+                                className={marketStyles.extPreviewImg}
+                                onError={() =>
+                                  setBrokenPreviewIds((prev) => ({ ...prev, [entry.id]: true }))
+                                }
+                              />
+                            ) : (
+                              <span className={marketStyles.extIconTile} aria-hidden="true">
+                                <Icon icon={IconPuzzle} size={20} />
+                              </span>
+                            )}
                             <span className={marketStyles.stageCornerBadge}>
                               {replacing ? (
                                 <Badge tone="success">{t('ui.knowledge-local.installed')}</Badge>
@@ -773,7 +808,7 @@ export const WorkbenchMarketplaceGroup: React.FC<WorkbenchMarketplaceGroupProps>
                             <div className={styles.rowGroup}>
                               <Button
                                 size="sm"
-                                variant={replacing ? 'secondary' : 'primary'}
+                                variant={updateAvailable || !replacing ? 'primary' : 'secondary'}
                                 disabled={!!installing || loading}
                                 onClick={() => void handleInstallMarket(entry)}
                               >
@@ -782,8 +817,8 @@ export const WorkbenchMarketplaceGroup: React.FC<WorkbenchMarketplaceGroupProps>
                                   ? t('ui.foundation.getting-started-installing')
                                   : sameVersion
                                     ? t('ui.chat-settings.plugin-market-reinstall')
-                                    : replacing
-                                      ? t('ui.chat-settings.plugin-market-replace')
+                                    : updateAvailable
+                                      ? t('ui.provider-link.update')
                                       : t('ui.chat-settings.plugin-market-install')}
                               </Button>
                             </div>

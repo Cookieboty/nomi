@@ -189,6 +189,7 @@ type NodeExecutorDeps struct {
 	ResolveProjectRoot     func(projectID string) string
 	ListProjects           func() []ProjectSummary
 	ComputerIsolationReady func() bool
+	WorktreeIsolator       WorktreeIsolator
 }
 
 func executeNode(ctx context.Context, d NodeExecutorDeps, nctx NodeExecContext) (NodeExecResult, error) {

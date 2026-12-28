@@ -62,30 +62,25 @@ func TestCustomThemeDialogs(t *testing.T) {
 	s := r.NewSession(context.Background(), contract.Caller{Surface: "chat"}, func(f contract.ServerFrame) { ch <- f })
 	defer s.Close()
 
-	// 取消选择 / 保存：结果是 null（不是缺字段），视图的 nullable 校验才过得去
-	for _, name := range []string{"theme.customImport", "theme.customPickBackground", "theme.customTemplate"} {
+	// 取消选择：结果是 null（不是缺字段），视图的 nullable 校验才过得去
+	for _, name := range []string{"theme.customImport", "theme.customPickBackground"} {
 		f := call(t, s, ch, name, "")
 		if string(f["t"]) != `"res"` || string(f["output"]) != "null" {
 			t.Errorf("%s cancel: %s / output=%s", name, f["t"], f["output"])
 		}
 	}
 
-	// 下载模板：写出的文件能原样再导入（拖进来的字节）
-	saved = dir
-	f := call(t, s, ch, "theme.customTemplate", "")
-	var path string
-	_ = json.Unmarshal(f["output"], &path)
-	raw, err := os.ReadFile(path)
-	if err != nil || !strings.HasSuffix(path, theme.PackExt) {
-		t.Fatalf("template: %q %v", path, err)
-	}
-	in := `{"data":{"$u8":"` + base64.StdEncoding.EncodeToString(raw) + `"}}`
-	f = call(t, s, ch, "theme.customImportData", in)
+	// 导入有效主题包字节
+	validJSON := []byte(`{"format":2,"name":{"zh":"我的主题","en":"My theme"},"base":"light","seeds":{"accent":"#c45425","background":"#f7f7f7","surface":"#ffffff","text":"#141414"},"variants":{"dark":{"seeds":{"accent":"#f08a5d","background":"#141414","surface":"#1f1f1f","text":"#f2f2f2"}}}}`)
+	in := `{"data":{"$u8":"` + base64.StdEncoding.EncodeToString(validJSON) + `"}}`
+	f := call(t, s, ch, "theme.customImportData", in)
 	var c theme.Custom
 	_ = json.Unmarshal(f["output"], &c)
 	if string(f["t"]) != `"res"` || c.ID == "" || !c.Adaptive() || c.Name["zh"] != "我的主题" {
-		t.Fatalf("import template: %s %+v", f["t"], c)
+		t.Fatalf("import theme: %s %+v", f["t"], c)
 	}
+	_ = saved
+	_ = os.ReadFile
 
 	// 不是主题包：统一文案
 	bad := `{"data":{"$u8":"` + base64.StdEncoding.EncodeToString([]byte("hello")) + `"}}`

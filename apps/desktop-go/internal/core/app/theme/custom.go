@@ -675,39 +675,6 @@ func (s *Service) ImportData(raw []byte) (Custom, error) {
 	return s.commit(id, c, nil)
 }
 
-// Template：主题包模板（浅色、深色各一套，种子取默认的浅色 / 深色；作者与令牌留空但写出来，给作者看全字段），
-// 可以直接再导入
-func Template() []byte {
-	type variant struct {
-		Seeds  map[string]string `json:"seeds"`
-		Tokens map[string]string `json:"tokens"`
-	}
-	b, _ := json.MarshalIndent(struct {
-		Format   int                `json:"format"`
-		Name     map[string]string  `json:"name"`
-		Author   string             `json:"author"`
-		Base     string             `json:"base"`
-		Seeds    map[string]string  `json:"seeds"`
-		Tokens   map[string]string  `json:"tokens"`
-		Variants map[string]variant `json:"variants"`
-	}{
-		Format: PackFormat,
-		Name:   map[string]string{"zh": "我的主题", "en": "My theme"},
-		Base:   "light",
-		Seeds: map[string]string{
-			"accent": "#c45425", "background": "#f7f7f7", "surface": "#ffffff", "text": "#141414",
-		},
-		Tokens: map[string]string{},
-		Variants: map[string]variant{"dark": {
-			Seeds: map[string]string{
-				"accent": "#f08a5d", "background": "#141414", "surface": "#1f1f1f", "text": "#f2f2f2",
-			},
-			Tokens: map[string]string{},
-		}},
-	}, "", "  ")
-	return append(b, '\n')
-}
-
 // packFormat：只用到第 1 版字段的按 1 导出，旧版本也能导入
 func packFormat(c Custom) int {
 	if len(c.Variants) > 0 || c.Background != nil {

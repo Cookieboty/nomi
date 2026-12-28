@@ -310,26 +310,6 @@ export async function refreshMarketplaceCatalog(): Promise<PluginMarketplaceCata
   return await ensureMarketplaceCatalog(true);
 }
 
-export async function downloadMarketplaceArchive(
-  sourceId: string,
-  pluginId: string,
-  version?: string,
-): Promise<string | null> {
-  if (!hasTransport()) return null;
-  return await api.plugins.downloadMarketplaceArchive({
-    sourceId,
-    pluginId,
-    ...(version ? { version } : {}),
-  });
-}
-
-export async function exportThemeTemplate(
-  mode: 'palette' | 'workbench-suite' | 'sandboxed-pro',
-): Promise<string | null> {
-  if (!hasTransport()) return null;
-  return await api.theme.exportTemplate({ mode });
-}
-
 export async function installFromMarketplace(
   sourceId: string,
   pluginId: string,
@@ -352,9 +332,73 @@ export async function importLocalPlugin(): Promise<InstalledPlugin | null> {
   return p;
 }
 
-export async function exportCharacterTemplate(
-  mode: 'static' | 'sprite' | 'rive',
-): Promise<string | null> {
+export async function installPluginFromUrl(
+  url: string,
+  sha256?: string,
+): Promise<InstalledPlugin | null> {
   if (!hasTransport()) return null;
-  return await api.character.exportTemplate({ mode });
+  const p = await api.plugins.installFromUrl({
+    url,
+    ...(sha256 ? { sha256 } : {}),
+  });
+  await refreshPlugins();
+  return p;
+}
+
+export function subscribePluginInstallOffer(
+  fn: (offer: { url: string; host: string; sha256?: string }) => void,
+): () => void {
+  if (!hasTransport()) return () => undefined;
+  return api.on('plugins.installOffer', fn);
+}
+
+export interface PluginCliSharingConfig {
+  globalEnabled: boolean;
+  disabledByPlugin: Record<string, string[]>;
+}
+
+const sharingListeners = new Set<() => void>();
+let sharingCache: PluginCliSharingConfig = { globalEnabled: true, disabledByPlugin: {} };
+let sharingLoaded = false;
+
+export function getCachedPluginCliSharing(): PluginCliSharingConfig {
+  return sharingCache;
+}
+
+export function subscribePluginCliSharing(fn: () => void): () => void {
+  sharingListeners.add(fn);
+  return () => {
+    sharingListeners.delete(fn);
+  };
+}
+
+function setSharingCache(next: PluginCliSharingConfig): void {
+  sharingCache = {
+    globalEnabled: next.globalEnabled,
+    disabledByPlugin: next.disabledByPlugin ?? {},
+  };
+  sharingLoaded = true;
+  for (const fn of sharingListeners) fn();
+}
+
+export async function ensurePluginCliSharing(): Promise<PluginCliSharingConfig> {
+  if (!hasTransport() || sharingLoaded) return sharingCache;
+  try {
+    const res = await api.plugins.getCliSharing();
+    setSharingCache(res);
+  } catch {
+    sharingLoaded = true;
+  }
+  return sharingCache;
+}
+
+export async function setPluginCliSharing(input: {
+  pluginId?: string;
+  cliId?: string;
+  enabled: boolean;
+}): Promise<PluginCliSharingConfig> {
+  if (!hasTransport()) return sharingCache;
+  const res = await api.plugins.setCliSharing(input);
+  setSharingCache(res);
+  return sharingCache;
 }

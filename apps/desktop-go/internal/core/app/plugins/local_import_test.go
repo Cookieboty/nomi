@@ -102,7 +102,7 @@ func TestBuiltinMarketplaceSourcesAreOptInAndProtected(t *testing.T) {
 
 	svc.SetBuiltinMarketplaceSources(BuiltinMarketplaceSources())
 	sources := svc.MarketplaceSources()
-	if len(sources) != 2 || sources[0].ID != OfficialCharactersSourceID || sources[1].ID != OfficialThemesSourceID || !sources[0].Builtin || !sources[1].Builtin {
+	if len(sources) != 3 || sources[0].ID != OfficialCharactersSourceID || sources[1].ID != OfficialThemesSourceID || sources[2].ID != OfficialWorkbenchSourceID || !sources[0].Builtin || !sources[1].Builtin || !sources[2].Builtin {
 		t.Fatalf("unexpected builtin sources: %+v", sources)
 	}
 	if err := svc.DeleteMarketplaceSource(OfficialCharactersSourceID); !errors.Is(err, ErrInvalidMarketplace) {
@@ -110,6 +110,9 @@ func TestBuiltinMarketplaceSourcesAreOptInAndProtected(t *testing.T) {
 	}
 	if err := svc.DeleteMarketplaceSource(OfficialThemesSourceID); !errors.Is(err, ErrInvalidMarketplace) {
 		t.Fatalf("expected ErrInvalidMarketplace deleting builtin theme source, got %v", err)
+	}
+	if err := svc.DeleteMarketplaceSource(OfficialWorkbenchSourceID); !errors.Is(err, ErrInvalidMarketplace) {
+		t.Fatalf("expected ErrInvalidMarketplace deleting builtin workbench source, got %v", err)
 	}
 	disabled, err := svc.SaveMarketplaceSource(MarketplaceSource{ID: OfficialCharactersSourceID, Enabled: false})
 	if err != nil || disabled.Enabled || !disabled.Builtin {

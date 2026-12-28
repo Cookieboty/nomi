@@ -62,6 +62,7 @@
   "ui.workbench.market-sources-title": "Catalog Feeds",
   "ui.workbench.market-source-official-characters": "Official Characters",
   "ui.workbench.market-source-official-themes": "Official Themes",
+  "ui.workbench.market-source-official-workbench": "Official Workbench Extensions",
   "ui.workbench.market-retry": "Retry",
   "ui.workbench.market-offline-hint": "Some catalog feeds could not be reached. Check your network or proxy, retry, or import a local .nomiplugin package.",
   "ui.workbench.market-char-mode-rive": "Rive Live",
@@ -90,5 +91,16 @@
   "ui.workbench.blend-multiply": "Multiply",
   "ui.workbench.blend-overlay": "Overlay",
   "ui.workbench.blend-soft-light": "Soft Light",
-  "ui.workbench.blend-color-dodge": "Color Dodge"
+  "ui.workbench.blend-color-dodge": "Color Dodge",
+  "ui.workbench.plugin-cli-share-title": "Share with Coding Agents",
+  "ui.workbench.plugin-cli-share-desc": "Sync this plugin's skills, MCP servers, commands, roles, and sandboxed tools to selected agents",
+  "ui.workbench.plugin-install-url-btn": "Install from URL",
+  "ui.workbench.plugin-install-url-title": "Enter a GitHub repository or HTTPS .nomiplugin URL",
+  "ui.workbench.plugin-deeplink-title": "Confirm external plugin install",
+  "ui.workbench.plugin-deeplink-confirm": "Download and install plugin from {0}?\n{1}",
+  "ui.workbench.attention-title": "{0} extension item(s) need attention",
+  "ui.workbench.attention-needs-grant": "\"{0}\" is awaiting permission approval before enabling",
+  "ui.workbench.attention-review-action": "Review & Enable",
+  "ui.workbench.attention-missing-settings": "\"{0}\" is missing required setting(s): {1}",
+  "ui.workbench.attention-configure-action": "Configure"
 }

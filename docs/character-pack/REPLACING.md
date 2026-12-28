@@ -64,7 +64,7 @@ my-character.nomiplugin (zip)
 ### 4. 发布到官方或第三方市场源
 
 - 官方角色仓库：`nomi-agents/nomi-characters`（Release `catalog`）。
-- 第三方源可提供符合 `MarketplaceCatalogEntry` 格式的 HTTPS `catalog.json`（含 `sha256`、`kind: "character"` / `"character-template"`、`previewUrl`、`characterMode`、`packageBytes`），用户在插件市场中添加源 URL 即可联邦发现与一键安装。
+- 第三方源可提供符合 `MarketplaceCatalogEntry` 格式的 HTTPS `catalog.json`（含 `sha256`、`kind: "character"`、`previewUrl`、`characterMode`、`packageBytes`），用户在插件市场中添加源 URL 即可联邦发现与一键安装。
 
 ---
 

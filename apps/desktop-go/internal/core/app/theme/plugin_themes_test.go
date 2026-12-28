@@ -1,8 +1,6 @@
 package theme_test
 
 import (
-	"archive/zip"
-	"bytes"
 	"os"
 	"path/filepath"
 	"testing"
@@ -62,30 +60,5 @@ func TestSetPluginThemesInMemoryIsolationAndFallback(t *testing.T) {
 	}
 	if last.Pref != "obsidian" {
 		t.Fatalf("expected dark plugin theme fallback to obsidian, got %q", last.Pref)
-	}
-}
-
-func TestBuildTemplateZip(t *testing.T) {
-	for _, mode := range []string{"palette", "workbench-suite", "sandboxed-pro"} {
-		data, name, err := theme.BuildTemplateZip(mode)
-		if err != nil {
-			t.Fatalf("%s: %v", mode, err)
-		}
-		if len(data) == 0 || name == "" {
-			t.Fatalf("%s: empty archive or filename", mode)
-		}
-		zr, err := zip.NewReader(bytes.NewReader(data), int64(len(data)))
-		if err != nil {
-			t.Fatalf("%s: invalid zip: %v", mode, err)
-		}
-		var hasManifest bool
-		for _, f := range zr.File {
-			if f.Name == "manifest.json" {
-				hasManifest = true
-			}
-		}
-		if !hasManifest {
-			t.Fatalf("%s: missing manifest.json", mode)
-		}
 	}
 }

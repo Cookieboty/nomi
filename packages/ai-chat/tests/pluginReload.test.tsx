@@ -237,7 +237,9 @@ it('offers marketplace reinstall and replacement, and blocks enabling unverified
   await waitFor(() => expect(confirm).toHaveBeenCalledOnce());
   expect(api.inputs('plugins.installFromMarketplace')).toHaveLength(0);
   fireEvent.click(reinstall);
-  const replace = await screen.findByRole('button', { name: /替换版本|Replace version/i });
+  const replace = await screen.findByRole('button', {
+    name: /更新|Update|替换版本|Replace version/i,
+  });
   await waitFor(() => expect(api.inputs('plugins.installFromMarketplace')).toHaveLength(1));
   await waitFor(() => expect(replace.hasAttribute('disabled')).toBe(false));
   fireEvent.click(replace);

@@ -86,9 +86,11 @@ type Service struct {
 	charValidator   func(dir string) error
 	builtinSources  []MarketplaceSource
 	catalogMu       sync.Mutex
-	catalogCache    *MarketplaceCatalogResult
-	catalogCachedAt time.Time
-	onCatalogChange func(MarketplaceCatalogResult)
+	catalogCache     *MarketplaceCatalogResult
+	catalogCachedAt  time.Time
+	onCatalogChange  func(MarketplaceCatalogResult)
+	cliSharingLoaded bool
+	cliSharing       CliSharingConfig
 }
 
 func New(root string, onChange func([]InstalledPlugin)) *Service {
@@ -674,9 +676,6 @@ func (s *Service) installDataWithGuard(
 	if err != nil {
 		return InstalledPlugin{}, err
 	}
-	if manifest.ID == LibraryID {
-		return InstalledPlugin{}, ErrInvalid
-	}
 
 	if err := os.MkdirAll(s.tmpDir(), 0o700); err != nil {
 		return InstalledPlugin{}, err
@@ -795,9 +794,6 @@ func (s *Service) MountDevDir(dir string) (InstalledPlugin, error) {
 	m, err := readManifestDir(absDir)
 	if err != nil {
 		return InstalledPlugin{}, err
-	}
-	if m.ID == LibraryID {
-		return InstalledPlugin{}, ErrInvalid
 	}
 
 	s.mu.Lock()

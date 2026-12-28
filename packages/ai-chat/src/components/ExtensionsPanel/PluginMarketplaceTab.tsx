@@ -8,6 +8,7 @@ import {
   IconButton,
   Input,
   LoadingState,
+  Notice,
   SegmentedControl,
   SettingsGroup,
   Switch,
@@ -22,12 +23,10 @@ import {
   IconLoader2 as Loader2,
   IconPuzzle as Puzzle,
   IconRefresh as RefreshCw,
-  IconStack2,
   IconTrash as Trash2,
 } from '@tabler/icons-react';
 import React, { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from 'react';
 
-import { LIBRARY_ID, useLibrary, useLibraryPlugin } from '../../contexts/ArtifactLibrary';
 import { activatePluginTheme } from '../../services/customThemes';
 import {
   extClient,
@@ -40,14 +39,15 @@ import {
   getInstalledPlugins,
   grantPlugin,
   importLocalPlugin,
+  installPluginFromUrl,
   reloadPlugin,
   setPluginEnabled,
-  setPluginSettings,
+  subscribePluginInstallOffer,
   subscribePlugins,
   uninstallPlugin,
   type InstalledPlugin,
 } from '../../services/plugins';
-import { confirmDialog } from '../ConfirmDialog';
+import { confirmDialog, promptDialog } from '../ConfirmDialog';
 import { InstalledPluginCard } from '../SettingsView/WorkbenchStudio/InstalledPluginCard';
 import {
   WorkbenchMarketplaceGroup,
@@ -112,114 +112,6 @@ function normalizeProviderCatalog(raw: unknown): PluginCatalogState | null {
     catalogUrl: typeof obj.catalogUrl === 'string' ? obj.catalogUrl : '',
     items: obj.items,
   };
-}
-
-function LibraryCard({ query = '' }: { query?: string }) {
-  const { plugin, enabled, safeMode } = useLibraryPlugin();
-  const library = useLibrary();
-  const locale = useLocale();
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState('');
-  if (
-    !plugin ||
-    ![plugin.id, ...Object.values(plugin.manifest.name)]
-      .join(' ')
-      .toLowerCase()
-      .includes(query.trim().toLowerCase())
-  )
-    return null;
-  async function change(action: () => Promise<void>) {
-    setBusy(true);
-    setError('');
-    try {
-      await action();
-    } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
-    } finally {
-      setBusy(false);
-    }
-  }
-  const toggle = (on: boolean) =>
-    void change(async () => {
-      await setPluginEnabled(plugin.id, on);
-      if (on) await library?.enabledFromMarket();
-    });
-  return (
-    <section className={styles.card} data-testid="library-market">
-      <div className={styles.libraryHead}>
-        <Icon icon={IconStack2} size={20} />
-        <div className={styles.titleWrap}>
-          <div className={styles.titleRow}>
-            <span className={styles.name}>{tr('ui.media.asset-library')}</span>
-            <Badge tone="accent">{tr('ui.media.artifact-builtin')}</Badge>
-          </div>
-          <p className={styles.desc}>
-            {plugin.manifest.description?.[locale] ?? plugin.manifest.description?.en}
-          </p>
-        </div>
-        {enabled && library?.pending ? (
-          <Button
-            size="sm"
-            variant="primary"
-            disabled={busy}
-            onClick={() => void change(library.enabledFromMarket)}
-          >
-            {tr('ui.media.artifact-save')}
-          </Button>
-        ) : (
-          enabled &&
-          library && (
-            <Button size="sm" onClick={library.openLibrary}>
-              {tr('ui.media.artifact-open')}
-            </Button>
-          )
-        )}
-        {safeMode ? (
-          <span className={styles.hint}>{tr('ui.session-workspace.studio-safe-mode')}</span>
-        ) : enabled ? (
-          <Switch
-            checked
-            disabled={busy}
-            onChange={toggle}
-            aria-label={tr('ui.media.asset-library')}
-          />
-        ) : (
-          <Button size="sm" variant="primary" disabled={busy} onClick={() => toggle(true)}>
-            {tr(library?.pending ? 'ui.media.artifact-enable-save' : 'ui.media.artifact-enable')}
-          </Button>
-        )}
-      </div>
-      {enabled && (
-        <div className={styles.actions}>
-          <Switch
-            disabled={busy}
-            aria-label={tr('ui.media.artifact-auto')}
-            checked={plugin.settings?.manualOnly !== true}
-            onChange={(value) =>
-              void change(() =>
-                setPluginSettings(plugin.id, { ...plugin.settings, manualOnly: !value }),
-              )
-            }
-          />
-          <span className={styles.desc}>{tr('ui.media.artifact-auto')}</span>
-          <Switch
-            disabled={busy}
-            aria-label={tr('ui.media.artifact-pin')}
-            checked={plugin.settings?.pinned !== false}
-            onChange={(value) =>
-              void change(() => setPluginSettings(plugin.id, { ...plugin.settings, pinned: value }))
-            }
-          />
-          <span className={styles.desc}>{tr('ui.media.artifact-pin')}</span>
-        </div>
-      )}
-      {error && (
-        <span className={styles.err} role="alert">
-          {error}
-        </span>
-      )}
-    </section>
-  );
 }
 
 const ProviderCard: React.FC<{
@@ -375,7 +267,6 @@ export const PluginMarketplaceTab: React.FC<PluginMarketplaceTabProps> = ({
   const isProvidersOnly = providersOnly ?? Boolean(onPluginChanged);
   const plugins = useSyncExternalStore(subscribePlugins, getInstalledPlugins);
   const locale = useLocale();
-  const { plugin: libraryPlugin, enabled: libraryEnabled } = useLibraryPlugin();
 
   const [state, setState] = useState<PluginCatalogState | null>(null);
   const [err, setErr] = useState('');
@@ -412,6 +303,53 @@ export const PluginMarketplaceTab: React.FC<PluginMarketplaceTabProps> = ({
     return extClient.onChanged(() => void load());
   }, [load]);
 
+  const handleInstallUrl = useCallback(async (presetUrl?: string, presetSha?: string) => {
+    let targetUrl = presetUrl?.trim() ?? '';
+    if (!targetUrl) {
+      const entered = await promptDialog({
+        title: tr('ui.workbench.plugin-install-url-title'),
+        placeholder: 'https://github.com/owner/repo',
+      });
+      targetUrl = entered?.trim() ?? '';
+    }
+    if (!targetUrl) return;
+    setActionErr('');
+    setStatusMsg('');
+    setImportingLocal(true);
+    try {
+      const installed = await installPluginFromUrl(targetUrl, presetSha);
+      if (installed) {
+        setStatusMsg(
+          installed.enabled
+            ? tr('ui.chat-settings.plugin-market-active', installed.id, installed.manifest.version)
+            : tr(
+                'ui.chat-settings.plugin-market-inactive',
+                installed.id,
+                installed.manifest.version,
+              ),
+        );
+      }
+    } catch (e) {
+      setActionErr(formatPluginError(e));
+    } finally {
+      setImportingLocal(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    return subscribePluginInstallOffer((offer) => {
+      void (async () => {
+        const ok = await confirmDialog({
+          title: tr('ui.workbench.plugin-deeplink-title'),
+          message: tr('ui.workbench.plugin-deeplink-confirm', offer.host, offer.url),
+        });
+        if (ok) {
+          await handleInstallUrl(offer.url, offer.sha256);
+        }
+      })();
+    });
+  }, [handleInstallUrl]);
+
   const runAction = async (key: string, fn: () => Promise<unknown>) => {
     setBusyId(key);
     setActionErr('');
@@ -427,10 +365,87 @@ export const PluginMarketplaceTab: React.FC<PluginMarketplaceTabProps> = ({
   };
 
   const installedMap = useMemo(() => new Map(plugins.map((p) => [p.id, p])), [plugins]);
-  const visibleInstalled = useMemo(
-    () => plugins.filter((p) => !p.builtin || p.id !== LIBRARY_ID),
-    [plugins],
+  const visibleInstalled = plugins;
+  const localizedName = useCallback(
+    (p: InstalledPlugin) => {
+      const lang = locale.startsWith('zh') ? 'zh' : 'en';
+      return p.manifest.name[lang] || p.manifest.name.en || p.manifest.name.zh || p.id;
+    },
+    [locale],
   );
+
+  const handleToggleEnabled = useCallback(
+    async (p: InstalledPlugin, enabled: boolean) => {
+      setActionErr('');
+      try {
+        if (enabled && needsPermissionGrant(p)) {
+          const declared = p.manifest.permissions ?? [];
+          const permsSummary =
+            declared.length > 0
+              ? declared.join(', ')
+              : tr('ui.chat-settings.plugin-no-declared-permissions');
+          const confirmed = await confirmDialog({
+            title: tr('ui.chat-settings.plugin-grant-confirm-title'),
+            message: tr(
+              'ui.chat-settings.plugin-grant-confirm-body',
+              localizedName(p),
+              tierLabel(p.tier),
+              permsSummary,
+            ),
+            danger: p.tier === 'native',
+          });
+          if (!confirmed) return;
+          await grantPlugin(p.id, declared);
+        }
+        await setPluginEnabled(p.id, enabled);
+        if (enabled && (p.manifest.contributes?.themes?.length ?? 0) > 0) {
+          await activatePluginTheme(p.id);
+        }
+      } catch (e) {
+        setActionErr(formatPluginError(e));
+      }
+    },
+    [localizedName],
+  );
+
+  const attentionItems = useMemo(() => {
+    const out: Array<{
+      key: string;
+      text: string;
+      actionLabel?: string;
+      onAction?: () => void;
+    }> = [];
+    for (const p of visibleInstalled) {
+      const name = localizedName(p);
+      if (p.error) {
+        out.push({ key: `err-${p.id}`, text: `${name}: ${p.error}` });
+      } else if (needsPermissionGrant(p) && !p.builtin) {
+        out.push({
+          key: `perm-${p.id}`,
+          text: tr('ui.workbench.attention-needs-grant', name),
+          actionLabel: tr('ui.workbench.attention-review-action'),
+          onAction: () => void handleToggleEnabled(p, true),
+        });
+      } else if (p.enabled) {
+        const req = (p.manifest.settingsSchema as { required?: string[] } | undefined)?.required;
+        if (Array.isArray(req)) {
+          const missing = req.filter((k) => {
+            const val = p.settings?.[k];
+            return val === undefined || val === null || String(val).trim() === '';
+          });
+          if (missing.length > 0) {
+            out.push({
+              key: `cfg-${p.id}`,
+              text: tr('ui.workbench.attention-missing-settings', name, missing.join(', ')),
+              actionLabel: tr('ui.workbench.attention-configure-action'),
+              onAction: () => setKindFilter('installed'),
+            });
+          }
+        }
+      }
+    }
+    return out;
+  }, [visibleInstalled, localizedName, handleToggleEnabled]);
   const filteredInstalledPacks = useMemo(() => {
     const q = query.trim().toLowerCase();
     if (!q) return visibleInstalled;
@@ -442,46 +457,10 @@ export const PluginMarketplaceTab: React.FC<PluginMarketplaceTabProps> = ({
     );
   }, [visibleInstalled, query]);
 
-  const localizedName = (p: InstalledPlugin) => {
-    const lang = locale.startsWith('zh') ? 'zh' : 'en';
-    return p.manifest.name[lang] || p.manifest.name.en || p.manifest.name.zh || p.id;
-  };
-
   const handleReload = async (id: string) => {
     setActionErr('');
     try {
       await reloadPlugin(id);
-    } catch (e) {
-      setActionErr(formatPluginError(e));
-    }
-  };
-
-  const handleToggleEnabled = async (p: InstalledPlugin, enabled: boolean) => {
-    setActionErr('');
-    try {
-      if (enabled && needsPermissionGrant(p)) {
-        const declared = p.manifest.permissions ?? [];
-        const permsSummary =
-          declared.length > 0
-            ? declared.join(', ')
-            : tr('ui.chat-settings.plugin-no-declared-permissions');
-        const confirmed = await confirmDialog({
-          title: tr('ui.chat-settings.plugin-grant-confirm-title'),
-          message: tr(
-            'ui.chat-settings.plugin-grant-confirm-body',
-            localizedName(p),
-            tierLabel(p.tier),
-            permsSummary,
-          ),
-          danger: p.tier === 'native',
-        });
-        if (!confirmed) return;
-        await grantPlugin(p.id, declared);
-      }
-      await setPluginEnabled(p.id, enabled);
-      if (enabled && (p.manifest.contributes?.themes?.length ?? 0) > 0) {
-        await activatePluginTheme(p.id);
-      }
     } catch (e) {
       setActionErr(formatPluginError(e));
     }
@@ -577,16 +556,6 @@ export const PluginMarketplaceTab: React.FC<PluginMarketplaceTabProps> = ({
     () => (state?.items ?? []).filter((it) => it.installed).length,
     [state],
   );
-
-  const libraryMatchesQuery = useMemo(() => {
-    if (!libraryPlugin) return false;
-    const q = query.trim().toLowerCase();
-    if (!q) return true;
-    return [libraryPlugin.id, ...Object.values(libraryPlugin.manifest.name)]
-      .join(' ')
-      .toLowerCase()
-      .includes(q);
-  }, [libraryPlugin, query]);
 
   if (isProvidersOnly) {
     if (err && !state) {
@@ -705,12 +674,6 @@ export const PluginMarketplaceTab: React.FC<PluginMarketplaceTabProps> = ({
     );
   }
 
-  const showLibrary =
-    (kindFilter === 'all' ||
-      kindFilter === 'workbench' ||
-      (kindFilter === 'installed' && libraryEnabled)) &&
-    libraryMatchesQuery;
-
   const providerSubmitBar = (
     <div className={styles.subbar}>
       <p className={styles.hint}>{tr('ui.foundation.plugin-marketplace-hint')}</p>
@@ -765,9 +728,8 @@ export const PluginMarketplaceTab: React.FC<PluginMarketplaceTabProps> = ({
         </div>
       )
     ) : kindFilter === 'installed' ? (
-      showLibrary || filteredInstalledPacks.length > 0 || providerItems.length > 0 ? (
+      filteredInstalledPacks.length > 0 || providerItems.length > 0 ? (
         <div className={styles.stack}>
-          {showLibrary ? <LibraryCard query={query} /> : null}
           {filteredInstalledPacks.length > 0 && (
             <div className={styles.stack}>
               {filteredInstalledPacks.map((p) => (
@@ -796,6 +758,23 @@ export const PluginMarketplaceTab: React.FC<PluginMarketplaceTabProps> = ({
 
   return (
     <div className={styles.stack} data-testid="plugin-marketplace">
+      {attentionItems.length > 0 && (
+        <Notice tone="warning" data-testid="plugin-needs-attention">
+          <div className={styles.stack}>
+            <strong>{tr('ui.workbench.attention-title', String(attentionItems.length))}</strong>
+            {attentionItems.map((item) => (
+              <div key={item.key} className={styles.subbar}>
+                <span>{item.text}</span>
+                {item.actionLabel && item.onAction && (
+                  <Button size="sm" variant="secondary" onClick={item.onAction}>
+                    {item.actionLabel}
+                  </Button>
+                )}
+              </div>
+            ))}
+          </div>
+        </Notice>
+      )}
       {actionErr && (
         <div className={styles.err} role="alert" data-testid="plugin-action-error">
           {actionErr}
@@ -818,6 +797,7 @@ export const PluginMarketplaceTab: React.FC<PluginMarketplaceTabProps> = ({
         onError={setActionErr}
         formatError={formatPluginError}
         onImportLocal={() => void handleImportLocal()}
+        onInstallUrl={() => void handleInstallUrl()}
         importingLocal={importingLocal}
         onImportProviderLocal={() => void runAction('import', () => extClient.pluginImportLocal())}
         importingProviderLocal={busyId !== null}
@@ -830,8 +810,7 @@ export const PluginMarketplaceTab: React.FC<PluginMarketplaceTabProps> = ({
             })
             .catch(() => undefined)
         }
-        hasExtraContent={Boolean(showLibrary || providerItems.length > 0)}
-        beforeGrid={showLibrary ? <LibraryCard query={query} /> : undefined}
+        hasExtraContent={providerItems.length > 0}
         afterGrid={
           kindFilter === 'all' && providerGrid ? (
             <div className={styles.stack}>{providerGrid}</div>

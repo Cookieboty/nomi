@@ -1,5 +1,7 @@
+import { BUILTIN_CLI_ORDER, BUILTIN_MANIFESTS } from '@nomi-ai/cli-catalog';
 import {
   Badge,
+  Button,
   Icon,
   IconButton,
   Input,
@@ -10,11 +12,34 @@ import {
   t,
 } from '@nomi-ai/ui';
 import { IconRefresh, IconTrash } from '@tabler/icons-react';
-import React from 'react';
+import React, { useEffect, useSyncExternalStore } from 'react';
 
-import { setPluginSettings, type InstalledPlugin } from '../../../services/plugins';
+import {
+  ensurePluginCliSharing,
+  getCachedPluginCliSharing,
+  setPluginCliSharing,
+  setPluginSettings,
+  subscribePluginCliSharing,
+  type InstalledPlugin,
+} from '../../../services/plugins';
 
 import styles from './WorkbenchStudioSection.module.css';
+
+const SHAREABLE_CLIS = BUILTIN_CLI_ORDER.filter(
+  (id) => !BUILTIN_MANIFESTS[id]?.capabilities?.interactiveOnly,
+);
+
+function hasCliShareableContribs(p: InstalledPlugin): boolean {
+  const c = p.manifest.contributes;
+  if (!c) return false;
+  return (
+    (c.skills?.length ?? 0) > 0 ||
+    (c.mcpServers?.length ?? 0) > 0 ||
+    (c.commands?.length ?? 0) > 0 ||
+    (c.tools?.length ?? 0) > 0 ||
+    (c.agents?.some((a) => a.type === 'role') ?? false)
+  );
+}
 
 interface ValveProperty {
   type?: string;
@@ -49,6 +74,12 @@ export const InstalledPluginCard: React.FC<InstalledPluginCardProps> = ({
     void setPluginSettings(p.id, { ...curSettings, [key]: val });
   };
   const perms = p.manifest.permissions ?? [];
+  const canShareCli = p.enabled && !p.requiresMarketplaceInstall && hasCliShareableContribs(p);
+  const cliSharing = useSyncExternalStore(subscribePluginCliSharing, getCachedPluginCliSharing);
+  useEffect(() => {
+    if (canShareCli) void ensurePluginCliSharing();
+  }, [canShareCli]);
+  const disabledClis = new Set(cliSharing.disabledByPlugin[p.id] ?? []);
 
   return (
     <div className={styles.card} data-testid={`plugin-card-${p.id}`}>
@@ -108,6 +139,41 @@ export const InstalledPluginCard: React.FC<InstalledPluginCardProps> = ({
       </div>
 
       {p.error ? <p className={styles.errorText}>{p.error}</p> : null}
+
+      {canShareCli && (
+        <div className={styles.valvesBox} data-testid={`plugin-cli-sharing-${p.id}`}>
+          <SettingRow
+            title={t('ui.workbench.plugin-cli-share-title')}
+            description={t('ui.workbench.plugin-cli-share-desc')}
+          >
+            <div className={styles.rowGroup}>
+              {SHAREABLE_CLIS.map((cliId) => {
+                const enabledForCli = cliSharing.globalEnabled && !disabledClis.has(cliId);
+                const label = BUILTIN_MANIFESTS[cliId]?.displayName ?? cliId;
+                return (
+                  <Button
+                    key={cliId}
+                    size="sm"
+                    variant={enabledForCli ? 'secondary' : 'ghost'}
+                    aria-pressed={enabledForCli}
+                    disabled={!cliSharing.globalEnabled}
+                    data-testid={`plugin-share-${p.id}-${cliId}`}
+                    onClick={() =>
+                      void setPluginCliSharing({
+                        pluginId: p.id,
+                        cliId,
+                        enabled: disabledClis.has(cliId),
+                      })
+                    }
+                  >
+                    {label}
+                  </Button>
+                );
+              })}
+            </div>
+          </SettingRow>
+        </div>
+      )}
 
       {props && Object.keys(props).length > 0 && (
         <div className={styles.valvesBox}>

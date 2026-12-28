@@ -19,6 +19,7 @@ import { initCustomAgents } from '../src/services/customAgents';
 import { initExtAgents } from '../src/services/extAgents';
 import { initHooks, refreshHooks, resetHooksCacheForTest } from '../src/services/hooks';
 import { installShellBackends } from '../src/services/hostBackends/shell';
+import { resetMarketplaceCatalogForTests } from '../src/services/plugins';
 import {
   BUILTIN_WORKBENCH_PRESET_MAP,
   DEFAULT_WORKBENCH_STATE,
@@ -594,6 +595,72 @@ describe('Workbench Studio UX improvements', () => {
     } finally {
       setThemeBackend(null);
       setLocaleBackend(null);
+    }
+  });
+
+  it('renders preview image for workbench extension cards and falls back on error', async () => {
+    resetMarketplaceCatalogForTests();
+    installFakeApi({
+      'plugins.marketplaceSources': () => [
+        {
+          id: 'official-workbench',
+          name: 'Nomi Official Workbench',
+          url: 'https://github.com/nomi-agents/nomi-workbench/releases/download/catalog/catalog.json',
+          enabled: true,
+          allowLoopback: false,
+          builtin: true,
+          updatedAt: 1,
+        },
+      ],
+      'plugins.marketplaceCatalog': () => ({
+        sources: [{ id: 'official-workbench', ok: true }],
+        entries: [
+          {
+            id: 'nomi.studio.canvas',
+            version: '1.0.3',
+            name: { zh: '空间画板', en: 'Spatial Canvas' },
+            description: { zh: '无限点阵白板', en: 'Infinite canvas' },
+            sourceId: 'official-workbench',
+            kind: 'workbench',
+            tier: 'sandboxed',
+            previewUrl:
+              'https://github.com/nomi-agents/nomi-workbench/releases/download/catalog/nomi.studio.canvas-preview.webp',
+            downloadUrl: 'https://example.com/canvas.nomiplugin',
+            sha256: 'a'.repeat(64),
+          },
+          {
+            id: 'nomi.plain.ext',
+            version: '1.0.0',
+            name: { zh: '无图扩展', en: 'Plain Extension' },
+            description: { zh: '无预览图回退', en: 'No preview fallback' },
+            sourceId: 'official-workbench',
+            kind: 'workbench',
+            tier: 'sandboxed',
+            downloadUrl: 'https://example.com/plain.nomiplugin',
+            sha256: 'b'.repeat(64),
+          },
+        ],
+      }),
+    });
+
+    try {
+      render(<PluginMarketplaceTab initialKind="workbench" />);
+
+      const canvasCard = await screen.findByTestId('market-card-nomi.studio.canvas');
+      const previewImg = within(canvasCard).getByRole('img', { name: '空间画板' });
+      expect(previewImg.getAttribute('src')).toBe(
+        'https://github.com/nomi-agents/nomi-workbench/releases/download/catalog/nomi.studio.canvas-preview.webp',
+      );
+
+      const plainCard = screen.getByTestId('market-card-nomi.plain.ext');
+      expect(within(plainCard).queryByRole('img')).toBeNull();
+
+      fireEvent.error(previewImg);
+      await waitFor(() => {
+        expect(within(canvasCard).queryByRole('img')).toBeNull();
+      });
+    } finally {
+      resetMarketplaceCatalogForTests();
     }
   });
 });

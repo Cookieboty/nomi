@@ -91,10 +91,9 @@ IMPL	mutation	browserWindow.setRegion
 IMPL	mutation	browserWindow.show
 IMPL	mutation	browserWindow.sync
 
-[character] 已实现 6 / 桩 0
+[character] 已实现 5 / 桩 0
 IMPL	query	character.assets
 IMPL	mutation	character.ensureAssets
-IMPL	mutation	character.exportTemplate
 IMPL	query	character.getActivePack
 IMPL	query	character.list
 IMPL	mutation	character.select
@@ -558,14 +557,15 @@ IMPL	mutation	onboarding.setProfile
 IMPL	query	persona.get
 IMPL	query	persona.systemPrompt
 
-[plugins] 已实现 19 / 桩 0
+[plugins] 已实现 21 / 桩 0
 IMPL	mutation	plugins.bridgeCall
 IMPL	mutation	plugins.deleteMarketplaceSource
-IMPL	mutation	plugins.downloadMarketplaceArchive
 IMPL	mutation	plugins.exportBundle
+IMPL	query	plugins.getCliSharing
 IMPL	mutation	plugins.grant
 IMPL	mutation	plugins.importLocal
 IMPL	mutation	plugins.installFromMarketplace
+IMPL	mutation	plugins.installFromUrl
 IMPL	query	plugins.list
 IMPL	query	plugins.marketplaceCatalog
 IMPL	query	plugins.marketplaceSources
@@ -575,6 +575,7 @@ IMPL	mutation	plugins.refreshMarketplaceCatalog
 IMPL	mutation	plugins.reload
 IMPL	mutation	plugins.saveLoopbackMarketplaceSource
 IMPL	mutation	plugins.saveMarketplaceSource
+IMPL	mutation	plugins.setCliSharing
 IMPL	mutation	plugins.setEnabled
 IMPL	mutation	plugins.setSettings
 IMPL	mutation	plugins.uninstall
@@ -644,7 +645,7 @@ IMPL	mutation	sideTerminal.write
 IMPL	query	startup.get
 IMPL	mutation	startup.set
 
-[studio] 已实现 21 / 桩 0
+[studio] 已实现 22 / 桩 0
 IMPL	mutation	studio.acceptRevision
 IMPL	mutation	studio.addComment
 IMPL	mutation	studio.arrangeLayout
@@ -657,6 +658,7 @@ IMPL	query	studio.getRevisionDiff
 IMPL	mutation	studio.handoff
 IMPL	query	studio.listDocs
 IMPL	query	studio.listRevisions
+IMPL	query	studio.listTemplates
 IMPL	mutation	studio.patchItems
 IMPL	mutation	studio.replyComment
 IMPL	mutation	studio.resolveComment
@@ -718,7 +720,7 @@ IMPL	query	tasks.trace
 IMPL	mutation	tasks.unarchive
 IMPL	mutation	tasks.update
 
-[theme] 已实现 11 / 桩 0
+[theme] 已实现 9 / 桩 0
 IMPL	mutation	theme.customDelete
 IMPL	mutation	theme.customExport
 IMPL	mutation	theme.customImport
@@ -726,8 +728,6 @@ IMPL	mutation	theme.customImportData
 IMPL	query	theme.customList
 IMPL	mutation	theme.customPickBackground
 IMPL	mutation	theme.customSave
-IMPL	mutation	theme.customTemplate
-IMPL	mutation	theme.exportTemplate
 IMPL	query	theme.get
 IMPL	mutation	theme.set
 

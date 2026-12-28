@@ -157,16 +157,22 @@
 
 .charStage {
   position: relative;
-  height: 108px;
+  height: 132px;
   display: grid;
-  place-items: center;
-  padding: var(--cd-space-2);
+  align-items: end;
+  justify-items: center;
+  padding: var(--cd-space-2) var(--cd-space-3) 0;
   border-bottom: 1px solid var(--cd-color-border-subtle);
   background:
     radial-gradient(
-      circle at 50% 42%,
-      color-mix(in srgb, var(--cd-color-accent-strong) 18%, transparent),
+      ellipse 70% 65% at 50% 88%,
+      color-mix(in srgb, var(--cd-color-accent-strong) 22%, transparent),
       transparent 72%
+    ),
+    radial-gradient(
+      circle at 50% 34%,
+      color-mix(in srgb, var(--cd-color-warning) 10%, transparent),
+      transparent 68%
     ),
     var(--cd-panel-surface-sunken);
   overflow: hidden;
@@ -174,9 +180,18 @@
 
 .charPreviewImg {
   max-width: 100%;
-  max-height: 92px;
+  max-height: 124px;
+  width: auto;
+  height: auto;
+  display: block;
   object-fit: contain;
-  filter: drop-shadow(0 6px 12px rgba(0, 0, 0, 0.14));
+  object-position: bottom center;
+  filter: drop-shadow(0 8px 18px rgba(0, 0, 0, 0.28));
+  transition: transform var(--cd-duration-fast) var(--cd-ease-out);
+}
+
+.marketCard:hover .charPreviewImg {
+  transform: translateY(-2px) scale(1.03);
 }
 
 .charEmblem {
@@ -210,6 +225,28 @@
     color-mix(in srgb, var(--cd-color-accent-soft) 50%, var(--cd-panel-surface-sunken)),
     var(--cd-panel-surface-sunken)
   );
+}
+
+.extPreviewStage {
+  position: relative;
+  height: 132px;
+  display: grid;
+  place-items: center;
+  border-bottom: 1px solid var(--cd-color-border-subtle);
+  background: var(--cd-panel-surface-sunken);
+  overflow: hidden;
+}
+
+.extPreviewImg {
+  width: 100%;
+  height: 100%;
+  display: block;
+  object-fit: cover;
+  transition: transform var(--cd-duration-fast) var(--cd-ease-out);
+}
+
+.marketCard:hover .extPreviewImg {
+  transform: scale(1.02);
 }
 
 .extIconTile {
@@ -347,7 +384,14 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .marketCard {
+  .marketCard,
+  .charPreviewImg,
+  .extPreviewImg {
     transition: none;
+  }
+
+  .marketCard:hover .charPreviewImg,
+  .marketCard:hover .extPreviewImg {
+    transform: none;
   }
 }

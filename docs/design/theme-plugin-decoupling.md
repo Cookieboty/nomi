@@ -113,9 +113,9 @@ com.nomi.theme.aurora-glass.nomiplugin (zip)
 - **1 款综合示范工作台套装**：
   - `com.nomi.theme.aurora-glass`（自适应双模色板 + 内置极光 Shader 动态背景 + 悬浮毛玻璃布局预设）
 
-### 4.3 三档主题创作者模板与双路径获取
+### 4.3 三档主题创作者模板（子仓库维护）
 
-市场提供 3 套可直接安装的 `.nomiplugin` 模板（`template.theme.palette`、`template.theme.workbench-suite`、`template.theme.sandboxed-pro`），同时支持「**下载模板包**」保存到本地修改后 PR 回社区；离线时可退回应用内置过程 `theme.exportTemplate`：
+桌面客户端不内置创作者脚手架导出；想制作或定制主题包，请直接前往 [`nomi-agents/nomi-themes`](https://github.com/nomi-agents/nomi-themes) 查看 `templates/` 与脚手架脚本：
 
 | 档位 | 模式 ID           | 信任等级        | 适用场景                               | 交付内容                                                                                                                                    |
 | :--- | :---------------- | :-------------- | :------------------------------------- | :------------------------------------------------------------------------------------------------------------------------------------------ |
@@ -128,7 +128,7 @@ com.nomi.theme.aurora-glass.nomiplugin (zip)
 - **后端缓存与异步预拉取**：
   - `plugins.Service` 维护内存与磁盘缓存 `userData/plugins/marketplace-cache.json`（TTL 30 分钟）；
   - 应用启动后通过 `PrefetchMarketplaceCatalogAsync` 在后台拉取全部已启用市场源，成功后写入缓存并通过 `plugins.marketplaceCatalogChanged` 推给视图层；离线或网络失败时保留过期缓存并附带源错误状态。
-  - 新增 `plugins.refreshMarketplaceCatalog` 强制联网刷新，以及 `plugins.downloadMarketplaceArchive`（沿用 SSRF 与 SHA-256 校验，通过原生保存对话框将模板归档保存到本地）。
+  - 新增 `plugins.refreshMarketplaceCatalog` 强制联网刷新目录（定制模板统一由官方子仓库提供，桌面端不提供离线脚手架导出）。
 - **四处就地消费入口**：
   1. **首次引导（Onboarding）**：第 1 步直接展示内置主题 + 远端可安装主题色卡（点选即下载安装并切换）；第 3 步无角色时直接展示远端官方角色卡片，支持一键安装并启用。
   2. **设置 → 通用 → 外观 → 主题**：核心/自建/已装插件主题下方直接列出启动拉取到的「可安装主题」，一键安装并应用。

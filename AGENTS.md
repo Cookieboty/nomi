@@ -23,11 +23,11 @@ pnpm 9 + Turborepo monorepo。桌面应用只有 Go 版（`apps/desktop-go`：Go
 | `packages/ui`                                        | 设计令牌、主题、组件                                                                                                                                                  |
 | `packages/i18n`、`packages/voice`、`packages/types`  | 界面文案与翻译（Go 内核内嵌一份 `internal/core/i18n/locales` 副本）、语音、共享类型                                                                                   |
 | `packages/repo-paths`                                | 测试与脚本里拼仓库内路径（`repoPath('characters/test-dummy')`），不写跨出所在包的 `../`（`scripts/__tests__/repo-paths.test.ts` 会拦）；Go 测试用 `repotest.RepoPath` |
-| `packages/plugin-sdk`、`packages/studio-canvas`      | 工作台插件 SDK（`@nomi-ai/plugin-sdk`）与画板组件（`@nomi-ai/studio-canvas`）                                                                                         |
+| `packages/plugin-sdk`                                | 工作台插件 SDK（`@nomi-ai/plugin-sdk`）                                                                                                                               |
 | `packages/contributor-cards`                         | PR 贡献者纪念卡数据与渲染（规范仓库名 `nomi-agents/nomi`）                                                                                                            |
 | `scripts/`                                           | doctor、许可与 i18n 检查、角色包、mock CLI（`scripts/mock-cli`）、release 脚本                                                                                        |
 
-独立官方生态仓库（`nomi-agents`）：[`nomi-agents/nomi-characters`](https://github.com/nomi-agents/nomi-characters)（角色插件与模板）、[`nomi-agents/nomi-themes`](https://github.com/nomi-agents/nomi-themes)（主题与视觉套件）、[`nomi-agents/nomi-plugins`](https://github.com/nomi-agents/nomi-plugins)（声明式模型供应商插件）。
+独立官方生态仓库（`nomi-agents`）：[`nomi-agents/nomi-characters`](https://github.com/nomi-agents/nomi-characters)（角色插件与模板）、[`nomi-agents/nomi-themes`](https://github.com/nomi-agents/nomi-themes)（主题与视觉套件）、[`nomi-agents/nomi-plugins`](https://github.com/nomi-agents/nomi-plugins)（声明式模型供应商插件）、[`nomi-agents/nomi-workbench`](https://github.com/nomi-agents/nomi-workbench)（工作台扩展与 Studio 编辑器插件：空间画板、产物库及后续视频工作台/PPT 等）。
 
 ## 命令
 

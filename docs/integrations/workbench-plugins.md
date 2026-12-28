@@ -4,7 +4,7 @@
 
 ## 安装和替换
 
-Nomi 默认预置两个官方只读联邦市场源：[`nomi-agents/nomi-characters`](https://github.com/nomi-agents/nomi-characters) 与 [`nomi-agents/nomi-themes`](https://github.com/nomi-agents/nomi-themes)。应用启动时会在后台异步预拉取目录索引（自动走当前激活代理）并缓存到 `userData/plugins/marketplace-cache.json`，同时支持直接从本地导入 `.nomiplugin` 归档包。
+Nomi 默认预置三个官方只读联邦市场源：[`nomi-agents/nomi-characters`](https://github.com/nomi-agents/nomi-characters)、[`nomi-agents/nomi-themes`](https://github.com/nomi-agents/nomi-themes) 与 [`nomi-agents/nomi-workbench`](https://github.com/nomi-agents/nomi-workbench)（首批含空间画板 `nomi.studio.canvas` 与产物库 `nomi.artifact-library`）。应用启动时会在后台异步预拉取目录索引（自动走当前激活代理）并缓存到 `userData/plugins/marketplace-cache.json`，同时支持直接从本地导入 `.nomiplugin` 归档包。
 
 1. 打开 **「设置 → 插件市场」**（统一筛选 **全部 / 角色 / 主题 / 工作台扩展 / 模型供应商 / 已安装**）。添加发布者提供的 HTTPS 目录地址，或刷新已有目录。
 2. 选择插件并安装。纯资产角色/主题包（`TierSafe`）校验通过后自动启用；下载或本地导入的主题 `.nomiplugin` 会**自动启用并切换激活**，主题套装附带的布局、动态背景和样式仅在该主题激活期间生效。沙箱和原生插件需要确认权限并启用。若旧插件尚未在任何目录发布，需要先让发布者提供目录。

@@ -102,6 +102,8 @@ type Deps struct {
 	ContextMcp func(tabID, label string, readOnly bool) *McpLaunch
 	// SwarmMcp：蜂群 worker 标签专用的共享消息板 MCP（swarm_wiring.go）；nil 或返回 nil = 不注入。
 	SwarmMcp func(tabID, label string, readOnly bool) *McpLaunch
+	// PluginMcps：已启用且共享给当前 CLI 的插件 MCP 服务器（plan 只读模式下不注入）。
+	PluginMcps func(tabID, backend string, readOnly bool) []*McpLaunch
 	// BeforeTurnSnapshot / CloseTabCleanup：非侵入工作区检查点（shadowgit，失败不影响正常发送）
 	BeforeTurnSnapshot func(tabID, turnID, cwd string)
 	CloseTabCleanup    func(tabID string)

@@ -26,27 +26,35 @@ func normalizeZipEntryName(raw string) (string, bool) {
 	return clean, true
 }
 
-func validateZipEntriesUnique(zr *zip.Reader) error {
+func validateZipEntriesBasic(zr *zip.Reader) (int, error) {
 	seen := make(map[string]bool, len(zr.File))
 	manifestCount := 0
 	for _, f := range zr.File {
 		if f.Mode()&os.ModeSymlink != 0 {
-			return fmt.Errorf("%w: symlinks are not allowed in plugin packages", ErrInvalid)
+			return 0, fmt.Errorf("%w: symlinks are not allowed in plugin packages", ErrInvalid)
 		}
 		if f.FileInfo().IsDir() {
 			continue
 		}
 		norm, ok := normalizeZipEntryName(f.Name)
 		if !ok {
-			return fmt.Errorf("%w: unsafe archive entry %q", ErrInvalid, f.Name)
+			return 0, fmt.Errorf("%w: unsafe archive entry %q", ErrInvalid, f.Name)
 		}
 		if seen[norm] {
-			return fmt.Errorf("%w: duplicate archive entry %q", ErrInvalid, norm)
+			return 0, fmt.Errorf("%w: duplicate archive entry %q", ErrInvalid, norm)
 		}
 		seen[norm] = true
 		if norm == manifestFileName {
 			manifestCount++
 		}
+	}
+	return manifestCount, nil
+}
+
+func validateZipEntriesUnique(zr *zip.Reader) error {
+	manifestCount, err := validateZipEntriesBasic(zr)
+	if err != nil {
+		return err
 	}
 	if manifestCount == 0 {
 		return fmt.Errorf("%w: missing %s at archive root", ErrInvalid, manifestFileName)
@@ -100,6 +108,17 @@ func extractZipSafe(zr *zip.Reader, dest string) error {
 	if err := validateZipEntriesUnique(zr); err != nil {
 		return err
 	}
+	return extractZipEntriesSafe(zr, dest)
+}
+
+func extractZipRawSafe(zr *zip.Reader, dest string) error {
+	if _, err := validateZipEntriesBasic(zr); err != nil {
+		return err
+	}
+	return extractZipEntriesSafe(zr, dest)
+}
+
+func extractZipEntriesSafe(zr *zip.Reader, dest string) error {
 	baseAbs, err := filepath.Abs(dest)
 	if err != nil {
 		return err

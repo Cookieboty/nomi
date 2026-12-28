@@ -1,0 +1,72 @@
+[
+  {
+    "id": "opencode",
+    "displayName": "OpenCode",
+    "fullName": "OpenCode CLI (ACP)",
+    "binary": {
+      "names": ["opencode"],
+      "versionArgs": ["--version"]
+    },
+    "host": {
+      "acpArgs": ["acp"],
+      "vendor": "anomalyco"
+    },
+    "capabilities": {
+      "officialAccount": true,
+      "thirdParty": true,
+      "slashCommands": true,
+      "resume": true,
+      "images": "none",
+      "permissionModes": [
+        { "mode": "manual", "modeId": "default" },
+        { "mode": "auto", "modeId": "auto" }
+      ]
+    }
+  },
+  {
+    "id": "goose",
+    "displayName": "Goose",
+    "fullName": "Block Goose CLI (ACP)",
+    "binary": {
+      "names": ["goose"],
+      "versionArgs": ["--version"]
+    },
+    "host": {
+      "acpArgs": ["acp"],
+      "vendor": "block"
+    },
+    "capabilities": {
+      "officialAccount": true,
+      "thirdParty": false,
+      "resume": true,
+      "images": "none",
+      "permissionModes": [
+        { "mode": "manual", "modeId": "default" },
+        { "mode": "auto", "modeId": "auto" }
+      ]
+    }
+  },
+  {
+    "id": "aider",
+    "displayName": "Aider",
+    "fullName": "Aider CLI (ACP)",
+    "binary": {
+      "names": ["aider"],
+      "versionArgs": ["--version"]
+    },
+    "host": {
+      "acpArgs": ["--acp"],
+      "vendor": "aider"
+    },
+    "capabilities": {
+      "officialAccount": true,
+      "thirdParty": false,
+      "resume": false,
+      "images": "none",
+      "permissionModes": [
+        { "mode": "manual", "modeId": "default" },
+        { "mode": "auto", "modeId": "auto" }
+      ]
+    }
+  }
+]

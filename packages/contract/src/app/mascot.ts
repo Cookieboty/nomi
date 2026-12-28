@@ -537,13 +537,6 @@ export const mascotProcedures = {
     surfaces: CHAT,
     description: '切换当前激活的角色（null 清空选择，有候选时回退首个）',
   },
-  'character.exportTemplate': {
-    kind: 'mutation',
-    input: z.object({ mode: z.enum(['static', 'sprite', 'rive']) }),
-    output: z.string().nullable(),
-    surfaces: CHAT,
-    description: '弹出系统保存框并导出指定模式的角色插件创作模板 zip',
-  },
   'persona.get': {
     kind: 'query',
     input: z.void(),

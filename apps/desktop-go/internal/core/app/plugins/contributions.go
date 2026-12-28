@@ -523,3 +523,167 @@ func (s *Service) ActiveStudioAssets() []PluginStudioAsset {
 	}
 	return out
 }
+
+// ActiveStudioTemplateAssets returns structured artifact/canvas templates contributed by enabled plugins.
+func (s *Service) ActiveStudioTemplateAssets() []pluginport.PluginStudioTemplateAsset {
+	snaps := s.snapshotEnabledContrib(func(m Manifest) bool { return len(m.Contributes.StudioTemplates) > 0 })
+	var out []pluginport.PluginStudioTemplateAsset
+	for _, sn := range snaps {
+		for _, rel := range sn.manifest.Contributes.StudioTemplates {
+			_, data, ok := resolveSafeAssetFile(sn.dir, rel)
+			if !ok {
+				continue
+			}
+			out = append(out, pluginport.PluginStudioTemplateAsset{
+				PluginID: sn.id,
+				Entry:    rel,
+				RawJSON:  string(data),
+			})
+		}
+	}
+	return out
+}
+
+// ActiveCommandAssets returns slash command templates contributed by enabled plugins.
+func (s *Service) ActiveCommandAssets() []pluginport.PluginCommandAsset {
+	snaps := s.snapshotEnabledContrib(func(m Manifest) bool { return len(m.Contributes.Commands) > 0 })
+	var out []pluginport.PluginCommandAsset
+	for _, sn := range snaps {
+		for _, c := range sn.manifest.Contributes.Commands {
+			asset := pluginport.PluginCommandAsset{
+				PluginID:     sn.id,
+				ID:           strings.TrimSpace(c.ID),
+				Title:        c.Title,
+				Description:  c.Description,
+				Category:     strings.TrimSpace(c.Category),
+				ArgumentHint: strings.TrimSpace(c.ArgumentHint),
+				Entry:        strings.TrimSpace(c.Entry),
+				Body:         c.Prompt,
+			}
+			if asset.Entry != "" {
+				if absPath, data, ok := resolveSafeAssetFile(sn.dir, asset.Entry); ok {
+					asset.AbsPath = absPath
+					asset.Body = string(data)
+				} else {
+					continue
+				}
+			}
+			out = append(out, asset)
+		}
+	}
+	return out
+}
+
+// ActiveWorkflowAssets returns declarative workflow.yaml / JSON files contributed by enabled plugins.
+func (s *Service) ActiveWorkflowAssets() []PluginBotAsset {
+	snaps := s.snapshotEnabledContrib(func(m Manifest) bool { return len(m.Contributes.Workflows) > 0 })
+	var out []PluginBotAsset
+	for _, sn := range snaps {
+		for _, rel := range sn.manifest.Contributes.Workflows {
+			_, data, ok := resolveSafeAssetFile(sn.dir, rel)
+			if !ok {
+				continue
+			}
+			out = append(out, PluginBotAsset{PluginID: sn.id, Entry: rel, RawData: string(data)})
+		}
+	}
+	return out
+}
+
+// ActiveProviderAssets returns declarative model-provider JSON manifests contributed by enabled plugins.
+func (s *Service) ActiveProviderAssets() []pluginport.PluginProviderAsset {
+	snaps := s.snapshotEnabledContrib(func(m Manifest) bool { return len(m.Contributes.Providers) > 0 })
+	var out []pluginport.PluginProviderAsset
+	for _, sn := range snaps {
+		for _, rel := range sn.manifest.Contributes.Providers {
+			target, data, ok := resolveSafeAssetFile(sn.dir, rel)
+			if !ok {
+				continue
+			}
+			iconSVG := ""
+			var meta struct {
+				Icon *struct {
+					File string `json:"file"`
+				} `json:"icon"`
+			}
+			if json.Unmarshal(data, &meta) == nil && meta.Icon != nil && strings.TrimSpace(meta.Icon.File) != "" {
+				if _, ib, okIcon := resolveSafeAssetFile(filepath.Dir(target), meta.Icon.File); okIcon {
+					iconSVG = string(ib)
+				}
+			}
+			out = append(out, pluginport.PluginProviderAsset{
+				PluginID: sn.id,
+				Entry:    rel,
+				RawJSON:  string(data),
+				IconSVG:  iconSVG,
+			})
+		}
+	}
+	return out
+}
+
+// ActiveToolAssets returns sandboxed tool contributions from enabled plugins that have granted permissions.
+func (s *Service) ActiveToolAssets() []pluginport.PluginToolAsset {
+	s.mu.Lock()
+	if s.IsSafeMode() {
+		s.mu.Unlock()
+		return nil
+	}
+	type toolSnap struct {
+		id       string
+		dir      string
+		manifest Manifest
+		settings map[string]any
+		granted  []string
+	}
+	ids := make([]string, 0, len(s.plugins))
+	for id, p := range s.plugins {
+		if p.Enabled && p.Error == "" && len(p.Manifest.Contributes.Tools) > 0 {
+			ids = append(ids, id)
+		}
+	}
+	sort.Strings(ids)
+	snaps := make([]toolSnap, 0, len(ids))
+	for _, id := range ids {
+		p := s.plugins[id]
+		entry, ok := s.entries[id]
+		if !ok {
+			continue
+		}
+		snaps = append(snaps, toolSnap{
+			id:       id,
+			dir:      s.dirForEntry(entry),
+			manifest: p.Manifest,
+			settings: cloneSettings(p.Settings),
+			granted:  pluginport.EffectivePermissions(p),
+		})
+	}
+	s.mu.Unlock()
+
+	var out []pluginport.PluginToolAsset
+	for _, sn := range snaps {
+		for _, t := range sn.manifest.Contributes.Tools {
+			absPath, data, ok := resolveSafeAssetFile(sn.dir, t.Entry)
+			if !ok {
+				continue
+			}
+			asset := pluginport.PluginToolAsset{
+				PluginID:           sn.id,
+				Name:               strings.TrimSpace(t.Name),
+				Description:        strings.TrimSpace(t.Description),
+				Runtime:            strings.TrimSpace(t.Runtime),
+				Entry:              t.Entry,
+				AbsPath:            absPath,
+				ReadOnly:           t.ReadOnly,
+				InputSchema:        t.InputSchema,
+				Settings:           sn.settings,
+				GrantedPermissions: append([]string(nil), sn.granted...),
+			}
+			if asset.Runtime == "declarative-http" {
+				asset.RawJSON = string(data)
+			}
+			out = append(out, asset)
+		}
+	}
+	return out
+}

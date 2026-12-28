@@ -13,7 +13,7 @@ type Procedure struct {
 	Surfaces  []string
 }
 
-// 合计 697：mutation 500 / query 193 / stream 4
+// 合计 697：mutation 498 / query 195 / stream 4
 var Procedures = []Procedure{
 	{Name: "agents.scan", Kind: "mutation", Dangerous: false, Surfaces: []string{"chat", "settings"}},
 	{Name: "agents.setSettings", Kind: "mutation", Dangerous: false, Surfaces: []string{"chat", "settings"}},
@@ -92,7 +92,6 @@ var Procedures = []Procedure{
 	{Name: "browserWindow.sync", Kind: "mutation", Dangerous: false, Surfaces: []string{"chat"}},
 	{Name: "character.assets", Kind: "query", Dangerous: false, Surfaces: nil},
 	{Name: "character.ensureAssets", Kind: "mutation", Dangerous: false, Surfaces: nil},
-	{Name: "character.exportTemplate", Kind: "mutation", Dangerous: false, Surfaces: []string{"chat"}},
 	{Name: "character.getActivePack", Kind: "query", Dangerous: false, Surfaces: nil},
 	{Name: "character.list", Kind: "query", Dangerous: false, Surfaces: []string{"chat"}},
 	{Name: "character.select", Kind: "mutation", Dangerous: false, Surfaces: []string{"chat"}},
@@ -493,11 +492,12 @@ var Procedures = []Procedure{
 	{Name: "persona.systemPrompt", Kind: "query", Dangerous: false, Surfaces: []string{"chat"}},
 	{Name: "plugins.bridgeCall", Kind: "mutation", Dangerous: false, Surfaces: []string{"chat", "settings"}},
 	{Name: "plugins.deleteMarketplaceSource", Kind: "mutation", Dangerous: false, Surfaces: []string{"chat", "settings"}},
-	{Name: "plugins.downloadMarketplaceArchive", Kind: "mutation", Dangerous: true, Surfaces: []string{"chat", "settings"}},
 	{Name: "plugins.exportBundle", Kind: "mutation", Dangerous: false, Surfaces: []string{"chat", "settings"}},
+	{Name: "plugins.getCliSharing", Kind: "query", Dangerous: false, Surfaces: []string{"chat", "settings"}},
 	{Name: "plugins.grant", Kind: "mutation", Dangerous: true, Surfaces: []string{"chat", "settings"}},
 	{Name: "plugins.importLocal", Kind: "mutation", Dangerous: true, Surfaces: []string{"chat", "settings"}},
 	{Name: "plugins.installFromMarketplace", Kind: "mutation", Dangerous: true, Surfaces: []string{"chat", "settings"}},
+	{Name: "plugins.installFromUrl", Kind: "mutation", Dangerous: true, Surfaces: []string{"chat", "settings"}},
 	{Name: "plugins.list", Kind: "query", Dangerous: false, Surfaces: nil},
 	{Name: "plugins.marketplaceCatalog", Kind: "query", Dangerous: false, Surfaces: []string{"chat", "settings"}},
 	{Name: "plugins.marketplaceSources", Kind: "query", Dangerous: false, Surfaces: []string{"chat", "settings"}},
@@ -507,6 +507,7 @@ var Procedures = []Procedure{
 	{Name: "plugins.reload", Kind: "mutation", Dangerous: false, Surfaces: []string{"chat", "settings"}},
 	{Name: "plugins.saveLoopbackMarketplaceSource", Kind: "mutation", Dangerous: true, Surfaces: []string{"chat", "settings"}},
 	{Name: "plugins.saveMarketplaceSource", Kind: "mutation", Dangerous: true, Surfaces: []string{"chat", "settings"}},
+	{Name: "plugins.setCliSharing", Kind: "mutation", Dangerous: false, Surfaces: []string{"chat", "settings"}},
 	{Name: "plugins.setEnabled", Kind: "mutation", Dangerous: false, Surfaces: []string{"chat", "settings"}},
 	{Name: "plugins.setSettings", Kind: "mutation", Dangerous: false, Surfaces: []string{"chat", "settings"}},
 	{Name: "plugins.uninstall", Kind: "mutation", Dangerous: false, Surfaces: []string{"chat", "settings"}},
@@ -571,6 +572,7 @@ var Procedures = []Procedure{
 	{Name: "studio.handoff", Kind: "mutation", Dangerous: true, Surfaces: []string{"chat", "settings"}},
 	{Name: "studio.listDocs", Kind: "query", Dangerous: false, Surfaces: []string{"chat", "settings"}},
 	{Name: "studio.listRevisions", Kind: "query", Dangerous: false, Surfaces: []string{"chat", "settings"}},
+	{Name: "studio.listTemplates", Kind: "query", Dangerous: false, Surfaces: []string{"chat", "settings"}},
 	{Name: "studio.patchItems", Kind: "mutation", Dangerous: false, Surfaces: []string{"chat", "settings"}},
 	{Name: "studio.replyComment", Kind: "mutation", Dangerous: false, Surfaces: []string{"chat", "settings"}},
 	{Name: "studio.resolveComment", Kind: "mutation", Dangerous: false, Surfaces: []string{"chat", "settings"}},
@@ -634,8 +636,6 @@ var Procedures = []Procedure{
 	{Name: "theme.customList", Kind: "query", Dangerous: false, Surfaces: []string{"chat"}},
 	{Name: "theme.customPickBackground", Kind: "mutation", Dangerous: false, Surfaces: []string{"chat"}},
 	{Name: "theme.customSave", Kind: "mutation", Dangerous: false, Surfaces: []string{"chat"}},
-	{Name: "theme.customTemplate", Kind: "mutation", Dangerous: false, Surfaces: []string{"chat"}},
-	{Name: "theme.exportTemplate", Kind: "mutation", Dangerous: false, Surfaces: []string{"chat", "settings"}},
 	{Name: "theme.get", Kind: "query", Dangerous: false, Surfaces: nil},
 	{Name: "theme.set", Kind: "mutation", Dangerous: false, Surfaces: nil},
 	{Name: "tts.getConfig", Kind: "query", Dangerous: false, Surfaces: []string{"chat"}},
@@ -802,6 +802,7 @@ var Events = []string{
 	"onboarding.show",
 	"persona.changed",
 	"plugins.changed",
+	"plugins.installOffer",
 	"plugins.marketplaceCatalogChanged",
 	"project.changed",
 	"providerLink.changed",
@@ -921,7 +922,6 @@ var ProcBrowserWindowShow = CallSpec[BrowserWindowShowInputT, BrowserWindowShowO
 var ProcBrowserWindowSync = CallSpec[BrowserWindowSyncInputT, BrowserWindowSyncOutputT]{Name: "browserWindow.sync"}
 var ProcCharacterAssets = CallSpec[CharacterAssetsInputT, CharacterAssetsOutputT]{Name: "character.assets"}
 var ProcCharacterEnsureAssets = CallSpec[CharacterEnsureAssetsInputT, CharacterEnsureAssetsOutputT]{Name: "character.ensureAssets"}
-var ProcCharacterExportTemplate = CallSpec[CharacterExportTemplateInputT, CharacterExportTemplateOutputT]{Name: "character.exportTemplate"}
 var ProcCharacterGetActivePack = CallSpec[CharacterGetActivePackInputT, CharacterGetActivePackOutputT]{Name: "character.getActivePack"}
 var ProcCharacterList = CallSpec[CharacterListInputT, CharacterListOutputT]{Name: "character.list"}
 var ProcCharacterSelect = CallSpec[CharacterSelectInputT, CharacterSelectOutputT]{Name: "character.select"}
@@ -1322,11 +1322,12 @@ var ProcPersonaGet = CallSpec[PersonaGetInputT, PersonaGetOutputT]{Name: "person
 var ProcPersonaSystemPrompt = CallSpec[PersonaSystemPromptInputT, PersonaSystemPromptOutputT]{Name: "persona.systemPrompt"}
 var ProcPluginsBridgeCall = CallSpec[PluginsBridgeCallInputT, PluginsBridgeCallOutputT]{Name: "plugins.bridgeCall"}
 var ProcPluginsDeleteMarketplaceSource = CallSpec[PluginsDeleteMarketplaceSourceInputT, PluginsDeleteMarketplaceSourceOutputT]{Name: "plugins.deleteMarketplaceSource"}
-var ProcPluginsDownloadMarketplaceArchive = CallSpec[PluginsDownloadMarketplaceArchiveInputT, PluginsDownloadMarketplaceArchiveOutputT]{Name: "plugins.downloadMarketplaceArchive"}
 var ProcPluginsExportBundle = CallSpec[PluginsExportBundleInputT, PluginsExportBundleOutputT]{Name: "plugins.exportBundle"}
+var ProcPluginsGetCliSharing = CallSpec[PluginsGetCliSharingInputT, PluginsGetCliSharingOutputT]{Name: "plugins.getCliSharing"}
 var ProcPluginsGrant = CallSpec[PluginsGrantInputT, PluginsGrantOutputT]{Name: "plugins.grant"}
 var ProcPluginsImportLocal = CallSpec[PluginsImportLocalInputT, PluginsImportLocalOutputT]{Name: "plugins.importLocal"}
 var ProcPluginsInstallFromMarketplace = CallSpec[PluginsInstallFromMarketplaceInputT, PluginsInstallFromMarketplaceOutputT]{Name: "plugins.installFromMarketplace"}
+var ProcPluginsInstallFromUrl = CallSpec[PluginsInstallFromUrlInputT, PluginsInstallFromUrlOutputT]{Name: "plugins.installFromUrl"}
 var ProcPluginsList = CallSpec[PluginsListInputT, PluginsListOutputT]{Name: "plugins.list"}
 var ProcPluginsMarketplaceCatalog = CallSpec[PluginsMarketplaceCatalogInputT, PluginsMarketplaceCatalogOutputT]{Name: "plugins.marketplaceCatalog"}
 var ProcPluginsMarketplaceSources = CallSpec[PluginsMarketplaceSourcesInputT, PluginsMarketplaceSourcesOutputT]{Name: "plugins.marketplaceSources"}
@@ -1336,6 +1337,7 @@ var ProcPluginsRefreshMarketplaceCatalog = CallSpec[PluginsRefreshMarketplaceCat
 var ProcPluginsReload = CallSpec[PluginsReloadInputT, PluginsReloadOutputT]{Name: "plugins.reload"}
 var ProcPluginsSaveLoopbackMarketplaceSource = CallSpec[PluginsSaveLoopbackMarketplaceSourceInputT, PluginsSaveLoopbackMarketplaceSourceOutputT]{Name: "plugins.saveLoopbackMarketplaceSource"}
 var ProcPluginsSaveMarketplaceSource = CallSpec[PluginsSaveMarketplaceSourceInputT, PluginsSaveMarketplaceSourceOutputT]{Name: "plugins.saveMarketplaceSource"}
+var ProcPluginsSetCliSharing = CallSpec[PluginsSetCliSharingInputT, PluginsSetCliSharingOutputT]{Name: "plugins.setCliSharing"}
 var ProcPluginsSetEnabled = CallSpec[PluginsSetEnabledInputT, PluginsSetEnabledOutputT]{Name: "plugins.setEnabled"}
 var ProcPluginsSetSettings = CallSpec[PluginsSetSettingsInputT, PluginsSetSettingsOutputT]{Name: "plugins.setSettings"}
 var ProcPluginsUninstall = CallSpec[PluginsUninstallInputT, PluginsUninstallOutputT]{Name: "plugins.uninstall"}
@@ -1400,6 +1402,7 @@ var ProcStudioGetRevisionDiff = CallSpec[StudioGetRevisionDiffInputT, StudioGetR
 var ProcStudioHandoff = CallSpec[StudioHandoffInputT, StudioHandoffOutputT]{Name: "studio.handoff"}
 var ProcStudioListDocs = CallSpec[StudioListDocsInputT, StudioListDocsOutputT]{Name: "studio.listDocs"}
 var ProcStudioListRevisions = CallSpec[StudioListRevisionsInputT, StudioListRevisionsOutputT]{Name: "studio.listRevisions"}
+var ProcStudioListTemplates = CallSpec[StudioListTemplatesInputT, StudioListTemplatesOutputT]{Name: "studio.listTemplates"}
 var ProcStudioPatchItems = CallSpec[StudioPatchItemsInputT, StudioPatchItemsOutputT]{Name: "studio.patchItems"}
 var ProcStudioReplyComment = CallSpec[StudioReplyCommentInputT, StudioReplyCommentOutputT]{Name: "studio.replyComment"}
 var ProcStudioResolveComment = CallSpec[StudioResolveCommentInputT, StudioResolveCommentOutputT]{Name: "studio.resolveComment"}
@@ -1463,8 +1466,6 @@ var ProcThemeCustomImportData = CallSpec[ThemeCustomImportDataInputT, ThemeCusto
 var ProcThemeCustomList = CallSpec[ThemeCustomListInputT, ThemeCustomListOutputT]{Name: "theme.customList"}
 var ProcThemeCustomPickBackground = CallSpec[ThemeCustomPickBackgroundInputT, ThemeCustomPickBackgroundOutputT]{Name: "theme.customPickBackground"}
 var ProcThemeCustomSave = CallSpec[ThemeCustomSaveInputT, ThemeCustomSaveOutputT]{Name: "theme.customSave"}
-var ProcThemeCustomTemplate = CallSpec[ThemeCustomTemplateInputT, ThemeCustomTemplateOutputT]{Name: "theme.customTemplate"}
-var ProcThemeExportTemplate = CallSpec[ThemeExportTemplateInputT, ThemeExportTemplateOutputT]{Name: "theme.exportTemplate"}
 var ProcThemeGet = CallSpec[ThemeGetInputT, ThemeGetOutputT]{Name: "theme.get"}
 var ProcThemeSet = CallSpec[ThemeSetInputT, ThemeSetOutputT]{Name: "theme.set"}
 var ProcTtsGetConfig = CallSpec[TtsGetConfigInputT, TtsGetConfigOutputT]{Name: "tts.getConfig"}
@@ -1621,7 +1622,6 @@ var SpecNames = map[string]string{
 	"ProcBrowserWindowSync":                    "browserWindow.sync",
 	"ProcCharacterAssets":                      "character.assets",
 	"ProcCharacterEnsureAssets":                "character.ensureAssets",
-	"ProcCharacterExportTemplate":              "character.exportTemplate",
 	"ProcCharacterGetActivePack":               "character.getActivePack",
 	"ProcCharacterList":                        "character.list",
 	"ProcCharacterSelect":                      "character.select",
@@ -2022,11 +2022,12 @@ var SpecNames = map[string]string{
 	"ProcPersonaSystemPrompt":                  "persona.systemPrompt",
 	"ProcPluginsBridgeCall":                    "plugins.bridgeCall",
 	"ProcPluginsDeleteMarketplaceSource":       "plugins.deleteMarketplaceSource",
-	"ProcPluginsDownloadMarketplaceArchive":    "plugins.downloadMarketplaceArchive",
 	"ProcPluginsExportBundle":                  "plugins.exportBundle",
+	"ProcPluginsGetCliSharing":                 "plugins.getCliSharing",
 	"ProcPluginsGrant":                         "plugins.grant",
 	"ProcPluginsImportLocal":                   "plugins.importLocal",
 	"ProcPluginsInstallFromMarketplace":        "plugins.installFromMarketplace",
+	"ProcPluginsInstallFromUrl":                "plugins.installFromUrl",
 	"ProcPluginsList":                          "plugins.list",
 	"ProcPluginsMarketplaceCatalog":            "plugins.marketplaceCatalog",
 	"ProcPluginsMarketplaceSources":            "plugins.marketplaceSources",
@@ -2036,6 +2037,7 @@ var SpecNames = map[string]string{
 	"ProcPluginsReload":                        "plugins.reload",
 	"ProcPluginsSaveLoopbackMarketplaceSource": "plugins.saveLoopbackMarketplaceSource",
 	"ProcPluginsSaveMarketplaceSource":         "plugins.saveMarketplaceSource",
+	"ProcPluginsSetCliSharing":                 "plugins.setCliSharing",
 	"ProcPluginsSetEnabled":                    "plugins.setEnabled",
 	"ProcPluginsSetSettings":                   "plugins.setSettings",
 	"ProcPluginsUninstall":                     "plugins.uninstall",
@@ -2100,6 +2102,7 @@ var SpecNames = map[string]string{
 	"ProcStudioHandoff":                        "studio.handoff",
 	"ProcStudioListDocs":                       "studio.listDocs",
 	"ProcStudioListRevisions":                  "studio.listRevisions",
+	"ProcStudioListTemplates":                  "studio.listTemplates",
 	"ProcStudioPatchItems":                     "studio.patchItems",
 	"ProcStudioReplyComment":                   "studio.replyComment",
 	"ProcStudioResolveComment":                 "studio.resolveComment",
@@ -2163,8 +2166,6 @@ var SpecNames = map[string]string{
 	"ProcThemeCustomList":                      "theme.customList",
 	"ProcThemeCustomPickBackground":            "theme.customPickBackground",
 	"ProcThemeCustomSave":                      "theme.customSave",
-	"ProcThemeCustomTemplate":                  "theme.customTemplate",
-	"ProcThemeExportTemplate":                  "theme.exportTemplate",
 	"ProcThemeGet":                             "theme.get",
 	"ProcThemeSet":                             "theme.set",
 	"ProcTtsGetConfig":                         "tts.getConfig",

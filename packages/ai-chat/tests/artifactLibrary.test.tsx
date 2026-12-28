@@ -1,15 +1,13 @@
 // @vitest-environment happy-dom
 import { t } from '@nomi-ai/ui';
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import React, { useState } from 'react';
 import { afterEach, expect, it, vi } from 'vitest';
 
 import { ArtifactComposer } from '../src/components/AssetLibrary/ArtifactComposer';
 import { DocumentPreview } from '../src/components/AssetLibrary/DocumentPreview';
-import { PluginMarketplaceTab } from '../src/components/ExtensionsPanel/PluginMarketplaceTab';
 import {
   ArtifactLibraryProvider,
-  LIBRARY_ID,
   useLibrary,
   mergeArtifact,
 } from '../src/contexts/ArtifactLibrary';
@@ -23,37 +21,31 @@ afterEach(() => {
   cleanup();
   resetFakeApi();
 });
-const plugin = { id: LIBRARY_ID, builtin: true, manifest: { name: { en: 'Library' } } };
+
 const request = { sessionId: 'a', messageId: 'a1', markdown: '# Weekend\n5000' };
 function Save() {
   const library = useLibrary()!;
   return <button onClick={() => void library.save(request)}>save</button>;
 }
 function Host({ sessionId = 'a', children }: React.PropsWithChildren<{ sessionId?: string }>) {
-  const [market, setMarket] = useState(false);
   return (
     <ArtifactLibraryProvider
       active
       sessionId={sessionId}
-      openMarket={() => setMarket(true)}
-      market={market}
+      openMarket={vi.fn()}
+      market={false}
       openLibrary={vi.fn()}
-      leave={() => setMarket(false)}
+      leave={vi.fn()}
       toast={vi.fn()}
     >
-      {market ? <PluginMarketplaceTab /> : children}
+      {children}
     </ArtifactLibraryProvider>
   );
 }
 
-it('opens the offline marketplace from the answer and returns to save its visible Markdown', async () => {
-  let enabled = false;
+it('saves visible Markdown directly from a reply without requiring a built-in library plugin', async () => {
   const fake = installFakeApi({
-    'plugins.list': () => [{ ...plugin, enabled }],
-    'plugins.setEnabled': () => {
-      enabled = true;
-      return { ...plugin, enabled };
-    },
+    'plugins.list': () => [],
     'studio.saveAnswer': () => ({ id: 'doc' }),
   });
   await refreshPlugins();
@@ -63,49 +55,14 @@ it('opens the offline marketplace from the answer and returns to save its visibl
     </Host>,
   );
   fireEvent.click(screen.getByText('save'));
-  const card = await screen.findByTestId('library-market');
-  expect(fake.inputs('studio.saveAnswer')).toEqual([]);
-  fireEvent.click(within(card).getByText(t('ui.media.artifact-enable-save')));
-  await waitFor(() =>
+  await vi.waitFor(() =>
     expect(fake.inputs('studio.saveAnswer')).toEqual([{ ...request, title: 'Weekend' }]),
   );
-  expect(fake.inputs('plugins.setEnabled')).toEqual([{ id: LIBRARY_ID, enabled: true }]);
-  expect(screen.getByText('save')).toBeTruthy();
-});
-
-it('retains the queued answer on failure and retries without enabling the plugin twice', async () => {
-  let enabled = false;
-  const save = vi
-    .fn()
-    .mockRejectedValueOnce(new Error('save failed'))
-    .mockResolvedValue({ id: 'doc' });
-  const fake = installFakeApi({
-    'plugins.list': () => [{ ...plugin, enabled }],
-    'plugins.setEnabled': () => {
-      enabled = true;
-      return { ...plugin, enabled };
-    },
-    'studio.saveAnswer': save,
-  });
-  await refreshPlugins();
-  render(
-    <Host>
-      <Save />
-    </Host>,
-  );
-  fireEvent.click(screen.getByText('save'));
-  const card = await screen.findByTestId('library-market');
-  fireEvent.click(within(card).getByText(t('ui.media.artifact-enable-save')));
-  await within(card).findByText('save failed');
-  fireEvent.click(within(card).getByText(t('ui.media.artifact-save')));
-  await screen.findByText('save');
-  expect(fake.inputs('plugins.setEnabled')).toHaveLength(1);
-  expect(fake.inputs('studio.saveAnswer')).toEqual(Array(2).fill({ ...request, title: 'Weekend' }));
 });
 
 it('rejects a mismatched pinned response and resets the same document when its link changes', async () => {
   installFakeApi({
-    'plugins.list': () => [{ ...plugin, enabled: true }],
+    'plugins.list': () => [],
     'studio.getDoc': () => ({
       document: { id: 'd', title: 'Plan', items: {}, contentVersion: 2 },
       payloads: { body: 'live' },
@@ -129,7 +86,7 @@ it('rejects a mismatched pinned response and resets the same document when its l
 
 it('pins old references, prevents edits on v1 and isolates drafts across sessions', async () => {
   const fake = installFakeApi({
-    'plugins.list': () => [{ ...plugin, enabled: true }],
+    'plugins.list': () => [],
     'studio.getDoc': ({ version }) => ({
       document: { id: 'd', title: 'Plan', items: {}, contentVersion: version ?? 2 },
       payloads: { body: version === 1 ? '5000' : '4000' },
@@ -176,7 +133,7 @@ it('deduplicates references and keeps one write target', () => {
 it('binds the first document selection to the newly allocated chat', async () => {
   const doc = { id: 'd', title: 'Weekend', studioType: 'markdown', contentVersion: 1 };
   installFakeApi({
-    'plugins.list': () => [{ ...plugin, enabled: true }],
+    'plugins.list': () => [],
     'studio.listDocs': () => [doc],
   });
   await refreshPlugins();

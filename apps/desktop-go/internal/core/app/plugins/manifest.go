@@ -34,6 +34,7 @@ type HookContrib = pluginport.HookContrib
 type UISlotContrib = pluginport.UISlotContrib
 type StudioContrib = pluginport.StudioContrib
 type CommandContrib = pluginport.CommandContrib
+type ToolContrib = pluginport.ToolContrib
 type Contributes = pluginport.Contributes
 type Manifest = pluginport.Manifest
 
@@ -119,7 +120,10 @@ func ValidateManifest(m *Manifest) error {
 		{"skills", m.Contributes.Skills},
 		{"mcpServers", m.Contributes.McpServers},
 		{"bots", m.Contributes.Bots},
+		{"workflows", m.Contributes.Workflows},
 		{"connectors", m.Contributes.Connectors},
+		{"studioTemplates", m.Contributes.StudioTemplates},
+		{"providers", m.Contributes.Providers},
 	} {
 		if err := checkList(pair.label, pair.items); err != nil {
 			return err
@@ -127,7 +131,7 @@ func ValidateManifest(m *Manifest) error {
 	}
 	for _, a := range m.Contributes.Agents {
 		switch a.Type {
-		case "custom", "acp", "acp-cli", "http":
+		case "custom", "acp", "acp-cli", "http", "role":
 		default:
 			return invalidf("unsupported agent contribution type %q", a.Type)
 		}
@@ -197,9 +201,31 @@ func ValidateManifest(m *Manifest) error {
 		if !hasLocaleText(c.Title) {
 			return invalidf("command %q title must have at least one non-empty locale entry", c.ID)
 		}
+		if strings.TrimSpace(c.Entry) != "" {
+			if err := ValidateRelPath(c.Entry); err != nil {
+				return fmt.Errorf("commands[%s].entry: %w", c.ID, err)
+			}
+		}
+	}
+	for i := range m.Contributes.Tools {
+		tool := &m.Contributes.Tools[i]
+		tool.Name = strings.TrimSpace(tool.Name)
+		if !toolNameRe.MatchString(tool.Name) {
+			return invalidf("invalid tool name %q", tool.Name)
+		}
+		switch tool.Runtime {
+		case "declarative-http", "wasm":
+		default:
+			return invalidf("unsupported tool runtime %q", tool.Runtime)
+		}
+		if err := ValidateRelPath(tool.Entry); err != nil {
+			return fmt.Errorf("tools[%s].entry: %w", tool.Name, err)
+		}
 	}
 	return nil
 }
+
+var toolNameRe = regexp.MustCompile(`^[a-z][a-z0-9_]{1,47}$`)
 
 func hasLocaleText(m map[string]string) bool {
 	for k, v := range m {
@@ -234,7 +260,7 @@ func ComputeTrustTier(m Manifest) string {
 			return TierSandboxed
 		}
 	}
-	if len(m.Contributes.Styles) > 0 || len(m.Contributes.UISlots) > 0 || len(m.Contributes.McpServers) > 0 || len(m.Contributes.Bots) > 0 || len(m.Contributes.Connectors) > 0 || len(m.Contributes.Studios) > 0 {
+	if len(m.Contributes.Styles) > 0 || len(m.Contributes.UISlots) > 0 || len(m.Contributes.McpServers) > 0 || len(m.Contributes.Bots) > 0 || len(m.Contributes.Workflows) > 0 || len(m.Contributes.Connectors) > 0 || len(m.Contributes.Studios) > 0 || len(m.Contributes.Tools) > 0 {
 		return TierSandboxed
 	}
 	for _, h := range m.Contributes.Hooks {

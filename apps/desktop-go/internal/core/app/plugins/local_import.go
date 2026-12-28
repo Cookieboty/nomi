@@ -62,19 +62,16 @@ func (s *Service) ImportLocalData(zipBytes []byte) (InstalledPlugin, error) {
 	if len(zr.File) > MaxZipEntries {
 		return InstalledPlugin{}, fmt.Errorf("%w: too many archive entries", ErrTooLarge)
 	}
+	sum := sha256.Sum256(zipBytes)
+	pkgSHA := hex.EncodeToString(sum[:])
 	manifest, err := readZipManifest(zr)
 	if err != nil {
-		return InstalledPlugin{}, err
-	}
-	if manifest.ID == LibraryID {
-		return InstalledPlugin{}, ErrInvalid
+		// Fall back to compatible formats (nomi-plugin.json / agent-plugins.org plugin.json / workflow.yaml).
+		return s.installArchiveBytes(zipBytes, pkgSHA, "", false, InstallOriginLocalImport, "")
 	}
 
 	unlock := s.lockPluginInstall(manifest.ID)
 	defer unlock()
-
-	sum := sha256.Sum256(zipBytes)
-	pkgSHA := hex.EncodeToString(sum[:])
 
 	if err := os.MkdirAll(s.tmpDir(), 0o700); err != nil {
 		return InstalledPlugin{}, err

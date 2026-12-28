@@ -16,6 +16,7 @@ func (s *Service) NewPluginConsumer(pluginSvc pluginport.RegistryPort) pluginpor
 				return nil
 			}
 			s.SetPluginStudios(pluginSvc.ActiveStudioAssets())
+			s.SetPluginTemplates(ParsePluginStudioTemplates(pluginSvc.ActiveStudioTemplateAssets()))
 			return nil
 		},
 	}

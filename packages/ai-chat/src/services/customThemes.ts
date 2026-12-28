@@ -58,9 +58,6 @@ export async function importThemePackFile(file: File): Promise<CustomThemeDef> {
   return def;
 }
 
-/** 弹出保存框写出主题包模板；取消 → null，否则返回路径 */
-export const downloadThemeTemplate = (): Promise<string | null> => api.theme.customTemplate();
-
 /** 弹出选择框选背景图（内核暂存，保存主题时才归位）；取消 → null */
 export const pickThemeBackground = (): Promise<string | null> => api.theme.customPickBackground();
 

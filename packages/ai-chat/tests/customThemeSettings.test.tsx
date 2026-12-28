@@ -62,7 +62,6 @@ function fakeKernel(initial: CustomThemeDef[]): FakeApi {
     },
     'theme.customExport': () => '/tmp/x.nomitheme.json',
     'theme.customPickBackground': () => 'chat-asset://themes/tmp-ab12cd34.png',
-    'theme.customTemplate': () => '/tmp/template.json',
     'theme.customImportData': () => {
       const def = { ...deep, id: 'imp001', name: { zh: '导入的', en: 'Imported' } };
       themes.set(def.id, def);
@@ -204,17 +203,15 @@ describe('my themes', () => {
     expect(screen.getByTestId('theme-import-dialog')).toBeTruthy();
   });
 
-  it('import dialog: dropping a file sends its bytes; template can be downloaded', async () => {
+  it('import dialog: dropping a file sends its bytes; links to theme repo', async () => {
     const fake = fakeKernel([]);
     initTheme();
     render(<ThemeSettings />);
     await untilIdle();
     fireEvent.click(screen.getByTestId('theme-import'));
-    await act(async () => {
-      fireEvent.click(screen.getByTestId('theme-template'));
-      await untilIdle();
-    });
-    expect(screen.getByTestId('theme-import-status').textContent).toContain('/tmp/template.json');
+    expect(screen.getByTestId('theme-repo-link').getAttribute('href')).toBe(
+      'https://github.com/nomi-agents/nomi-themes',
+    );
     const file = new File(['{"name":"x","base":"light"}'], 'x.nomitheme.json');
     await act(async () => {
       fireEvent.drop(screen.getByTestId('theme-drop'), { dataTransfer: { files: [file] } });

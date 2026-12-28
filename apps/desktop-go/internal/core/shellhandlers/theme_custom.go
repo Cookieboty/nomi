@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"log"
-	"os"
 
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/contract"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/contract/gen"
@@ -97,20 +96,6 @@ func installCustomThemes(r *contract.Router, svc *theme.Service, dlg ThemeDialog
 		}
 		return contract.Transcode[gen.ThemeCustomImportDataOutputT](c)
 	})
-	contract.CallTyped(r, gen.ProcThemeCustomTemplate, func(context.Context, contract.Caller, gen.ThemeCustomTemplateInputT) (gen.ThemeCustomTemplateOutputT, error) {
-		if dlg.SaveFile == nil {
-			return nil, &contract.Error{Code: "UNAVAILABLE", Message: "no file dialog"}
-		}
-		path, err := dlg.SaveFile(i18n.T("electron.common.save-theme-template"), "nomi-theme-template"+theme.PackExt,
-			i18n.T("electron.common.theme-pack"), []string{"json"})
-		if err != nil || path == "" {
-			return noPath, err
-		}
-		if err := os.WriteFile(path, theme.Template(), 0o644); err != nil {
-			return nil, err
-		}
-		return &path, nil
-	})
 	contract.CallTyped(r, gen.ProcThemeCustomPickBackground, func(context.Context, contract.Caller, gen.ThemeCustomPickBackgroundInputT) (gen.ThemeCustomPickBackgroundOutputT, error) {
 		if dlg.PickFile == nil {
 			return nil, &contract.Error{Code: "UNAVAILABLE", Message: "no file dialog"}
@@ -141,28 +126,6 @@ func installCustomThemes(r *contract.Router, svc *theme.Service, dlg ThemeDialog
 		}
 		if err := svc.ExportFile(in.Id, path); err != nil {
 			return nil, themeError(err)
-		}
-		return &path, nil
-	})
-	contract.CallTyped(r, gen.ProcThemeExportTemplate, func(_ context.Context, _ contract.Caller, in gen.ThemeExportTemplateInputT) (gen.ThemeExportTemplateOutputT, error) {
-		if dlg.SaveFile == nil {
-			return nil, &contract.Error{Code: "UNAVAILABLE", Message: "no file dialog"}
-		}
-		data, defaultName, err := theme.BuildTemplateZip(string(in.Mode))
-		if err != nil {
-			return nil, themeError(err)
-		}
-		path, err := dlg.SaveFile(
-			i18n.T("ui.chat-settings.theme-template-export-title"),
-			defaultName,
-			i18n.T("ui.chat-settings.plugin-package"),
-			[]string{"nomiplugin", "zip"},
-		)
-		if err != nil || path == "" {
-			return noPath, err
-		}
-		if err := os.WriteFile(path, data, 0o644); err != nil {
-			return nil, err
 		}
 		return &path, nil
 	})

@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"io/fs"
 	"log"
 	"os"
 	"path/filepath"
@@ -30,6 +29,7 @@ import (
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/services"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/shellhandlers"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/workspace/desktop"
+	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/workspace/studio"
 	gwnet "github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/gateway/net"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/hostports"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/shell"
@@ -76,8 +76,8 @@ func (a *bootstrapApp) initFoundation() {
 		UserData:          a.userData,
 		Router:            a.router,
 		DeferPluginSync:   true,
-		BuiltinPluginDirs: a.discoverBuiltinPluginDirs(),
-		BuiltinPluginFS:   a.discoverBuiltinPluginFS(),
+		BuiltinPluginDirs: plugins.DiscoverBuiltinDirs(),
+		BuiltinPluginFS:   plugins.DiscoverBuiltinFS(a.opts.Dist),
 		OpenChat: func() {
 			if a.sh != nil {
 				a.sh.Show(shell.Chat)
@@ -224,23 +224,21 @@ func (a *bootstrapApp) initFoundation() {
 			if a.bundle == nil || a.bundle.Conversations == nil {
 				return ""
 			}
-			clean := strings.TrimPrefix(strings.TrimSpace(convID), "nomi:")
-			raw, ok, err := a.bundle.Conversations.ConversationMeta(clean)
+			raw, ok, err := a.bundle.Conversations.ConversationMeta(strings.TrimPrefix(strings.TrimSpace(convID), "nomi:"))
 			if err != nil || !ok {
 				return ""
 			}
 			var meta struct {
 				ProjectID string `json:"projectId"`
 			}
-			if json.Unmarshal(raw, &meta) == nil {
-				return meta.ProjectID
-			}
-			return ""
+			_ = json.Unmarshal(raw, &meta)
+			return meta.ProjectID
 		},
 	})
 	if err := a.chatAssetsLib.PruneMissing(); err != nil {
 		log.Printf("[chat-assets] metadata cleanup pending: %v", err)
 	}
+	studio.RegisterVaultBridgeMethods(a.bundle.Plugins.Bridge(), a.bundle.Studio, a.chatAssetsLib.VaultPort())
 	a.mascotCtl = mascothandlers.Install(mascothandlers.Deps{
 		Dev:                os.Getenv(devviews.Env) != "",
 		ChatAssets:         a.chatAssetsLib,
@@ -252,14 +250,14 @@ func (a *bootstrapApp) initFoundation() {
 			}
 			return d.SaveFile(title, defaultName, []shell.FileFilter{{Name: filterName, Extensions: exts}})
 		},
-		Persona:            a.personaSvc,
-		T:                  func(k string) string { return i18n.T(k) },
-		ChatBg:             chatBgSvc,
-		Router:             a.router,
-		Config:             a.bundle.Config,
-		Settings:           a.bundle.Settings,
-		Character:          a.charSvc,
-		Island:             a.isl,
+		Persona:   a.personaSvc,
+		T:         func(k string) string { return i18n.T(k) },
+		ChatBg:    chatBgSvc,
+		Router:    a.router,
+		Config:    a.bundle.Config,
+		Settings:  a.bundle.Settings,
+		Character: a.charSvc,
+		Island:    a.isl,
 		Geometry: func() shell.Geometry {
 			g, _ := a.sh.(shell.Geometry)
 			return g
@@ -436,59 +434,4 @@ func setupCrashOutput(logDir string) {
 		log.Printf("[bootstrap] warn: SetCrashOutput failed: %v", err)
 	}
 	_ = f.Close()
-}
-
-func (a *bootstrapApp) discoverBuiltinPluginDirs() []string {
-	var out []string
-	seen := make(map[string]bool)
-	addIfPlugin := func(dir string) {
-		if dir == "" {
-			return
-		}
-		abs, err := filepath.Abs(dir)
-		if err != nil || seen[abs] {
-			return
-		}
-		if st, err := os.Stat(filepath.Join(abs, "manifest.json")); err == nil && !st.IsDir() {
-			seen[abs] = true
-			out = append(out, abs)
-		}
-	}
-	if wd, err := os.Getwd(); err == nil {
-		for cur := wd; cur != "" && cur != filepath.Dir(cur); cur = filepath.Dir(cur) {
-			addIfPlugin(filepath.Join(cur, "packages", "studio-canvas", "dist"))
-			if _, err := os.Stat(filepath.Join(cur, "pnpm-workspace.yaml")); err == nil {
-				break
-			}
-		}
-	}
-	return out
-}
-
-func (a *bootstrapApp) discoverBuiltinPluginFS() []fs.FS {
-	if a.opts.Dist == nil {
-		return nil
-	}
-	root, err := fs.Sub(a.opts.Dist, "frontend/dist/builtin-plugins")
-	if err != nil {
-		return nil
-	}
-	entries, err := fs.ReadDir(root, ".")
-	if err != nil {
-		return nil
-	}
-	var out []fs.FS
-	for _, ent := range entries {
-		if !ent.IsDir() {
-			continue
-		}
-		sub, err := fs.Sub(root, ent.Name())
-		if err != nil {
-			continue
-		}
-		if _, err := fs.Stat(sub, "manifest.json"); err == nil {
-			out = append(out, sub)
-		}
-	}
-	return out
 }

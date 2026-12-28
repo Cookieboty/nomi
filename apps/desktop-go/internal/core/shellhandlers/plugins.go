@@ -245,33 +245,6 @@ func installPlugins(
 		return out, nil
 	})
 
-	contract.CallTyped(r, gen.ProcPluginsDownloadMarketplaceArchive, func(ctx context.Context, _ contract.Caller, in gen.PluginsDownloadMarketplaceArchiveInputT) (gen.PluginsDownloadMarketplaceArchiveOutputT, error) {
-		if dlg.SaveFile == nil {
-			return nil, &contract.Error{Code: "UNAVAILABLE", Message: "no save dialog"}
-		}
-		version := ""
-		if in.Version != nil {
-			version = *in.Version
-		}
-		data, defaultName, err := svc.DownloadMarketplaceArchive(ctx, in.SourceId, in.PluginId, version)
-		if err != nil {
-			return nil, pluginError(err)
-		}
-		path, err := dlg.SaveFile(
-			i18n.T("ui.chat-settings.plugin-export-title"),
-			defaultName,
-			i18n.T("ui.chat-settings.plugin-package"),
-			[]string{"nomiplugin", "zip"},
-		)
-		if err != nil || path == "" {
-			return noBundlePath, err
-		}
-		if err := os.WriteFile(path, data, 0o644); err != nil {
-			return nil, err
-		}
-		return &path, nil
-	})
-
 	contract.CallTyped(r, gen.ProcPluginsInstallFromMarketplace, func(ctx context.Context, _ contract.Caller, in gen.PluginsInstallFromMarketplaceInputT) (gen.PluginsInstallFromMarketplaceOutputT, error) {
 		version := ""
 		if in.Version != nil {
@@ -307,6 +280,18 @@ func installPlugins(
 		return &out, nil
 	})
 
+	contract.CallTyped(r, gen.ProcPluginsInstallFromUrl, func(ctx context.Context, _ contract.Caller, in gen.PluginsInstallFromUrlInputT) (gen.PluginsInstallFromUrlOutputT, error) {
+		sha := ""
+		if in.Sha256 != nil {
+			sha = *in.Sha256
+		}
+		p, err := svc.InstallFromURL(ctx, in.Url, sha)
+		if err != nil {
+			return gen.PluginsInstallFromUrlOutputT{}, pluginError(err)
+		}
+		return contract.Transcode[gen.PluginsInstallFromUrlOutputT](p)
+	})
+
 	contract.CallTyped(r, gen.ProcPluginsMountOpen, func(_ context.Context, _ contract.Caller, in gen.PluginsMountOpenInputT) (gen.PluginsMountOpenOutputT, error) {
 		err := svc.Bridge().OpenMount(plugins.BridgeMount{
 			MountID:         in.MountId,
@@ -338,6 +323,33 @@ func installPlugins(
 			Params:   in.Params,
 		})
 		return contract.Transcode[gen.PluginsBridgeCallOutputT](res)
+	})
+
+	contract.CallTyped(r, gen.ProcPluginsGetCliSharing, func(context.Context, contract.Caller, gen.PluginsGetCliSharingInputT) (gen.PluginsGetCliSharingOutputT, error) {
+		cfg := svc.GetCliSharing()
+		if cfg.DisabledByPlugin == nil {
+			cfg.DisabledByPlugin = map[string][]string{}
+		}
+		return contract.Transcode[gen.PluginsGetCliSharingOutputT](cfg)
+	})
+
+	contract.CallTyped(r, gen.ProcPluginsSetCliSharing, func(_ context.Context, _ contract.Caller, in gen.PluginsSetCliSharingInputT) (gen.PluginsSetCliSharingOutputT, error) {
+		var (
+			cfg plugins.CliSharingConfig
+			err error
+		)
+		if in.PluginId == nil || in.CliId == nil || *in.PluginId == "" || *in.CliId == "" {
+			cfg, err = svc.SetGlobalCliSharing(in.Enabled)
+		} else {
+			cfg, err = svc.SetPluginCliEnabled(*in.PluginId, *in.CliId, in.Enabled)
+		}
+		if err != nil {
+			return gen.PluginsSetCliSharingOutputT{}, pluginError(err)
+		}
+		if cfg.DisabledByPlugin == nil {
+			cfg.DisabledByPlugin = map[string][]string{}
+		}
+		return contract.Transcode[gen.PluginsSetCliSharingOutputT](cfg)
 	})
 }
 

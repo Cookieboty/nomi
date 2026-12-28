@@ -76,11 +76,7 @@ describe('全局背景层', () => {
       'background: var(--cd-panel-surface-sunken)',
     );
     expect(ruleBody(board, '.card')).toContain('background: var(--cd-panel-surface-raised)');
-    const assets = read('src/components/AssetLibrary/index.module.css');
-    expect(ruleBody(assets, ':global(html[data-chat-bg]) .page')).toContain('--cd-panel-bg');
-    expect(ruleBody(assets, '.frame')).toContain('--cd-panel-surface-sunken');
-    expect(ruleBody(assets, '.frame')).toContain('--cd-panel-border');
-    for (const css of [delegate, tasks, board, assets]) {
+    for (const css of [delegate, tasks, board]) {
       expect(css).not.toContain('backdrop-filter');
       expect(css).not.toMatch(
         /background(?:-color)?:\s*var\(--cd-color-(?:surface(?:-raised|-sunken)?|bg(?:-subtle)?)\)/,

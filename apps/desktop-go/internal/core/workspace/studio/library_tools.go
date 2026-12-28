@@ -144,6 +144,9 @@ func (s *Service) PrepareArtifacts(options map[string]any, allowTools bool) erro
 		if len(s.ListPluginStudios()) > 0 {
 			hintParts = append(hintParts, "Visual drafts & image sets rule: For multi-page UI mockups or comparison boards in the Artifact Library, use studio_create_doc (studioType=\"ui-canvas\"), studio_upsert_items, and studio_arrange_layout. For generated workspace screenshots or image sets, batch-import them with artifact_import_images (set addToCanvas=true to also lay them out on a Spatial Canvas). Never write directly into Nomi application data directories.")
 		}
+		if len(s.ListTemplates("")) > 0 {
+			hintParts = append(hintParts, "Artifact templates: When the user asks for a structured deliverable (e.g. RFC, PRD, postmortem, comparison board) or names a template, call studio_list_templates first to inspect matching template guidance and starter structure before writing.")
+		}
 	}
 	if len(hintParts) == 0 {
 		return nil
@@ -241,6 +244,51 @@ func (s *Service) documentTool() tools.Definition {
 				return nil, fmt.Errorf("document not saved: %w", err)
 			}
 			return map[string]any{"ok": true, "docId": doc.ID, "studioType": doc.StudioType, "title": doc.Title, "itemCount": 1, "contentVersion": doc.ContentVersion, "fromVersion": d.FromVersion, "headRevision": doc.HeadRevision}, nil
+		},
+	}
+}
+
+func (s *Service) listTemplatesTool() tools.Definition {
+	return tools.Definition{
+		Name:           "studio_list_templates",
+		Description:    "List available Artifact/Studio templates (RFC, PRD, postmortem, canvas boards, and plugin-contributed templates). Pass templateId to fetch full guidance and starter skeleton.",
+		ReadOnly:       true,
+		DangerousUnset: true,
+		Available: func() bool {
+			_, auto := s.libraryState()
+			return auto || len(s.ListPluginStudios()) > 0
+		},
+		Input: mustSchemaObj(`{"$schema":"http://json-schema.org/draft-07/schema#","type":"object","properties":{"studioType":{"type":"string"},"templateId":{"type":"string"}},"additionalProperties":false}`),
+		Execute: func(_ context.Context, input any, _ tools.ExecContext) (any, error) {
+			in, err := decodeToolInput[struct {
+				StudioType string `json:"studioType"`
+				TemplateID string `json:"templateId"`
+			}](input)
+			if err != nil {
+				return nil, err
+			}
+			if id := strings.TrimSpace(in.TemplateID); id != "" {
+				tpl, ok := s.GetTemplate(id)
+				if !ok {
+					return nil, ErrNotFound
+				}
+				return map[string]any{"template": tpl}, nil
+			}
+			list := s.ListTemplates(in.StudioType)
+			summaries := make([]map[string]any, 0, len(list))
+			for _, tpl := range list {
+				summaries = append(summaries, map[string]any{
+					"id":           tpl.ID,
+					"studioType":   tpl.StudioType,
+					"category":     tpl.Category,
+					"title":        tpl.Title,
+					"description":  tpl.Description,
+					"hasStarter":   len(tpl.StarterItems) > 0 || tpl.StarterBody != "",
+					"builtin":      tpl.Builtin,
+					"pluginId":     tpl.PluginID,
+				})
+			}
+			return map[string]any{"templates": summaries}, nil
 		},
 	}
 }
