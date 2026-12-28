@@ -100,7 +100,7 @@ func TestLauncherQuotaRefreshUsesSameAccountAndCommand(t *testing.T) {
 				},
 			})
 			t.Cleanup(s.Stop)
-			result := s.refreshClaude(true)
+			result := s.refreshClaude(true, false)
 			if calls != 1 || result == nil {
 				t.Fatal("quota query was skipped", calls)
 			}

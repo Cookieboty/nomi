@@ -108,6 +108,11 @@ describe('titlebar 居中标题与左侧工具组的三个约束', () => {
     expect(cwd).not.toContain('max-width: 10rem');
   });
 
+  it('会话标题按钮不带负 margin-left，避免 fit-content 父容器倒扣宽度导致短标题被省略', () => {
+    const trigger = appRule('.app-titlebar-session-trigger');
+    expect(trigger).not.toContain('margin-left');
+  });
+
   it('macOS 全屏：红绿灯位留白收掉，普通视窗仍保留 78px', () => {
     expect(appRule('.app-titlebar-lead')).toContain('left: 78px');
     const full = readFileSync(resolve(__dirname, '../src/App.css'), 'utf8').replace(/\s+/g, ' ');

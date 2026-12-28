@@ -120,7 +120,11 @@ func agyResetMs(raw any) *float64 {
 
 func agyUsedFromRemaining(rem float64) float64 {
 	clamped := math.Max(0, math.Min(1, rem))
-	return math.Round((1-clamped)*100*100) / 100
+	remPct := math.Floor(clamped*100 + 1e-9)
+	if remPct > 100 {
+		remPct = 100
+	}
+	return 100 - remPct
 }
 
 func sortAgyGroupWindows(ws []QuotaWindow) {

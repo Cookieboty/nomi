@@ -2,6 +2,7 @@ import { describe, expect, it, beforeEach } from 'vitest';
 
 import {
   CHARACTER_VOICE_DEFAULTS,
+  GENERIC_VOICE,
   clearCharacterVoiceOverride,
   defaultsForCharacter,
   resolveCharacterVoice,
@@ -33,9 +34,9 @@ describe('characterVoice', () => {
     setActiveCharacter(null);
   });
 
-  it('ships only Nomi defaults; imported models get family fallbacks', () => {
-    expect(Object.keys(CHARACTER_VOICE_DEFAULTS)).toEqual(['nomi']);
-    expect(defaultsForCharacter('nomi').pitch).toBe(1.1);
+  it('ships no bundled character defaults and falls back by model family', () => {
+    expect(Object.keys(CHARACTER_VOICE_DEFAULTS)).toEqual([]);
+    expect(defaultsForCharacter('nomi')).toEqual(GENERIC_VOICE);
     expect(defaultsForCharacter('user-x-abcdef', ['sprite']).rate).toBe(0.9);
     expect(defaultsForCharacter('user-y-abcdef').rate).toBe(0.88);
   });
@@ -47,7 +48,7 @@ describe('characterVoice', () => {
     await saveCharacterVoice('nomi', { pitch: 1.2 });
     expect(resolveCharacterVoice('nomi', { voice: { rate: 0.8 } }).pitch).toBe(1.2);
     clearCharacterVoiceOverride('nomi');
-    expect(resolveCharacterVoice('nomi').pitch).toBe(CHARACTER_VOICE_DEFAULTS.nomi.pitch);
+    expect(resolveCharacterVoice('nomi').pitch).toBe(defaultsForCharacter('nomi').pitch);
   });
 
   it('active character drives resolvePrefsForCharacter', () => {

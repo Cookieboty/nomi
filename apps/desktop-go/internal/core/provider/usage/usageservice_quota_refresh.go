@@ -119,7 +119,7 @@ func (s *UsageService) AutoRefreshQuota() (struct{}, error) {
 		wg.Add(1)
 		go func(tool string) {
 			defer wg.Done()
-			_, _ = s.runToolRefresh(tool)
+			_, _ = s.runToolRefresh(tool, true)
 		}(t)
 	}
 	wg.Wait()
@@ -193,7 +193,7 @@ func (s *UsageService) RefreshQuota(tool string) (QuotaRefreshReport, error) {
 }
 
 func (s *UsageService) doRefreshTool(tool string) (QuotaRefreshReport, error) {
-	res, err := s.runToolRefresh(tool)
+	res, err := s.runToolRefresh(tool, false)
 	if err != nil {
 		return QuotaRefreshReport{}, err
 	}
@@ -247,7 +247,7 @@ func (s *UsageService) doRefreshQuota() (QuotaRefreshReport, error) {
 		wg.Add(1)
 		go func(idx int, tool string) {
 			defer wg.Done()
-			results[idx], errs[idx] = s.runToolRefresh(tool)
+			results[idx], errs[idx] = s.runToolRefresh(tool, false)
 		}(i, id)
 	}
 	wg.Wait()
@@ -270,7 +270,7 @@ func (s *UsageService) doRefreshQuota() (QuotaRefreshReport, error) {
 	return QuotaRefreshReport{Entries: entries, Tools: tools}, nil
 }
 
-func (s *UsageService) runToolRefresh(tool string) (*ToolRefresh, error) {
+func (s *UsageService) runToolRefresh(tool string, auto bool) (*ToolRefresh, error) {
 	return runSingleflight(&s.dedupeMu, func() *inflightCall[*ToolRefresh] { return s.toolCore[tool] },
 		func(p *inflightCall[*ToolRefresh]) {
 			if p == nil {
@@ -278,10 +278,10 @@ func (s *UsageService) runToolRefresh(tool string) (*ToolRefresh, error) {
 			} else {
 				s.toolCore[tool] = p
 			}
-		}, func() (*ToolRefresh, error) { return s.coreToolRefresh(tool), nil })
+		}, func() (*ToolRefresh, error) { return s.coreToolRefresh(tool, auto), nil })
 }
 
-func (s *UsageService) coreToolRefresh(tool string) *ToolRefresh {
+func (s *UsageService) coreToolRefresh(tool string, auto bool) *ToolRefresh {
 	_, _ = s.scanForRefresh()
 	st := s.snapshot()
 	active := st.Enabled && st.ActiveQuotaRefresh
@@ -290,13 +290,13 @@ func (s *UsageService) coreToolRefresh(tool string) *ToolRefresh {
 	}
 	switch tool {
 	case "claude":
-		return s.refreshClaude(active)
+		return s.refreshClaude(active, auto)
 	case "codex":
-		return s.refreshCodex(active)
+		return s.refreshCodex(active, auto)
 	case "antigravity":
-		return s.refreshAntigravity(active)
+		return s.refreshAntigravity(active, auto)
 	}
-	return s.refreshGrok(active)
+	return s.refreshGrok(active, auto)
 }
 
 func (s *UsageService) scanForRefresh() (struct{}, error) {
@@ -356,7 +356,7 @@ func (s *UsageService) detectFull(id string) *AuthInfo {
 	return &v
 }
 
-func (s *UsageService) refreshClaude(active bool) *ToolRefresh {
+func (s *UsageService) refreshClaude(active, auto bool) *ToolRefresh {
 	if !active {
 		cl := s.auth.DetectPassive("claude")
 		s.observeClaudeIdentity(cl.FP)
@@ -370,7 +370,7 @@ func (s *UsageService) refreshClaude(active bool) *ToolRefresh {
 		s.observeClaudeIdentity(cl.FP)
 	}
 	if cl != nil && cl.Mode == "subscription" {
-		if s.fresh(ReadStatuslineSnapshot(s.d.Root)) || s.fresh(s.claudeCache.Get()) {
+		if s.fresh(ReadStatuslineSnapshot(s.d.Root)) || (auto && s.fresh(s.claudeCache.Get())) {
 			return &ToolRefresh{State: "fresh-local"}
 		}
 		s.qmu.Lock()
@@ -394,7 +394,7 @@ func (s *UsageService) refreshClaude(active bool) *ToolRefresh {
 	return nil
 }
 
-func (s *UsageService) refreshCodex(active bool) *ToolRefresh {
+func (s *UsageService) refreshCodex(active, auto bool) *ToolRefresh {
 	if !active {
 		return s.inactiveRefresh("codex", s.auth.DetectPassive("codex").Mode)
 	}
@@ -407,7 +407,7 @@ func (s *UsageService) refreshCodex(active bool) *ToolRefresh {
 		c := s.codexQuota
 		epoch := s.quotaEpoch
 		s.qmu.Unlock()
-		if c != nil && s.fresh(&QuotaReading{Windows: c.Windows, UpdatedAt: c.Ts}) {
+		if c != nil && (c.Origin == "session-log" || auto) && s.fresh(&QuotaReading{Windows: c.Windows, UpdatedAt: c.Ts}) {
 			return &ToolRefresh{State: "fresh-local"}
 		}
 		r, _ := s.codexCache.Refresh(nil, s.codexReader.Fetch)
@@ -462,7 +462,7 @@ func (s *UsageService) refreshCodex(active bool) *ToolRefresh {
 	return nil
 }
 
-func (s *UsageService) refreshGrok(active bool) *ToolRefresh {
+func (s *UsageService) refreshGrok(active, auto bool) *ToolRefresh {
 	if !active {
 		return s.inactiveRefresh("grok", s.auth.DetectPassive("grok").Mode)
 	}
@@ -484,7 +484,7 @@ func (s *UsageService) refreshGrok(active bool) *ToolRefresh {
 	if fp == "" && !HasGrokLocalPresence(home, env) && s.grokReading() == nil && s.auth.DetectPassive("grok").Mode != AuthSubscription {
 		return &ToolRefresh{State: "skipped", Reason: "not-subscription"}
 	}
-	if s.fresh(s.grokReading()) {
+	if auto && s.fresh(s.grokReading()) {
 		return &ToolRefresh{State: "fresh-local"}
 	}
 	r, _ := s.grokCache.Refresh(strOrNil(fp), s.grokFetcher.Fetch)
@@ -500,7 +500,7 @@ func (s *UsageService) refreshGrok(active bool) *ToolRefresh {
 	return s.mapRefresh(r, s.grokCache)
 }
 
-func (s *UsageService) refreshAntigravity(active bool) *ToolRefresh {
+func (s *UsageService) refreshAntigravity(active, auto bool) *ToolRefresh {
 	if !active {
 		return s.inactiveRefresh("antigravity", s.auth.DetectPassive("antigravity").Mode)
 	}
@@ -515,7 +515,7 @@ func (s *UsageService) refreshAntigravity(active bool) *ToolRefresh {
 	if AntigravityAuthFromConfig(home, env) == AuthAPI {
 		return &ToolRefresh{State: "skipped", Reason: "not-subscription"}
 	}
-	if s.fresh(s.antigravityCache.Get()) {
+	if auto && s.fresh(s.antigravityCache.Get()) {
 		return &ToolRefresh{State: "fresh-local"}
 	}
 	r, _ := s.antigravityCache.Refresh(nil, s.antigravityFetcher.Fetch)
