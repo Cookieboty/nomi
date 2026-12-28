@@ -155,12 +155,25 @@ def solve(pose):
         else:
             T = clav(J[f'wrist.{s}'])
         sgn = -1 if s == 'l' else 1
-        # elbow hangs down and a little out; when the hand comes up toward the face / chest the elbow
-        # comes forward (toward the viewer), when it stays low the elbow goes slightly back
+        # elbow hangs down and a little out. It comes forward (toward the viewer) only when the hand
+        # is up at the face. A hand raised out to the side or overhead bends the elbow out in the
+        # screen plane: folding that bend into z shortens the painted arm until the sleeve leaves it.
         high = float(np.clip((S[1] + 120 - T[1]) / 160.0, 0, 1))
         inward = float(np.clip((T[0] - S[0]) * sgn * -1 / 120.0, 0, 1))   # hand crosses toward the body
         fz = 0.9 * max(high, inward) - 0.35 * (1 - max(high, inward))
-        pole = np.array([sgn * 0.35, 1.0, a.get('elbow_z', fz)])
+        px = sgn * 0.35
+        if 'elbow_z' not in a:
+            raised = float(np.clip((S[1] + 40 - T[1]) / 80.0, 0, 1))
+            if T[1] < 100:                       # overhead, not in front of the face
+                at_face = 0.0
+            else:
+                box_x = max(430 - T[0], 0, T[0] - 600)
+                box_y = max(110 - T[1], 0, T[1] - 250)
+                at_face = float(np.clip(1 - math.hypot(box_x, box_y) / 80.0, 0, 1))
+            side = raised * (1 - at_face)
+            px = sgn * (0.35 + 1.6 * side)
+            fz = fz * (1 - side) - 0.20 * side
+        pole = np.array([px, 1.0, a.get('elbow_z', fz)])
         E, Wr = two_bone(S, T, L1, L2, pole)
         P[f'shoulder.{s}'], P[f'elbow.{s}'], P[f'wrist.{s}'] = S, E, Wr
         # hand frame: rest hand direction / palm normal rotated by the forearm swing, then the hand pose
@@ -321,21 +334,19 @@ def world2d(name, P, F):
         d = p1 - p0
         n = np.linalg.norm(d)
         if name.endswith('.hand') or name.startswith('full.sleeve-'):
-            # the hand is a rigid drawing: turn it, never squash it; a sleeve follows half the
-            # foreshortening of its arm so it stays on the arm without fanning out
+            # the hand is a rigid drawing: turn it, never squash it. A sleeve follows half the
+            # foreshortening of its arm and keeps a positive scale, so the painted puff stays at the
+            # cuff with the buckle. Negating scaleX mirrored the cloth off the cuff and tore the elbow.
             u = d / n if n > 1e-6 else (r1 - r0) / L
-            k = 1.0 if name.endswith('.hand') else 0.5 + 0.5 * min(1.0, n / L)
+            if name.endswith('.hand'):
+                k = 1.0
+            else:
+                s = min(1.0, n / L) if L > 1e-6 else 1.0
+                # half the arm's foreshortening keeps the puff, but the cloth must not run
+                # past the joint: a forearm pointed at the camera would otherwise lay the
+                # sleeve across the face
+                k = min(0.5 + 0.5 * s, s + 28.0 / L)
             ay = np.array([-u[1], u[0]])
-            if name.endswith('.fore') and name.startswith('full.sleeve-'):
-                # a raised forearm: the cloth slides down to the elbow, so the puff (drawn at the cuff end)
-                # flips along the forearm; the flip blends in between 'horizontal' and 'pointing up'
-                up = -u[1]                                  # 1 = forearm straight up
-                f = float(np.clip((up - 0.15) / 0.45, 0, 1))
-                if f > 0:
-                    sgn = 1 - 2 * f                         # +1 -> -1
-                    Ln = n * k
-                    origin = p0 + u * Ln * (1 - sgn) / 2    # flipped: the cuff end sits at the elbow
-                    return np.column_stack([u * k * sgn, ay, origin])
             return np.column_stack([u * k, ay, p0])
         if n < 0.2 * L:   # pointing (almost) at the viewer: keep a stable direction
             u = (r1 - r0) / L if n < 1e-6 else d / n
