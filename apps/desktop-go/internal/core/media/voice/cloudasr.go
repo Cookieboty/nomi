@@ -67,8 +67,12 @@ func buildFormWith(o CloudOpts, boundary string) ([]byte, string) {
 	return b.Bytes(), "multipart/form-data; boundary=" + boundary
 }
 
-// cloudClient：Node 全局 fetch 不读代理环境变量、不走 h2；压缩协商交给 undici 规则（DisableCompression）
-var cloudClient = &http.Client{Transport: &http.Transport{DisableCompression: true}}
+// cloudClient：遵循进程环境/系统代理、不走 h2；压缩协商交给 undici 规则（DisableCompression）
+var cloudClient = &http.Client{Transport: &http.Transport{
+	Proxy:              gnet.ProxyFromEnvOrFallback,
+	DisableCompression: true,
+	ForceAttemptHTTP2:  false,
+}}
 
 // TranscribeOpenAICompat = transcribeOpenAICompat(o)（全局 fetch：undici 默认请求头，user-agent 为 node）
 func TranscribeOpenAICompat(ctx context.Context, o CloudOpts) (string, error) {

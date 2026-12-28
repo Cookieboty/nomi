@@ -1,6 +1,7 @@
 package updates
 
 import (
+	"bytes"
 	"crypto/sha256"
 	"encoding/hex"
 	"fmt"
@@ -9,7 +10,13 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"strconv"
+	"strings"
+	"sync/atomic"
 	"testing"
+	"time"
+
+	gwnet "github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/gateway/net"
 )
 
 func TestCompareVersions(t *testing.T) {
@@ -241,5 +248,264 @@ func TestAppImageReplaceRemovesCachedCopy(t *testing.T) {
 	}
 	if _, err := os.Stat(pkg); !os.IsNotExist(err) {
 		t.Fatal("cached AppImage copy should be removed after replace")
+	}
+}
+
+func TestGitHubUpdaterUsesFallbackProxy(t *testing.T) {
+	for _, k := range []string{"http_proxy", "https_proxy", "all_proxy", "HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY", "no_proxy", "NO_PROXY"} {
+		t.Setenv(k, "")
+	}
+	payload := []byte("proxied-installer-bytes")
+	sum := sha256.Sum256(payload)
+	sha := hex.EncodeToString(sum[:])
+	manifestBody := fmt.Sprintf(
+		`{"schemaVersion":1,"version":"2.6.12","tag":"v2.6.12","platforms":{"k":{"file":"Nomi-2.6.12.AppImage","url":"http://updates.invalid/f","size":%d,"sha256":"%s"}}}`,
+		len(payload), sha,
+	)
+
+	var proxyHits atomic.Int32
+	proxySrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		proxyHits.Add(1)
+		switch r.URL.Path {
+		case "/latest-go.json":
+			w.Header().Set("Content-Type", "application/json")
+			_, _ = w.Write([]byte(manifestBody))
+		case "/f":
+			_, _ = w.Write(payload)
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer proxySrv.Close()
+
+	origFallback := gwnet.FallbackProxyEnv
+	t.Cleanup(func() { gwnet.FallbackProxyEnv = origFallback })
+	gwnet.FallbackProxyEnv = func() map[string]string {
+		return map[string]string{
+			"http_proxy":  proxySrv.URL,
+			"https_proxy": proxySrv.URL,
+			"no_proxy":    "localhost,127.0.0.1,::1",
+		}
+	}
+
+	dir := t.TempDir()
+	g := &GitHubUpdater{
+		URL:            "http://updates.invalid/latest-go.json",
+		Version:        func() string { return "2.6.11" },
+		CacheDir:       dir,
+		PlatformKey:    func() string { return "k" },
+		RetryBaseDelay: time.Millisecond,
+	}
+	if _, err := g.CheckForUpdates(); err != nil {
+		t.Fatalf("CheckForUpdates via fallback proxy failed: %v", err)
+	}
+	if err := g.DownloadUpdate(); err != nil {
+		t.Fatalf("DownloadUpdate via fallback proxy failed: %v", err)
+	}
+	if proxyHits.Load() < 2 {
+		t.Fatalf("expected manifest and file requests via fallback proxy, hits=%d", proxyHits.Load())
+	}
+	if b, err := os.ReadFile(filepath.Join(dir, "Nomi-2.6.12.AppImage")); err != nil || !bytes.Equal(b, payload) {
+		t.Fatalf("downloaded file mismatch: err=%v len=%d", err, len(b))
+	}
+}
+
+func TestGitHubUpdaterResumeAfterDropsAndStall(t *testing.T) {
+	payload := bytes.Repeat([]byte("0123456789abcdef"), 4096) // 64 KiB
+	sum := sha256.Sum256(payload)
+	sha := hex.EncodeToString(sum[:])
+
+	var attempt atomic.Int32
+	var srv *httptest.Server
+	srv = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/latest-go.json":
+			if attempt.Add(1) == 1 {
+				w.WriteHeader(http.StatusBadGateway)
+				return
+			}
+			fmt.Fprintf(w, `{"schemaVersion":1,"version":"2.6.12","tag":"v2.6.12","platforms":{"k":{"file":"Nomi-2.6.12.AppImage","url":"%s/f","size":%d,"sha256":"%s"}}}`, srv.URL, len(payload), sha)
+		case "/f":
+			var start int64
+			if rng := r.Header.Get("Range"); strings.HasPrefix(rng, "bytes=") {
+				s := strings.TrimSuffix(strings.TrimPrefix(rng, "bytes="), "-")
+				start, _ = strconv.ParseInt(s, 10, 64)
+			}
+			if start == 0 {
+				// Send partial body then drop cleanly (truncated EOF).
+				w.Header().Set("Content-Length", strconv.Itoa(len(payload)))
+				w.Header().Set("ETag", `"v1"`)
+				w.WriteHeader(http.StatusOK)
+				_, _ = w.Write(payload[:16384])
+				if f, ok := w.(http.Flusher); ok {
+					f.Flush()
+				}
+				return
+			}
+			if start == 16384 {
+				// Send another chunk then stall so ReadIdleTimeout triggers reconnect.
+				w.Header().Set("Content-Range", fmt.Sprintf("bytes %d-%d/%d", start, len(payload)-1, len(payload)))
+				w.Header().Set("Content-Length", strconv.Itoa(len(payload)-int(start)))
+				w.WriteHeader(http.StatusPartialContent)
+				_, _ = w.Write(payload[start : start+16384])
+				if f, ok := w.(http.Flusher); ok {
+					f.Flush()
+				}
+				select {
+				case <-r.Context().Done():
+				case <-time.After(2 * time.Second):
+				}
+				return
+			}
+			// Final chunk completes the download.
+			w.Header().Set("Content-Range", fmt.Sprintf("bytes %d-%d/%d", start, len(payload)-1, len(payload)))
+			w.Header().Set("Content-Length", strconv.Itoa(len(payload)-int(start)))
+			w.WriteHeader(http.StatusPartialContent)
+			_, _ = w.Write(payload[start:])
+		}
+	}))
+	defer srv.Close()
+
+	dir := t.TempDir()
+	g := &GitHubUpdater{
+		URL:             srv.URL + "/latest-go.json",
+		Version:         func() string { return "2.6.11" },
+		CacheDir:        dir,
+		PlatformKey:     func() string { return "k" },
+		ReadIdleTimeout: 60 * time.Millisecond,
+		RetryBaseDelay:  time.Millisecond,
+	}
+	if _, err := g.CheckForUpdates(); err != nil {
+		t.Fatalf("CheckForUpdates failed after transient 502: %v", err)
+	}
+	if err := g.DownloadUpdate(); err != nil {
+		t.Fatalf("DownloadUpdate resume failed: %v", err)
+	}
+	dst := filepath.Join(dir, "Nomi-2.6.12.AppImage")
+	if b, err := os.ReadFile(dst); err != nil || !bytes.Equal(b, payload) {
+		t.Fatalf("resumed file mismatch: err=%v len=%d", err, len(b))
+	}
+	if _, err := os.Stat(dst + ".part"); !os.IsNotExist(err) {
+		t.Fatal(".part should be gone after completion")
+	}
+	if _, err := os.Stat(dst + partMetaSuffix); !os.IsNotExist(err) {
+		t.Fatal(".part.json should be gone after completion")
+	}
+}
+
+func TestGitHubUpdaterCorruptPartAnd416Recovery(t *testing.T) {
+	payload := []byte("fresh-complete-installer-payload-1234567890")
+	sum := sha256.Sum256(payload)
+	sha := hex.EncodeToString(sum[:])
+
+	var saw416 atomic.Bool
+	var srv *httptest.Server
+	srv = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/latest-go.json":
+			fmt.Fprintf(w, `{"schemaVersion":1,"version":"2.6.12","tag":"v2.6.12","platforms":{"k":{"file":"Nomi-2.6.12.AppImage","url":"%s/f","size":%d,"sha256":"%s"}}}`, srv.URL, len(payload), sha)
+		case "/f":
+			if rng := r.Header.Get("Range"); rng != "" && !saw416.Swap(true) {
+				w.WriteHeader(http.StatusRequestedRangeNotSatisfiable)
+				return
+			}
+			_, _ = w.Write(payload)
+		}
+	}))
+	defer srv.Close()
+
+	dir := t.TempDir()
+	dst := filepath.Join(dir, "Nomi-2.6.12.AppImage")
+	// Seed a corrupt partial file with matching sha metadata.
+	if err := os.WriteFile(dst+".part", []byte("bad"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	writePartMeta(dst+partMetaSuffix, partMeta{Sha256: sha, Size: int64(len(payload)), ETag: `"old"`})
+
+	g := &GitHubUpdater{
+		URL:            srv.URL + "/latest-go.json",
+		Version:        func() string { return "2.6.11" },
+		CacheDir:       dir,
+		PlatformKey:    func() string { return "k" },
+		RetryBaseDelay: time.Millisecond,
+	}
+	if _, err := g.CheckForUpdates(); err != nil {
+		t.Fatal(err)
+	}
+	if err := g.DownloadUpdate(); err != nil {
+		t.Fatalf("expected recovery after 416: %v", err)
+	}
+	if !saw416.Load() {
+		t.Fatal("expected initial resume attempt to hit 416")
+	}
+	if b, err := os.ReadFile(dst); err != nil || !bytes.Equal(b, payload) {
+		t.Fatalf("recovered file mismatch: err=%v got=%q", err, b)
+	}
+}
+
+func TestGitHubUpdaterPreservesPartOnFailureAndResumesNextCall(t *testing.T) {
+	payload := bytes.Repeat([]byte("resume-me!"), 2048)
+	sum := sha256.Sum256(payload)
+	sha := hex.EncodeToString(sum[:])
+
+	var failAfterFirst atomic.Bool
+	failAfterFirst.Store(true)
+	var srv *httptest.Server
+	srv = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/latest-go.json":
+			fmt.Fprintf(w, `{"schemaVersion":1,"version":"2.6.12","tag":"v2.6.12","platforms":{"k":{"file":"Nomi-2.6.12.AppImage","url":"%s/f","size":%d,"sha256":"%s"}}}`, srv.URL, len(payload), sha)
+		case "/f":
+			rng := r.Header.Get("Range")
+			if rng == "" {
+				w.Header().Set("Content-Length", strconv.Itoa(len(payload)))
+				w.WriteHeader(http.StatusOK)
+				_, _ = w.Write(payload[:4096])
+				return
+			}
+			if failAfterFirst.Load() {
+				w.WriteHeader(http.StatusServiceUnavailable)
+				return
+			}
+			s := strings.TrimSuffix(strings.TrimPrefix(rng, "bytes="), "-")
+			start, _ := strconv.ParseInt(s, 10, 64)
+			w.Header().Set("Content-Range", fmt.Sprintf("bytes %d-%d/%d", start, len(payload)-1, len(payload)))
+			w.Header().Set("Content-Length", strconv.Itoa(len(payload)-int(start)))
+			w.WriteHeader(http.StatusPartialContent)
+			_, _ = w.Write(payload[start:])
+		}
+	}))
+	defer srv.Close()
+
+	dir := t.TempDir()
+	g := &GitHubUpdater{
+		URL:               srv.URL + "/latest-go.json",
+		Version:           func() string { return "2.6.11" },
+		CacheDir:          dir,
+		PlatformKey:       func() string { return "k" },
+		RetryBaseDelay:    time.Millisecond,
+		MaxStalledRetries: 1,
+	}
+	if _, err := g.CheckForUpdates(); err != nil {
+		t.Fatal(err)
+	}
+	if err := g.DownloadUpdate(); err == nil {
+		t.Fatal("expected failure while server returns 503")
+	}
+	dst := filepath.Join(dir, "Nomi-2.6.12.AppImage")
+	st, err := os.Stat(dst + ".part")
+	if err != nil || st.Size() != 4096 {
+		t.Fatalf(".part must be preserved at 4096 bytes after failure, stat=%v err=%v", st, err)
+	}
+	if _, err := os.Stat(dst + partMetaSuffix); err != nil {
+		t.Fatalf(".part.json must be preserved after failure: %v", err)
+	}
+
+	failAfterFirst.Store(false)
+	if err := g.DownloadUpdate(); err != nil {
+		t.Fatalf("second DownloadUpdate should resume and succeed: %v", err)
+	}
+	if b, err := os.ReadFile(dst); err != nil || !bytes.Equal(b, payload) {
+		t.Fatalf("resumed file mismatch: err=%v len=%d", err, len(b))
 	}
 }

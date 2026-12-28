@@ -32,6 +32,8 @@ import (
 	"sync"
 	"syscall"
 	"time"
+
+	gnet "github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/gateway/net"
 )
 
 const wsGUID = "258EAFA5-E914-47DA-95CA-C5AB0DC85B11"
@@ -150,7 +152,24 @@ func DialNodeWs(ctx context.Context, rawURL string, headers WsHeader, maxPayload
 	if port == "" {
 		port = defPort
 	}
-	c, err := wsDialContext(ctx, "tcp", net.JoinHostPort(host, port))
+	var c net.Conn
+	portNum, _ := strconv.Atoi(port)
+	if portNum == 0 {
+		if secure {
+			portNum = 443
+		} else {
+			portNum = 80
+		}
+	}
+	proxyScheme := "http"
+	if secure {
+		proxyScheme = "https"
+	}
+	if pc, usedProxy, perr := gnet.DialThroughActiveProxy(ctx, &net.Dialer{}, proxyScheme, host, portNum); usedProxy {
+		c, err = pc, perr
+	} else {
+		c, err = wsDialContext(ctx, "tcp", net.JoinHostPort(host, port))
+	}
 	if err != nil {
 		if ctx.Err() != nil {
 			return nil, ctx.Err()

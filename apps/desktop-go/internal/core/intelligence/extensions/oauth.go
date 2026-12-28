@@ -22,6 +22,7 @@ import (
 
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/foundation/security"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/foundation/utils"
+	gnet "github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/gateway/net"
 )
 
 type OAuthFlowError struct{ Reason string }
@@ -85,12 +86,12 @@ func newOAuthSession(root, id, server, clientID string, box security.SecretBox, 
 	return s
 }
 
-// Keep ordinary MCP traffic on the same direct, uncompressed HTTP transport as the
-// native MCP client. OAuth only adds credentials; it must not opt into ambient proxies.
+// Keep ordinary MCP traffic on the same uncompressed HTTP/1.1 transport with
+// process/system proxy resolution as the native MCP client.
 func newOAuthMCPClient() *http.Client {
 	return &http.Client{
 		Transport: &http.Transport{
-			Proxy:              nil,
+			Proxy:              gnet.ProxyFromEnvOrFallback,
 			DisableCompression: true,
 			ForceAttemptHTTP2:  false,
 		},

@@ -64,8 +64,19 @@ func (a *bootstrapApp) initHandlers() {
 				a.sh.Show(shell.Chat)
 			}
 		},
-		// 与网关连上游同一套规则：拒绝本机 / 局域网，代理软件的 fake-ip（198.18/15）对域名放行
+		// 与网关连上游同一套规则：拒绝本机 / 局域网；代理生效时公网域名跳过本地 DNS 解析
 		AssertPublic: func(u string) error {
+			parsed, _, isLit, err := gwnet.ValidateUpstreamURL(u, gwnet.GuardOpts{})
+			if err != nil {
+				var blocked *gwnet.UpstreamBlockedError
+				if errors.As(err, &blocked) {
+					return &providerlink.Error{Code: "private_host"}
+				}
+				return &providerlink.Error{Code: "network"}
+			}
+			if !isLit && gwnet.HasActiveProxyForURL(parsed) {
+				return nil
+			}
 			if _, _, err := gwnet.ResolveUpstreamAddresses(context.Background(), u, gwnet.GuardOpts{}); err != nil {
 				var blocked *gwnet.UpstreamBlockedError
 				if errors.As(err, &blocked) {

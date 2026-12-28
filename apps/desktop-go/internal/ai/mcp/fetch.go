@@ -84,7 +84,7 @@ type fetchResponse struct {
 var errRedirect = errors.New("unexpected redirect")
 
 var httpClient = &http.Client{
-	Transport:     &http.Transport{Proxy: nil, DisableCompression: true, ForceAttemptHTTP2: false},
+	Transport:     &http.Transport{Proxy: gnet.ProxyFromEnvOrFallback, DisableCompression: true, ForceAttemptHTTP2: false},
 	CheckRedirect: func(*http.Request, []*http.Request) error { return errRedirect }, // redirect: 'error'
 }
 

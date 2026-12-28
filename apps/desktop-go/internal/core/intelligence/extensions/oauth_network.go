@@ -8,6 +8,7 @@ import (
 	"net"
 	"net/http"
 	"net/url"
+	"strconv"
 	"strings"
 	"time"
 
@@ -43,6 +44,19 @@ func oauthRequest(ctx context.Context, server, raw, method, body, contentType st
 		if e != nil {
 			return nil, e
 		}
+		if !local && !gnet.IsPrivateHost(host) {
+			portNum, _ := strconv.Atoi(port)
+			if portNum == 0 {
+				if u.Scheme == "https" {
+					portNum = 443
+				} else {
+					portNum = 80
+				}
+			}
+			if conn, usedProxy, perr := gnet.DialThroughActiveProxy(ctx, &net.Dialer{Timeout: 15 * time.Second}, u.Scheme, host, portNum); usedProxy {
+				return conn, perr
+			}
+		}
 		ips, e := net.DefaultResolver.LookupIPAddr(ctx, host)
 		if e != nil {
 			return nil, e
@@ -51,7 +65,7 @@ func oauthRequest(ctx context.Context, server, raw, method, body, contentType st
 			return nil, errors.New("OAuth DNS lookup failed")
 		}
 		for _, ip := range ips {
-			if !local && gnet.IsPrivateHost(ip.IP.String()) {
+			if !local && gnet.IsPrivateHost(ip.IP.String()) && !gnet.IsFakeIp(ip.IP.String()) {
 				return nil, errors.New("OAuth private address blocked")
 			}
 		}

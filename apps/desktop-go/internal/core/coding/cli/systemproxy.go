@@ -281,3 +281,173 @@ func ParseDarwinScutilProxyWithPAC(out string, fetchPAC func(string) string) map
 	}
 	return res
 }
+
+func trimGSettingsValue(raw string) string {
+	s := strings.TrimSpace(raw)
+	if len(s) >= 2 && ((s[0] == '\'' && s[len(s)-1] == '\'') || (s[0] == '"' && s[len(s)-1] == '"')) {
+		return s[1 : len(s)-1]
+	}
+	return s
+}
+
+func parseGSettingsIgnoreHosts(raw string) string {
+	s := strings.TrimSpace(raw)
+	if s == "" || s == "@as []" {
+		return ""
+	}
+	s = strings.TrimPrefix(s, "[")
+	s = strings.TrimSuffix(s, "]")
+	var out []string
+	for _, part := range strings.Split(s, ",") {
+		entry := formatProxyOverrideEntry(trimGSettingsValue(part))
+		if entry != "" {
+			out = append(out, entry)
+		}
+	}
+	return strings.Join(out, ",")
+}
+
+func formatHostPortProxyURL(host, port, scheme string) string {
+	h := trimGSettingsValue(host)
+	p := trimGSettingsValue(port)
+	if h == "" || p == "" || p == "0" {
+		return ""
+	}
+	if strings.Contains(h, "://") {
+		return h
+	}
+	return scheme + "://" + net.JoinHostPort(h, p)
+}
+
+// ParseGSettingsProxy parses GNOME gsettings org.gnome.system.proxy values into proxy env vars.
+func ParseGSettingsProxy(mode, httpHost, httpPort, httpsHost, httpsPort, socksHost, socksPort, ignoreHosts, autoConfigURL string, fetchPAC func(string) string) map[string]string {
+	m := strings.ToLower(trimGSettingsValue(mode))
+	res := map[string]string{}
+	switch m {
+	case "manual":
+		if u := formatHostPortProxyURL(httpHost, httpPort, "http"); u != "" {
+			res["http_proxy"] = u
+			res["HTTP_PROXY"] = u
+		}
+		if u := formatHostPortProxyURL(httpsHost, httpsPort, "http"); u != "" {
+			res["https_proxy"] = u
+			res["HTTPS_PROXY"] = u
+		}
+		if len(res) == 0 {
+			if u := formatHostPortProxyURL(socksHost, socksPort, "socks5"); u != "" {
+				res["all_proxy"] = u
+				res["ALL_PROXY"] = u
+			}
+		}
+	case "auto":
+		pacURL := trimGSettingsValue(autoConfigURL)
+		if pacURL != "" && fetchPAC != nil {
+			if pac := ParsePACProxy(fetchPAC(pacURL)); len(pac) > 0 {
+				res = pac
+			}
+		}
+	default:
+		return nil
+	}
+	if len(res) == 0 {
+		return nil
+	}
+	mirrorAllProxyToHTTP(res)
+	if joined := parseGSettingsIgnoreHosts(ignoreHosts); joined != "" {
+		res["no_proxy"] = joined
+		res["NO_PROXY"] = joined
+	}
+	return res
+}
+
+func normalizeKDEProxyValue(raw, defaultScheme string) string {
+	s := strings.TrimSpace(raw)
+	if s == "" {
+		return ""
+	}
+	// KDE kioslaverc writes endpoints as "http://127.0.0.1 7890" (space between host and port).
+	if fields := strings.Fields(s); len(fields) == 2 {
+		base, port := fields[0], fields[1]
+		scheme := defaultScheme
+		host := base
+		if sch, rest, ok := strings.Cut(base, "://"); ok {
+			scheme = strings.ToLower(sch)
+			host = rest
+		}
+		host = strings.TrimSuffix(strings.TrimPrefix(host, "["), "]")
+		if host != "" && port != "" && port != "0" {
+			if scheme == "socks" {
+				scheme = "socks5"
+			}
+			return scheme + "://" + net.JoinHostPort(host, port)
+		}
+	}
+	return normalizeProxyURL(s, defaultScheme)
+}
+
+// ParseKDEKioslavercProxy parses KDE kioslaverc [Proxy Settings] into proxy env vars.
+func ParseKDEKioslavercProxy(content string, fetchPAC func(string) string) map[string]string {
+	inSection := false
+	kv := map[string]string{}
+	for _, rawLine := range strings.Split(strings.ReplaceAll(content, "\r\n", "\n"), "\n") {
+		line := strings.TrimSpace(rawLine)
+		if line == "" || strings.HasPrefix(line, "#") || strings.HasPrefix(line, ";") {
+			continue
+		}
+		if strings.HasPrefix(line, "[") && strings.HasSuffix(line, "]") {
+			inSection = strings.EqualFold(strings.TrimSpace(line[1:len(line)-1]), "Proxy Settings")
+			continue
+		}
+		if !inSection {
+			continue
+		}
+		if k, v, ok := strings.Cut(line, "="); ok {
+			kv[strings.TrimSpace(k)] = strings.TrimSpace(v)
+		}
+	}
+
+	res := map[string]string{}
+	switch kv["ProxyType"] {
+	case "1":
+		if u := normalizeKDEProxyValue(kv["httpProxy"], "http"); u != "" {
+			res["http_proxy"] = u
+			res["HTTP_PROXY"] = u
+		}
+		if u := normalizeKDEProxyValue(kv["httpsProxy"], "http"); u != "" {
+			res["https_proxy"] = u
+			res["HTTPS_PROXY"] = u
+		}
+		if len(res) == 0 {
+			if u := normalizeKDEProxyValue(kv["socksProxy"], "socks5"); u != "" {
+				res["all_proxy"] = u
+				res["ALL_PROXY"] = u
+			}
+		}
+	case "2":
+		if pacURL := kv["Proxy Config Script"]; pacURL != "" && fetchPAC != nil {
+			if pac := ParsePACProxy(fetchPAC(pacURL)); len(pac) > 0 {
+				res = pac
+			}
+		}
+	default:
+		return nil
+	}
+	if len(res) == 0 {
+		return nil
+	}
+	mirrorAllProxyToHTTP(res)
+	if rawNo := kv["NoProxyFor"]; rawNo != "" {
+		var parts []string
+		for _, p := range strings.FieldsFunc(rawNo, func(r rune) bool { return r == ',' || r == ';' }) {
+			if entry := formatProxyOverrideEntry(p); entry != "" {
+				parts = append(parts, entry)
+			}
+		}
+		if len(parts) > 0 {
+			joined := strings.Join(parts, ",")
+			res["no_proxy"] = joined
+			res["NO_PROXY"] = joined
+		}
+	}
+	return res
+}

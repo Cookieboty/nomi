@@ -3,10 +3,16 @@ package extagents
 import (
 	"context"
 	"errors"
+	"io"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"strings"
+	"sync/atomic"
 	"testing"
+	"time"
+
+	gatewaynet "github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/gateway/net"
 )
 
 func TestDriverCRUDLoopbackGuardAndEnvScrub(t *testing.T) {
@@ -157,5 +163,75 @@ func TestDriverCRUDLoopbackGuardAndEnvScrub(t *testing.T) {
 	reloaded := New(dir, nil)
 	if _, ok := reloaded.Get("local-allowed"); !ok {
 		t.Fatal("expected persisted local-allowed driver after reload")
+	}
+}
+
+func TestNewGuardedHTTPClientUsesProxyWithoutLocalDNS(t *testing.T) {
+	for _, k := range []string{"http_proxy", "https_proxy", "all_proxy", "HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY", "no_proxy", "NO_PROXY"} {
+		v, ok := os.LookupEnv(k)
+		_ = os.Unsetenv(k)
+		k, v, ok := k, v, ok
+		t.Cleanup(func() {
+			if ok {
+				_ = os.Setenv(k, v)
+			} else {
+				_ = os.Unsetenv(k)
+			}
+		})
+	}
+	var connectHost atomic.Value
+	proxySrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodConnect {
+			http.Error(w, "expected CONNECT", http.StatusBadRequest)
+			return
+		}
+		connectHost.Store(r.Host)
+		hj, ok := w.(http.Hijacker)
+		if !ok {
+			http.Error(w, "no hijack", http.StatusInternalServerError)
+			return
+		}
+		conn, buf, err := hj.Hijack()
+		if err != nil {
+			return
+		}
+		defer conn.Close()
+		_, _ = buf.WriteString("HTTP/1.1 200 Connection Established\r\n\r\n")
+		_ = buf.Flush()
+		tmp := make([]byte, 512)
+		_, _ = buf.Read(tmp)
+		_, _ = buf.WriteString("HTTP/1.1 200 OK\r\nContent-Length: 2\r\nConnection: close\r\n\r\nok")
+		_ = buf.Flush()
+	}))
+	defer proxySrv.Close()
+
+	origFallback := gatewaynet.FallbackProxyEnv
+	t.Cleanup(func() { gatewaynet.FallbackProxyEnv = origFallback })
+	gatewaynet.FallbackProxyEnv = func() map[string]string {
+		return map[string]string{
+			"http_proxy":  proxySrv.URL,
+			"https_proxy": proxySrv.URL,
+			"no_proxy":    "localhost,127.0.0.1,::1",
+		}
+	}
+
+	cli, target, err := NewGuardedHTTPClient(context.Background(), "http://unresolvable.invalid/hook", "user", false, 5*time.Second)
+	if err != nil {
+		t.Fatalf("NewGuardedHTTPClient proxied failed: %v", err)
+	}
+	resp, err := cli.Get(target)
+	if err != nil {
+		t.Fatalf("GET via proxy failed: %v", err)
+	}
+	body, _ := io.ReadAll(resp.Body)
+	resp.Body.Close()
+	if string(body) != "ok" {
+		t.Fatalf("unexpected body %q", string(body))
+	}
+	if got, _ := connectHost.Load().(string); got != "unresolvable.invalid:80" {
+		t.Fatalf("CONNECT target = %q, want unresolvable.invalid:80", got)
+	}
+	if _, _, err := NewGuardedHTTPClient(context.Background(), "http://10.0.0.1/", "user", false, 5*time.Second); err == nil {
+		t.Fatal("expected literal private IP 10.0.0.1 to stay blocked even with active proxy")
 	}
 }

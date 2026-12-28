@@ -1,6 +1,7 @@
 package updates
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -115,9 +116,9 @@ func (n *Notes) fetch(version string) (*notesEntry, error) {
 	}
 	client := n.Client
 	if client == nil {
-		client = &http.Client{Timeout: 15 * time.Second}
+		client = newUpdateHTTPClient(defaultNotesTimeout)
 	}
-	res, err := client.Get(url)
+	res, err := getWithRetry(context.Background(), client, url, defaultNotesAttempts, defaultRetryBaseDelay)
 	if err != nil {
 		return nil, err
 	}

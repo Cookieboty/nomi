@@ -66,6 +66,7 @@ func (a *bootstrapApp) initFoundation() {
 	cli.ConfigureShellProxy(a.userData, nil)
 	cli.EnableSystemProxyFallback()
 	gwnet.FallbackProxyEnv = cli.EffectiveCliProxyEnv
+	gwnet.InstallDefaultHTTPProxy()
 	cli.ConfigureLaunchers(a.userData)
 	desktop.SandboxSupportedHook = sandbox.Supported
 	go a.mergeLoginShellPath()

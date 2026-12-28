@@ -92,6 +92,11 @@ func dialGuardedEmailTCP(
 	if allowLoopbackEmailForTest {
 		return dialer.DialContext(ctx, "tcp", net.JoinHostPort(trimmed, strconv.Itoa(port)))
 	}
+	if lookup == nil && !gatewaynet.IsPrivateHost(trimmed) {
+		if conn, usedProxy, perr := gatewaynet.DialThroughActiveProxy(ctx, dialer, "https", trimmed, port); usedProxy {
+			return conn, perr
+		}
+	}
 	target := "https://" + net.JoinHostPort(trimmed, strconv.Itoa(port))
 	_, addrs, err := gatewaynet.ResolveUpstreamAddresses(ctx, target, gatewaynet.GuardOpts{
 		LookupAll: lookup,

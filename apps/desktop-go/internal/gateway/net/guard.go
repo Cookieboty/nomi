@@ -77,17 +77,19 @@ func isLoopbackName(host string) bool {
 
 func blocked(msg string) error { return &UpstreamBlockedError{Msg: msg} }
 
-// ResolveUpstreamAddresses is resolveUpstreamAddresses.
-func ResolveUpstreamAddresses(ctx context.Context, raw string, o GuardOpts) (*url.URL, []LookupAddress, error) {
+// ValidateUpstreamURL validates raw URL syntax, scheme, userinfo, SelfPort,
+// and literal private-host rules without performing DNS resolution.
+// When host is a literal IPv4/IPv6 address, literalAddrs and isLiteralIP=true are returned.
+func ValidateUpstreamURL(raw string, o GuardOpts) (*url.URL, []LookupAddress, bool, error) {
 	u, err := ParseURL(raw)
 	if err != nil || u.Host == "" {
-		return nil, nil, blocked("上游地址无效：" + raw)
+		return nil, nil, false, blocked("上游地址无效：" + raw)
 	}
 	if u.Scheme != "https" && u.Scheme != "http" {
-		return nil, nil, blocked("上游地址只允许 http / https")
+		return nil, nil, false, blocked("上游地址只允许 http / https")
 	}
 	if u.User != nil {
-		return nil, nil, blocked("上游地址不能包含账号密码")
+		return nil, nil, false, blocked("上游地址不能包含账号密码")
 	}
 	hp := hostPort(u)
 	allowed := map[string]bool{}
@@ -96,17 +98,17 @@ func ResolveUpstreamAddresses(ctx context.Context, raw string, o GuardOpts) (*ur
 	}
 	host := stripBrackets(u.Hostname())
 	if o.SelfPort != 0 && isLoopbackName(host) && strings.HasSuffix(hp, ":"+strconv.Itoa(o.SelfPort)) {
-		return nil, nil, blocked("上游地址不能指向 Nomi 网关自己")
+		return nil, nil, false, blocked("上游地址不能指向 Nomi 网关自己")
 	}
 	if IsPrivateHost(host) {
 		if !allowed[hp] {
-			return nil, nil, blocked("上游地址 " + hp + " 是本机或局域网地址，需要先在供应商设置里确认")
+			return nil, nil, false, blocked("上游地址 " + hp + " 是本机或局域网地址，需要先在供应商设置里确认")
 		}
 		if ParseIPv4(host) != nil {
-			return u, []LookupAddress{{host, 4}}, nil
+			return u, []LookupAddress{{host, 4}}, true, nil
 		}
 		if ParseIPv6(host) != nil {
-			return u, []LookupAddress{{host, 6}}, nil
+			return u, []LookupAddress{{host, 6}}, true, nil
 		}
 	}
 	if (ParseIPv4(host) != nil || ParseIPv6(host) != nil) && !IsPrivateHost(host) {
@@ -114,8 +116,26 @@ func ResolveUpstreamAddresses(ctx context.Context, raw string, o GuardOpts) (*ur
 		if ParseIPv4(host) != nil {
 			fam = 4
 		}
-		return u, []LookupAddress{{host, fam}}, nil
+		return u, []LookupAddress{{host, fam}}, true, nil
 	}
+	return u, nil, false, nil
+}
+
+// ResolveUpstreamAddresses is resolveUpstreamAddresses.
+func ResolveUpstreamAddresses(ctx context.Context, raw string, o GuardOpts) (*url.URL, []LookupAddress, error) {
+	u, literalAddrs, isLiteralIP, err := ValidateUpstreamURL(raw, o)
+	if err != nil {
+		return nil, nil, err
+	}
+	if isLiteralIP {
+		return u, literalAddrs, nil
+	}
+	hp := hostPort(u)
+	allowed := map[string]bool{}
+	for _, x := range o.AllowedPrivateHosts {
+		allowed[strings.ToLower(x)] = true
+	}
+	host := stripBrackets(u.Hostname())
 	look := o.LookupAll
 	if look == nil {
 		look = defaultLookupAll

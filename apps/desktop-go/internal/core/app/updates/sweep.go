@@ -11,10 +11,14 @@ import (
 var semverish = regexp.MustCompile(`^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$`)
 
 // installerVersion 认出更新缓存里的安装包，并取出版本。
-// .part 是没下完的半截文件。不是这些安装包的文件返回 ok=false，调用方必须留着。
+// .part / .part.json 是没下完的断点续传文件。不是这些安装包的文件返回 ok=false，调用方必须留着。
 func installerVersion(name string) (ver string, part bool, ok bool) {
-	part = strings.HasSuffix(name, ".part")
-	if part {
+	switch {
+	case strings.HasSuffix(name, ".part.json"):
+		part = true
+		name = strings.TrimSuffix(name, ".part.json")
+	case strings.HasSuffix(name, ".part"):
+		part = true
 		name = strings.TrimSuffix(name, ".part")
 	}
 	ext := strings.ToLower(filepath.Ext(name))
@@ -64,8 +68,9 @@ func trimInstallerSuffix(s string) string {
 }
 
 // SweepObsoleteInstallers 删掉 dir 里已经不需要的更新安装包。
-// 版本不比 current 新的（含刚装好的这一版）删掉；还没装的更新版本留着，下次不用重下。
-// 没下完的 .part 一律删掉：下次下载会重新建文件。其它文件、子目录、符号链接不动。
+// 版本不比 current 新的（含刚装好的这一版）连同 .part / .part.json 一并删掉；
+// 还没装的更新版本（含未完成的 .part / .part.json）留着，支持跨重启断点续传。
+// 其它文件、子目录、符号链接不动。
 // keep 里的文件（正在运行的程序，如直接从缓存目录打开的 AppImage）不删。
 // dir 不存在时什么都不做。
 func SweepObsoleteInstallers(dir, current string, keep ...string) []string {
@@ -88,11 +93,11 @@ func SweepObsoleteInstallers(dir, current string, keep ...string) []string {
 	var removed []string
 	for _, e := range entries {
 		name := e.Name()
-		ver, part, ok := installerVersion(name)
+		ver, _, ok := installerVersion(name)
 		if !ok {
 			continue
 		}
-		if !part && CompareVersions(ver, current) > 0 {
+		if CompareVersions(ver, current) > 0 {
 			continue
 		}
 		p := filepath.Join(dir, name)

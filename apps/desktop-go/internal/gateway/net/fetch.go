@@ -39,8 +39,7 @@ var timeZero time.Time
 // or login shell) when FetchOptions.Env is nil and process env has no proxy configured.
 var FallbackProxyEnv func() map[string]string
 
-// ProxyEnvActive is proxyEnvActive (ALL_PROXY only switches to the env proxy
-// agent, which itself never reads it).
+// ProxyEnvActive reports whether any HTTP/HTTPS/ALL proxy variable is set.
 func ProxyEnvActive(env func(string) (string, bool)) bool {
 	if env == nil {
 		env = os.LookupEnv
@@ -85,22 +84,27 @@ func NewTransport(o FetchOptions) *http.Transport {
 	if o.Env != nil && ProxyEnvActive(o.Env) {
 		staticEP = newEnvProxy(o.Env)
 	}
+	var tr *http.Transport
+	var proxySigMu sync.Mutex
+	var hasLastProxySig bool
+	var lastProxySig string
 	resolveProxy := func() *envProxy {
+		var ep *envProxy
 		if o.Env != nil {
-			return staticEP
+			ep = staticEP
+		} else {
+			ep = activeEnvProxy()
 		}
-		if ProxyEnvActive(os.LookupEnv) {
-			return newEnvProxy(os.LookupEnv)
+		sig := ep.signature()
+		proxySigMu.Lock()
+		changed := hasLastProxySig && sig != lastProxySig
+		hasLastProxySig = true
+		lastProxySig = sig
+		proxySigMu.Unlock()
+		if changed && tr != nil {
+			tr.CloseIdleConnections()
 		}
-		if FallbackProxyEnv != nil {
-			if m := FallbackProxyEnv(); len(m) > 0 {
-				return newEnvProxy(func(k string) (string, bool) {
-					v, ok := m[k]
-					return v, ok
-				})
-			}
-		}
-		return nil
+		return ep
 	}
 	direct := func(ctx context.Context, network, addr string) (gonet.Conn, error) {
 		host, port, err := gonet.SplitHostPort(addr)
@@ -108,7 +112,7 @@ func NewTransport(o FetchOptions) *http.Transport {
 			return nil, err
 		}
 		var addrs []LookupAddress
-		if p, ok := ctx.Value(pinKey{}).(*pin); ok && p.host == host {
+		if p, ok := ctx.Value(pinKey{}).(*pin); ok && p.host == host && len(p.addrs) > 0 {
 			addrs = p.addrs
 		} else {
 			raw := "http://" + URLHost(host) + "/"
@@ -145,7 +149,7 @@ func NewTransport(o FetchOptions) *http.Transport {
 		}
 		return direct(ctx, network, addr)
 	}
-	return &http.Transport{
+	tr = &http.Transport{
 		Proxy:                 nil,
 		DialContext:           dial,
 		MaxConnsPerHost:       MaxConnsPerHost,
@@ -159,6 +163,7 @@ func NewTransport(o FetchOptions) *http.Transport {
 		DisableCompression: true,
 		TLSNextProto:       map[string]func(string, *tls.Conn) http.RoundTripper{},
 	}
+	return tr
 }
 
 // CreateUpstreamFetch is createUpstreamFetch.
@@ -172,22 +177,28 @@ func CreateUpstreamFetch(o FetchOptions) UpstreamFetch {
 func CreateUpstreamFetchWithClose(o FetchOptions) (UpstreamFetch, func()) {
 	var once sync.Once
 	var client *http.Client
+	var proxySigMu sync.Mutex
+	var hasLastSig bool
+	var lastSig string
+	resolveActiveEP := func() *envProxy {
+		if o.Env != nil {
+			if ProxyEnvActive(o.Env) {
+				return newEnvProxy(o.Env)
+			}
+			return nil
+		}
+		return activeEnvProxy()
+	}
 	getGuard := o.GetGuard
 	if getGuard == nil {
 		getGuard = func() GuardOpts { return GuardOpts{} }
 	}
 	fetch := func(req *http.Request) (*http.Response, error) {
-		u, addrs, err := ResolveUpstreamAddresses(req.Context(), req.URL.String(), getGuard())
+		guard := getGuard()
+		u, addrs, isLiteralIP, err := ValidateUpstreamURL(req.URL.String(), guard)
 		if err != nil {
 			return nil, err
 		}
-		once.Do(func() {
-			client = &http.Client{
-				Transport:     NewTransport(o),
-				CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
-			}
-		})
-		ctx := context.WithValue(req.Context(), pinKey{}, &pin{host: stripBrackets(u.Hostname()), addrs: addrs})
 		h := u.Host
 		if p := u.Port(); p != "" {
 			h = h[:len(h)-len(p)-1]
@@ -195,6 +206,36 @@ func CreateUpstreamFetchWithClose(o FetchOptions) (UpstreamFetch, func()) {
 		port, _ := strconv.Atoi(u.Port())
 		if port == 0 {
 			port, _ = strconv.Atoi(defaultPort(u.Scheme))
+		}
+		ep := resolveActiveEP()
+		sig := ep.signature()
+		proxied := false
+		if !isLiteralIP && guard.LookupAll == nil && ep != nil && ep.err == nil && ep.pick(u.Scheme, h, port) != nil {
+			proxied = true
+		}
+		if !isLiteralIP && !proxied {
+			u, addrs, err = ResolveUpstreamAddresses(req.Context(), req.URL.String(), guard)
+			if err != nil {
+				return nil, err
+			}
+		}
+		once.Do(func() {
+			client = &http.Client{
+				Transport:     NewTransport(o),
+				CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
+			}
+		})
+		proxySigMu.Lock()
+		sigChanged := hasLastSig && sig != lastSig
+		hasLastSig = true
+		lastSig = sig
+		proxySigMu.Unlock()
+		if sigChanged {
+			client.CloseIdleConnections()
+		}
+		ctx := req.Context()
+		if len(addrs) > 0 {
+			ctx = context.WithValue(ctx, pinKey{}, &pin{host: stripBrackets(u.Hostname()), addrs: addrs})
 		}
 		ctx = context.WithValue(ctx, targetKey{}, &target{scheme: u.Scheme, host: h, port: port})
 		req.URL.Host = u.Host

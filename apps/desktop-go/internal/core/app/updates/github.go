@@ -10,7 +10,6 @@ import (
 	"net/http"
 	"os"
 	"os/exec"
-	"path/filepath"
 	"runtime"
 	"strconv"
 	"strings"
@@ -51,6 +50,11 @@ type GitHubUpdater struct {
 	Version  func() string
 	CacheDir string
 	Client   *http.Client
+	// ReadIdleTimeout / RetryBaseDelay / MaxStalledRetries / MaxTotalRetries：零值走默认值
+	ReadIdleTimeout   time.Duration
+	RetryBaseDelay    time.Duration
+	MaxStalledRetries int
+	MaxTotalRetries   int
 	// Quit：退出应用（安装器接手）
 	Quit func()
 	// PlatformKey：nil = runtime.GOOS-GOARCH（Linux 非 AppImage 用 -deb）
@@ -88,7 +92,7 @@ func (g *GitHubUpdater) client() *http.Client {
 	if g.Client != nil {
 		return g.Client
 	}
-	return &http.Client{Timeout: 60 * time.Second}
+	return newUpdateHTTPClient(defaultManifestTimeout)
 }
 
 func (g *GitHubUpdater) key() string {
@@ -114,7 +118,7 @@ func (g *GitHubUpdater) CheckForUpdates() (*CheckResult, error) {
 	if url == "" {
 		url = ManifestURL
 	}
-	res, err := g.client().Get(url)
+	res, err := getWithRetry(context.Background(), g.client(), url, defaultManifestAttempts, g.retryBaseDelay())
 	if err != nil {
 		return nil, err
 	}
@@ -189,90 +193,7 @@ func (g *GitHubUpdater) download(ctx context.Context) error {
 	if e == nil {
 		return fmt.Errorf("Please check update first")
 	}
-	dir := g.CacheDir
-	if dir == "" {
-		dir = filepath.Join(os.TempDir(), "nomi-updater")
-	}
-	if err := os.MkdirAll(dir, 0o755); err != nil {
-		return err
-	}
-	dst := filepath.Join(dir, filepath.Base(e.File))
-	if fileSHA(dst) == strings.ToLower(e.Sha256) {
-		return g.done(dst, info)
-	}
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, e.URL, nil)
-	if err != nil {
-		return err
-	}
-	res, err := (&http.Client{}).Do(req)
-	if err != nil {
-		return err
-	}
-	defer res.Body.Close()
-	if res.StatusCode != http.StatusOK {
-		return fmt.Errorf("HttpError: %d %s", res.StatusCode, http.StatusText(res.StatusCode))
-	}
-	total := e.Size
-	if total <= 0 {
-		total = res.ContentLength
-	}
-	tmp := dst + ".part"
-	f, err := os.Create(tmp)
-	if err != nil {
-		return err
-	}
-	h := sha256.New()
-	var n, sent int64 = 0, -1
-	start, last := time.Now(), time.Time{}
-	buf := make([]byte, 256<<10)
-	for {
-		k, rerr := res.Body.Read(buf)
-		if k > 0 {
-			if _, err := f.Write(buf[:k]); err != nil {
-				f.Close()
-				return err
-			}
-			h.Write(buf[:k])
-			n += int64(k)
-			if time.Since(last) > 500*time.Millisecond {
-				last, sent = time.Now(), n
-				g.progress(n, total, start)
-			}
-		}
-		if rerr == io.EOF {
-			break
-		}
-		if rerr != nil {
-			f.Close()
-			os.Remove(tmp)
-			return rerr
-		}
-	}
-	f.Close()
-	if sent != n {
-		g.progress(n, total, start)
-	}
-	if got := hex.EncodeToString(h.Sum(nil)); got != strings.ToLower(e.Sha256) {
-		os.Remove(tmp)
-		return fmt.Errorf("sha256 checksum mismatch, expected %s, got %s", e.Sha256, got)
-	}
-	if err := os.Rename(tmp, dst); err != nil {
-		return err
-	}
-	return g.done(dst, info)
-}
-
-func (g *GitHubUpdater) progress(n, total int64, start time.Time) {
-	ev := g.events()
-	if ev.DownloadProgress == nil {
-		return
-	}
-	pct := 0.0
-	if total > 0 {
-		pct = float64(n) / float64(total) * 100
-	}
-	bps := float64(n) / max(time.Since(start).Seconds(), 0.001)
-	ev.DownloadProgress(ProgressInfo{Percent: pct, BytesPerSecond: float64(int64(bps)), Transferred: float64(n), Total: float64(total)})
+	return g.downloadWithResume(ctx, e, info)
 }
 
 func (g *GitHubUpdater) done(dst string, info UpdateInfo) error {
