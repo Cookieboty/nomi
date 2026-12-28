@@ -205,11 +205,10 @@ Nomi 采用零内置角色轻量内核。桌面角色、扩展主题与动态视
 <table>
   <tr>
     <td align="center"><img src="docs/contact/qr-author-yxf.png" alt="作者微信 · 言萧凡" width="200"><br><sub>言萧凡</sub></td>
-    <td align="center"><img src="docs/contact/qr-author.png" alt="作者微信 · Tomo" width="200"><br><sub>Tomo</sub></td>
     <td align="center"><img src="docs/contact/qr-group.png" alt="微信群 · Nomi·诺米用户体验群" width="200"><br><sub>用户体验群</sub></td>
   </tr></table>
 
-请在 2026 年 12 月 27 日前扫码入群。过期后可[查看官网最新群码](https://withnomi.app/zh/#contact)或添加作者。
+请在 2027 年 1 月 4 日前扫码入群。过期后可[查看官网最新群码](https://withnomi.app/zh/#contact)或添加作者。
 
 ## 致谢
 

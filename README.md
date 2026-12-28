@@ -200,16 +200,15 @@ Relays and model platforms can also put an "Add to Nomi" button on their own sit
 
 ## Contact
 
-Questions and ideas go to [GitHub Issues](https://github.com/nomi-agents/nomi/issues). Scan a code in WeChat to reach the authors or join the user group.
+Questions and ideas go to [GitHub Issues](https://github.com/nomi-agents/nomi/issues). Scan a code in WeChat to reach the author or join the user group.
 
 <table>
   <tr>
     <td align="center"><img src="docs/contact/qr-author-yxf.png" alt="Author WeChat · 言萧凡" width="200"><br><sub>言萧凡</sub></td>
-    <td align="center"><img src="docs/contact/qr-author.png" alt="Author WeChat · Tomo" width="200"><br><sub>Tomo</sub></td>
     <td align="center"><img src="docs/contact/qr-group.png" alt="WeChat group · Nomi·诺米 user experience group" width="200"><br><sub>用户体验群</sub></td>
   </tr></table>
 
-The group code expires before 27 Dec 2026. [Check the website for a fresh code](https://withnomi.app/#contact) or contact an author.
+The group code expires before 4 Jan 2027. [Check the website for a fresh code](https://withnomi.app/#contact) or contact the author.
 
 ## Acknowledgements
 
