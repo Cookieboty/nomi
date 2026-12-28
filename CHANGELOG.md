@@ -5,17 +5,23 @@ All notable changes to Nomi. Generated from [changesets](.changeset/) by
 
 ## Unreleased
 
+### Maintenance
+
+- **release:** empty changeset after archiving 2.6.11
+
+## 2.6.11 — 2026-12-28
+
 ### Features
 
+- **desktop-go:** 桌面端网关、自动更新与插件市场全链路走系统代理，自动更新支持下载断点续传。
 - **media:** 按模型能力路由万相、千问与 Gemini 新版生图协议，新增视频生成工具（Seedance / 万相文生与图生视频）、对话视频播放与 HTTP Range 拖动支持。 (`@nomi-ai/i18n` patch, `@nomi-ai/ui` patch)
+- **plugins,workbench:** 角色、主题、模型供应商与工作台扩展（空间画板、产物库）彻底解耦为独立官方插件市场，统一「设置 → 外观」与「设置 → 插件市场」，支持 URL/深度链接/本地导入并升级市场预览展示。
 
 ### Fixes
 
 - **desktop-go:** 火山方舟生图按模型能力决定是否发送 sequential_image_generation。支持该参数的 Seedream 4.0、4.5 和 5.0 lite 仍发送 disabled；Seedream 5.5、5.0 pro、5.0 flash 以及无法从模型名判断能力的请求不再携带该参数，避免返回 400（#576）。 (`@nomi-ai/desktop-go` patch)
-
-### Maintenance
-
-- **release:** empty changeset after archiving 2.6.10
+- **mainchat,codex:** 托管主对话各 CLI 底座（Claude / Codex / ACP / DSH / 外部 Agent）输出内联图片统一归一化落盘为 chat-asset，放宽 Claude 单行缓冲上限至 32 MiB，并修复 Codex MCP 工具调用重复产出图片。
+- **usage,ai-chat:** 修复 Antigravity 与 Grok 手动刷新订阅额度被 5 分钟缓存拦截的问题并对齐 agy 百分比取整；修复顶栏居中会话标题因残留负边距被无故省略。
 
 ## 2.6.10 — 2026-12-24
 
