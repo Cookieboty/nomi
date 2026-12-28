@@ -31,6 +31,7 @@ type worker struct {
 	driver               *drivers.AppServerDriver
 	sid, stderr, failure string
 	permissionMode       string
+	imageStore           *cli.MessageImageStore
 	closed               chan struct{}
 	closeOnce            sync.Once
 	active               *turn
@@ -166,6 +167,7 @@ func (r *Runtime) spawn() *worker {
 	env := officialEnv(cfg)
 	w := &worker{
 		permissionMode: effectivePermissionMode(cfg.PermissionMode),
+		imageStore:     cfg.ImageStore,
 		closed:         make(chan struct{}),
 		onTitle:        r.emitTitle,
 	}
@@ -230,7 +232,7 @@ func (r *Runtime) spawn() *worker {
 						if ev.Get("type") == "done" {
 							continue
 						}
-						out = append(out, ev)
+						out = append(out, w.imageStore.NormalizeEvent(ev, "codex"))
 					}
 					return out
 				},
@@ -457,6 +459,7 @@ func (w *worker) parsed(ev *util.Obj) {
 	if ev == nil {
 		return
 	}
+	ev = w.imageStore.NormalizeEvent(ev, "codex")
 	w.mu.Lock()
 	title, onTitle, failDetail := w.parsedLocked(ev)
 	w.mu.Unlock()

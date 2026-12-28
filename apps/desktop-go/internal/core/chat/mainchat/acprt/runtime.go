@@ -635,6 +635,11 @@ func (r *Runtime) Start(ctx context.Context, q cr.RuntimeRequest, accept func(cr
 				}
 			drained:
 				res, err := p.Wait()
+				var resText string
+				if res != nil {
+					resText, _ = res.Get("text").(string)
+					resText = w.imageStore.NormalizeText(resText, r.config.BackendID)
+				}
 				var text, modelName, respModel, effortName, failure, stderr, stopReason string
 				var good, acked, denied bool
 				var pendingApprovals int
@@ -648,8 +653,8 @@ func (r *Runtime) Start(ctx context.Context, q cr.RuntimeRequest, accept func(cr
 				pendingApprovals = len(t.approvals)
 				good = err == nil && w.failure == "" && ctx.Err() == nil && pendingApprovals == 0 && w.sid == q.NativeSessionID && !denied && stopReason != "cancelled" && stopReason != "error"
 				text = t.text
-				if text == "" && res != nil {
-					text, _ = res.Get("text").(string)
+				if text == "" && resText != "" {
+					text = resText
 					t.text = text
 				}
 				acked = t.acked

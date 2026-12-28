@@ -374,6 +374,7 @@ func (r *Runtime) Start(ctx context.Context, q cr.RuntimeRequest, accept func(cr
 			return
 		}
 		for _, ev := range parse(line) {
+			ev = r.config.ImageStore.NormalizeEvent(ev, r.config.BackendID)
 			typ := util.Str(ev.Get("type"))
 			switch typ {
 			case "text", "text-delta":

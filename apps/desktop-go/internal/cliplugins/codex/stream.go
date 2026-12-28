@@ -254,7 +254,7 @@ func ParseLine(line string) []Ev {
 			}
 			out = append(out, WithOpt(O("type", "tool", "name", "web_search", "status", st), "id", id, "input", input))
 		}
-		if done && itemType != "agent_message" && itemType != "image_generation_call" && itemType != "image" && itemType != "generated_image" {
+		if done && itemType != "agent_message" && itemType != "image_generation_call" && itemType != "image" && itemType != "generated_image" && itemType != "mcp_tool_call" {
 			out = append(out, sh.ImageEvent(Coalesce(item.Get("output"), item.Get("result"), item.Get("content")), false, false)...)
 		}
 	case typ == "turn.completed":

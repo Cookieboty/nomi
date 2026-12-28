@@ -2,13 +2,17 @@ package codexrt
 
 import (
 	"bufio"
+	"bytes"
 	"context"
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
+	"image"
+	"image/png"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"runtime"
 	"strings"
 	"sync"
@@ -16,6 +20,7 @@ import (
 	"time"
 
 	cr "github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/chat/conversationruntime"
+	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/coding/cli"
 )
 
 func TestMain(m *testing.M) {
@@ -84,6 +89,39 @@ func runFakeCodexImageServer() {
 				fmt.Println(`{"method":"item/agentMessage/delta","params":{"threadId":"th-img-1","turnId":"turn-1","itemId":"msg","delta":"partial"}}`)
 				fmt.Println(`{"method":"turn/completed","params":{"threadId":"th-img-1","turn":{"id":"turn-1","status":"failed","error":{"message":"503 gateway binding unavailable"}}}}`)
 				continue
+			}
+			if imgListPath := os.Getenv("FAKE_CODEX_MCP_IMAGES_FILE"); imgListPath != "" {
+				if raw, err := os.ReadFile(imgListPath); err == nil {
+					var imgs []string
+					if json.Unmarshal(raw, &imgs) == nil {
+						for i, b64 := range imgs {
+							send(map[string]any{
+								"jsonrpc": "2.0",
+								"method":  "item/completed",
+								"params": map[string]any{
+									"threadId": "th-img-1",
+									"turnId":   tid,
+									"item": map[string]any{
+										"type":   "mcpToolCall",
+										"id":     fmt.Sprintf("mcp-img-%d", i+1),
+										"server": "browser",
+										"tool":   "screenshot",
+										"status": "completed",
+										"result": map[string]any{
+											"content": []any{
+												map[string]any{
+													"type":     "image",
+													"mimeType": "image/png",
+													"data":     b64,
+												},
+											},
+										},
+									},
+								},
+							})
+						}
+					}
+				}
 			}
 			send(map[string]any{"jsonrpc": "2.0", "method": "turn/completed", "params": map[string]any{"threadId": "th-img-1", "turn": map[string]any{"id": tid, "status": "completed"}}})
 		default:
@@ -548,5 +586,137 @@ func TestCapabilitiesAndStartImages(t *testing.T) {
 	}
 	if _, err := os.Stat(stageDir); !os.IsNotExist(err) {
 		t.Fatalf("staged image dir %s was not cleaned up", stageDir)
+	}
+}
+
+func makeIncompressiblePNG(t *testing.T, width, height int, seed uint32) []byte {
+	t.Helper()
+	im := image.NewRGBA(image.Rect(0, 0, width, height))
+	s := seed
+	for i := 0; i < len(im.Pix); i += 4 {
+		s = s*1664525 + 1013904223
+		im.Pix[i] = byte(s >> 24)
+		s = s*1664525 + 1013904223
+		im.Pix[i+1] = byte(s >> 24)
+		s = s*1664525 + 1013904223
+		im.Pix[i+2] = byte(s >> 24)
+		im.Pix[i+3] = 255
+	}
+	var buf bytes.Buffer
+	if err := png.Encode(&buf, im); err != nil {
+		t.Fatal(err)
+	}
+	return buf.Bytes()
+}
+
+func TestCodexRuntimeNormalizesLargeMcpToolImages(t *testing.T) {
+	exe, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	dir := t.TempDir()
+	proj := filepath.Join(dir, "proj")
+	cfgDir := filepath.Join(dir, "cfg")
+	chatRoot := filepath.Join(dir, "chat")
+	for _, p := range []string{proj, cfgDir, chatRoot} {
+		if err := os.MkdirAll(p, 0o700); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	rawImages := make([][]byte, 3)
+	b64Images := make([]string, 3)
+	totalB64 := 0
+	for i := range rawImages {
+		rawImages[i] = makeIncompressiblePNG(t, 420, 420, uint32(i+1)*97)
+		b64Images[i] = base64.StdEncoding.EncodeToString(rawImages[i])
+		totalB64 += len(b64Images[i])
+	}
+	if totalB64 <= 2<<20 {
+		t.Fatalf("fixture base64 total %d must exceed 2 MiB limit", totalB64)
+	}
+	imgListPath := filepath.Join(dir, "mcp_images.json")
+	payload, err := json.Marshal(b64Images)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(imgListPath, payload, 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	t.Setenv("GO_WANT_FAKE_CODEX", "1")
+	t.Setenv("FAKE_CODEX_MCP_IMAGES_FILE", imgListPath)
+
+	store := &cli.MessageImageStore{ChatRoot: chatRoot}
+	f := New(func(string) (Config, error) {
+		return Config{Executable: exe, Cwd: proj, ConfigDir: cfgDir, ImageStore: store}, nil
+	})
+	defer f.Release("conv-mcp-img")
+
+	target, err := f.Target("conv-mcp-img")
+	if err != nil {
+		t.Fatal(err)
+	}
+	r := target.Runtime.(*Runtime)
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	defer cancel()
+	tok := cr.AttemptToken{ConversationID: "conv-mcp-img", AttemptID: "a1", Generation: 1}
+	rec := r.Recover(ctx, cr.RecoveryRequest{Token: tok})
+	if rec.Kind != cr.RecoveryNew {
+		t.Fatalf("recover = %+v", rec)
+	}
+
+	var streamText strings.Builder
+	var finalText string
+	done := make(chan cr.Event, 1)
+	sub := r.Start(ctx, cr.RuntimeRequest{
+		Token:           tok,
+		NativeSessionID: rec.NativeSessionID,
+		Plan:            cr.Plan{ID: "p-mcp-img", Payload: "take screenshots"},
+	}, func(e cr.Event) error {
+		switch e.Kind {
+		case cr.EventStream:
+			streamText.WriteString(e.Text)
+		case cr.EventText:
+			finalText = e.Text
+		case cr.EventCompleted, cr.EventFailed:
+			done <- e
+		}
+		return nil
+	})
+	if sub.Kind != cr.SubmitAccepted {
+		t.Fatalf("start = %+v", sub)
+	}
+	ev := <-done
+	if ev.Kind != cr.EventCompleted {
+		t.Fatalf("expected EventCompleted, got %+v", ev)
+	}
+	if strings.Contains(finalText, "data:image/") || strings.Contains(streamText.String(), "data:image/") {
+		t.Fatalf("raw data:image/ leaked into output (finalLen=%d streamLen=%d)", len(finalText), streamText.Len())
+	}
+
+	reAsset := regexp.MustCompile(`chat-asset://images/(codex-cli-[a-f0-9]+\.png)`)
+	matches := reAsset.FindAllStringSubmatch(finalText, -1)
+	if len(matches) != len(rawImages) {
+		t.Fatalf("expected %d image asset refs, got %d in %q", len(rawImages), len(matches), finalText)
+	}
+	streamMatches := reAsset.FindAllStringSubmatch(streamText.String(), -1)
+	if len(streamMatches) != len(rawImages) {
+		t.Fatalf("expected %d streamed image asset refs, got %d in %q", len(rawImages), len(streamMatches), streamText.String())
+	}
+	seen := map[string]bool{}
+	for i, m := range matches {
+		name := m[1]
+		if seen[name] {
+			t.Fatalf("duplicate image asset %s", name)
+		}
+		seen[name] = true
+		diskBytes, err := os.ReadFile(filepath.Join(chatRoot, "images", name))
+		if err != nil {
+			t.Fatalf("missing persisted image %s: %v", name, err)
+		}
+		if !bytes.Equal(diskBytes, rawImages[i]) {
+			t.Fatalf("persisted image %s bytes differ from original %d", name, i)
+		}
 	}
 }

@@ -12,6 +12,7 @@ import (
 
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/chat/mainchat"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/chat/mainchat/acprt"
+	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/coding/cli"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/coding/extagents"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/i18n"
 )
@@ -25,13 +26,24 @@ type registeredEntry struct {
 
 // Registrar keeps managed mainchat factories aligned with enabled external drivers.
 type Registrar struct {
-	mu       sync.Mutex
-	registry *mainchat.Registry
-	cwd      func(convID string) (string, error)
-	checkCwd CheckWorkspaceFn
-	launch   func(id, prompt, cwd string) (extagents.LaunchSpec, error)
-	userData string
-	active   map[string]registeredEntry
+	mu         sync.Mutex
+	registry   *mainchat.Registry
+	cwd        func(convID string) (string, error)
+	checkCwd   CheckWorkspaceFn
+	launch     func(id, prompt, cwd string) (extagents.LaunchSpec, error)
+	userData   string
+	imageStore *cli.MessageImageStore
+	active     map[string]registeredEntry
+}
+
+// SetImageStore configures the image store used by external ACP runtimes.
+func (reg *Registrar) SetImageStore(store *cli.MessageImageStore) {
+	if reg == nil {
+		return
+	}
+	reg.mu.Lock()
+	reg.imageStore = store
+	reg.mu.Unlock()
 }
 
 // NewRegistrar binds external drivers into a managed registry.
@@ -176,6 +188,15 @@ func (reg *Registrar) registerACP(backend string, d extagents.ExternalAgentDrive
 			return acprt.Config{}, err
 		}
 		env := extagents.ScrubEnvMap(d.Env)
+		reg.mu.Lock()
+		baseStore := reg.imageStore
+		reg.mu.Unlock()
+		var imgStore *cli.MessageImageStore
+		if baseStore != nil {
+			s := *baseStore
+			s.Cwd = cwd
+			imgStore = &s
+		}
 		return acprt.Config{
 			BackendID:      backend,
 			Executable:     exe,
@@ -185,6 +206,7 @@ func (reg *Registrar) registerACP(backend string, d extagents.ExternalAgentDrive
 			ExtraEnv:       env,
 			PermissionMode: "ask",
 			Source:         "local",
+			ImageStore:     imgStore,
 		}, nil
 	})
 	reg.registry.RegisterStaged(backend, factory.Target, factory.Release, factory.Begin, factory.KeepWarm)

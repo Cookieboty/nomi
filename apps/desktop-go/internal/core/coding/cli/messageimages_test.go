@@ -170,3 +170,45 @@ func TestImageStoreMessagesReportsChanges(t *testing.T) {
 		t.Fatal("normalized messages were modified")
 	}
 }
+
+func TestMessageImageStoreNormalizeEvent(t *testing.T) {
+	raw := imageFixture(t)
+	src := "data:image/png;base64," + base64.StdEncoding.EncodeToString(raw)
+	store := &MessageImageStore{ChatRoot: t.TempDir()}
+
+	var nilStore *MessageImageStore
+	if ev := util.NewObj("type", "text", "text", "![img]("+src+")"); nilStore.NormalizeEvent(ev, "codex") != ev {
+		t.Fatal("nil store should return event unchanged")
+	}
+	if txt := "![img](" + src + ")"; nilStore.NormalizeText(txt, "codex") != txt {
+		t.Fatal("nil store should return text unchanged")
+	}
+	if store.NormalizeEvent(nil, "codex") != nil {
+		t.Fatal("nil event should return nil")
+	}
+
+	for _, typ := range []string{"text", "text-delta", "done"} {
+		origText := "![shot](" + src + ")"
+		orig := util.NewObj("type", typ, "text", origText)
+		got := store.NormalizeEvent(orig, "codex")
+		if got == orig {
+			t.Fatalf("%s event should be cloned on rewrite", typ)
+		}
+		if util.Str(orig.Get("text")) != origText {
+			t.Fatalf("%s original event was mutated", typ)
+		}
+		rewritten := util.Str(got.Get("text"))
+		if strings.Contains(rewritten, "data:image/") || !strings.Contains(rewritten, "chat-asset://images/codex-cli-") || !strings.HasSuffix(rewritten, ".png)") {
+			t.Fatalf("%s unexpected rewritten text: %q", typ, rewritten)
+		}
+	}
+
+	plain := util.NewObj("type", "text-delta", "text", "hello world")
+	if store.NormalizeEvent(plain, "codex") != plain {
+		t.Fatal("plain text event should be returned unchanged")
+	}
+	nonText := util.NewObj("type", "tool", "output", "![shot]("+src+")")
+	if store.NormalizeEvent(nonText, "codex") != nonText {
+		t.Fatal("non-text event should be returned unchanged")
+	}
+}

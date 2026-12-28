@@ -12,6 +12,7 @@ import (
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/clisdk"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/clisdk/drivers"
 	cr "github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/chat/conversationruntime"
+	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/coding/cli"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/coding/clisession"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/jsutil"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/nodeproc"
@@ -23,6 +24,8 @@ type autoAllowItem struct {
 	input *util.Obj
 }
 
+const maxClaudeLineBytes = 32 << 20
+
 type worker struct {
 	mu                            sync.Mutex
 	last                          *turn
@@ -30,6 +33,7 @@ type worker struct {
 	onTitle                       func(string)
 	child                         *nodeproc.Child
 	driver                        *drivers.StreamJsonDriver
+	imageStore                    *cli.MessageImageStore
 	sid, lastID, stderr, failure  string
 	permissionMode                string
 	expectedNativeMode            string
@@ -125,6 +129,7 @@ func (r *Runtime) spawn(sid string, resume bool) *worker {
 		permissionMode:     permMode,
 		expectedNativeMode: nativeMode,
 		sessionToolAllow:   map[string]bool{},
+		imageStore:         cfg.ImageStore,
 		closed:             make(chan struct{}),
 		onTitle:            r.emitTitle,
 	}
@@ -150,9 +155,19 @@ func (r *Runtime) spawn(sid string, resume bool) *worker {
 				w.closeOnce.Do(func() { close(w.closed) })
 			})
 			bounded := &boundedChild{ChildLike: clisdk.ProcChild{Child: c}, raw: c, fail: w.fail}
+			parseNormalized := func(line string) []drivers.Json {
+				evs := parse(line)
+				if w.imageStore == nil || len(evs) == 0 {
+					return evs
+				}
+				for i, ev := range evs {
+					evs[i] = w.imageStore.NormalizeEvent(ev, "claude")
+				}
+				return evs
+			}
 			drv := drivers.NewStreamJsonDriver(drivers.StreamJsonDriverOptions{
 				Child:     bounded,
-				ParseLine: parse,
+				ParseLine: parseNormalized,
 				OnLine:    w.line,
 				NewID: func() string {
 					id := uuid.NewString()
@@ -432,7 +447,7 @@ func (w *worker) lineLocked(line string, _ bool) (bool, string) {
 		IsBackgrounded      bool              `json:"is_backgrounded"`
 		Patch               json.RawMessage   `json:"patch"`
 	}
-	if len(line) > 2<<20 || !utf8.ValidString(line) || json.Unmarshal([]byte(line), &j) != nil || j.Type == "" {
+	if len(line) > maxClaudeLineBytes || !utf8.ValidString(line) || json.Unmarshal([]byte(line), &j) != nil || j.Type == "" {
 		return true, "malformed native event"
 	}
 	if j.PermissionMode != "" && !isAllowedClaudeNativeMode(w.expectedNativeMode, j.PermissionMode) {
@@ -601,6 +616,7 @@ func (w *worker) parsed(ev *util.Obj) {
 	if ev == nil {
 		return
 	}
+	ev = w.imageStore.NormalizeEvent(ev, "claude")
 	w.mu.Lock()
 	title, onTitle, failDetail := w.parsedLocked(ev)
 	w.mu.Unlock()
@@ -854,7 +870,7 @@ func (b *boundedChild) OnStdout(fn func(string)) {
 		}
 		for _, c := range chunk {
 			b.partial++
-			if b.partial > 2<<20 {
+			if b.partial > maxClaudeLineBytes {
 				b.failed = true
 				failDetail = "native output line exceeds limit"
 				b.mu.Unlock()

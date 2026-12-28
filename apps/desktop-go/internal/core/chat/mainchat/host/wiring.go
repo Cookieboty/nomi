@@ -44,6 +44,16 @@ type Deps struct {
 	ContextMcp          func(convID, backend, label string, readOnly bool) *McpServerSpec
 	ContextBridgeStatus func() (memEnabled, kbEnabled bool)
 	OnModelCatalog      func(backend, source string, catalog *util.Obj)
+	ImageStore          *cli.MessageImageStore
+}
+
+func imageStoreFor(base *cli.MessageImageStore, cwd string) *cli.MessageImageStore {
+	if base == nil {
+		return nil
+	}
+	store := *base
+	store.Cwd = cwd
+	return &store
 }
 
 type resolvedSourceConfig struct {
@@ -609,6 +619,7 @@ func claudeConfigAt(cwd string, base claudert.Config, pref mainchat.RuntimeConfi
 	cfg.ModelInConfig = res.ModelInConfig
 	cfg.LaunchSig = res.LaunchSig
 	cfg.OnRelease = res.OnRelease
+	cfg.ImageStore = imageStoreFor(deps.ImageStore, cfg.Cwd)
 	if spec := contextMcpFor(deps, id, "claude", cfg.PermissionMode); spec != nil {
 		cfg.ExtraMcp = append(append([]claudert.ComputerMcpConfig(nil), cfg.ExtraMcp...), claudert.ComputerMcpConfig{
 			Name: spec.Name, Command: spec.Command, Args: spec.Args,
@@ -649,6 +660,7 @@ func codexConfigAt(cwd string, base codexrt.Config, pref mainchat.RuntimeConfig,
 	cfg.ModelInConfig = res.ModelInConfig
 	cfg.LaunchSig = res.LaunchSig
 	cfg.OnRelease = res.OnRelease
+	cfg.ImageStore = imageStoreFor(deps.ImageStore, cfg.Cwd)
 	if spec := contextMcpFor(deps, id, "codex", cfg.PermissionMode); spec != nil {
 		cfg.McpServers = append(append([]codexrt.McpServerConfig(nil), cfg.McpServers...), codexrt.McpServerConfig{
 			Name: spec.Name, Command: spec.Command, Args: spec.Args, URL: spec.URL, BearerToken: spec.BearerToken,
@@ -710,6 +722,7 @@ func acpConfigAt(roots projects.Roots, base acprt.Config, pref mainchat.RuntimeC
 	cfg.ModelInConfig = res.ModelInConfig
 	cfg.LaunchSig = res.LaunchSig
 	cfg.OnRelease = res.OnRelease
+	cfg.ImageStore = imageStoreFor(deps.ImageStore, cfg.Cwd)
 	cfg.OnModelCatalog = deps.OnModelCatalog
 	if spec := contextMcpFor(deps, id, base.BackendID, cfg.PermissionMode); spec != nil {
 		cfg.McpServers = append(append([]acprt.McpServerConfig(nil), cfg.McpServers...), acprt.McpServerConfig{
@@ -771,6 +784,7 @@ func dshConfigAt(cwd string, base dshrt.Config, pref mainchat.RuntimeConfig, id 
 	cfg.ModelInConfig = res.ModelInConfig
 	cfg.LaunchSig = res.LaunchSig
 	cfg.OnRelease = res.OnRelease
+	cfg.ImageStore = imageStoreFor(deps.ImageStore, cfg.Cwd)
 	return cfg, nil
 }
 
