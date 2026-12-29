@@ -26,6 +26,7 @@ Nomi 的安装包（`apps/desktop-go`，Go 内核 + Wails v3）由
    `latest-go.json`（`releaseNotes`）。应用内「更新日志」弹层经 `updates.releaseNotes` 按版本号取
    `releases/download/vX.Y.Z/latest-go.json` 并缓存，界面里不内置任何版本的文案，发版不用改代码。
    新说明先写中文短句，再用 `## English` 另开英文。2.3.9 及更早的说明仍是每行「中文 / English」，弹层两种都认。只写给用户看的内容。
+   自 `2.6.13` 起必须遵守 [发版说明模板](development/release-notes.md) 的精简上限：导语 ≤ 45 字、主列表 1–5 条、细节 ≤ 4 条、单条 ≤ 60 字，禁止套话前缀与内部实现细节（由 `scripts/__tests__/release-notes.test.ts` 自动校验）。
    同时把待发布的 changeset 归档：`pnpm changeset:version`（= `node scripts/release/changelog.mjs --release`
    把 `## Unreleased` 定版成当前版本号 + 日期，再 `changeset version` 删除已消费的 `.changeset/*.md`），
    连同 `CHANGELOG.md` 一起提交。只加 changeset 不跑 `pnpm changelog` 时，`CI` 的 `changelog --check` 会红；
