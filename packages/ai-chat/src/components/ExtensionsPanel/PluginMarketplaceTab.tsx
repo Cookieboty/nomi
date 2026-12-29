@@ -36,10 +36,16 @@ import {
   type PluginTier,
 } from '../../services/extClient';
 import {
+  OPTIONAL_WRITE_PERMISSIONS,
+  clearPluginData,
   getInstalledPlugins,
   grantPlugin,
+  hasOptionalWritePermissions,
   importLocalPlugin,
   installPluginFromUrl,
+  isPluginReadOnlyGrant,
+  needsPluginPermissionGrant,
+  pluginHasCredentialOrData,
   reloadPlugin,
   setPluginEnabled,
   subscribePluginInstallOffer,
@@ -97,11 +103,60 @@ function tierLabel(tier: InstalledPlugin['tier']): string {
   return tr('ui.chat-settings.plugin-tier-safe');
 }
 
+async function promptPluginPermissionGrant(
+  p: InstalledPlugin,
+  displayName: string,
+): Promise<string[] | null> {
+  const declared = p.manifest.permissions ?? [];
+  const permsSummary =
+    declared.length > 0
+      ? declared.join(', ')
+      : tr('ui.chat-settings.plugin-no-declared-permissions');
+  const readOnlyChoice = { checked: false };
+  const hasOptWrite = hasOptionalWritePermissions(p);
+  const confirmed = await confirmDialog({
+    title: tr('ui.chat-settings.plugin-grant-confirm-title'),
+    message: hasOptWrite ? (
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--cd-space-2)' }}>
+        <div style={{ whiteSpace: 'pre-wrap' }}>
+          {tr(
+            'ui.chat-settings.plugin-grant-confirm-body',
+            displayName,
+            tierLabel(p.tier),
+            permsSummary,
+          )}
+        </div>
+        <label
+          style={{
+            display: 'inline-flex',
+            alignItems: 'center',
+            gap: 'var(--cd-space-2)',
+            cursor: 'pointer',
+          }}
+        >
+          <input
+            type="checkbox"
+            onChange={(e) => {
+              readOnlyChoice.checked = e.target.checked;
+            }}
+          />
+          <span>{tr('ui.workbench.plugin-readonly-option')}</span>
+        </label>
+      </div>
+    ) : (
+      tr('ui.chat-settings.plugin-grant-confirm-body', displayName, tierLabel(p.tier), permsSummary)
+    ),
+    danger: p.tier === 'native',
+  });
+  if (!confirmed) return null;
+  if (hasOptWrite && readOnlyChoice.checked) {
+    return declared.filter((perm) => !OPTIONAL_WRITE_PERMISSIONS.has(perm));
+  }
+  return declared;
+}
+
 function needsPermissionGrant(p: InstalledPlugin): boolean {
-  if (p.tier === 'safe') return false;
-  if (!p.grantedAt || p.grantedAt <= 0) return true;
-  const granted = new Set(p.grantedPermissions ?? []);
-  return (p.manifest.permissions ?? []).some((perm) => !granted.has(perm));
+  return needsPluginPermissionGrant(p);
 }
 
 function normalizeProviderCatalog(raw: unknown): PluginCatalogState | null {
@@ -377,30 +432,54 @@ export const PluginMarketplaceTab: React.FC<PluginMarketplaceTabProps> = ({
   const handleToggleEnabled = useCallback(
     async (p: InstalledPlugin, enabled: boolean) => {
       setActionErr('');
+      setStatusMsg('');
       try {
         if (enabled && needsPermissionGrant(p)) {
-          const declared = p.manifest.permissions ?? [];
-          const permsSummary =
-            declared.length > 0
-              ? declared.join(', ')
-              : tr('ui.chat-settings.plugin-no-declared-permissions');
-          const confirmed = await confirmDialog({
-            title: tr('ui.chat-settings.plugin-grant-confirm-title'),
-            message: tr(
-              'ui.chat-settings.plugin-grant-confirm-body',
-              localizedName(p),
-              tierLabel(p.tier),
-              permsSummary,
-            ),
-            danger: p.tier === 'native',
-          });
-          if (!confirmed) return;
-          await grantPlugin(p.id, declared);
+          const toGrant = await promptPluginPermissionGrant(p, localizedName(p));
+          if (!toGrant) return;
+          await grantPlugin(p.id, toGrant);
         }
         await setPluginEnabled(p.id, enabled);
+        if (!enabled && pluginHasCredentialOrData(p)) {
+          setStatusMsg(tr('ui.workbench.plugin-disable-keeps-secrets', localizedName(p)));
+        }
         if (enabled && (p.manifest.contributes?.themes?.length ?? 0) > 0) {
           await activatePluginTheme(p.id);
         }
+      } catch (e) {
+        setActionErr(formatPluginError(e));
+      }
+    },
+    [localizedName],
+  );
+
+  const handleToggleReadOnly = useCallback(async (p: InstalledPlugin) => {
+    setActionErr('');
+    try {
+      const declared = p.manifest.permissions ?? [];
+      const readOnlyNow = isPluginReadOnlyGrant(p);
+      const nextPerms = readOnlyNow
+        ? declared
+        : declared.filter((perm) => !OPTIONAL_WRITE_PERMISSIONS.has(perm));
+      await grantPlugin(p.id, nextPerms);
+    } catch (e) {
+      setActionErr(formatPluginError(e));
+    }
+  }, []);
+
+  const handleSignOutAndClear = useCallback(
+    async (p: InstalledPlugin) => {
+      const ok = await confirmDialog({
+        title: tr('ui.workbench.plugin-signout-clear'),
+        message: tr('ui.workbench.plugin-signout-clear-confirm', localizedName(p)),
+        danger: true,
+      });
+      if (!ok) return;
+      setActionErr('');
+      setStatusMsg('');
+      try {
+        await clearPluginData(p.id);
+        setStatusMsg(tr('ui.workbench.plugin-signout-clear-done', localizedName(p)));
       } catch (e) {
         setActionErr(formatPluginError(e));
       }
@@ -471,7 +550,13 @@ export const PluginMarketplaceTab: React.FC<PluginMarketplaceTabProps> = ({
       message: tr('ui.chat-settings.plugin-uninstall-confirm', localizedName(p)),
       danger: true,
     });
-    if (ok) await uninstallPlugin(p.id);
+    if (!ok) return;
+    setActionErr('');
+    try {
+      await uninstallPlugin(p.id);
+    } catch (e) {
+      setActionErr(formatPluginError(e));
+    }
   };
 
   const handleImportLocal = async () => {
@@ -481,38 +566,23 @@ export const PluginMarketplaceTab: React.FC<PluginMarketplaceTabProps> = ({
     try {
       let p = await importLocalPlugin();
       if (p) {
-        if ((p.manifest.contributes?.themes?.length ?? 0) > 0) {
-          if (!p.enabled) {
-            if (needsPermissionGrant(p)) {
-              const declared = p.manifest.permissions ?? [];
-              const permsSummary =
-                declared.length > 0
-                  ? declared.join(', ')
-                  : tr('ui.chat-settings.plugin-no-declared-permissions');
-              const confirmed = await confirmDialog({
-                title: tr('ui.chat-settings.plugin-grant-confirm-title'),
-                message: tr(
-                  'ui.chat-settings.plugin-grant-confirm-body',
-                  localizedName(p),
-                  tierLabel(p.tier),
-                  permsSummary,
-                ),
-                danger: p.tier === 'native',
-              });
-              if (confirmed) {
-                await grantPlugin(p.id, declared);
-                await setPluginEnabled(p.id, true);
-                p = { ...p, enabled: true };
-              }
-            } else {
+        if (!p.enabled) {
+          if (needsPermissionGrant(p)) {
+            const toGrant = await promptPluginPermissionGrant(p, localizedName(p));
+            if (toGrant) {
+              await grantPlugin(p.id, toGrant);
               await setPluginEnabled(p.id, true);
               p = { ...p, enabled: true };
             }
-          }
-          if (p.enabled) {
-            await activatePluginTheme(p.id);
+          } else {
+            await setPluginEnabled(p.id, true);
+            p = { ...p, enabled: true };
           }
         }
+        if ((p.manifest.contributes?.themes?.length ?? 0) > 0 && p.enabled) {
+          await activatePluginTheme(p.id);
+        }
+        void load();
         setStatusMsg(
           p.enabled
             ? tr('ui.chat-settings.plugin-market-active', p.id, p.manifest.version)
@@ -740,6 +810,8 @@ export const PluginMarketplaceTab: React.FC<PluginMarketplaceTabProps> = ({
                   tierText={tierLabel(p.tier)}
                   onReload={(id) => void handleReload(id)}
                   onToggleEnabled={(item, en) => void handleToggleEnabled(item, en)}
+                  onToggleReadOnly={(item) => void handleToggleReadOnly(item)}
+                  onSignOutAndClear={(item) => void handleSignOutAndClear(item)}
                   onUninstall={(item) => void handleUninstall(item)}
                 />
               ))}
@@ -799,8 +871,8 @@ export const PluginMarketplaceTab: React.FC<PluginMarketplaceTabProps> = ({
         onImportLocal={() => void handleImportLocal()}
         onInstallUrl={() => void handleInstallUrl()}
         importingLocal={importingLocal}
-        onImportProviderLocal={() => void runAction('import', () => extClient.pluginImportLocal())}
-        importingProviderLocal={busyId !== null}
+        onImportProviderLocal={() => void handleImportLocal()}
+        importingProviderLocal={importingLocal}
         onRefreshExtra={() =>
           extClient
             .pluginRefreshCatalog()
@@ -833,6 +905,8 @@ export const PluginMarketplaceTab: React.FC<PluginMarketplaceTabProps> = ({
                 tierText={tierLabel(p.tier)}
                 onReload={(id) => void handleReload(id)}
                 onToggleEnabled={(item, en) => void handleToggleEnabled(item, en)}
+                onToggleReadOnly={(item) => void handleToggleReadOnly(item)}
+                onSignOutAndClear={(item) => void handleSignOutAndClear(item)}
                 onUninstall={(item) => void handleUninstall(item)}
               />
             ))}

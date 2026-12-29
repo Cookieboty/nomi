@@ -143,6 +143,7 @@ func (a *bootstrapApp) initFoundation() {
 		a.bundle.Settings.SetActiveCharacter,
 	)
 	if a.bundle.Plugins != nil {
+		a.bundle.Plugins.SetAllowLoopbackNet(hostports.Development)
 		a.bundle.Plugins.SetBuiltinMarketplaceSources(plugins.BuiltinMarketplaceSources())
 		a.bundle.Plugins.PrefetchMarketplaceCatalogAsync(context.Background())
 		a.bundle.Plugins.SetCharacterValidator(func(dir string) error {

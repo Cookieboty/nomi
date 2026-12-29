@@ -13,11 +13,24 @@ export const PluginHookContrib = z.object({
   entry: z.string(),
 });
 
+export const PluginUISlotSize = z.object({
+  width: z.number().int().optional(),
+  height: z.number().int().optional(),
+});
+
 export const PluginUISlotContrib = z.object({
   slot: z.string(),
   id: z.string(),
   title: z.string(),
-  entry: z.string(),
+  titles: z.record(z.string(), z.string()).optional(),
+  entry: z.string().optional(),
+  icon: z.string().optional(),
+  order: z.number().int().optional(),
+  category: z.string().optional(),
+  popoverEntry: z.string().optional(),
+  modalEntry: z.string().optional(),
+  defaultSize: PluginUISlotSize.optional(),
+  pinned: z.boolean().optional(),
 });
 
 export const PluginStudioContrib = z.object({
@@ -93,8 +106,18 @@ export const PluginResolvedUISlot = z.object({
   slot: z.string(),
   id: z.string(),
   title: z.string(),
-  entry: z.string(),
-  url: z.string(),
+  titles: z.record(z.string(), z.string()).optional(),
+  entry: z.string().optional(),
+  url: z.string().optional(),
+  iconUrl: z.string().optional(),
+  popoverEntry: z.string().optional(),
+  popoverUrl: z.string().optional(),
+  modalEntry: z.string().optional(),
+  modalUrl: z.string().optional(),
+  order: z.number().int().optional(),
+  category: z.string().optional(),
+  defaultSize: PluginUISlotSize.optional(),
+  pinned: z.boolean().optional(),
 });
 
 export const PluginResolvedStudio = z.object({
@@ -141,6 +164,7 @@ export const PluginGrantInput = z.object({
 export const PluginSetEnabledInput = z.object({
   id: z.string().min(1).max(64),
   enabled: z.boolean(),
+  clearData: z.boolean().optional(),
 });
 
 export const PluginSetSettingsInput = z.object({
@@ -192,6 +216,8 @@ export const PluginMarketplaceCatalogEntry = z.object({
   capabilities: z.array(z.string()).optional(),
   license: z.string().optional(),
   templateFormat: z.enum(['nomiplugin', 'starter-zip']).optional(),
+  vendorId: z.string().optional(),
+  presetId: z.string().optional(),
 });
 
 export const PluginMarketplaceSourceStatus = z.object({

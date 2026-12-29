@@ -50,6 +50,12 @@ import (
 
 func (a *bootstrapApp) initHandlers() {
 	shellhandlers.InstallGateway(a.router, a.gatewaySvc)
+	if a.bundle != nil && a.bundle.Plugins != nil {
+		a.bundle.Plugins.SetOpenExternal(a.ports.OpenExternal)
+		if a.gatewaySvc != nil {
+			a.bundle.Plugins.SetManagedGateway(a.gatewaySvc)
+		}
+	}
 	// 第三方供应商链接 nomi://provider/*（docs/integrations/provider-link.md）：宿主经 OnURL 转来，确认框在对话窗口
 	a.providerLinks = providerlink.New(providerlink.Deps{
 		Gateway: func() providerlink.Gateway {

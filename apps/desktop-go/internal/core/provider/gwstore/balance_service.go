@@ -22,12 +22,98 @@ type balanceFlight struct {
 	res  BalanceResult
 }
 
+func normalizeBoundHost(raw string) string {
+	h := strings.ToLower(strings.TrimSpace(raw))
+	h = strings.TrimPrefix(strings.TrimSuffix(h, "]"), "[")
+	return h
+}
+
+func providerBoundHosts(p *u.Obj) []string {
+	if p == nil {
+		return nil
+	}
+	raw := arr(p.Get("boundHosts"))
+	if len(raw) == 0 {
+		return nil
+	}
+	out := make([]string, 0, len(raw))
+	for _, item := range raw {
+		if h, ok := strOf(item); ok {
+			if nh := normalizeBoundHost(h); nh != "" {
+				out = append(out, nh)
+			}
+		}
+	}
+	return out
+}
+
+func (s *Service) allowedPrivateHostsList() []string {
+	var hosts []string
+	for _, h := range arr(s.Store.View().Snapshot().Get("allowedPrivateHosts")) {
+		if hs, ok := h.(string); ok && hs != "" {
+			hosts = append(hosts, hs)
+		}
+	}
+	return hosts
+}
+
+func isLoopbackBalanceHost(host string) bool {
+	h := normalizeBoundHost(host)
+	return h == "localhost" || h == "127.0.0.1" || h == "::1"
+}
+
+func validateBalanceTarget(rawURL string, boundHosts []string, allowedPrivateHosts []string) error {
+	pu, err := gwnet.ParseURL(rawURL)
+	if err != nil || pu == nil || pu.Hostname() == "" {
+		return fmt.Errorf("balance.url: invalid URL %q", rawURL)
+	}
+	if pu.User != nil {
+		return fmt.Errorf("balance.url: URL credentials are not allowed")
+	}
+	host := normalizeBoundHost(pu.Hostname())
+	guardHost := host
+	if strings.Contains(guardHost, ":") {
+		guardHost = "[" + guardHost + "]"
+	}
+	allowedPriv := false
+	for _, ah := range allowedPrivateHosts {
+		if normalizeBoundHost(ah) == host {
+			allowedPriv = true
+			break
+		}
+	}
+	if pu.Scheme != "https" {
+		if pu.Scheme != "http" || (!isLoopbackBalanceHost(host) && !allowedPriv) {
+			return fmt.Errorf("balance.url: https:// required for %q", host)
+		}
+	}
+	if gwnet.IsPrivateHost(guardHost) && !isLoopbackBalanceHost(host) && !allowedPriv {
+		return fmt.Errorf("balance.url: private host %q is not allowed", host)
+	}
+	if len(boundHosts) > 0 {
+		matched := false
+		for _, bh := range boundHosts {
+			if normalizeBoundHost(bh) == host {
+				matched = true
+				break
+			}
+		}
+		if !matched {
+			return fmt.Errorf("balance.url: host %q does not match provider boundHosts", host)
+		}
+	}
+	return nil
+}
+
 func (s *Service) resolveBalanceSpec(p *u.Obj) (*BalanceSpec, string) {
 	if p == nil {
 		return nil, ""
 	}
+	boundHosts := providerBoundHosts(p)
+	allowedPriv := s.allowedPrivateHostsList()
 	if raw := p.Get("balance"); raw != nil && raw != u.Undefined {
-		if sp, ok := ParseBalanceSpec(raw); ok && ValidateBalanceSpec(sp, false) == nil {
+		if sp, ok := ParseBalanceSpec(raw); ok && ValidateBalanceSpec(sp, false) == nil &&
+			validateBalanceTarget(sp.URL, boundHosts, allowedPriv) == nil {
 			return sp, "custom"
 		}
 	}
@@ -44,7 +130,8 @@ func (s *Service) resolveBalanceSpec(p *u.Obj) (*BalanceSpec, string) {
 		} else if pr := providers.FindPreset(pid); pr != nil {
 			rawPreset = pr.Get("balance")
 		}
-		if sp, ok := ParseBalanceSpec(rawPreset); ok && ValidateBalanceSpec(sp, false) == nil {
+		if sp, ok := ParseBalanceSpec(rawPreset); ok && ValidateBalanceSpec(sp, false) == nil &&
+			validateBalanceTarget(sp.URL, boundHosts, allowedPriv) == nil {
 			return sp, "preset"
 		}
 	}
@@ -137,12 +224,15 @@ func redactBalanceError(msg string, secrets []string) string {
 	return clean
 }
 
-func (s *Service) fetchBalance(ctx context.Context, providerID string, sp *BalanceSpec, key string, extraHeaders map[string]string) BalanceResult {
+func (s *Service) fetchBalance(ctx context.Context, providerID string, sp *BalanceSpec, key string, extraHeaders map[string]string, boundHosts []string) BalanceResult {
 	nowMs := int64(Now())
 	if sp == nil {
 		return BalanceResult{ProviderID: providerID, Status: "unsupported", CheckedAt: nowMs}
 	}
 	if err := ValidateBalanceSpec(sp, false); err != nil {
+		return BalanceResult{ProviderID: providerID, Status: "error", CheckedAt: nowMs, Error: err.Error()}
+	}
+	if err := validateBalanceTarget(sp.URL, boundHosts, s.allowedPrivateHostsList()); err != nil {
 		return BalanceResult{ProviderID: providerID, Status: "error", CheckedAt: nowMs, Error: err.Error()}
 	}
 	if key == "" {
@@ -253,10 +343,11 @@ func providerHeadersOf(p *u.Obj) map[string]string {
 func (s *Service) RefreshBalances(ctx context.Context, providerID string, force bool) map[string]BalanceResult {
 	view := s.Store.View()
 	type target struct {
-		id      string
-		spec    *BalanceSpec
-		key     string
-		headers map[string]string
+		id         string
+		spec       *BalanceSpec
+		key        string
+		headers    map[string]string
+		boundHosts []string
 	}
 	var targets []target
 	candidates := []*u.Obj{}
@@ -284,10 +375,11 @@ func (s *Service) RefreshBalances(ctx context.Context, providerID string, force 
 			continue
 		}
 		targets = append(targets, target{
-			id:      id,
-			spec:    sp,
-			key:     s.firstUsableKey(p, view),
-			headers: providerHeadersOf(p),
+			id:         id,
+			spec:       sp,
+			key:        s.firstUsableKey(p, view),
+			headers:    providerHeadersOf(p),
+			boundHosts: providerBoundHosts(p),
 		})
 	}
 
@@ -308,7 +400,7 @@ func (s *Service) RefreshBalances(ctx context.Context, providerID string, force 
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			res := s.refreshOneBalance(ctx, tg.id, tg.spec, tg.key, tg.headers, force, nowMs, ttlMs)
+			res := s.refreshOneBalance(ctx, tg.id, tg.spec, tg.key, tg.headers, tg.boundHosts, force, nowMs, ttlMs)
 			resMu.Lock()
 			results[tg.id] = res
 			resMu.Unlock()
@@ -321,7 +413,7 @@ func (s *Service) RefreshBalances(ctx context.Context, providerID string, force 
 	return results
 }
 
-func (s *Service) refreshOneBalance(ctx context.Context, id string, sp *BalanceSpec, key string, headers map[string]string, force bool, nowMs, ttlMs int64) BalanceResult {
+func (s *Service) refreshOneBalance(ctx context.Context, id string, sp *BalanceSpec, key string, headers map[string]string, boundHosts []string, force bool, nowMs, ttlMs int64) BalanceResult {
 	s.rt.balanceMu.Lock()
 	if !force {
 		if cached, ok := s.rt.balances[id]; ok && nowMs-cached.CheckedAt < ttlMs {
@@ -338,7 +430,7 @@ func (s *Service) refreshOneBalance(ctx context.Context, id string, sp *BalanceS
 	s.rt.balanceInflight[id] = fl
 	s.rt.balanceMu.Unlock()
 
-	res := s.fetchBalance(ctx, id, sp, key, headers)
+	res := s.fetchBalance(ctx, id, sp, key, headers, boundHosts)
 
 	s.rt.balanceMu.Lock()
 	s.rt.balances[id] = res
@@ -366,6 +458,7 @@ func (s *Service) TestBalance(ctx context.Context, input *u.Obj) (BalanceResult,
 		}
 	}
 
+	boundHosts := providerBoundHosts(saved)
 	var sp *BalanceSpec
 	if raw := input.Get("balance"); raw != nil && raw != u.Undefined {
 		parsed, ok := ParseBalanceSpec(raw)
@@ -373,6 +466,9 @@ func (s *Service) TestBalance(ctx context.Context, input *u.Obj) (BalanceResult,
 			return BalanceResult{ProviderID: id, Status: "error", CheckedAt: int64(Now()), Error: "invalid balance spec"}, nil
 		}
 		if err := ValidateBalanceSpec(parsed, false); err != nil {
+			return BalanceResult{ProviderID: id, Status: "error", CheckedAt: int64(Now()), Error: err.Error()}, nil
+		}
+		if err := validateBalanceTarget(parsed.URL, boundHosts, s.allowedPrivateHostsList()); err != nil {
 			return BalanceResult{ProviderID: id, Status: "error", CheckedAt: int64(Now()), Error: err.Error()}, nil
 		}
 		sp = parsed
@@ -432,7 +528,7 @@ func (s *Service) TestBalance(ctx context.Context, input *u.Obj) (BalanceResult,
 			}
 		}
 	}
-	return s.fetchBalance(ctx, id, sp, key, headers), nil
+	return s.fetchBalance(ctx, id, sp, key, headers, boundHosts), nil
 }
 
 func (s *Service) attachProviderBalanceView(view, provider *u.Obj) {
@@ -478,6 +574,26 @@ func (s *Service) todayRequestsCount() float64 {
 }
 
 func (s *Service) applyInputBalance(p, input *u.Obj, id string) error {
+	if input.Has("managedByPlugin") && input.Get("managedByPlugin") != u.Undefined {
+		if mp, ok := strOf(input.Get("managedByPlugin")); ok && strings.TrimSpace(mp) != "" {
+			p.Set("managedByPlugin", strings.TrimSpace(mp))
+		}
+	}
+	if input.Has("boundHosts") && input.Get("boundHosts") != u.Undefined {
+		var bhList []any
+		for _, item := range arr(input.Get("boundHosts")) {
+			if h, ok := strOf(item); ok {
+				if nh := normalizeBoundHost(h); nh != "" {
+					bhList = append(bhList, nh)
+				}
+			}
+		}
+		if len(bhList) > 0 {
+			p.Set("boundHosts", bhList)
+		}
+	}
+	boundHosts := providerBoundHosts(p)
+	allowedPriv := s.allowedPrivateHostsList()
 	if input.Has("balance") {
 		rawBal := input.Get("balance")
 		if rawBal == nil || rawBal == u.Undefined {
@@ -486,9 +602,18 @@ func (s *Service) applyInputBalance(p, input *u.Obj, id string) error {
 			if berr := ValidateBalanceSpec(sp, false); berr != nil {
 				return berr
 			}
+			if berr := validateBalanceTarget(sp.URL, boundHosts, allowedPriv); berr != nil {
+				return berr
+			}
 			p.Set("balance", sp.Obj())
 		} else {
 			p.Delete("balance")
+		}
+	} else if cur := p.Get("balance"); cur != nil && cur != u.Undefined {
+		if sp, ok := ParseBalanceSpec(cur); ok {
+			if berr := validateBalanceTarget(sp.URL, boundHosts, allowedPriv); berr != nil {
+				return berr
+			}
 		}
 	}
 	s.clearBalanceCache(id)

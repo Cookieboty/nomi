@@ -6,10 +6,89 @@ import (
 	"fmt"
 	"os"
 	"strings"
+	"sync"
+	"time"
 
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/foundation/imgassets"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/foundation/pluginport"
+	"github.com/google/uuid"
 )
+
+const (
+	vaultConfirmTTL       = 2 * time.Minute
+	vaultConfirmMaxTokens = 32
+)
+
+type vaultConfirmEntry struct {
+	pluginID  string
+	action    string
+	targetID  string
+	expiresAt int64
+}
+
+type vaultConfirmStore struct {
+	mu      sync.Mutex
+	entries map[string]vaultConfirmEntry
+}
+
+func newVaultConfirmStore() *vaultConfirmStore {
+	return &vaultConfirmStore{entries: make(map[string]vaultConfirmEntry)}
+}
+
+func (cs *vaultConfirmStore) consume(token, pluginID, action, targetID string) bool {
+	if token == "" {
+		return false
+	}
+	nowMs := time.Now().UnixMilli()
+	cs.mu.Lock()
+	defer cs.mu.Unlock()
+	ent, ok := cs.entries[token]
+	if !ok {
+		return false
+	}
+	if ent.expiresAt < nowMs {
+		delete(cs.entries, token)
+		return false
+	}
+	if ent.pluginID != pluginID || ent.action != action || ent.targetID != targetID {
+		return false
+	}
+	// 一次性令牌：匹配消费后立即销毁
+	delete(cs.entries, token)
+	return true
+}
+
+func (cs *vaultConfirmStore) issue(pluginID, action, targetID string) string {
+	nowMs := time.Now().UnixMilli()
+	tok := uuid.NewString()
+	cs.mu.Lock()
+	defer cs.mu.Unlock()
+	for k, v := range cs.entries {
+		if v.expiresAt < nowMs {
+			delete(cs.entries, k)
+		}
+	}
+	for len(cs.entries) >= vaultConfirmMaxTokens {
+		var oldestKey string
+		var oldestExp int64
+		for k, v := range cs.entries {
+			if oldestKey == "" || v.expiresAt < oldestExp {
+				oldestKey, oldestExp = k, v.expiresAt
+			}
+		}
+		if oldestKey == "" {
+			break
+		}
+		delete(cs.entries, oldestKey)
+	}
+	cs.entries[tok] = vaultConfirmEntry{
+		pluginID:  pluginID,
+		action:    action,
+		targetID:  targetID,
+		expiresAt: nowMs + vaultConfirmTTL.Milliseconds(),
+	}
+	return tok
+}
 
 type VaultImageItem = pluginport.VaultImageItem
 type VaultImagePort = pluginport.VaultImagePort
@@ -39,6 +118,7 @@ func RegisterVaultBridgeMethods(
 	if br == nil || svc == nil {
 		return
 	}
+	confirms := newVaultConfirmStore()
 
 	registerBridgeSpec(br, "artifacts.listDocs", "bridge:artifacts.read", func(_ context.Context, _ pluginport.BridgeCallContext, params map[string]any) (any, error) {
 		f, err := decodeParams[ListFilter](params)
@@ -83,10 +163,26 @@ func RegisterVaultBridgeMethods(
 		return out, nil
 	})
 
-	registerBridgeSpec(br, "artifacts.deleteDoc", "bridge:artifacts.write", func(_ context.Context, _ pluginport.BridgeCallContext, params map[string]any) (any, error) {
+	registerBridgeSpec(br, "artifacts.deleteDoc", "bridge:artifacts.write", func(_ context.Context, call pluginport.BridgeCallContext, params map[string]any) (any, error) {
 		docID := strings.TrimSpace(stringField(params, "docId"))
 		if docID == "" {
 			return nil, fmt.Errorf("%w: docId is required", ErrBadInput)
+		}
+		view, err := svc.GetVersion(docID, 0, false)
+		if err != nil {
+			return nil, err
+		}
+		confirmToken := strings.TrimSpace(stringField(params, "confirmToken"))
+		if !confirms.consume(confirmToken, call.Plugin.ID, "deleteDoc", docID) {
+			tok := confirms.issue(call.Plugin.ID, "deleteDoc", docID)
+			return map[string]any{
+				"deleted":           false,
+				"needsConfirmation": true,
+				"confirmToken":      tok,
+				"targetKind":        "doc",
+				"targetId":          docID,
+				"targetTitle":       view.Document.Title,
+			}, nil
 		}
 		if err := svc.DeleteDoc(docID); err != nil {
 			return nil, err
@@ -148,13 +244,25 @@ func RegisterVaultBridgeMethods(
 		return map[string]any{"dataUrl": dataURL}, nil
 	})
 
-	registerBridgeSpec(br, "artifacts.deleteImage", "bridge:artifacts.write", func(_ context.Context, _ pluginport.BridgeCallContext, params map[string]any) (any, error) {
+	registerBridgeSpec(br, "artifacts.deleteImage", "bridge:artifacts.write", func(_ context.Context, call pluginport.BridgeCallContext, params map[string]any) (any, error) {
 		if images == nil {
 			return nil, ErrNotFound
 		}
 		file := strings.TrimSpace(stringField(params, "file"))
 		if !isPublicGeneratedImage(file) {
 			return nil, ErrEscape
+		}
+		confirmToken := strings.TrimSpace(stringField(params, "confirmToken"))
+		if !confirms.consume(confirmToken, call.Plugin.ID, "deleteImage", file) {
+			tok := confirms.issue(call.Plugin.ID, "deleteImage", file)
+			return map[string]any{
+				"deleted":           false,
+				"needsConfirmation": true,
+				"confirmToken":      tok,
+				"targetKind":        "image",
+				"targetId":          file,
+				"targetTitle":       file,
+			}, nil
 		}
 		if err := images.DeleteImage(file); err != nil {
 			return nil, mapVaultImageErr(err)

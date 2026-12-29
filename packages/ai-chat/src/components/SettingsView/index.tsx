@@ -2,12 +2,22 @@
  * 统一设置页（参考 Codex app 的 Settings：左侧分区导航，右侧内容）。
  * 各分区直接复用原有面板，通过 ModalHostContext 以「内嵌」方式渲染，功能与 test id 不变。
  */
-import { Button, SettingRow, t } from '@nomi-ai/ui';
+import { Button, SettingRow, t, useLocale } from '@nomi-ai/ui';
 import { ModalHostContext } from '@nomi-ai/ui';
-import React, { Suspense, useEffect, useMemo, useState } from 'react';
+import { IconPuzzle } from '@tabler/icons-react';
+import React, { Suspense, useEffect, useMemo, useState, useSyncExternalStore } from 'react';
 
+import { hostAssetUrl } from '../../services/api';
 import { setProviderEndpoint } from '../../services/chatPrefs';
 import { isCliKind } from '../../services/cliSource';
+import {
+  getInstalledPlugins,
+  getPluginSlots,
+  resolvePluginSlotTitle,
+  subscribePlugins,
+  withPluginRevision,
+} from '../../services/plugins';
+import { getWorkbenchState, subscribeWorkbench } from '../../services/workbench';
 import { AiSettingsSection } from '../AiSettingsSection';
 import { AppIcon } from '../AppIcons';
 import {
@@ -19,6 +29,7 @@ import {
   WorkbenchStudioSection,
 } from '../lazyPanels';
 import { onboardingClient } from '../Onboarding/client';
+import { PluginSlotFrame } from '../PluginSlots/PluginSlotFrame';
 
 import { AboutSection } from './AboutSection';
 import { ComputerSection } from './ComputerSection';
@@ -153,168 +164,200 @@ export const SettingsView: React.FC<Props> = ({
     return () => window.removeEventListener('keydown', onKey);
   }, [closeOnEscape, onClose]);
 
+  const locale = useLocale();
+  const wb = useSyncExternalStore(subscribeWorkbench, getWorkbenchState);
+  const installedPlugins = useSyncExternalStore(subscribePlugins, getInstalledPlugins);
+  const pluginSettingsSlots = useMemo(() => {
+    void installedPlugins;
+    if (wb.safeMode) return [];
+    return getPluginSlots('settings.section');
+  }, [installedPlugins, wb.safeMode]);
+  const [warmedPluginKeys, setWarmedPluginKeys] = useState<string[]>([]);
+  const [pluginHeights, setPluginHeights] = useState<Record<string, number>>({});
+  const activePluginSlot = section.startsWith('plugin:')
+    ? (pluginSettingsSlots.find((p) => `plugin:${p.pluginId}:${p.id}` === section) ?? null)
+    : null;
+  const activePluginKey = activePluginSlot
+    ? `${activePluginSlot.pluginId}:${activePluginSlot.id}`
+    : null;
+  if (activePluginKey && !warmedPluginKeys.includes(activePluginKey)) {
+    setWarmedPluginKeys((prev) =>
+      prev.includes(activePluginKey) ? prev : [...prev, activePluginKey],
+    );
+  }
+  const warmedPluginSlots = useMemo(
+    () =>
+      warmedPluginKeys
+        .map((k) => pluginSettingsSlots.find((p) => `${p.pluginId}:${p.id}` === k) ?? null)
+        .filter((x): x is NonNullable<typeof x> => x !== null),
+    [pluginSettingsSlots, warmedPluginKeys],
+  );
   const noop = () => undefined;
   const current = SETTINGS_SECTIONS.find((s) => s.id === section) ?? SETTINGS_SECTIONS[0]!;
-  const body = (() => {
-    switch (section) {
-      case 'general': {
-        const g = tabOf('general');
-        return (
-          <SectionPage
-            testId="settings-general-page"
-            tabsLabel="ui.chat-settings.general-sections"
-            tabs={SECTION_TABS.general}
-            value={g}
-            onChange={(x) => setTab('general', x)}
-          >
-            {g === 'basics' && (
-              <div className={`${styles.groups} ${styles.generalGroups}`}>
-                <GeneralHero
-                  onOpenAbout={() => onSection('about')}
-                  onOpenAppearance={() => go('appearance', 'layout')}
-                />
-                <StartupSettings
-                  language={<LanguageSettings />}
-                  onOpenCharacterMarket={() => openMarketplace('character')}
-                  mascotSize={(shown) => (
-                    <>
-                      <MascotSizeSettings disabled={!shown} />
-                      <MascotRendererSettings disabled={!shown} />
-                    </>
-                  )}
-                  footer={
-                    <SettingRow
-                      data-testid="settings-onboarding"
-                      title={t('ui.mascot-theme.getting-started-guide')}
-                      description={t(
-                        'ui.chat-settings.go-through-it-again-language-theme-startup-layout',
+  const body = activePluginSlot
+    ? null
+    : (() => {
+        switch (section) {
+          case 'general': {
+            const g = tabOf('general');
+            return (
+              <SectionPage
+                testId="settings-general-page"
+                tabsLabel="ui.chat-settings.general-sections"
+                tabs={SECTION_TABS.general}
+                value={g}
+                onChange={(x) => setTab('general', x)}
+              >
+                {g === 'basics' && (
+                  <div className={`${styles.groups} ${styles.generalGroups}`}>
+                    <GeneralHero
+                      onOpenAbout={() => onSection('about')}
+                      onOpenAppearance={() => go('appearance', 'layout')}
+                    />
+                    <StartupSettings
+                      language={<LanguageSettings />}
+                      onOpenCharacterMarket={() => openMarketplace('character')}
+                      mascotSize={(shown) => (
+                        <>
+                          <MascotSizeSettings disabled={!shown} />
+                          <MascotRendererSettings disabled={!shown} />
+                        </>
                       )}
-                    >
-                      <Button
-                        type="button"
-                        variant="secondary"
-                        size="sm"
-                        data-testid="settings-reopen-onboarding"
-                        onClick={() => {
-                          onClose();
-                          void onboardingClient.reopen();
-                        }}
-                      >
-                        {t('ui.chat-settings.reopen')}
-                      </Button>
-                    </SettingRow>
-                  }
-                />
-              </div>
-            )}
-            {g === 'shortcuts' && <ShortcutSettings />}
-            {g === 'voice' && <VoiceSection />}
-            {g === 'notify' && <IslandSettings />}
-          </SectionPage>
-        );
-      }
-      case 'appearance':
-        return (
-          <WorkbenchStudioSection
-            tab={tabOf('appearance')}
-            onTab={(x) => setTab('appearance', x)}
-            onOpenThemeMarket={() => openMarketplace('theme')}
-          />
-        );
-      case 'nomi':
-        return (
-          <NomiSection
-            tab={tabOf('nomi')}
-            onTab={(x) => setTab('nomi', x)}
-            onOpenRouting={() => go('ai', 'routing')}
-          />
-        );
-      case 'ai':
-        return (
-          <AiSettingsSection
-            tab={tabOf('ai')}
-            onTab={(x) => setTab('ai', x)}
-            onClose={onClose}
-            go={go}
-          />
-        );
-      case 'usage': {
-        const u = tabOf('usage');
-        return (
-          <SectionPage
-            testId="settings-usage-page"
-            tabsLabel="ui.chat-settings.usage-and-analytics-sections"
-            tabs={SECTION_TABS.usage}
-            value={u}
-            onChange={(x) => setTab('usage', x)}
-          >
-            {u === 'quality' ? (
-              <QualityPanel
-                tab={qualitySubTab}
-                onTab={setQualitySubTab}
-                onOpenPrivacy={() => go('privacy', 'data')}
+                      footer={
+                        <SettingRow
+                          data-testid="settings-onboarding"
+                          title={t('ui.mascot-theme.getting-started-guide')}
+                          description={t(
+                            'ui.chat-settings.go-through-it-again-language-theme-startup-layout',
+                          )}
+                        >
+                          <Button
+                            type="button"
+                            variant="secondary"
+                            size="sm"
+                            data-testid="settings-reopen-onboarding"
+                            onClick={() => {
+                              onClose();
+                              void onboardingClient.reopen();
+                            }}
+                          >
+                            {t('ui.chat-settings.reopen')}
+                          </Button>
+                        </SettingRow>
+                      }
+                    />
+                  </div>
+                )}
+                {g === 'shortcuts' && <ShortcutSettings />}
+                {g === 'voice' && <VoiceSection />}
+                {g === 'notify' && <IslandSettings />}
+              </SectionPage>
+            );
+          }
+          case 'appearance':
+            return (
+              <WorkbenchStudioSection
+                tab={tabOf('appearance')}
+                onTab={(x) => setTab('appearance', x)}
+                onOpenThemeMarket={() => openMarketplace('theme')}
               />
-            ) : (
-              <UsagePanel
-                activeTab={u}
-                configSubTab={configSubTab}
-                onConfigSubTab={setConfigSubTab}
-                onTabChange={(next) => setTab('usage', next)}
-                onOpenRequests={() => {
-                  setQualitySubTab('requests');
-                  setTab('usage', 'quality');
-                }}
-                onOpenAgentAccount={(kind) => {
-                  if (isCliKind(kind)) setProviderEndpoint(kind);
-                  go('ai', 'assistants');
-                }}
+            );
+          case 'nomi':
+            return (
+              <NomiSection
+                tab={tabOf('nomi')}
+                onTab={(x) => setTab('nomi', x)}
+                onOpenRouting={() => go('ai', 'routing')}
               />
-            )}
-          </SectionPage>
-        );
-      }
-      case 'knowledge':
-        return <KnowledgeSection tab={tabOf('knowledge')} onTab={(x) => setTab('knowledge', x)} />;
-      case 'ext':
-        return (
-          <ExtensionsPanel
-            isVisible
-            onClose={noop}
-            initialTab={
-              rawSection === 'studio' && (deepLink?.tab as string | undefined) === 'hooks'
-                ? 'hooks'
-                : undefined
-            }
-          />
-        );
-      case 'marketplace':
-        return (
-          <PluginMarketplaceTab
-            initialKind={marketJump.kind}
-            initialKindSeq={marketJump.seq}
-            onConfigureProvider={() => go('ai', 'providers')}
-          />
-        );
-      case 'computer':
-        return <ComputerSection tab={tabOf('computer')} onTab={(x) => setTab('computer', x)} />;
-      case 'connections':
-        return <ConnectionsPanel onOpenExtensions={() => go('ext')} />;
-      case 'privacy':
-        return (
-          <PrivacySection tab={tabOf('privacy')} onTab={(x) => setTab('privacy', x)} go={go} />
-        );
-      case 'experimental':
-        return <ExperimentalSection />;
-      case 'about':
-        return <AboutSection />;
-      case 'debug':
-        return DEV_SECTIONS && DebugSection ? (
-          <Suspense fallback={null}>
-            <DebugSection />
-          </Suspense>
-        ) : null;
-    }
-  })();
+            );
+          case 'ai':
+            return (
+              <AiSettingsSection
+                tab={tabOf('ai')}
+                onTab={(x) => setTab('ai', x)}
+                onClose={onClose}
+                go={go}
+              />
+            );
+          case 'usage': {
+            const u = tabOf('usage');
+            return (
+              <SectionPage
+                testId="settings-usage-page"
+                tabsLabel="ui.chat-settings.usage-and-analytics-sections"
+                tabs={SECTION_TABS.usage}
+                value={u}
+                onChange={(x) => setTab('usage', x)}
+              >
+                {u === 'quality' ? (
+                  <QualityPanel
+                    tab={qualitySubTab}
+                    onTab={setQualitySubTab}
+                    onOpenPrivacy={() => go('privacy', 'data')}
+                  />
+                ) : (
+                  <UsagePanel
+                    activeTab={u}
+                    configSubTab={configSubTab}
+                    onConfigSubTab={setConfigSubTab}
+                    onTabChange={(next) => setTab('usage', next)}
+                    onOpenRequests={() => {
+                      setQualitySubTab('requests');
+                      setTab('usage', 'quality');
+                    }}
+                    onOpenAgentAccount={(kind) => {
+                      if (isCliKind(kind)) setProviderEndpoint(kind);
+                      go('ai', 'assistants');
+                    }}
+                  />
+                )}
+              </SectionPage>
+            );
+          }
+          case 'knowledge':
+            return (
+              <KnowledgeSection tab={tabOf('knowledge')} onTab={(x) => setTab('knowledge', x)} />
+            );
+          case 'ext':
+            return (
+              <ExtensionsPanel
+                isVisible
+                onClose={noop}
+                initialTab={
+                  rawSection === 'studio' && (deepLink?.tab as string | undefined) === 'hooks'
+                    ? 'hooks'
+                    : undefined
+                }
+              />
+            );
+          case 'marketplace':
+            return (
+              <PluginMarketplaceTab
+                initialKind={marketJump.kind}
+                initialKindSeq={marketJump.seq}
+                onConfigureProvider={() => go('ai', 'providers')}
+              />
+            );
+          case 'computer':
+            return <ComputerSection tab={tabOf('computer')} onTab={(x) => setTab('computer', x)} />;
+          case 'connections':
+            return <ConnectionsPanel onOpenExtensions={() => go('ext')} />;
+          case 'privacy':
+            return (
+              <PrivacySection tab={tabOf('privacy')} onTab={(x) => setTab('privacy', x)} go={go} />
+            );
+          case 'experimental':
+            return <ExperimentalSection />;
+          case 'about':
+            return <AboutSection />;
+          case 'debug':
+            return DEV_SECTIONS && DebugSection ? (
+              <Suspense fallback={null}>
+                <DebugSection />
+              </Suspense>
+            ) : null;
+        }
+      })();
 
   return (
     <div className={styles.settings} data-testid="settings-view">
@@ -361,21 +404,85 @@ export const SettingsView: React.FC<Props> = ({
                     <span className={styles.navLabel}>{t(s.label)}</span>
                   </button>
                 ))}
+              {cat.id === 'ecosystem' && pluginSettingsSlots.length > 0 && (
+                <div data-testid="settings-plugin-suites-group">
+                  {!collapsed && (
+                    <div
+                      className={styles.navGroupTitle}
+                      style={{ marginTop: 'var(--cd-space-2)' }}
+                    >
+                      {t('ui.workbench.settings-provider-suites')}
+                    </div>
+                  )}
+                  {pluginSettingsSlots.map((slot) => {
+                    const secId = `plugin:${slot.pluginId}:${slot.id}` as SettingsSection;
+                    const slotLabel = resolvePluginSlotTitle(slot, locale);
+                    const iconSrc = slot.iconUrl
+                      ? hostAssetUrl(withPluginRevision(slot.iconUrl, slot.runtimeRevision))
+                      : '';
+                    return (
+                      <button
+                        key={secId}
+                        type="button"
+                        className={`${styles.navItem} ${secId === section ? styles.navActive : ''}`}
+                        aria-current={secId === section ? 'page' : undefined}
+                        onClick={() => onSection(secId)}
+                        data-testid={`settings-nav-${secId}`}
+                        aria-label={collapsed ? slotLabel : undefined}
+                      >
+                        <span className={styles.navIcon}>
+                          {iconSrc ? (
+                            <img
+                              src={iconSrc}
+                              alt=""
+                              aria-hidden="true"
+                              style={{ width: 16, height: 16, objectFit: 'contain' }}
+                            />
+                          ) : (
+                            <AppIcon icon={IconPuzzle} size="nav" />
+                          )}
+                        </span>
+                        <span className={styles.navLabel}>{slotLabel}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
             </div>
           );
         })}
       </nav>
-      <main className={styles.content} aria-label={t(current.label)}>
+      <main
+        className={styles.content}
+        aria-label={
+          activePluginSlot ? resolvePluginSlotTitle(activePluginSlot, locale) : t(current.label)
+        }
+      >
         <div className={styles.inner}>
           <header className={styles.pageHead} data-testid="settings-page-head">
             <span className={styles.pageBadge} aria-hidden="true">
-              <AppIcon icon={current.icon} size={22} />
+              {activePluginSlot?.iconUrl ? (
+                <img
+                  src={hostAssetUrl(
+                    withPluginRevision(activePluginSlot.iconUrl, activePluginSlot.runtimeRevision),
+                  )}
+                  alt=""
+                  aria-hidden="true"
+                  style={{ width: 22, height: 22, objectFit: 'contain' }}
+                />
+              ) : (
+                <AppIcon icon={activePluginSlot ? IconPuzzle : current.icon} size={22} />
+              )}
             </span>
             <div className={styles.pageHeadText}>
               <h1 className={styles.pageTitle} data-testid="settings-section-title">
-                {t(current.label)}
+                {activePluginSlot
+                  ? resolvePluginSlotTitle(activePluginSlot, locale)
+                  : t(current.label)}
               </h1>
-              <p className={styles.pageIntro}>{t(current.intro)}</p>
+              <p className={styles.pageIntro}>
+                {activePluginSlot ? activePluginSlot.pluginId : t(current.intro)}
+              </p>
             </div>
           </header>
           <div className={styles.columns}>
@@ -385,6 +492,35 @@ export const SettingsView: React.FC<Props> = ({
               data-testid="settings-main-col"
             >
               <ModalHostContext.Provider value={inline}>{body}</ModalHostContext.Provider>
+              {warmedPluginSlots.map((pSlot) => {
+                const pKey = `${pSlot.pluginId}:${pSlot.id}`;
+                const isSlotActive = pKey === activePluginKey;
+                const slotH = Math.max(560, pluginHeights[pKey] ?? 640);
+                return (
+                  <div
+                    key={pKey}
+                    style={{
+                      display: isSlotActive ? 'flex' : 'none',
+                      minHeight: `${slotH}px`,
+                    }}
+                    aria-hidden={!isSlotActive}
+                    data-testid={`settings-plugin-section-${pSlot.pluginId}-${pSlot.id}`}
+                  >
+                    <PluginSlotFrame
+                      slotItem={pSlot}
+                      fill
+                      height={slotH}
+                      onIntrinsicHeight={(h) => {
+                        const nextH = Math.max(560, Math.ceil(h + 16));
+                        setPluginHeights((prev) =>
+                          prev[pKey] === nextH ? prev : { ...prev, [pKey]: nextH },
+                        );
+                      }}
+                      visible={isSlotActive}
+                    />
+                  </div>
+                );
+              })}
             </div>
           </div>
         </div>

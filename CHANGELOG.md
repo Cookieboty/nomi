@@ -5,6 +5,10 @@ All notable changes to Nomi. Generated from [changesets](.changeset/) by
 
 ## Unreleased
 
+### Fixes
+
+- **plugins,gateway:** harden plugin secret capture, balance host guard, and conversation export redaction (`@nomi-ai/contract` patch, `@nomi-ai/i18n` patch, `@nomi-ai/plugin-sdk` patch, `@nomi-ai/ui` patch)
+
 ### Maintenance
 
 - **release:** empty changeset after archiving 2.6.13

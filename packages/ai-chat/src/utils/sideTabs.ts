@@ -48,6 +48,14 @@ export type WorkspacePage =
       title?: string;
     }
   | {
+      kind: 'plugin-panel';
+      id: string;
+      pluginId: string;
+      slotId: string;
+      title?: string;
+      context?: Record<string, unknown>;
+    }
+  | {
       kind: 'terminal';
       id: string;
       cwd?: string;
@@ -131,6 +139,8 @@ export function pageKey(page: WorkspacePage): string {
       return `trace:${page.id}`;
     case 'plugin-studio':
       return `studio:${page.docId}`;
+    case 'plugin-panel':
+      return `plugin-panel:${page.pluginId}:${page.slotId}`;
     case 'terminal':
       return `terminal:${page.id}`;
   }
@@ -141,6 +151,8 @@ export const isBrowserKey = (key: string | null | undefined) => !!key?.startsWit
 export const isTraceKey = (key: string | null | undefined) => !!key?.startsWith('trace:');
 export const isTerminalKey = (key: string | null | undefined) => !!key?.startsWith('terminal:');
 export const isPluginStudioKey = (key: string | null | undefined) => !!key?.startsWith('studio:');
+export const isPluginPanelKey = (key: string | null | undefined) =>
+  !!key?.startsWith('plugin-panel:');
 export const isSideChatPageKey = (key: string | null | undefined) =>
   !!key?.startsWith('side-chat:');
 
@@ -154,6 +166,7 @@ export function isPageKey(key: string | null | undefined): boolean {
     isTraceKey(key) ||
     isTerminalKey(key) ||
     isPluginStudioKey(key) ||
+    isPluginPanelKey(key) ||
     isSideChatPageKey(key)
   );
 }
@@ -403,6 +416,47 @@ export function openPluginStudioTab(
   );
 }
 
+export interface PluginPanelTarget {
+  pluginId: string;
+  slotId: string;
+  title?: string;
+  context?: Record<string, unknown>;
+}
+
+/** Open or focus a generic plugin custom panel tab deduplicated by (pluginId, slotId). */
+export function openPluginPanelTab(
+  state: SideTabsState,
+  target: PluginPanelTarget,
+  opts?: { replace?: string },
+): SideTabsState {
+  if (!target.pluginId || !target.slotId) return state;
+  const existing = state.pages.find(
+    (p): p is Extract<WorkspacePage, { kind: 'plugin-panel' }> =>
+      p.kind === 'plugin-panel' && p.pluginId === target.pluginId && p.slotId === target.slotId,
+  );
+  if (existing) {
+    const updated: Extract<WorkspacePage, { kind: 'plugin-panel' }> = {
+      ...existing,
+      title: target.title ?? existing.title,
+      ...(target.context ? { context: target.context } : {}),
+    };
+    const nextPages = state.pages.map((p) => (p === existing ? updated : p));
+    return openPage({ ...state, pages: nextPages }, updated, opts);
+  }
+  return openPage(
+    state,
+    {
+      kind: 'plugin-panel',
+      id: newWorkspaceId(),
+      pluginId: target.pluginId,
+      slotId: target.slotId,
+      ...(target.title ? { title: target.title } : {}),
+      ...(target.context ? { context: target.context } : {}),
+    },
+    opts,
+  );
+}
+
 /** 更新终端标签记录的目录、标题或 shell */
 export function setTerminalMeta(
   state: SideTabsState,
@@ -601,7 +655,8 @@ export type SideTabKind =
   | 'browser'
   | 'trace'
   | 'terminal'
-  | 'plugin-studio';
+  | 'plugin-studio'
+  | 'plugin-panel';
 
 export interface SideTabItem {
   key: string;
@@ -699,6 +754,15 @@ const isPage = (v: unknown): v is WorkspacePage => {
       !!o.studioType &&
       typeof o.docId === 'string' &&
       !!o.docId
+    );
+  if (o.kind === 'plugin-panel')
+    return (
+      typeof o.id === 'string' &&
+      !!o.id &&
+      typeof o.pluginId === 'string' &&
+      !!o.pluginId &&
+      typeof o.slotId === 'string' &&
+      !!o.slotId
     );
   return false;
 };

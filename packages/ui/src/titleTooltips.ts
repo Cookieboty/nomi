@@ -121,6 +121,10 @@ export function installTitleTooltips(doc: Document = document): () => void {
     let n = target instanceof win.Element ? target : null;
     while (n && n !== doc.body) {
       if (n === held) return held;
+      if (n.tagName === 'IFRAME') {
+        n = n.parentElement;
+        continue;
+      }
       if (n instanceof win.HTMLElement && n.hasAttribute('title')) return n;
       n = n.parentElement;
     }
@@ -143,7 +147,9 @@ export function installTitleTooltips(doc: Document = document): () => void {
   };
   const onFocusIn = (e: FocusEvent) => {
     const el = e.target;
-    if (!(el instanceof win.HTMLElement) || !el.hasAttribute('title')) return;
+    if (!(el instanceof win.HTMLElement) || el.tagName === 'IFRAME' || !el.hasAttribute('title')) {
+      return;
+    }
     let keyboard: boolean;
     try {
       keyboard = el.matches(':focus-visible');

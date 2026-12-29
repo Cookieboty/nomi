@@ -20671,11 +20671,24 @@ type PluginsGrantOutputManifestContributesHooksItem struct {
 	Entry   string                                                `json:"entry"`
 }
 
+type PluginsGrantOutputManifestContributesUiSlotsItemDefaultSize struct {
+	Width  *int64 `json:"width,omitempty"`
+	Height *int64 `json:"height,omitempty"`
+}
+
 type PluginsGrantOutputManifestContributesUiSlotsItem struct {
-	Slot  string `json:"slot"`
-	Id    string `json:"id"`
-	Title string `json:"title"`
-	Entry string `json:"entry"`
+	Slot         string                                                       `json:"slot"`
+	Id           string                                                       `json:"id"`
+	Title        string                                                       `json:"title"`
+	Titles       map[string]string                                            `json:"titles,omitempty"`
+	Entry        *string                                                      `json:"entry,omitempty"`
+	Icon         *string                                                      `json:"icon,omitempty"`
+	Order        *int64                                                       `json:"order,omitempty"`
+	Category     *string                                                      `json:"category,omitempty"`
+	PopoverEntry *string                                                      `json:"popoverEntry,omitempty"`
+	ModalEntry   *string                                                      `json:"modalEntry,omitempty"`
+	DefaultSize  *PluginsGrantOutputManifestContributesUiSlotsItemDefaultSize `json:"defaultSize,omitempty"`
+	Pinned       *bool                                                        `json:"pinned,omitempty"`
 }
 
 type PluginsGrantOutputManifestContributesStudiosItem struct {
@@ -20775,12 +20788,24 @@ type PluginsGrantOutputResolvedStylesItem struct {
 	Code string `json:"code"`
 }
 
+type PluginsGrantOutputResolvedUISlotsItemDefaultSize = PluginsGrantOutputManifestContributesUiSlotsItemDefaultSize
+
 type PluginsGrantOutputResolvedUISlotsItem struct {
-	Slot  string `json:"slot"`
-	Id    string `json:"id"`
-	Title string `json:"title"`
-	Entry string `json:"entry"`
-	Url   string `json:"url"`
+	Slot         string                                            `json:"slot"`
+	Id           string                                            `json:"id"`
+	Title        string                                            `json:"title"`
+	Titles       map[string]string                                 `json:"titles,omitempty"`
+	Entry        *string                                           `json:"entry,omitempty"`
+	Url          *string                                           `json:"url,omitempty"`
+	IconUrl      *string                                           `json:"iconUrl,omitempty"`
+	PopoverEntry *string                                           `json:"popoverEntry,omitempty"`
+	PopoverUrl   *string                                           `json:"popoverUrl,omitempty"`
+	ModalEntry   *string                                           `json:"modalEntry,omitempty"`
+	ModalUrl     *string                                           `json:"modalUrl,omitempty"`
+	Order        *int64                                            `json:"order,omitempty"`
+	Category     *string                                           `json:"category,omitempty"`
+	DefaultSize  *PluginsGrantOutputResolvedUISlotsItemDefaultSize `json:"defaultSize,omitempty"`
+	Pinned       *bool                                             `json:"pinned,omitempty"`
 }
 
 type PluginsGrantOutputResolvedStudiosItem struct {
@@ -20847,7 +20872,22 @@ type PluginsImportLocalOutputManifestContributesHooksItem struct {
 	Entry   string                                                      `json:"entry"`
 }
 
-type PluginsImportLocalOutputManifestContributesUiSlotsItem = PluginsGrantOutputManifestContributesUiSlotsItem
+type PluginsImportLocalOutputManifestContributesUiSlotsItemDefaultSize = PluginsGrantOutputManifestContributesUiSlotsItemDefaultSize
+
+type PluginsImportLocalOutputManifestContributesUiSlotsItem struct {
+	Slot         string                                                             `json:"slot"`
+	Id           string                                                             `json:"id"`
+	Title        string                                                             `json:"title"`
+	Titles       map[string]string                                                  `json:"titles,omitempty"`
+	Entry        *string                                                            `json:"entry,omitempty"`
+	Icon         *string                                                            `json:"icon,omitempty"`
+	Order        *int64                                                             `json:"order,omitempty"`
+	Category     *string                                                            `json:"category,omitempty"`
+	PopoverEntry *string                                                            `json:"popoverEntry,omitempty"`
+	ModalEntry   *string                                                            `json:"modalEntry,omitempty"`
+	DefaultSize  *PluginsImportLocalOutputManifestContributesUiSlotsItemDefaultSize `json:"defaultSize,omitempty"`
+	Pinned       *bool                                                              `json:"pinned,omitempty"`
+}
 
 type PluginsImportLocalOutputManifestContributesStudiosItem = PluginsGrantOutputManifestContributesStudiosItem
 
@@ -20927,7 +20967,25 @@ const (
 
 type PluginsImportLocalOutputResolvedStylesItem = PluginsGrantOutputResolvedStylesItem
 
-type PluginsImportLocalOutputResolvedUISlotsItem = PluginsGrantOutputResolvedUISlotsItem
+type PluginsImportLocalOutputResolvedUISlotsItemDefaultSize = PluginsGrantOutputManifestContributesUiSlotsItemDefaultSize
+
+type PluginsImportLocalOutputResolvedUISlotsItem struct {
+	Slot         string                                                  `json:"slot"`
+	Id           string                                                  `json:"id"`
+	Title        string                                                  `json:"title"`
+	Titles       map[string]string                                       `json:"titles,omitempty"`
+	Entry        *string                                                 `json:"entry,omitempty"`
+	Url          *string                                                 `json:"url,omitempty"`
+	IconUrl      *string                                                 `json:"iconUrl,omitempty"`
+	PopoverEntry *string                                                 `json:"popoverEntry,omitempty"`
+	PopoverUrl   *string                                                 `json:"popoverUrl,omitempty"`
+	ModalEntry   *string                                                 `json:"modalEntry,omitempty"`
+	ModalUrl     *string                                                 `json:"modalUrl,omitempty"`
+	Order        *int64                                                  `json:"order,omitempty"`
+	Category     *string                                                 `json:"category,omitempty"`
+	DefaultSize  *PluginsImportLocalOutputResolvedUISlotsItemDefaultSize `json:"defaultSize,omitempty"`
+	Pinned       *bool                                                   `json:"pinned,omitempty"`
+}
 
 type PluginsImportLocalOutputResolvedStudiosItem = PluginsGrantOutputResolvedStudiosItem
 
@@ -20989,7 +21047,22 @@ type PluginsInstallFromMarketplaceOutputManifestContributesHooksItem struct {
 	Entry   string                                                                 `json:"entry"`
 }
 
-type PluginsInstallFromMarketplaceOutputManifestContributesUiSlotsItem = PluginsGrantOutputManifestContributesUiSlotsItem
+type PluginsInstallFromMarketplaceOutputManifestContributesUiSlotsItemDefaultSize = PluginsGrantOutputManifestContributesUiSlotsItemDefaultSize
+
+type PluginsInstallFromMarketplaceOutputManifestContributesUiSlotsItem struct {
+	Slot         string                                                                        `json:"slot"`
+	Id           string                                                                        `json:"id"`
+	Title        string                                                                        `json:"title"`
+	Titles       map[string]string                                                             `json:"titles,omitempty"`
+	Entry        *string                                                                       `json:"entry,omitempty"`
+	Icon         *string                                                                       `json:"icon,omitempty"`
+	Order        *int64                                                                        `json:"order,omitempty"`
+	Category     *string                                                                       `json:"category,omitempty"`
+	PopoverEntry *string                                                                       `json:"popoverEntry,omitempty"`
+	ModalEntry   *string                                                                       `json:"modalEntry,omitempty"`
+	DefaultSize  *PluginsInstallFromMarketplaceOutputManifestContributesUiSlotsItemDefaultSize `json:"defaultSize,omitempty"`
+	Pinned       *bool                                                                         `json:"pinned,omitempty"`
+}
 
 type PluginsInstallFromMarketplaceOutputManifestContributesStudiosItem = PluginsGrantOutputManifestContributesStudiosItem
 
@@ -21069,7 +21142,25 @@ const (
 
 type PluginsInstallFromMarketplaceOutputResolvedStylesItem = PluginsGrantOutputResolvedStylesItem
 
-type PluginsInstallFromMarketplaceOutputResolvedUISlotsItem = PluginsGrantOutputResolvedUISlotsItem
+type PluginsInstallFromMarketplaceOutputResolvedUISlotsItemDefaultSize = PluginsGrantOutputManifestContributesUiSlotsItemDefaultSize
+
+type PluginsInstallFromMarketplaceOutputResolvedUISlotsItem struct {
+	Slot         string                                                             `json:"slot"`
+	Id           string                                                             `json:"id"`
+	Title        string                                                             `json:"title"`
+	Titles       map[string]string                                                  `json:"titles,omitempty"`
+	Entry        *string                                                            `json:"entry,omitempty"`
+	Url          *string                                                            `json:"url,omitempty"`
+	IconUrl      *string                                                            `json:"iconUrl,omitempty"`
+	PopoverEntry *string                                                            `json:"popoverEntry,omitempty"`
+	PopoverUrl   *string                                                            `json:"popoverUrl,omitempty"`
+	ModalEntry   *string                                                            `json:"modalEntry,omitempty"`
+	ModalUrl     *string                                                            `json:"modalUrl,omitempty"`
+	Order        *int64                                                             `json:"order,omitempty"`
+	Category     *string                                                            `json:"category,omitempty"`
+	DefaultSize  *PluginsInstallFromMarketplaceOutputResolvedUISlotsItemDefaultSize `json:"defaultSize,omitempty"`
+	Pinned       *bool                                                              `json:"pinned,omitempty"`
+}
 
 type PluginsInstallFromMarketplaceOutputResolvedStudiosItem = PluginsGrantOutputResolvedStudiosItem
 
@@ -21130,7 +21221,22 @@ type PluginsInstallFromUrlOutputManifestContributesHooksItem struct {
 	Entry   string                                                         `json:"entry"`
 }
 
-type PluginsInstallFromUrlOutputManifestContributesUiSlotsItem = PluginsGrantOutputManifestContributesUiSlotsItem
+type PluginsInstallFromUrlOutputManifestContributesUiSlotsItemDefaultSize = PluginsGrantOutputManifestContributesUiSlotsItemDefaultSize
+
+type PluginsInstallFromUrlOutputManifestContributesUiSlotsItem struct {
+	Slot         string                                                                `json:"slot"`
+	Id           string                                                                `json:"id"`
+	Title        string                                                                `json:"title"`
+	Titles       map[string]string                                                     `json:"titles,omitempty"`
+	Entry        *string                                                               `json:"entry,omitempty"`
+	Icon         *string                                                               `json:"icon,omitempty"`
+	Order        *int64                                                                `json:"order,omitempty"`
+	Category     *string                                                               `json:"category,omitempty"`
+	PopoverEntry *string                                                               `json:"popoverEntry,omitempty"`
+	ModalEntry   *string                                                               `json:"modalEntry,omitempty"`
+	DefaultSize  *PluginsInstallFromUrlOutputManifestContributesUiSlotsItemDefaultSize `json:"defaultSize,omitempty"`
+	Pinned       *bool                                                                 `json:"pinned,omitempty"`
+}
 
 type PluginsInstallFromUrlOutputManifestContributesStudiosItem = PluginsGrantOutputManifestContributesStudiosItem
 
@@ -21210,7 +21316,25 @@ const (
 
 type PluginsInstallFromUrlOutputResolvedStylesItem = PluginsGrantOutputResolvedStylesItem
 
-type PluginsInstallFromUrlOutputResolvedUISlotsItem = PluginsGrantOutputResolvedUISlotsItem
+type PluginsInstallFromUrlOutputResolvedUISlotsItemDefaultSize = PluginsGrantOutputManifestContributesUiSlotsItemDefaultSize
+
+type PluginsInstallFromUrlOutputResolvedUISlotsItem struct {
+	Slot         string                                                     `json:"slot"`
+	Id           string                                                     `json:"id"`
+	Title        string                                                     `json:"title"`
+	Titles       map[string]string                                          `json:"titles,omitempty"`
+	Entry        *string                                                    `json:"entry,omitempty"`
+	Url          *string                                                    `json:"url,omitempty"`
+	IconUrl      *string                                                    `json:"iconUrl,omitempty"`
+	PopoverEntry *string                                                    `json:"popoverEntry,omitempty"`
+	PopoverUrl   *string                                                    `json:"popoverUrl,omitempty"`
+	ModalEntry   *string                                                    `json:"modalEntry,omitempty"`
+	ModalUrl     *string                                                    `json:"modalUrl,omitempty"`
+	Order        *int64                                                     `json:"order,omitempty"`
+	Category     *string                                                    `json:"category,omitempty"`
+	DefaultSize  *PluginsInstallFromUrlOutputResolvedUISlotsItemDefaultSize `json:"defaultSize,omitempty"`
+	Pinned       *bool                                                      `json:"pinned,omitempty"`
+}
 
 type PluginsInstallFromUrlOutputResolvedStudiosItem = PluginsGrantOutputResolvedStudiosItem
 
@@ -21266,7 +21390,22 @@ type PluginsListOutputItemManifestContributesHooksItem struct {
 	Entry   string                                                   `json:"entry"`
 }
 
-type PluginsListOutputItemManifestContributesUiSlotsItem = PluginsGrantOutputManifestContributesUiSlotsItem
+type PluginsListOutputItemManifestContributesUiSlotsItemDefaultSize = PluginsGrantOutputManifestContributesUiSlotsItemDefaultSize
+
+type PluginsListOutputItemManifestContributesUiSlotsItem struct {
+	Slot         string                                                          `json:"slot"`
+	Id           string                                                          `json:"id"`
+	Title        string                                                          `json:"title"`
+	Titles       map[string]string                                               `json:"titles,omitempty"`
+	Entry        *string                                                         `json:"entry,omitempty"`
+	Icon         *string                                                         `json:"icon,omitempty"`
+	Order        *int64                                                          `json:"order,omitempty"`
+	Category     *string                                                         `json:"category,omitempty"`
+	PopoverEntry *string                                                         `json:"popoverEntry,omitempty"`
+	ModalEntry   *string                                                         `json:"modalEntry,omitempty"`
+	DefaultSize  *PluginsListOutputItemManifestContributesUiSlotsItemDefaultSize `json:"defaultSize,omitempty"`
+	Pinned       *bool                                                           `json:"pinned,omitempty"`
+}
 
 type PluginsListOutputItemManifestContributesStudiosItem = PluginsGrantOutputManifestContributesStudiosItem
 
@@ -21346,7 +21485,25 @@ const (
 
 type PluginsListOutputItemResolvedStylesItem = PluginsGrantOutputResolvedStylesItem
 
-type PluginsListOutputItemResolvedUISlotsItem = PluginsGrantOutputResolvedUISlotsItem
+type PluginsListOutputItemResolvedUISlotsItemDefaultSize = PluginsGrantOutputManifestContributesUiSlotsItemDefaultSize
+
+type PluginsListOutputItemResolvedUISlotsItem struct {
+	Slot         string                                               `json:"slot"`
+	Id           string                                               `json:"id"`
+	Title        string                                               `json:"title"`
+	Titles       map[string]string                                    `json:"titles,omitempty"`
+	Entry        *string                                              `json:"entry,omitempty"`
+	Url          *string                                              `json:"url,omitempty"`
+	IconUrl      *string                                              `json:"iconUrl,omitempty"`
+	PopoverEntry *string                                              `json:"popoverEntry,omitempty"`
+	PopoverUrl   *string                                              `json:"popoverUrl,omitempty"`
+	ModalEntry   *string                                              `json:"modalEntry,omitempty"`
+	ModalUrl     *string                                              `json:"modalUrl,omitempty"`
+	Order        *int64                                               `json:"order,omitempty"`
+	Category     *string                                              `json:"category,omitempty"`
+	DefaultSize  *PluginsListOutputItemResolvedUISlotsItemDefaultSize `json:"defaultSize,omitempty"`
+	Pinned       *bool                                                `json:"pinned,omitempty"`
+}
 
 type PluginsListOutputItemResolvedStudiosItem = PluginsGrantOutputResolvedStudiosItem
 
@@ -21428,6 +21585,8 @@ type PluginsMarketplaceCatalogOutputEntriesItem struct {
 	Capabilities   []string                                                  `json:"capabilities,omitempty"`
 	License        *string                                                   `json:"license,omitempty"`
 	TemplateFormat *PluginsMarketplaceCatalogOutputEntriesItemTemplateFormat `json:"templateFormat,omitempty"`
+	VendorId       *string                                                   `json:"vendorId,omitempty"`
+	PresetId       *string                                                   `json:"presetId,omitempty"`
 }
 
 type PluginsMarketplaceCatalogOutputSourcesItem struct {
@@ -21525,6 +21684,8 @@ type PluginsRefreshMarketplaceCatalogOutputEntriesItem struct {
 	Capabilities   []string                                                         `json:"capabilities,omitempty"`
 	License        *string                                                          `json:"license,omitempty"`
 	TemplateFormat *PluginsRefreshMarketplaceCatalogOutputEntriesItemTemplateFormat `json:"templateFormat,omitempty"`
+	VendorId       *string                                                          `json:"vendorId,omitempty"`
+	PresetId       *string                                                          `json:"presetId,omitempty"`
 }
 
 type PluginsRefreshMarketplaceCatalogOutputSourcesItem = PluginsMarketplaceCatalogOutputSourcesItem
@@ -21568,7 +21729,22 @@ type PluginsReloadOutputManifestContributesHooksItem struct {
 	Entry   string                                                 `json:"entry"`
 }
 
-type PluginsReloadOutputManifestContributesUiSlotsItem = PluginsGrantOutputManifestContributesUiSlotsItem
+type PluginsReloadOutputManifestContributesUiSlotsItemDefaultSize = PluginsGrantOutputManifestContributesUiSlotsItemDefaultSize
+
+type PluginsReloadOutputManifestContributesUiSlotsItem struct {
+	Slot         string                                                        `json:"slot"`
+	Id           string                                                        `json:"id"`
+	Title        string                                                        `json:"title"`
+	Titles       map[string]string                                             `json:"titles,omitempty"`
+	Entry        *string                                                       `json:"entry,omitempty"`
+	Icon         *string                                                       `json:"icon,omitempty"`
+	Order        *int64                                                        `json:"order,omitempty"`
+	Category     *string                                                       `json:"category,omitempty"`
+	PopoverEntry *string                                                       `json:"popoverEntry,omitempty"`
+	ModalEntry   *string                                                       `json:"modalEntry,omitempty"`
+	DefaultSize  *PluginsReloadOutputManifestContributesUiSlotsItemDefaultSize `json:"defaultSize,omitempty"`
+	Pinned       *bool                                                         `json:"pinned,omitempty"`
+}
 
 type PluginsReloadOutputManifestContributesStudiosItem = PluginsGrantOutputManifestContributesStudiosItem
 
@@ -21648,7 +21824,25 @@ const (
 
 type PluginsReloadOutputResolvedStylesItem = PluginsGrantOutputResolvedStylesItem
 
-type PluginsReloadOutputResolvedUISlotsItem = PluginsGrantOutputResolvedUISlotsItem
+type PluginsReloadOutputResolvedUISlotsItemDefaultSize = PluginsGrantOutputManifestContributesUiSlotsItemDefaultSize
+
+type PluginsReloadOutputResolvedUISlotsItem struct {
+	Slot         string                                             `json:"slot"`
+	Id           string                                             `json:"id"`
+	Title        string                                             `json:"title"`
+	Titles       map[string]string                                  `json:"titles,omitempty"`
+	Entry        *string                                            `json:"entry,omitempty"`
+	Url          *string                                            `json:"url,omitempty"`
+	IconUrl      *string                                            `json:"iconUrl,omitempty"`
+	PopoverEntry *string                                            `json:"popoverEntry,omitempty"`
+	PopoverUrl   *string                                            `json:"popoverUrl,omitempty"`
+	ModalEntry   *string                                            `json:"modalEntry,omitempty"`
+	ModalUrl     *string                                            `json:"modalUrl,omitempty"`
+	Order        *int64                                             `json:"order,omitempty"`
+	Category     *string                                            `json:"category,omitempty"`
+	DefaultSize  *PluginsReloadOutputResolvedUISlotsItemDefaultSize `json:"defaultSize,omitempty"`
+	Pinned       *bool                                              `json:"pinned,omitempty"`
+}
 
 type PluginsReloadOutputResolvedStudiosItem = PluginsGrantOutputResolvedStudiosItem
 
@@ -21688,7 +21882,11 @@ type PluginsSetCliSharingInput struct {
 
 type PluginsSetCliSharingOutput = PluginsGetCliSharingOutput
 
-type PluginsSetEnabledInput = BotsSetEnabledInput
+type PluginsSetEnabledInput struct {
+	Id        string `json:"id"`
+	Enabled   bool   `json:"enabled"`
+	ClearData *bool  `json:"clearData,omitempty"`
+}
 
 // PluginsSetEnabledOutputManifestContributesAgentsItemType 枚举：custom | acp | acp-cli | http | role
 type PluginsSetEnabledOutputManifestContributesAgentsItemType = string
@@ -21722,7 +21920,22 @@ type PluginsSetEnabledOutputManifestContributesHooksItem struct {
 	Entry   string                                                     `json:"entry"`
 }
 
-type PluginsSetEnabledOutputManifestContributesUiSlotsItem = PluginsGrantOutputManifestContributesUiSlotsItem
+type PluginsSetEnabledOutputManifestContributesUiSlotsItemDefaultSize = PluginsGrantOutputManifestContributesUiSlotsItemDefaultSize
+
+type PluginsSetEnabledOutputManifestContributesUiSlotsItem struct {
+	Slot         string                                                            `json:"slot"`
+	Id           string                                                            `json:"id"`
+	Title        string                                                            `json:"title"`
+	Titles       map[string]string                                                 `json:"titles,omitempty"`
+	Entry        *string                                                           `json:"entry,omitempty"`
+	Icon         *string                                                           `json:"icon,omitempty"`
+	Order        *int64                                                            `json:"order,omitempty"`
+	Category     *string                                                           `json:"category,omitempty"`
+	PopoverEntry *string                                                           `json:"popoverEntry,omitempty"`
+	ModalEntry   *string                                                           `json:"modalEntry,omitempty"`
+	DefaultSize  *PluginsSetEnabledOutputManifestContributesUiSlotsItemDefaultSize `json:"defaultSize,omitempty"`
+	Pinned       *bool                                                             `json:"pinned,omitempty"`
+}
 
 type PluginsSetEnabledOutputManifestContributesStudiosItem = PluginsGrantOutputManifestContributesStudiosItem
 
@@ -21802,7 +22015,25 @@ const (
 
 type PluginsSetEnabledOutputResolvedStylesItem = PluginsGrantOutputResolvedStylesItem
 
-type PluginsSetEnabledOutputResolvedUISlotsItem = PluginsGrantOutputResolvedUISlotsItem
+type PluginsSetEnabledOutputResolvedUISlotsItemDefaultSize = PluginsGrantOutputManifestContributesUiSlotsItemDefaultSize
+
+type PluginsSetEnabledOutputResolvedUISlotsItem struct {
+	Slot         string                                                 `json:"slot"`
+	Id           string                                                 `json:"id"`
+	Title        string                                                 `json:"title"`
+	Titles       map[string]string                                      `json:"titles,omitempty"`
+	Entry        *string                                                `json:"entry,omitempty"`
+	Url          *string                                                `json:"url,omitempty"`
+	IconUrl      *string                                                `json:"iconUrl,omitempty"`
+	PopoverEntry *string                                                `json:"popoverEntry,omitempty"`
+	PopoverUrl   *string                                                `json:"popoverUrl,omitempty"`
+	ModalEntry   *string                                                `json:"modalEntry,omitempty"`
+	ModalUrl     *string                                                `json:"modalUrl,omitempty"`
+	Order        *int64                                                 `json:"order,omitempty"`
+	Category     *string                                                `json:"category,omitempty"`
+	DefaultSize  *PluginsSetEnabledOutputResolvedUISlotsItemDefaultSize `json:"defaultSize,omitempty"`
+	Pinned       *bool                                                  `json:"pinned,omitempty"`
+}
 
 type PluginsSetEnabledOutputResolvedStudiosItem = PluginsGrantOutputResolvedStudiosItem
 
@@ -21863,7 +22094,22 @@ type PluginsSetSettingsOutputManifestContributesHooksItem struct {
 	Entry   string                                                      `json:"entry"`
 }
 
-type PluginsSetSettingsOutputManifestContributesUiSlotsItem = PluginsGrantOutputManifestContributesUiSlotsItem
+type PluginsSetSettingsOutputManifestContributesUiSlotsItemDefaultSize = PluginsGrantOutputManifestContributesUiSlotsItemDefaultSize
+
+type PluginsSetSettingsOutputManifestContributesUiSlotsItem struct {
+	Slot         string                                                             `json:"slot"`
+	Id           string                                                             `json:"id"`
+	Title        string                                                             `json:"title"`
+	Titles       map[string]string                                                  `json:"titles,omitempty"`
+	Entry        *string                                                            `json:"entry,omitempty"`
+	Icon         *string                                                            `json:"icon,omitempty"`
+	Order        *int64                                                             `json:"order,omitempty"`
+	Category     *string                                                            `json:"category,omitempty"`
+	PopoverEntry *string                                                            `json:"popoverEntry,omitempty"`
+	ModalEntry   *string                                                            `json:"modalEntry,omitempty"`
+	DefaultSize  *PluginsSetSettingsOutputManifestContributesUiSlotsItemDefaultSize `json:"defaultSize,omitempty"`
+	Pinned       *bool                                                              `json:"pinned,omitempty"`
+}
 
 type PluginsSetSettingsOutputManifestContributesStudiosItem = PluginsGrantOutputManifestContributesStudiosItem
 
@@ -21943,7 +22189,25 @@ const (
 
 type PluginsSetSettingsOutputResolvedStylesItem = PluginsGrantOutputResolvedStylesItem
 
-type PluginsSetSettingsOutputResolvedUISlotsItem = PluginsGrantOutputResolvedUISlotsItem
+type PluginsSetSettingsOutputResolvedUISlotsItemDefaultSize = PluginsGrantOutputManifestContributesUiSlotsItemDefaultSize
+
+type PluginsSetSettingsOutputResolvedUISlotsItem struct {
+	Slot         string                                                  `json:"slot"`
+	Id           string                                                  `json:"id"`
+	Title        string                                                  `json:"title"`
+	Titles       map[string]string                                       `json:"titles,omitempty"`
+	Entry        *string                                                 `json:"entry,omitempty"`
+	Url          *string                                                 `json:"url,omitempty"`
+	IconUrl      *string                                                 `json:"iconUrl,omitempty"`
+	PopoverEntry *string                                                 `json:"popoverEntry,omitempty"`
+	PopoverUrl   *string                                                 `json:"popoverUrl,omitempty"`
+	ModalEntry   *string                                                 `json:"modalEntry,omitempty"`
+	ModalUrl     *string                                                 `json:"modalUrl,omitempty"`
+	Order        *int64                                                  `json:"order,omitempty"`
+	Category     *string                                                 `json:"category,omitempty"`
+	DefaultSize  *PluginsSetSettingsOutputResolvedUISlotsItemDefaultSize `json:"defaultSize,omitempty"`
+	Pinned       *bool                                                   `json:"pinned,omitempty"`
+}
 
 type PluginsSetSettingsOutputResolvedStudiosItem = PluginsGrantOutputResolvedStudiosItem
 
@@ -34394,7 +34658,22 @@ type EventPluginsChangedItemManifestContributesHooksItem struct {
 	Entry   string                                                     `json:"entry"`
 }
 
-type EventPluginsChangedItemManifestContributesUiSlotsItem = PluginsGrantOutputManifestContributesUiSlotsItem
+type EventPluginsChangedItemManifestContributesUiSlotsItemDefaultSize = PluginsGrantOutputManifestContributesUiSlotsItemDefaultSize
+
+type EventPluginsChangedItemManifestContributesUiSlotsItem struct {
+	Slot         string                                                            `json:"slot"`
+	Id           string                                                            `json:"id"`
+	Title        string                                                            `json:"title"`
+	Titles       map[string]string                                                 `json:"titles,omitempty"`
+	Entry        *string                                                           `json:"entry,omitempty"`
+	Icon         *string                                                           `json:"icon,omitempty"`
+	Order        *int64                                                            `json:"order,omitempty"`
+	Category     *string                                                           `json:"category,omitempty"`
+	PopoverEntry *string                                                           `json:"popoverEntry,omitempty"`
+	ModalEntry   *string                                                           `json:"modalEntry,omitempty"`
+	DefaultSize  *EventPluginsChangedItemManifestContributesUiSlotsItemDefaultSize `json:"defaultSize,omitempty"`
+	Pinned       *bool                                                             `json:"pinned,omitempty"`
+}
 
 type EventPluginsChangedItemManifestContributesStudiosItem = PluginsGrantOutputManifestContributesStudiosItem
 
@@ -34474,7 +34753,25 @@ const (
 
 type EventPluginsChangedItemResolvedStylesItem = PluginsGrantOutputResolvedStylesItem
 
-type EventPluginsChangedItemResolvedUISlotsItem = PluginsGrantOutputResolvedUISlotsItem
+type EventPluginsChangedItemResolvedUISlotsItemDefaultSize = PluginsGrantOutputManifestContributesUiSlotsItemDefaultSize
+
+type EventPluginsChangedItemResolvedUISlotsItem struct {
+	Slot         string                                                 `json:"slot"`
+	Id           string                                                 `json:"id"`
+	Title        string                                                 `json:"title"`
+	Titles       map[string]string                                      `json:"titles,omitempty"`
+	Entry        *string                                                `json:"entry,omitempty"`
+	Url          *string                                                `json:"url,omitempty"`
+	IconUrl      *string                                                `json:"iconUrl,omitempty"`
+	PopoverEntry *string                                                `json:"popoverEntry,omitempty"`
+	PopoverUrl   *string                                                `json:"popoverUrl,omitempty"`
+	ModalEntry   *string                                                `json:"modalEntry,omitempty"`
+	ModalUrl     *string                                                `json:"modalUrl,omitempty"`
+	Order        *int64                                                 `json:"order,omitempty"`
+	Category     *string                                                `json:"category,omitempty"`
+	DefaultSize  *EventPluginsChangedItemResolvedUISlotsItemDefaultSize `json:"defaultSize,omitempty"`
+	Pinned       *bool                                                  `json:"pinned,omitempty"`
+}
 
 type EventPluginsChangedItemResolvedStudiosItem = PluginsGrantOutputResolvedStudiosItem
 
@@ -34562,6 +34859,8 @@ type EventPluginsMarketplaceCatalogChangedEntriesItem struct {
 	Capabilities   []string                                                        `json:"capabilities,omitempty"`
 	License        *string                                                         `json:"license,omitempty"`
 	TemplateFormat *EventPluginsMarketplaceCatalogChangedEntriesItemTemplateFormat `json:"templateFormat,omitempty"`
+	VendorId       *string                                                         `json:"vendorId,omitempty"`
+	PresetId       *string                                                         `json:"presetId,omitempty"`
 }
 
 type EventPluginsMarketplaceCatalogChangedSourcesItem = PluginsMarketplaceCatalogOutputSourcesItem

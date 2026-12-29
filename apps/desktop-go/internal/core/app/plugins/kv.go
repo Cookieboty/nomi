@@ -237,6 +237,53 @@ func (k *KVStore) List(pluginID, scope string) ([]string, error) {
 	return out, nil
 }
 
+// ClearScope removes all keys in scope for pluginID except those listed in keepKeys.
+func (k *KVStore) ClearScope(pluginID, scope string, keepKeys []string) error {
+	if !IsValidID(pluginID) {
+		return fmt.Errorf("%w: invalid plugin id %q", ErrInvalid, pluginID)
+	}
+	normScope, err := normalizeKVScope(scope)
+	if err != nil {
+		return err
+	}
+	keep := make(map[string]bool, len(keepKeys))
+	for _, kk := range keepKeys {
+		if t := strings.TrimSpace(kk); t != "" {
+			keep[t] = true
+		}
+	}
+	k.mu.Lock()
+	defer k.mu.Unlock()
+	disk, err := k.readDiskLocked(pluginID)
+	if err != nil {
+		return err
+	}
+	bucket := disk.Scopes[normScope]
+	if bucket == nil {
+		return nil
+	}
+	if len(keep) == 0 {
+		delete(disk.Scopes, normScope)
+	} else {
+		for key := range bucket {
+			if !keep[key] {
+				delete(bucket, key)
+			}
+		}
+		if len(bucket) == 0 {
+			delete(disk.Scopes, normScope)
+		}
+	}
+	if len(disk.Scopes) == 0 {
+		err := os.Remove(k.filePath(pluginID))
+		if errors.Is(err, os.ErrNotExist) {
+			return nil
+		}
+		return err
+	}
+	return k.writeDiskLocked(pluginID, disk)
+}
+
 func (k *KVStore) ClearPlugin(pluginID string) error {
 	if !IsValidID(pluginID) {
 		return nil

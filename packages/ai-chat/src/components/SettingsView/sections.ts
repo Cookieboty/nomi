@@ -19,7 +19,9 @@ export type SettingsSection =
   | 'experimental'
   | 'about'
   /** 调试：只在开发版（pnpm dev）出现，看灵动岛的各种样式等（DebugSection） */
-  | 'debug';
+  | 'debug'
+  /** 动态插件自定义设置分区：plugin:<pluginId>:<slotId> */
+  | `plugin:${string}`;
 
 export type LegacySettingsSection = 'models' | 'coding' | 'studio';
 export type SettingsSectionInput = SettingsSection | LegacySettingsSection;

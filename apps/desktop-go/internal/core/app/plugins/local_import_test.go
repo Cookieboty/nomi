@@ -93,6 +93,61 @@ func TestImportLocalDataSafeAutoEnablesAndDetectsTampering(t *testing.T) {
 	}
 }
 
+func TestImportLocalDataUpdateRevokesGrantsWhenContentChanges(t *testing.T) {
+	root := t.TempDir()
+	svc := NewMarketplaceOnly(root, nil)
+
+	manifest := map[string]any{
+		"schemaVersion": 1,
+		"id":            "com.example.local-sandboxed",
+		"version":       "1.0.0",
+		"name":          map[string]string{"en": "Local Tool", "zh": "本地工具"},
+		"permissions":   []string{"bridge:kv"},
+		"contributes": map[string]any{
+			"uiSlots": []map[string]any{
+				{"slot": "workbench.page", "id": "main", "title": "Main", "entry": "ui/index.html"},
+			},
+		},
+	}
+	v1 := buildTestPluginZip(t, manifest, map[string][]byte{
+		"ui/index.html": []byte("<!doctype html><html><body>v1</body></html>"),
+	})
+	p1, err := svc.ImportLocalData(v1)
+	if err != nil {
+		t.Fatalf("ImportLocalData v1 failed: %v", err)
+	}
+	if p1.Enabled {
+		t.Fatal("expected initial sandboxed import disabled")
+	}
+	if _, err := svc.Grant(p1.ID, []string{"bridge:kv"}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := svc.SetEnabled(p1.ID, true); err != nil {
+		t.Fatal(err)
+	}
+
+	// 同包幂等重导（TreeSHA256 相同且无提权）保留授权
+	reimport, err := svc.ImportLocalData(v1)
+	if err != nil {
+		t.Fatalf("idempotent reimport failed: %v", err)
+	}
+	if !reimport.Enabled || reimport.GrantedAt == 0 || len(reimport.GrantedPermissions) != 1 {
+		t.Fatalf("expected idempotent local import to keep grants, got %+v", reimport)
+	}
+
+	// 内容发生变更的本地更新（即使权限未提升）必须撤销旧授权并停用
+	v2 := buildTestPluginZip(t, manifest, map[string][]byte{
+		"ui/index.html": []byte("<!doctype html><html><body>v2-changed</body></html>"),
+	})
+	p2, err := svc.ImportLocalData(v2)
+	if err != nil {
+		t.Fatalf("ImportLocalData v2 failed: %v", err)
+	}
+	if p2.Enabled || p2.GrantedAt != 0 || len(p2.GrantedPermissions) != 0 {
+		t.Fatalf("expected modified local import update to revoke grants and disable, got %+v", p2)
+	}
+}
+
 func TestBuiltinMarketplaceSourcesAreOptInAndProtected(t *testing.T) {
 	root := t.TempDir()
 	svc := New(root, nil)

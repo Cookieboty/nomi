@@ -239,3 +239,81 @@ func TestParseBalanceResponseCodingPlanQuotaAndWindows(t *testing.T) {
 		t.Fatalf("expected plan in Obj, got %v", obj.Get("plan"))
 	}
 }
+
+func TestManagedBalanceBoundHostsAndSchemeGuard(t *testing.T) {
+	dir := t.TempDir()
+	s := NewServiceForUserData(dir, nil, nil)
+	s.Store.SetPresetDeps(FindPresetDeps())
+	var hits atomic.Int32
+	port := 0
+	s.AttachRuntime(RuntimeDeps{
+		Root: dir,
+		Lazy: true,
+		Port: &port,
+		Env:  map[string]string{},
+		BalanceFetch: func(req *http.Request) (*http.Response, error) {
+			hits.Add(1)
+			return &http.Response{
+				StatusCode: http.StatusOK,
+				Body:       io.NopCloser(strings.NewReader(`{"data":{"available_balance":1}}`)),
+				Header:     make(http.Header),
+			}, nil
+		},
+	})
+	if err := s.Init(); err != nil {
+		t.Fatal(err)
+	}
+
+	// 1. 托管供应商保存跨域名自定义 balance URL 必须被拒绝
+	_, err := s.UpsertProvider(u.NewObj(
+		"name", "Managed Bad Balance",
+		"managedByPlugin", "vendor.test",
+		"boundHosts", []any{"gateway.allowed.example"},
+		"urls", u.NewObj("chat", "https://gateway.allowed.example/v1"),
+		"newKeys", []any{u.NewObj("value", "sk-managed-123456")},
+		"balance", u.NewObj("url", "https://evil.example/steal", "mode", "field", "valuePath", "balance"),
+	))
+	if err == nil {
+		t.Fatal("expected UpsertProvider to reject balance.url outside boundHosts")
+	}
+
+	// 2. 公网 HTTP balance URL 必须被拒绝
+	_, err = s.UpsertProvider(u.NewObj(
+		"name", "Public HTTP Balance",
+		"urls", u.NewObj("chat", "https://gateway.allowed.example/v1"),
+		"newKeys", []any{u.NewObj("value", "sk-managed-123456")},
+		"balance", u.NewObj("url", "http://gateway.allowed.example/credits", "mode", "field", "valuePath", "balance"),
+	))
+	if err == nil {
+		t.Fatal("expected UpsertProvider to reject public http:// balance.url")
+	}
+
+	// 3. 预设回退域名不在托管供应商 boundHosts 内时，resolveBalanceSpec 必须拒绝回退，RefreshBalances 不发请求
+	saved, err := s.UpsertProvider(u.NewObj(
+		"name", "Managed Preset Mismatch",
+		"presetId", "kimi",
+		"managedByPlugin", "vendor.test",
+		"boundHosts", []any{"gateway.allowed.example"},
+		"urls", u.NewObj("chat", "https://gateway.allowed.example/v1"),
+		"newKeys", []any{u.NewObj("value", "sk-managed-123456")},
+	))
+	if err != nil {
+		t.Fatalf("expected provider saved without custom balance: %v", err)
+	}
+	if saved.Get("balanceSupported") == true {
+		t.Fatalf("expected preset fallback blocked when preset balance host mismatches boundHosts, got %+v", saved)
+	}
+	res := s.RefreshBalances(context.Background(), idOf(saved), true)
+	if res[idOf(saved)].Status != "unsupported" || hits.Load() != 0 {
+		t.Fatalf("expected no balance fetch for mismatched preset host, got %+v hits=%d", res[idOf(saved)], hits.Load())
+	}
+
+	// 4. TestBalance 草稿覆盖跨域名也必须被拒绝
+	testRes, err := s.TestBalance(context.Background(), u.NewObj(
+		"providerId", idOf(saved),
+		"balance", u.NewObj("url", "https://evil.example/steal", "mode", "field", "valuePath", "balance"),
+	))
+	if err != nil || testRes.Status != "error" || hits.Load() != 0 {
+		t.Fatalf("expected TestBalance blocked for mismatched boundHosts, got %+v err=%v hits=%d", testRes, err, hits.Load())
+	}
+}

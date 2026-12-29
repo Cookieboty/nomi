@@ -39,8 +39,11 @@ import { onboardingClient } from './components/Onboarding/client';
 import { OnboardingHost } from './components/Onboarding/host';
 import {
   PluginBottomPanelHost,
+  PluginChromePillHost,
+  PluginModalHost,
   PluginSlotHost,
   PluginStatusBarHost,
+  type ActivePluginModalState,
 } from './components/PluginSlots';
 import { PREVIEW_CHAT_OPEN } from './components/PreviewChat/dismiss';
 import { usePreviewChatWindow } from './components/PreviewChat/usePreviewChatWindow';
@@ -108,6 +111,7 @@ import { useComposerPending } from './hooks/useComposerPending';
 import { useHarnessState } from './hooks/useHarnessState';
 import { useIslandOpenItem } from './hooks/useIslandOpenItem';
 import { useMainPages } from './hooks/useMainPages';
+import { usePluginSurfaceBridge } from './hooks/usePluginSurfaceBridge';
 import { useResourcePreview } from './hooks/useResourcePreview';
 import { useRestoreNomiOnMain } from './hooks/useRestoreNomiOnMain';
 import { useRestoreOnReopen } from './hooks/useRestoreOnReopen';
@@ -301,6 +305,13 @@ const AiChatContent: React.FC = () => {
       ) => void)
     | null
   >(null);
+  const [pluginModal, setPluginModal] = useState<ActivePluginModalState | null>(null);
+  const ipcClientRef = useRef(ipcClient);
+  const activeSessionIdRef = useRef<string | null>(null);
+  useEffect(() => {
+    ipcClientRef.current = ipcClient;
+    activeSessionIdRef.current = nomiSessionId ?? null;
+  });
   useStudioHostBridge({
     selectionActions,
     openPluginStudio: pane?.openPluginStudio,
@@ -315,6 +326,18 @@ const AiChatContent: React.FC = () => {
     openMarket: () => {
       panels.openSettings('marketplace');
     },
+  });
+  usePluginSurfaceBridge({
+    openPluginPage: (slotKey) => mainPagesRef.current?.openPluginPage?.(slotKey),
+    openPluginPanel: (target) => pane?.openPluginPanel?.(target),
+    openPluginSettings: (pluginId, slotId) =>
+      panels.openSettings(
+        `plugin:${pluginId}:${slotId}` as Parameters<typeof panels.openSettings>[0],
+      ),
+    openPluginModal: (next) => setPluginModal(next),
+    closePluginModal: () => setPluginModal(null),
+    getConversationStore: () => ipcClientRef.current?.conversationStore?.(),
+    getActiveSessionId: () => activeSessionIdRef.current,
   });
   // 选区菜单「问助手」往输入框里填引用：铺满时先切到主会话标签
   useWindowEvent(PREVIEW_CHAT_OPEN, () => {
@@ -824,6 +847,13 @@ const AiChatContent: React.FC = () => {
                       placement="titlebar"
                       onOpenAbout={() => panels.openSettings('about')}
                     />
+                    <PluginChromePillHost
+                      slot="titlebar.pill"
+                      context={{
+                        sessionId: nomiSessionId ?? undefined,
+                        projectId: rail.projectId ?? undefined,
+                      }}
+                    />
                     <PluginSlotHost slot="titlebar.action" />
                     <PluginSlotHost slot="titlebar.tool" />
                     {!mainHidden && titleBarSessionTools(sideMax || splitTitleBar, splitTitleBar)}
@@ -1102,6 +1132,11 @@ const AiChatContent: React.FC = () => {
               slashBackend={slashBackend}
               slashCwd={slashCwd}
               toast={toast}
+            />
+            <PluginModalHost
+              active={pluginModal}
+              onOpen={setPluginModal}
+              onClose={() => setPluginModal(null)}
             />
             <SessionDragGhost />
           </div>

@@ -26,7 +26,7 @@ var (
 
 var (
 	idRe         = regexp.MustCompile(`^[a-z0-9][a-z0-9._-]{1,63}$`)
-	permissionRe = regexp.MustCompile(`^[a-z0-9][a-z0-9:*._-]{1,95}$`)
+	permissionRe = regexp.MustCompile(`^[a-z0-9][a-zA-Z0-9:*._-]{1,95}$`)
 )
 
 type AgentContrib = pluginport.AgentContrib
@@ -152,12 +152,49 @@ func ValidateManifest(m *Manifest) error {
 			return err
 		}
 	}
-	for _, u := range m.Contributes.UISlots {
-		if strings.TrimSpace(u.Slot) == "" || strings.TrimSpace(u.ID) == "" {
+	for i := range m.Contributes.UISlots {
+		u := &m.Contributes.UISlots[i]
+		u.Slot = strings.TrimSpace(u.Slot)
+		u.ID = strings.TrimSpace(u.ID)
+		if u.Slot == "" || u.ID == "" {
 			return invalidf("uiSlot requires slot and id")
 		}
-		if err := ValidateRelPath(u.Entry); err != nil {
-			return err
+		if strings.TrimSpace(u.Title) == "" && len(u.Titles) == 0 {
+			return invalidf("uiSlot %q requires title", u.ID)
+		}
+		entry := strings.TrimSpace(u.Entry)
+		popoverEntry := strings.TrimSpace(u.PopoverEntry)
+		modalEntry := strings.TrimSpace(u.ModalEntry)
+		if entry == "" && popoverEntry == "" && modalEntry == "" {
+			return invalidf("uiSlot %q requires at least one of entry, popoverEntry, or modalEntry", u.ID)
+		}
+		if entry != "" {
+			if err := ValidateRelPath(entry); err != nil {
+				return fmt.Errorf("uiSlots[%s].entry: %w", u.ID, err)
+			}
+		}
+		if popoverEntry != "" {
+			if err := ValidateRelPath(popoverEntry); err != nil {
+				return fmt.Errorf("uiSlots[%s].popoverEntry: %w", u.ID, err)
+			}
+		}
+		if modalEntry != "" {
+			if err := ValidateRelPath(modalEntry); err != nil {
+				return fmt.Errorf("uiSlots[%s].modalEntry: %w", u.ID, err)
+			}
+		}
+		if icon := strings.TrimSpace(u.Icon); icon != "" {
+			if err := ValidateRelPath(icon); err != nil {
+				return fmt.Errorf("uiSlots[%s].icon: %w", u.ID, err)
+			}
+			if !strings.HasSuffix(strings.ToLower(icon), ".svg") {
+				return invalidf("uiSlot %q icon must be an .svg file", u.ID)
+			}
+		}
+		if u.DefaultSize != nil {
+			if u.DefaultSize.Width < 0 || u.DefaultSize.Width > 4096 || u.DefaultSize.Height < 0 || u.DefaultSize.Height > 4096 {
+				return invalidf("uiSlot %q defaultSize out of range (0..4096)", u.ID)
+			}
 		}
 	}
 	for i := range m.Contributes.Studios {
