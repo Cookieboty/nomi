@@ -1,5 +1,11 @@
 # @nomi-ai/i18n
 
+## 0.5.18
+
+### Patch Changes
+
+- feat(usage,provider): 重做个人中心订阅面板并支持三方供应商 Coding Plan 多窗口配额。
+
 ## 0.5.17
 
 ### Patch Changes
