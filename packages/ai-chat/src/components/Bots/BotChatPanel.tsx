@@ -1,5 +1,6 @@
 import { Button, Icon, IconButton, Select, t, Tooltip, useLocale } from '@nomi-ai/ui';
 import {
+  IconAdjustmentsHorizontal,
   IconPlayerPlay,
   IconPlus,
   IconRefresh,
@@ -46,6 +47,12 @@ import { ChangesUiProvider } from '../SessionWorkspace';
 import type { SubagentPaneActions } from '../SubagentPane';
 
 import { BotAvatar } from './BotAvatar';
+import {
+  deriveTimelineAvatarState,
+  isTriggerOnlyDetail,
+  type BotAvatarExpression,
+  type BotAvatarMood,
+} from './botAvatarExpression';
 import { BotChatExample, isExampleRequest, useChatExample } from './BotChatExample';
 import styles from './BotChatPanel.module.css';
 import { BotConfirmDockContext } from './BotConfirmDockContext';
@@ -186,6 +193,13 @@ interface BotChatPanelProps {
   onSwitchToDag: () => void;
   onOpenConnectors?: () => void;
   onOpenSettings?: () => void;
+  detailsOpen?: boolean;
+  dirty?: boolean;
+  onToggleDetails?: () => void;
+  onAvatarStateChange?: (state: {
+    mood: BotAvatarMood;
+    expression: BotAvatarExpression | null;
+  }) => void;
 }
 
 const BotChatPanelInner: React.FC<BotChatPanelProps> = ({
@@ -204,6 +218,10 @@ const BotChatPanelInner: React.FC<BotChatPanelProps> = ({
   onSwitchToDag,
   onOpenConnectors,
   onOpenSettings,
+  detailsOpen = false,
+  dirty = false,
+  onToggleDetails,
+  onAvatarStateChange,
 }) => {
   useLocale();
   const [input, setInput] = useState('');
@@ -600,6 +618,29 @@ const BotChatPanelInner: React.FC<BotChatPanelProps> = ({
     return map;
   }, [inbox]);
 
+  const avatarState = deriveTimelineAvatarState({
+    botId: botId || bot.name,
+    enabled: bot.enabled,
+    runs: orderedRuns,
+    last: timeline[timeline.length - 1],
+    liveStreams,
+    detailsByRunId,
+    nodes: bot.playbook.nodes,
+    isSending: sending || thinking || pendingOptimistic.length > 0,
+    hasDraft: Boolean(input.trim() || attachments.length > 0),
+    extractReply: extractRunReplyText,
+    extractTrigger: extractTriggerMessage,
+    isRawTriggerOutput,
+  });
+  const avatarMood = avatarState.mood;
+  const exprSig = avatarState.expression
+    ? `${avatarState.expression.key}:${avatarState.expression.action}`
+    : '';
+  useEffect(() => {
+    onAvatarStateChange?.(avatarState);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [onAvatarStateChange, avatarMood, exprSig]);
+
   const starterPrompts = [
     String(t('ui.bots.chat-quick-prompt-1')),
     route.routing ? t('ui.bots.chat-show-example') : t('ui.bots.chat-quick-prompt-2'),
@@ -620,7 +661,13 @@ const BotChatPanelInner: React.FC<BotChatPanelProps> = ({
           <div className={styles.scrollArea}>
             {isEmpty ? (
               <div className={styles.emptyHero}>
-                <BotAvatar seed={botId || bot.name} icon={bot.icon} size="lg" />
+                <BotAvatar
+                  seed={botId || bot.name}
+                  icon={bot.icon}
+                  size="lg"
+                  pointerFollow
+                  mood={avatarMood}
+                />
                 <h2 className={styles.emptyTitle}>{t('ui.bots.chat-empty-title', bot.name)}</h2>
                 {emptyDescription && <p className={styles.emptyDesc}>{emptyDescription}</p>}
                 {bot.enabled && !buffered && (
@@ -654,7 +701,6 @@ const BotChatPanelInner: React.FC<BotChatPanelProps> = ({
                       <div key={turn.id} className={styles.turn}>
                         <BotUserMessage text={turn.message} conversationId={attachmentOwnerId} />
                         <div className={styles.botRow}>
-                          <BotAvatar seed={botId || bot.name} icon={bot.icon} size="sm" />
                           <div className={styles.botReply}>
                             <div className={styles.botMarkdown}>
                               <Markdown text={turn.reply} settled />
@@ -712,12 +758,6 @@ const BotChatPanelInner: React.FC<BotChatPanelProps> = ({
                       )}
 
                       <div className={styles.botRow}>
-                        <BotAvatar
-                          seed={botId || bot.name}
-                          icon={bot.icon}
-                          size="sm"
-                          badge={isRunning ? 'running' : isWaiting ? 'pending' : 'none'}
-                        />
                         <div className={styles.botReply}>
                           {isRunning ? (
                             <BotRunningBody
@@ -810,13 +850,10 @@ const BotChatPanelInner: React.FC<BotChatPanelProps> = ({
                                 <AssistantBody
                                   text={
                                     replyText ||
-                                    (detail?.checkpoints.length &&
-                                    detail.checkpoints.every(
-                                      (cp) =>
-                                        cp.nodeId === 'n_trigger' ||
-                                        isRawTriggerOutput(cp.output) ||
-                                        bot.playbook.nodes.find((n) => n.id === cp.nodeId)?.type ===
-                                          'trigger',
+                                    (isTriggerOnlyDetail(
+                                      detail,
+                                      bot.playbook.nodes,
+                                      isRawTriggerOutput,
                                     )
                                       ? t('ui.bots.chat-empty-trigger-only')
                                       : t('ui.bots.chat-empty-output'))
@@ -878,12 +915,6 @@ const BotChatPanelInner: React.FC<BotChatPanelProps> = ({
                   <div key={opt.localId} className={styles.turn}>
                     <BotUserMessage text={opt.text} conversationId={attachmentOwnerId} />
                     <div className={styles.botRow}>
-                      <BotAvatar
-                        seed={botId || bot.name}
-                        icon={bot.icon}
-                        size="sm"
-                        badge="running"
-                      />
                       <div className={styles.botReply}>
                         <StatusLine
                           status={{
@@ -900,7 +931,6 @@ const BotChatPanelInner: React.FC<BotChatPanelProps> = ({
                 ))}
                 {example.preview && (
                   <div className={styles.botRow}>
-                    <BotAvatar seed={botId || bot.name} icon={bot.icon} size="sm" />
                     <BotChatExample
                       example={example}
                       canFill={bot.enabled && !input && !sending && !busy}
@@ -1106,6 +1136,22 @@ const BotChatPanelInner: React.FC<BotChatPanelProps> = ({
                   data-testid="bot-chat-input"
                 />
               </div>
+              {(onToggleDetails || onOpenSettings) && (
+                <Tooltip content={t('ui.bots.bot-settings')} placement="top">
+                  <button
+                    type="button"
+                    className={styles.composerToolBtn}
+                    aria-label={t('ui.bots.bot-settings')}
+                    aria-expanded={detailsOpen}
+                    data-active={detailsOpen || undefined}
+                    data-testid="bot-details-toggle"
+                    onClick={onToggleDetails ?? onOpenSettings}
+                  >
+                    <Icon icon={IconAdjustmentsHorizontal} size={16} />
+                    {dirty && <span className={styles.composerDirtyDot} aria-hidden="true" />}
+                  </button>
+                </Tooltip>
+              )}
               <IconButton
                 size="md"
                 variant="primary"

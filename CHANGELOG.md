@@ -7,7 +7,14 @@ All notable changes to Nomi. Generated from [changesets](.changeset/) by
 
 ### Maintenance
 
-- **release:** empty changeset after archiving 2.6.12
+- **release:** empty changeset after archiving 2.6.13
+
+## 2.6.13 — 2026-12-29
+
+### Features
+
+- **ai-chat,bots:** 精简 Bot 对话顶栏与消息头像，顶栏与侧栏头像接入表情与鼠标注视；右侧产物面板支持会话产物列表与多类型文档轻预览。
+- **usage,provider:** 重做个人中心订阅面板并支持三方供应商 Coding Plan 多窗口配额。 (`@nomi-ai/contract` patch, `@nomi-ai/i18n` patch)
 
 ## 2.6.12 — 2026-12-28
 

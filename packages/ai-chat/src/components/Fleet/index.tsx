@@ -80,6 +80,7 @@ export const FleetNav: React.FC<{
       count={running}
       onOpen={onOpen}
       plain
+      variant="tile"
       testId="fleet-open"
     />
   );

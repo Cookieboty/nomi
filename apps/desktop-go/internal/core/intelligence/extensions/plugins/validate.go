@@ -315,6 +315,27 @@ func validatePluginBalance(b *BalanceSpec) error {
 	if b.Scale != 0 && (math.IsNaN(b.Scale) || math.IsInf(b.Scale, 0) || b.Scale <= 0) {
 		return errors.New("provider.balance.scale: must be a positive finite number")
 	}
+	if len(b.Windows) > 6 {
+		return errors.New("provider.balance.windows: at most 6 windows are allowed")
+	}
+	for i, w := range b.Windows {
+		if strings.TrimSpace(w.ID) == "" {
+			return fmt.Errorf("provider.balance.windows[%d].id: required", i)
+		}
+		if math.IsNaN(w.Scale) || math.IsInf(w.Scale, 0) || w.Scale < 0 {
+			return fmt.Errorf("provider.balance.windows[%d].scale: must be a positive finite number", i)
+		}
+		if math.IsNaN(w.WindowMinutes) || math.IsInf(w.WindowMinutes, 0) || w.WindowMinutes < 0 {
+			return fmt.Errorf("provider.balance.windows[%d].windowMinutes: must be a non-negative finite number", i)
+		}
+		hasWinMetric := strings.TrimSpace(w.UsedPercentPath) != "" ||
+			strings.TrimSpace(w.RemainingPercentPath) != "" ||
+			(strings.TrimSpace(w.TotalPath) != "" && strings.TrimSpace(w.UsedPath) != "") ||
+			(strings.TrimSpace(w.TotalPath) != "" && strings.TrimSpace(w.RemainingPath) != "")
+		if !hasWinMetric {
+			return fmt.Errorf("provider.balance.windows[%d]: at least one quota metric path is required", i)
+		}
+	}
 	mode := strings.ToLower(strings.TrimSpace(b.Mode))
 	switch mode {
 	case "", "field":
@@ -326,6 +347,14 @@ func validatePluginBalance(b *BalanceSpec) error {
 			return errors.New("provider.balance.totalPath and usedPath: required when mode=subtract")
 		}
 	case "deepseek":
+	case "quota":
+		hasTopMetric := strings.TrimSpace(b.UsedPercentPath) != "" ||
+			strings.TrimSpace(b.RemainingPercentPath) != "" ||
+			(strings.TrimSpace(b.TotalPath) != "" && strings.TrimSpace(b.UsedPath) != "") ||
+			(strings.TrimSpace(b.TotalPath) != "" && strings.TrimSpace(b.RemainingPath) != "")
+		if !hasTopMetric && len(b.Windows) == 0 {
+			return errors.New("provider.balance: quota mode requires usedPercentPath, remainingPercentPath, totalPath+usedPath/remainingPath, or windows")
+		}
 	default:
 		return fmt.Errorf("provider.balance.mode: unsupported %q", b.Mode)
 	}

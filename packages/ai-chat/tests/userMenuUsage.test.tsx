@@ -3,14 +3,24 @@ import { cleanup, configure, fireEvent, render, waitFor, within } from '@testing
 import React from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { usePluginPagesHost } from '../src/components/PluginPages';
 import { resetUserMenuAutoRefreshMemo, UserMenu } from '../src/components/UserMenu';
 import { resetActiveCliAccountsMemo } from '../src/hooks/useActiveCliAccounts';
 import { resetTodayUsageMemo } from '../src/hooks/useTodayUsage';
 import { resetToolQuotaMemo } from '../src/hooks/useToolQuota';
+import { initPlugins, refreshPlugins } from '../src/services/plugins';
 
 import { installFakeApi, resetFakeApi } from './helpers/fakeApi';
 
 vi.mock('../src/services/api', async () => (await import('./helpers/fakeApi')).fakeApiModule());
+vi.mock('../src/contexts/HarnessTabsContext', () => ({
+  useHarnessTabs: () => ({ state: { activeTabId: null } }),
+  useHarnessTabsCore: () => ({ activeTabId: null }),
+}));
+vi.mock('../src/contexts/aiChatStore', () => ({
+  selectFirstMessageId: (s: { firstMessageId?: string }) => s.firstMessageId ?? null,
+  useAiChatSelector: (sel: (s: Record<string, unknown>) => unknown) => sel({}),
+}));
 
 configure({ asyncUtilTimeout: 10_000 });
 
@@ -481,5 +491,223 @@ describe('UserMenu 今日消耗、详情弹窗与账号订阅额度', () => {
 
     fireEvent.mouseLeave(toggle);
     await waitFor(() => expect(r.queryByTestId('user-menu')).toBeNull(), { timeout: 1000 });
+  });
+
+  it('聚合三方 Coding Plan（含配额窗口与未配接口套餐）与 API 余额，支持分类筛选、单卡刷新与管理跳转', async () => {
+    const onOpenModels = vi.fn();
+    const onOpenUsage = vi.fn();
+    const gatewayState = {
+      status: { state: 'running', port: 12345, url: 'http://127.0.0.1:12345' },
+      port: 12345,
+      allowedPrivateHosts: [],
+      clients: { nomi: { models: { main: 'glm-coding/glm-5.3' } } },
+      providers: [
+        {
+          id: 'glm-coding',
+          name: 'GLM Coding Plan',
+          presetId: 'zhipu-coding',
+          codingPlan: true,
+          enabled: true,
+          urls: { messages: 'https://open.bigmodel.cn/api/anthropic' },
+          keys: [{ id: 'k1', masked: 'sk-***1', enabled: true, decryptable: true }],
+          models: [{ id: 'glm-5.3', enabled: true }],
+          balanceSupported: true,
+          balanceCache: {
+            providerId: 'glm-coding',
+            status: 'ok',
+            plan: 'GLM Pro',
+            unit: 'req',
+            checkedAt: NOW - 10_000,
+            windows: [
+              {
+                id: '5h',
+                label: '5 小时',
+                usedPercent: 25,
+                used: 125,
+                total: 500,
+                resetAt: NOW + 3_600_000,
+              },
+            ],
+          },
+        },
+        {
+          id: 'qwen-coding',
+          name: 'Bailian Coding Plan',
+          presetId: 'qwen-coding',
+          codingPlan: true,
+          enabled: true,
+          urls: { messages: 'https://coding.dashscope.aliyuncs.com/apps/anthropic' },
+          keys: [{ id: 'k2', masked: 'sk-***2', enabled: true, decryptable: true }],
+          models: [{ id: 'qwen3.7-plus', enabled: true }],
+          balanceSupported: false,
+        },
+        {
+          id: 'deepseek',
+          name: 'DeepSeek',
+          presetId: 'deepseek',
+          enabled: true,
+          urls: { chat: 'https://api.deepseek.com/v1' },
+          keys: [{ id: 'k3', masked: 'sk-***3', enabled: true, decryptable: true }],
+          models: [{ id: 'deepseek-chat', enabled: true }],
+          balanceSupported: true,
+          balanceCache: {
+            providerId: 'deepseek',
+            status: 'ok',
+            amount: 42.5,
+            currency: 'CNY',
+            checkedAt: NOW - 10_000,
+          },
+        },
+      ],
+    };
+
+    installFakeApi({
+      'usage.state': () => state,
+      'usage.query': () => todayQuery,
+      'usage.quota': (input) => {
+        calls.push(['usage.quota', input]);
+        return quota;
+      },
+      'usage.quotaRefresh': (input) => {
+        calls.push(['usage.quotaRefresh', input]);
+        return { entries: quota, tools: {} };
+      },
+      'usage.scan': () => ({ ...state, added: 0, files: 0 }),
+      'gateway.state': () => gatewayState,
+      'gateway.refreshBalances': (input) => {
+        calls.push(['gateway.refreshBalances', input]);
+        return {};
+      },
+      'providers.presets': () => [],
+    });
+
+    const r = render(<UserMenu onOpenUsage={onOpenUsage} onOpenModels={onOpenModels} />);
+    await waitFor(() => expect(calls.some((c) => c[0] === 'usage.quota')).toBe(true));
+    fireEvent.click(r.getByTestId('user-menu-toggle'));
+
+    const filter = await r.findByTestId('user-menu-quota-filter');
+    expect(within(filter).getByTestId('user-menu-quota-filter-cli')).toBeTruthy();
+    expect(within(filter).getByTestId('user-menu-quota-filter-coding-plan')).toBeTruthy();
+    expect(within(filter).getByTestId('user-menu-quota-filter-balance')).toBeTruthy();
+
+    // 切到 Coding Plan 筛选，菜单保持打开，展示两家 Coding Plan 供应商
+    fireEvent.click(within(filter).getByTestId('user-menu-quota-filter-coding-plan'));
+    expect(r.getByTestId('user-menu')).toBeTruthy();
+    expect(r.queryByTestId('user-menu-quota-claude')).toBeNull();
+    const glmCard = r.getByTestId('user-menu-sub-glm-coding');
+    expect(glmCard.textContent).toContain('GLM Pro');
+    expect(glmCard.textContent).toContain('125/500 req');
+    expect(glmCard.textContent).toContain('剩余 75%');
+    const qwenCard = r.getByTestId('user-menu-sub-qwen-coding');
+    expect(qwenCard.textContent).toContain('已接入编程套餐');
+    expect(qwenCard.textContent).toContain('配置额度查询');
+
+    // 单卡刷新不关闭菜单且只刷新指定供应商
+    fireEvent.click(within(glmCard).getByTestId('user-menu-sub-refresh-glm-coding'));
+    await waitFor(() =>
+      expect(calls).toContainEqual([
+        'gateway.refreshBalances',
+        { providerId: 'glm-coding', force: true },
+      ]),
+    );
+    expect(r.getByTestId('user-menu')).toBeTruthy();
+
+    // 当前筛选在 Coding Plan 时点击「管理」跳转到模型设置
+    fireEvent.click(r.getByTestId('user-menu-quota-manage'));
+    expect(onOpenModels).toHaveBeenCalledTimes(1);
+    expect(onOpenUsage).not.toHaveBeenCalled();
+  });
+
+  it('三方 Coding Plan 剩余额度 ≤ 10% 时同样触发低额度预警圆点（high）', async () => {
+    installFakeApi({
+      'usage.state': () => state,
+      'usage.query': () => todayQuery,
+      'usage.quota': () => quota,
+      'usage.scan': () => ({ ...state, added: 0, files: 0 }),
+      'gateway.state': () => ({
+        status: { state: 'running', port: 12345, url: 'http://127.0.0.1:12345' },
+        port: 12345,
+        allowedPrivateHosts: [],
+        clients: {},
+        providers: [
+          {
+            id: 'glm-low',
+            name: 'GLM Coding Low',
+            codingPlan: true,
+            enabled: true,
+            urls: { messages: 'https://open.bigmodel.cn/api/anthropic' },
+            keys: [{ id: 'k1', masked: 'sk-***1', enabled: true, decryptable: true }],
+            models: [{ id: 'glm-5.3', enabled: true }],
+            balanceSupported: true,
+            balanceCache: {
+              providerId: 'glm-low',
+              status: 'ok',
+              checkedAt: NOW,
+              windows: [{ id: '5h', usedPercent: 92 }],
+            },
+          },
+        ],
+      }),
+      'providers.presets': () => [],
+    });
+
+    const r = render(<UserMenu />);
+    const dot = await r.findByTestId('user-menu-quota-dot');
+    expect(dot.getAttribute('data-level')).toBe('high');
+  });
+
+  it('工作台扩展超过 6 项时默认折叠，点击展开按钮原地展示全部且不关闭菜单', async () => {
+    const slots = Array.from({ length: 8 }, (_, idx) => ({
+      slot: 'workbench.page',
+      id: `p${idx + 1}`,
+      title: `扩展 ${idx + 1}`,
+      entry: `slots/p${idx + 1}.html`,
+      url: `plugin://ext-pack/slots/p${idx + 1}.html`,
+    }));
+    installFakeApi({
+      'plugins.list': () => [
+        {
+          id: 'ext-pack',
+          enabled: true,
+          tier: 'sandboxed',
+          runtimeRevision: 'r1',
+          installedAt: 1,
+          manifest: {
+            schemaVersion: 1,
+            id: 'ext-pack',
+            version: '1.0.0',
+            name: { en: 'Ext Pack', zh: '扩展包' },
+          },
+          resolvedUISlots: slots,
+        },
+      ],
+      'usage.state': () => state,
+      'usage.query': () => todayQuery,
+      'usage.quota': () => quota,
+    });
+    initPlugins();
+    await refreshPlugins();
+
+    try {
+      const HostDemo: React.FC = () => {
+        const plugins = usePluginPagesHost(true, undefined, undefined, () => undefined);
+        return <UserMenu nav={plugins.nav} />;
+      };
+      const r = render(<HostDemo />);
+      fireEvent.click(r.getByTestId('user-menu-toggle'));
+      const extSection = await r.findByTestId('user-menu-extensions');
+      expect(within(extSection).getByTestId('plugin-page-open-ext-pack-p1')).toBeTruthy();
+      expect(within(extSection).queryByTestId('plugin-page-open-ext-pack-p7')).toBeNull();
+
+      const toggle = within(extSection).getByTestId('user-menu-ext-toggle');
+      expect(toggle.textContent).toContain('展开全部 (8)');
+      fireEvent.click(toggle);
+      expect(r.getByTestId('user-menu')).toBeTruthy();
+      expect(within(extSection).getByTestId('plugin-page-open-ext-pack-p8')).toBeTruthy();
+      expect(toggle.textContent).toContain('收起');
+    } finally {
+      installFakeApi({ 'plugins.list': () => [] });
+      await refreshPlugins();
+    }
   });
 });

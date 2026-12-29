@@ -374,5 +374,12 @@
   "ui.usage-tools.today-hourly-trend": "今日按小时趋势",
   "ui.usage-tools.quota-refresh-manual-hint": "点「刷新」才会让官方 CLI 取额度，不会自动轮询。",
   "ui.usage-tools.account-settings": "账号设置",
-  "ui.usage-tools.manage-account-for": "管理 {0} 账号"
+  "ui.usage-tools.manage-account-for": "管理 {0} 账号",
+  "ui.usage-tools.extensions-show-all": "展开全部 ({0})",
+  "ui.usage-tools.filter-cli": "CLI 订阅",
+  "ui.usage-tools.filter-balance": "API 余额",
+  "ui.usage-tools.coding-plan-badge": "Coding Plan",
+  "ui.usage-tools.coding-plan-active": "套餐已启用",
+  "ui.usage-tools.coding-plan-configure-quota": "配置额度查询",
+  "ui.usage-tools.coding-plan-no-endpoint-hint": "已接入编程套餐，可在模型设置中配置额度接口"
 }

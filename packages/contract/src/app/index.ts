@@ -29,8 +29,17 @@ import { shellErrors, shellEvents, shellEventSurfaces, shellProcedures } from '.
  */
 export const APP_ERRORS = ['UNAVAILABLE'] as const;
 
+export type AppDomain = 'media' | 'shell' | 'coding' | 'knowledge' | 'mascot';
+
+interface AppDomainEntry {
+  key: string;
+  procedures: Readonly<Record<string, unknown>>;
+  events: Readonly<Record<string, unknown>>;
+  errors: readonly string[];
+}
+
 /** P1b 的五个域（D1..D5）：键是 `contract/src/app/<文件>.ts` 的文件名（Go 内核的处理函数在 `internal/core/<域>handlers`） */
-export const APP_DOMAINS = Object.freeze({
+export const APP_DOMAINS: Readonly<Record<AppDomain, AppDomainEntry>> = Object.freeze({
   media: { key: 'D1', procedures: mediaProcedures, events: mediaEvents, errors: mediaErrors },
   shell: { key: 'D2', procedures: shellProcedures, events: shellEvents, errors: shellErrors },
   coding: { key: 'D3', procedures: codingProcedures, events: codingEvents, errors: codingErrors },
@@ -42,8 +51,6 @@ export const APP_DOMAINS = Object.freeze({
   },
   mascot: { key: 'D5', procedures: mascotProcedures, events: mascotEvents, errors: mascotErrors },
 });
-
-export type AppDomain = keyof typeof APP_DOMAINS;
 
 /** 各部分的名字不得重复：对象展开会静默覆盖，所以在模块加载时检查 */
 function assertDisjoint(what: string, parts: Record<string, Iterable<string>>): void {

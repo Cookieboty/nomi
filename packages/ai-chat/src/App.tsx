@@ -6,6 +6,7 @@ import React, {
   useLayoutEffect,
   useMemo,
   useRef,
+  useState,
   useSyncExternalStore,
 } from 'react';
 
@@ -116,6 +117,7 @@ import { useStudioHostBridge } from './hooks/useStudioHostBridge';
 import { useWorkspaceLayoutMotion } from './hooks/useTabMotion';
 import { useMigrateCliTranscriptView } from './hooks/useTranscriptView';
 import { useWindowEvent } from './hooks/useWindowEvent';
+import { resolveArtifactSessionId } from './services/artifacts';
 import { watchCliPresence } from './services/cliPresence';
 import {
   CONVERSATIONS_CHANGED_EVENT,
@@ -444,10 +446,26 @@ const AiChatContent: React.FC = () => {
     toggleTabs: pane?.togglePane,
   });
 
+  const [convStoreRev, setConvStoreRev] = useState(0);
+  useEffect(() => {
+    const onChanged = () => setConvStoreRev((v) => v + 1);
+    window.addEventListener(CONVERSATIONS_CHANGED_EVENT, onChanged);
+    return () => window.removeEventListener(CONVERSATIONS_CHANGED_EVENT, onChanged);
+  }, []);
+  const artifactSessionId = useMemo(() => {
+    void convStoreRev;
+    const store = ipcClient.conversationStore?.() as ConversationStore | undefined;
+    return resolveArtifactSessionId({
+      store,
+      cliTab: activeCliTab,
+      nomiSessionId,
+      sessionKey,
+    });
+  }, [convStoreRev, ipcClient, activeCliTab, nomiSessionId, sessionKey]);
   const openMarket = useCallback(() => panels.openSettings('marketplace'), [panels]);
   const mainPageContext = useMemo(
-    () => ({ sessionId: nomiSessionId ?? null, projectId: rail.projectId ?? null }),
-    [nomiSessionId, rail.projectId],
+    () => ({ sessionId: artifactSessionId, projectId: rail.projectId ?? null }),
+    [artifactSessionId, rail.projectId],
   );
   const mainPages = useMainPages(
     () => panels.openSettings('knowledge', 'schedule'),
@@ -586,6 +604,8 @@ const AiChatContent: React.FC = () => {
             placement="bottom"
             hoverOpen
             onOpenUsage={(tab) => panels.openSettings('usage', tab)}
+            onOpenModels={() => panels.openSettings('ai')}
+            onOpenMarketplace={openMarket}
           />
           <MobileAppButton
             placement="bottom"
@@ -615,6 +635,8 @@ const AiChatContent: React.FC = () => {
       placement="top"
       hoverOpen
       onOpenUsage={(tab) => panels.openSettings('usage', tab)}
+      onOpenModels={() => panels.openSettings('ai')}
+      onOpenMarketplace={openMarket}
     />
   );
 
@@ -770,6 +792,7 @@ const AiChatContent: React.FC = () => {
               title={
                 <TitleBarTitle
                   page={openPage}
+                  customTitle={mainPages.pageTitle}
                   onFork={commands.onForkRequest}
                   onExport={commands.onExportRequest}
                 />
@@ -1033,6 +1056,7 @@ const AiChatContent: React.FC = () => {
                         roots={rail.roots}
                         projectId={rail.projectId}
                         projectPrimary={rail.projectPrimary}
+                        artifactSessionId={artifactSessionId}
                         busy={rail.busy}
                         actions={paneActions}
                         showStrip={!sideMax && !centerP.closing && !mainHidden}
@@ -1048,6 +1072,7 @@ const AiChatContent: React.FC = () => {
                         roots={rail.roots}
                         projectId={rail.projectId}
                         projectPrimary={rail.projectPrimary}
+                        artifactSessionId={artifactSessionId}
                         busy={rail.busy}
                         actions={paneActions}
                         showStrip={false}

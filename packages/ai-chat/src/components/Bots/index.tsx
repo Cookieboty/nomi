@@ -11,12 +11,22 @@ import { SideNavItem } from '../Sidebar/SideNavItem';
 import type { SubagentPaneActions } from '../SubagentPane';
 
 import {
+  deriveSidebarBotAvatarState,
+  reduceSidebarRunStream,
+  type BotAvatarExpression,
+  type RawSidebarStreamEvent,
+  type SidebarRunStreamState,
+  type SidebarTerminalRun,
+} from './botAvatarExpression';
+import {
   BOT_PREVIEW_EVENT,
   readBotPreview,
   type BotsRouteTarget,
+  type BotTab,
   type SidebarBotItem,
 } from './botDefaults';
 import styles from './Bots.module.css';
+import { BotTitleBarTrigger, type BotStudioHeaderState } from './BotTitleMenu';
 import type { BotHITLInboxItem, BotSpec } from './DagEditor/types';
 
 const log = createLogger('bots-host');
@@ -38,18 +48,30 @@ export const BotsNav: React.FC<{
     badge={inboxCount}
     onOpen={onOpen}
     plain
+    variant="tile"
     testId="bots-open"
   />
 );
 
 type ActiveRun = { id: string; botId: string; status: 'running' | 'queued' };
+type RunStreamFlag = { botId: string; hasText: boolean; hasActiveTool: boolean };
+type ChatAvatarMemory = Record<string, { expression: BotAvatarExpression | null; at: number }>;
 
-function useBotsSummary(enabled: boolean) {
+const TERMINAL_RUN_STATUSES = new Set(['completed', 'failed', 'timed_out', 'cancelled']);
+
+function useBotsSummary(
+  enabled: boolean,
+  activeHeader: BotStudioHeaderState | null,
+  chatMemoryByBotId: ChatAvatarMemory,
+) {
   const [bots, setBots] = useState<BotSpec[]>([]);
   const [inbox, setInbox] = useState<BotHITLInboxItem[]>([]);
   const [activeRunsById, setActiveRunsById] = useState(new Map<string, ActiveRun>());
+  const [streamFlags, setStreamFlags] = useState<Record<string, RunStreamFlag>>({});
+  const [terminalByBotId, setTerminalByBotId] = useState<Record<string, SidebarTerminalRun>>({});
   const [previewTick, setPreviewTick] = useState(0);
   const seqRef = useRef(0);
+  const streamRef = useRef(new Map<string, SidebarRunStreamState>());
   // Overlay events received while the initial/reconnect snapshot is in flight.
   const pendingEvents = useRef<Map<string, ActiveRun | null> | null>(null);
   const refreshRuns = useCallback(() => {
@@ -66,6 +88,24 @@ function useBotsSummary(enabled: boolean) {
           else next.delete(id);
         }
         setActiveRunsById(next);
+        let pruned = false;
+        for (const id of streamRef.current.keys()) {
+          if (!next.has(id)) {
+            streamRef.current.delete(id);
+            pruned = true;
+          }
+        }
+        if (pruned) {
+          setStreamFlags((prev) => {
+            let changed = false;
+            const cleaned: Record<string, RunStreamFlag> = {};
+            for (const [id, flag] of Object.entries(prev)) {
+              if (next.has(id)) cleaned[id] = flag;
+              else changed = true;
+            }
+            return changed ? cleaned : prev;
+          });
+        }
       })
       .catch((err: unknown) => log.warn('sidebar runs refresh failed', err))
       .finally(() => {
@@ -102,7 +142,7 @@ function useBotsSummary(enabled: boolean) {
       }, 150);
     };
     const onRunUpdated = (raw: unknown) => {
-      const ev = raw as { id?: string; botId?: string; status?: string } | null;
+      const ev = raw as { id?: string; botId?: string; status?: string; error?: string } | null;
       if (ev?.id && ev?.botId) {
         const { id, botId, status } = ev;
         const run: ActiveRun | null =
@@ -116,8 +156,49 @@ function useBotsSummary(enabled: boolean) {
           else next.delete(id);
           return next;
         });
+        if (status && TERMINAL_RUN_STATUSES.has(status)) {
+          streamRef.current.delete(id);
+          setStreamFlags((prev) => {
+            if (!(id in prev)) return prev;
+            const next = { ...prev };
+            delete next[id];
+            return next;
+          });
+          setTerminalByBotId((prev) => ({
+            ...prev,
+            [botId]: {
+              runId: id,
+              status,
+              error: typeof ev.error === 'string' && ev.error ? ev.error : undefined,
+              at: Date.now(),
+            },
+          }));
+        }
       }
       scheduleRefresh();
+    };
+    const onRunStream = (raw: unknown) => {
+      const ev = raw as RawSidebarStreamEvent | null;
+      if (!ev?.runId || !ev?.botId) return;
+      const runId = ev.runId;
+      const prev = streamRef.current.get(runId);
+      const next = reduceSidebarRunStream(prev, ev);
+      if (!next || next === prev) return;
+      streamRef.current.set(runId, next);
+      const hasText = next.hasText;
+      const hasActiveTool = next.openToolIds.size > 0 || next.anonToolActive;
+      setStreamFlags((old) => {
+        const cur = old[runId];
+        if (
+          cur &&
+          cur.botId === next.botId &&
+          cur.hasText === hasText &&
+          cur.hasActiveTool === hasActiveTool
+        ) {
+          return old;
+        }
+        return { ...old, [runId]: { botId: next.botId, hasText, hasActiveTool } };
+      });
     };
     const onReconnect = () => {
       refresh();
@@ -132,6 +213,7 @@ function useBotsSummary(enabled: boolean) {
       api.on('bots.changed', scheduleRefresh),
       api.on('bots.inboxChanged', scheduleRefresh),
       api.on('bots.runUpdated', onRunUpdated),
+      api.on('bots.runStream', onRunStream),
       onHostTransportReconnect(onReconnect),
     ];
     window.addEventListener(BOT_PREVIEW_EVENT, onPreview);
@@ -140,7 +222,7 @@ function useBotsSummary(enabled: boolean) {
       pendingEvents.current = null;
       clearTimeout(timer);
       if (debounceTimer) clearTimeout(debounceTimer);
-      for (const u of unsubs) u();
+      for (const u of unsubs) if (typeof u === 'function') u();
       window.removeEventListener(BOT_PREVIEW_EVENT, onPreview);
     };
   }, [enabled, refresh, refreshRuns]);
@@ -161,21 +243,49 @@ function useBotsSummary(enabled: boolean) {
       .filter((b): b is BotSpec & { id: string } => Boolean(b.id))
       .map((b) => {
         const runs = byBot.get(b.id) ?? [];
+        const preview = readBotPreview(b.id) || undefined;
+        const pendingCount = pendingByBot.get(b.id) ?? 0;
+        const running = runs.length > 0;
+        const hasLiveText = runs.some((r) => Boolean(streamFlags[r.id]?.hasText));
+        const hasActiveTool = runs.some((r) => Boolean(streamFlags[r.id]?.hasActiveTool));
+        const avatarState = deriveSidebarBotAvatarState({
+          botId: b.id,
+          enabled: b.enabled,
+          pendingCount,
+          running,
+          hasLiveText,
+          hasActiveTool,
+          preview,
+          terminal: terminalByBotId[b.id],
+          chatMemory: chatMemoryByBotId[b.id],
+          activeHeader: activeHeader?.botId === b.id ? activeHeader : null,
+        });
         return {
           id: b.id,
           name: b.name,
           description: b.description,
           icon: b.icon,
           enabled: b.enabled,
-          preview: readBotPreview(b.id) || undefined,
-          pendingCount: pendingByBot.get(b.id) ?? 0,
-          running: runs.length > 0,
-          queuedOnly: runs.length > 0 && runs.every((r) => r.status === 'queued'),
+          preview,
+          pendingCount,
+          running,
+          queuedOnly: running && runs.every((r) => r.status === 'queued'),
           activeRunId: runs.length === 1 ? runs[0]?.id : undefined,
           multipleRuns: runs.length > 1,
+          mood: avatarState.mood,
+          expression: avatarState.expression,
         };
       });
-  }, [activeRunsById, bots, inbox, previewTick]);
+  }, [
+    activeHeader,
+    activeRunsById,
+    bots,
+    chatMemoryByBotId,
+    inbox,
+    previewTick,
+    streamFlags,
+    terminalByBotId,
+  ]);
 
   return {
     inboxCount: inbox.length,
@@ -200,13 +310,33 @@ export function useBotsHost(
   const [mounted, setMounted] = useState(false);
   const [routeTarget, setRouteTarget] = useState<BotsRouteTarget>({ mode: 'hub', nonce: 0 });
   const [activeStudioBotId, setActiveStudioBotId] = useState<string | null>(null);
+  const [studioHeader, setStudioHeader] = useState<BotStudioHeaderState | null>(null);
+  const [chatMemoryByBotId, setChatMemoryByBotId] = useState<ChatAvatarMemory>({});
   const routeNonceRef = useRef(0);
 
   const open = control ? control.open : localOpen;
   const navActive = control?.navActive ?? open;
   if (open && !mounted) setMounted(true);
 
-  const { inboxCount, sidebarBots } = useBotsSummary(available);
+  const handleStudioHeaderChange = useCallback((next: BotStudioHeaderState | null) => {
+    setStudioHeader(next);
+    const botId = next?.botId;
+    const expr = next?.expression;
+    if (!botId || !expr) return;
+    const exprSig = `${expr.key}:${expr.action}`;
+    setChatMemoryByBotId((prev) => {
+      const cur = prev[botId]?.expression;
+      const curSig = cur ? `${cur.key}:${cur.action}` : '';
+      if (curSig === exprSig) return prev;
+      return {
+        ...prev,
+        [botId]: { expression: expr, at: Date.now() },
+      };
+    });
+  }, []);
+
+  const activeHeader = open && studioHeader?.botTab === 'chat' ? studioHeader : null;
+  const { inboxCount, sidebarBots } = useBotsSummary(available, activeHeader, chatMemoryByBotId);
 
   const onOpenCtrl = control?.onOpen;
   const onCloseCtrl = control?.onClose;
@@ -227,14 +357,15 @@ export function useBotsHost(
     show();
   }, [show]);
 
-  const openBotChat = useCallback(
-    (botId: string) => {
+  const openBotTab = useCallback(
+    (botId: string, tab: BotTab, openSettings = false) => {
       if (!botId) return;
       setRouteTarget({
         mode: 'studio',
         botId,
-        tab: 'chat',
+        tab,
         nonce: ++routeNonceRef.current,
+        ...(openSettings ? { openSettings: true } : {}),
       });
       setActiveStudioBotId(botId);
       show();
@@ -242,20 +373,16 @@ export function useBotsHost(
     [show],
   );
 
-  const openBotWorkflow = useCallback(
-    (botId: string) => {
-      if (!botId) return;
-      setRouteTarget({
-        mode: 'studio',
-        botId,
-        tab: 'dag',
-        nonce: ++routeNonceRef.current,
-      });
-      setActiveStudioBotId(botId);
-      show();
-    },
-    [show],
+  const openBotChat = useCallback((botId: string) => openBotTab(botId, 'chat'), [openBotTab]);
+
+  const openBotWorkflow = useCallback((botId: string) => openBotTab(botId, 'dag'), [openBotTab]);
+
+  const openBotSettings = useCallback(
+    (botId: string) => openBotTab(botId, 'chat', true),
+    [openBotTab],
   );
+
+  const openBotRuns = useCallback((botId: string) => openBotTab(botId, 'runs'), [openBotTab]);
 
   const cancelBotRun = useCallback(
     (botId: string, runId?: string) => {
@@ -316,8 +443,11 @@ export function useBotsHost(
       openHub,
       openBotChat,
       openBotWorkflow,
+      openBotSettings,
+      openBotRuns,
       cancelBotRun,
       openCreateBot: undefined,
+      titlebarTitle: null as React.ReactNode,
     };
   }
 
@@ -328,10 +458,13 @@ export function useBotsHost(
         onBack={close}
         routeTarget={routeTarget}
         onActiveBotChange={setActiveStudioBotId}
+        onStudioHeaderChange={handleStudioHeaderChange}
         paneActions={paneActions}
       />
     </div>
   ) : null;
+
+  const titlebarTitle = open && studioHeader ? <BotTitleBarTrigger state={studioHeader} /> : null;
 
   return {
     nav,
@@ -345,7 +478,10 @@ export function useBotsHost(
     openHub,
     openBotChat,
     openBotWorkflow,
+    openBotSettings,
+    openBotRuns,
     cancelBotRun,
     openCreateBot,
+    titlebarTitle,
   };
 }

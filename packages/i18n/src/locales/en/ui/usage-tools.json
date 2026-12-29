@@ -374,5 +374,12 @@
   "ui.usage-tools.today-hourly-trend": "Today's hourly trend",
   "ui.usage-tools.quota-refresh-manual-hint": "Click Refresh to fetch quota via the official CLI; never polls automatically.",
   "ui.usage-tools.account-settings": "Account settings",
-  "ui.usage-tools.manage-account-for": "Manage {0} account"
+  "ui.usage-tools.manage-account-for": "Manage {0} account",
+  "ui.usage-tools.extensions-show-all": "Show all ({0})",
+  "ui.usage-tools.filter-cli": "CLI",
+  "ui.usage-tools.filter-balance": "Balance",
+  "ui.usage-tools.coding-plan-badge": "Coding Plan",
+  "ui.usage-tools.coding-plan-active": "Plan active",
+  "ui.usage-tools.coding-plan-configure-quota": "Configure quota endpoint",
+  "ui.usage-tools.coding-plan-no-endpoint-hint": "Coding plan connected; configure a quota endpoint in Models settings"
 }

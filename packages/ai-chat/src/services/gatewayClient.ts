@@ -11,7 +11,33 @@ export type ClientId = 'nomi' | BuiltinCliId;
 
 export type BalanceMethod = 'GET' | 'POST';
 export type BalanceAuth = 'bearer' | 'x-api-key' | 'header' | 'none';
-export type BalanceMode = 'field' | 'subtract' | 'deepseek';
+export type BalanceMode = 'field' | 'subtract' | 'deepseek' | 'quota';
+
+export interface BalanceWindowSpec {
+  id: string;
+  label?: string;
+  windowMinutes?: number;
+  totalPath?: string;
+  usedPath?: string;
+  remainingPath?: string;
+  usedPercentPath?: string;
+  remainingPercentPath?: string;
+  resetAtPath?: string;
+  unit?: string;
+  scale?: number;
+}
+
+export interface BalanceQuotaWindow {
+  id: string;
+  label?: string;
+  usedPercent: number;
+  total?: number;
+  used?: number;
+  remaining?: number;
+  unit?: string;
+  windowMinutes?: number;
+  resetAt?: number;
+}
 
 export interface BalanceSpec {
   url: string;
@@ -23,9 +49,17 @@ export interface BalanceSpec {
   valuePath?: string;
   totalPath?: string;
   usedPath?: string;
+  remainingPath?: string;
+  usedPercentPath?: string;
+  remainingPercentPath?: string;
+  resetAtPath?: string;
   currency?: string;
   currencyPath?: string;
+  unit?: string;
+  plan?: string;
+  planPath?: string;
   scale?: number;
+  windows?: BalanceWindowSpec[];
 }
 
 export interface BalanceResult {
@@ -33,6 +67,14 @@ export interface BalanceResult {
   status: 'ok' | 'unsupported' | 'no_key' | 'error';
   amount?: number;
   currency?: string;
+  plan?: string;
+  total?: number;
+  used?: number;
+  remaining?: number;
+  usedPercent?: number;
+  unit?: string;
+  resetAt?: number;
+  windows?: BalanceQuotaWindow[];
   checkedAt: number;
   error?: string;
 }
@@ -159,6 +201,7 @@ export interface ProviderView {
   id: string;
   name: string;
   presetId?: string;
+  codingPlan?: boolean;
   enabled: boolean;
   urls: Partial<Record<Wire, string>>;
   keys: KeyView[];

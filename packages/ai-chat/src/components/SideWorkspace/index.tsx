@@ -516,6 +516,7 @@ export const SideWorkspace: React.FC<{
   roots?: readonly string[] | null;
   projectId?: string | null;
   projectPrimary?: string | null;
+  artifactSessionId?: string | null;
   busy?: boolean;
   actions?: SubagentPaneActions;
   showStrip: boolean;
@@ -528,6 +529,7 @@ export const SideWorkspace: React.FC<{
   roots,
   projectId,
   projectPrimary,
+  artifactSessionId,
   busy,
   actions,
   showStrip,
@@ -537,6 +539,7 @@ export const SideWorkspace: React.FC<{
   const harness = useHarnessTabs();
   const { isDev } = useChatMode();
   const activeCliTabId = isDev && harness.isCliTab ? (harness.activeTab?.id ?? null) : null;
+  const effectiveSessionId = artifactSessionId ?? model.scope ?? null;
   const orderedKeys = useMemo(() => model.items.map((i) => i.key), [model.items]);
   const tabMotion = useDirectionalTabMotion(orderedKeys, model.stripActive);
   const showNewTabChangesCount =
@@ -616,7 +619,7 @@ export const SideWorkspace: React.FC<{
                   cwd={cwd}
                   roots={roots}
                   projectId={projectId}
-                  sessionId={model.scope}
+                  sessionId={effectiveSessionId}
                   projectPrimary={projectPrimary}
                   changesCount={changesCount}
                   hasSessionTrace={messages.length > 0}
@@ -703,11 +706,16 @@ export const SideWorkspace: React.FC<{
                   fallback={<div className={styles.terminalLoading} hidden={hidden} />}
                 >
                   <LazyDocumentTab
-                    key={JSON.stringify([page.docId, page.version, page.fromVersion])}
                     hidden={hidden}
                     docId={page.docId}
                     version={page.version}
                     fromVersion={page.fromVersion}
+                    sessionId={effectiveSessionId}
+                    projectId={projectId}
+                    onSelectDoc={(nextDocId) =>
+                      model.openArtifacts?.(nextDocId ? { docId: nextDocId } : undefined)
+                    }
+                    onOpenPluginStudio={(target) => model.openPluginStudio?.(target)}
                     onBack={() => model.close({ key, kind: 'artifacts', closable: true, page })}
                   />
                 </React.Suspense>

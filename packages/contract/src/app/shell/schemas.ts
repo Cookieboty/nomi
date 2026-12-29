@@ -188,19 +188,53 @@ export const GatewayStatus = z.union([
   loose({ state: z.literal('failed'), error: z.string() }),
 ]);
 
+export const GatewayBalanceWindowSpec = loose({
+  id: z.string(),
+  label: z.string().optional(),
+  windowMinutes: z.number().optional(),
+  totalPath: z.string().optional(),
+  usedPath: z.string().optional(),
+  remainingPath: z.string().optional(),
+  usedPercentPath: z.string().optional(),
+  remainingPercentPath: z.string().optional(),
+  resetAtPath: z.string().optional(),
+  unit: z.string().optional(),
+  scale: z.number().optional(),
+});
+
 export const GatewayBalanceSpec = loose({
   url: z.string(),
   method: z.enum(['GET', 'POST']).optional(),
   auth: z.enum(['bearer', 'x-api-key', 'header', 'none']).optional(),
   authHeader: z.string().optional(),
   headers: z.record(z.string(), z.string()).optional(),
-  mode: z.enum(['field', 'subtract', 'deepseek']).optional(),
+  mode: z.enum(['field', 'subtract', 'deepseek', 'quota']).optional(),
   valuePath: z.string().optional(),
   totalPath: z.string().optional(),
   usedPath: z.string().optional(),
+  remainingPath: z.string().optional(),
+  usedPercentPath: z.string().optional(),
+  remainingPercentPath: z.string().optional(),
+  resetAtPath: z.string().optional(),
   currency: z.string().optional(),
   currencyPath: z.string().optional(),
+  unit: z.string().optional(),
+  plan: z.string().optional(),
+  planPath: z.string().optional(),
   scale: z.number().optional(),
+  windows: z.array(GatewayBalanceWindowSpec).optional(),
+});
+
+export const GatewayBalanceQuotaWindow = loose({
+  id: z.string(),
+  label: z.string().optional(),
+  usedPercent: z.number(),
+  total: z.number().optional(),
+  used: z.number().optional(),
+  remaining: z.number().optional(),
+  unit: z.string().optional(),
+  windowMinutes: z.number().optional(),
+  resetAt: z.number().optional(),
 });
 
 export const GatewayBalanceResult = loose({
@@ -208,6 +242,14 @@ export const GatewayBalanceResult = loose({
   status: z.enum(['ok', 'unsupported', 'no_key', 'error']),
   amount: z.number().optional(),
   currency: z.string().optional(),
+  plan: z.string().optional(),
+  total: z.number().optional(),
+  used: z.number().optional(),
+  remaining: z.number().optional(),
+  usedPercent: z.number().optional(),
+  unit: z.string().optional(),
+  resetAt: z.number().optional(),
+  windows: z.array(GatewayBalanceQuotaWindow).optional(),
   checkedAt: z.number(),
   error: z.string().optional(),
 });
@@ -243,6 +285,8 @@ export const GatewayImportDiscoveredInput = z.object({
 export const GatewayProviderView = loose({
   id: z.string(),
   name: z.string(),
+  presetId: z.string().optional(),
+  codingPlan: z.boolean().optional(),
   enabled: z.boolean(),
   urls: WireUrls,
   keys: z.array(loose({ id: z.string() })),

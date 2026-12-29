@@ -564,6 +564,9 @@ func bundleToPresetObj(b BundlePayload, lang string) *u.Obj {
 	if p.Quirks != nil {
 		o.Set("quirks", p.Quirks.Clone())
 	}
+	if p.CodingPlan != nil && *p.CodingPlan {
+		o.Set("codingPlan", true)
+	}
 	if p.Balance != nil {
 		bo := u.NewObj("url", p.Balance.URL)
 		if p.Balance.Method != "" {
@@ -594,14 +597,73 @@ func bundleToPresetObj(b BundlePayload, lang string) *u.Obj {
 		if p.Balance.UsedPath != "" {
 			bo.Set("usedPath", p.Balance.UsedPath)
 		}
+		if p.Balance.RemainingPath != "" {
+			bo.Set("remainingPath", p.Balance.RemainingPath)
+		}
+		if p.Balance.UsedPercentPath != "" {
+			bo.Set("usedPercentPath", p.Balance.UsedPercentPath)
+		}
+		if p.Balance.RemainingPercentPath != "" {
+			bo.Set("remainingPercentPath", p.Balance.RemainingPercentPath)
+		}
+		if p.Balance.ResetAtPath != "" {
+			bo.Set("resetAtPath", p.Balance.ResetAtPath)
+		}
 		if p.Balance.Currency != "" {
 			bo.Set("currency", p.Balance.Currency)
 		}
 		if p.Balance.CurrencyPath != "" {
 			bo.Set("currencyPath", p.Balance.CurrencyPath)
 		}
+		if p.Balance.Unit != "" {
+			bo.Set("unit", p.Balance.Unit)
+		}
+		if p.Balance.Plan != "" {
+			bo.Set("plan", p.Balance.Plan)
+		}
+		if p.Balance.PlanPath != "" {
+			bo.Set("planPath", p.Balance.PlanPath)
+		}
 		if p.Balance.Scale != 0 {
 			bo.Set("scale", p.Balance.Scale)
+		}
+		if len(p.Balance.Windows) > 0 {
+			ws := make([]any, 0, len(p.Balance.Windows))
+			for _, w := range p.Balance.Windows {
+				wo := u.NewObj("id", w.ID)
+				if w.Label != "" {
+					wo.Set("label", w.Label)
+				}
+				if w.WindowMinutes > 0 {
+					wo.Set("windowMinutes", w.WindowMinutes)
+				}
+				if w.TotalPath != "" {
+					wo.Set("totalPath", w.TotalPath)
+				}
+				if w.UsedPath != "" {
+					wo.Set("usedPath", w.UsedPath)
+				}
+				if w.RemainingPath != "" {
+					wo.Set("remainingPath", w.RemainingPath)
+				}
+				if w.UsedPercentPath != "" {
+					wo.Set("usedPercentPath", w.UsedPercentPath)
+				}
+				if w.RemainingPercentPath != "" {
+					wo.Set("remainingPercentPath", w.RemainingPercentPath)
+				}
+				if w.ResetAtPath != "" {
+					wo.Set("resetAtPath", w.ResetAtPath)
+				}
+				if w.Unit != "" {
+					wo.Set("unit", w.Unit)
+				}
+				if w.Scale != 0 {
+					wo.Set("scale", w.Scale)
+				}
+				ws = append(ws, wo)
+			}
+			bo.Set("windows", ws)
 		}
 		o.Set("balance", bo)
 	}

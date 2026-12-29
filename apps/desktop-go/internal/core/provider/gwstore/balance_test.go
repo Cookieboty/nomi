@@ -175,3 +175,67 @@ func TestRefreshBalancesCacheAndTestBalance(t *testing.T) {
 	// 验证真实默认 Guard 会拦回环地址
 	_ = gwnet.GuardOpts{}
 }
+
+func TestParseBalanceResponseCodingPlanQuotaAndWindows(t *testing.T) {
+	spec := &BalanceSpec{
+		URL:      "https://coding.example.com/api/usage",
+		Method:   "GET",
+		Auth:     "bearer",
+		Mode:     "quota",
+		PlanPath: "data.tier",
+		Unit:     "req",
+		Scale:    1,
+		Windows: []BalanceWindowSpec{
+			{
+				ID:              "5h",
+				Label:           "5 小时额度",
+				WindowMinutes:   300,
+				TotalPath:       "data.short.limit",
+				UsedPath:        "data.short.used",
+				ResetAtPath:     "data.short.reset_at",
+				UsedPercentPath: "",
+			},
+			{
+				ID:                   "monthly",
+				Label:                "月度额度",
+				WindowMinutes:        43200,
+				RemainingPercentPath: "data.month.remain_pct",
+				ResetAtPath:          "data.month.reset_iso",
+			},
+		},
+	}
+	if err := ValidateBalanceSpec(spec, true); err != nil {
+		t.Fatalf("expected valid quota spec, got %v", err)
+	}
+	body := []byte(`{
+		"data": {
+			"tier": "Pro Coding",
+			"short": { "limit": 500, "used": 125, "reset_at": 1767000000 },
+			"month": { "remain_pct": 64, "reset_iso": "2027-01-01T00:00:00Z" }
+		}
+	}`)
+	res, err := ParseBalanceResponse(spec, body)
+	if err != nil {
+		t.Fatalf("ParseBalanceResponse failed: %v", err)
+	}
+	if res.Plan != "Pro Coding" || res.Unit != "req" || len(res.Windows) != 2 {
+		t.Fatalf("unexpected quota result: %+v", res)
+	}
+	w0 := res.Windows[0]
+	if w0.ID != "5h" || w0.UsedPercent != 25 || w0.Total == nil || *w0.Total != 500 || w0.Remaining == nil || *w0.Remaining != 375 {
+		t.Fatalf("unexpected window 0: %+v", w0)
+	}
+	if w0.ResetAt == nil || *w0.ResetAt != 1767000000*1000 {
+		t.Fatalf("unexpected unix resetAt: %v", w0.ResetAt)
+	}
+	w1 := res.Windows[1]
+	if w1.ID != "monthly" || w1.UsedPercent != 36 || w1.ResetAt == nil || *w1.ResetAt <= 0 {
+		t.Fatalf("unexpected window 1: %+v", w1)
+	}
+
+	// 验证序列化进 Obj 时保留全部字段
+	obj := res.Obj()
+	if obj.Get("plan") != "Pro Coding" {
+		t.Fatalf("expected plan in Obj, got %v", obj.Get("plan"))
+	}
+}

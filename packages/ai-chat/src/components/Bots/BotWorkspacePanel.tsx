@@ -1,13 +1,14 @@
 import { brand } from '@nomi-ai/types';
 import { Button, EmptyState, Icon, Input, Select, t } from '@nomi-ai/ui';
 import { IconPlus, IconRobot, IconTrash } from '@tabler/icons-react';
-import React, { Suspense, useEffect, useMemo, useState } from 'react';
+import React, { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 import { providerOverrideActive } from '../../services/providerClient';
 import { confirmDialog } from '../ConfirmDialog';
 import { PanelFallback } from '../PanelFallback';
 import type { SubagentPaneActions } from '../SubagentPane';
 
+import type { BotAvatarExpression, BotAvatarMood } from './botAvatarExpression';
 import { BotChatPanel } from './BotChatPanel';
 import {
   ensureBotExecutablePlaybook,
@@ -20,6 +21,7 @@ import { BotHeaderBar, type BotTab } from './BotHeaderBar';
 import { BotRunsPanel } from './BotRunsPanel';
 import styles from './Bots.module.css';
 import { BotSettingsDrawer } from './BotSettingsDrawer';
+import type { BotStudioHeaderState } from './BotTitleMenu';
 import { BotWorkflowDialog } from './BotWorkflowDialog';
 import type { BotRunDetail, BotSpec, PlaybookDAG, ValidationIssue } from './DagEditor/types';
 import { DlqPanel } from './DlqPanel';
@@ -59,6 +61,7 @@ interface BotWorkspacePanelProps {
   onSetRunDetail: (detail: BotRunDetail | null) => void;
   onOpenHITL: () => void;
   onOpenConnectors: () => void;
+  onHeaderStateChange?: (state: BotStudioHeaderState | null) => void;
   runSafe: (fn: () => Promise<void>) => Promise<void>;
 }
 
@@ -91,12 +94,18 @@ export const BotWorkspacePanel: React.FC<BotWorkspacePanelProps> = ({
   onSetRunDetail,
   onOpenHITL,
   onOpenConnectors,
+  onHeaderStateChange,
   runSafe,
 }) => {
   const [workflowId, setWorkflowId] = useState('primary');
   const [adding, setAdding] = useState(false);
   const [attaching, setAttaching] = useState(false);
   const [enableError, setEnableError] = useState('');
+  const [chatAvatarState, setChatAvatarState] = useState<{
+    botId: string;
+    mood: BotAvatarMood;
+    expression: BotAvatarExpression | null;
+  } | null>(null);
   const [prevScope, setPrevScope] = useState(`${effectiveBotId}:${settingsOpen}`);
   const curScope = `${effectiveBotId}:${settingsOpen}`;
   if (curScope !== prevScope) {
@@ -128,6 +137,73 @@ export const BotWorkspacePanel: React.FC<BotWorkspacePanelProps> = ({
     onScheduleValidate(activePlaybook, snapshot);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [botTab, effectiveBotId, activeFlowId, activePlaybookSig]);
+
+  const isBotRunning = botRuns.some((r) => r.status === 'running' || r.status === 'queued');
+  const actionsRef = useRef({
+    onToggleSettings: () => onSetSettingsOpen(!settingsOpen),
+    onSelectTab,
+    onBackToHub,
+  });
+  useEffect(() => {
+    actionsRef.current = {
+      onToggleSettings: () => onSetSettingsOpen(!settingsOpen),
+      onSelectTab,
+      onBackToHub,
+    };
+  });
+  const headerName = draftBot?.name ?? '';
+  const headerBotId = draftBot?.id ?? effectiveBotId;
+  const headerIcon = draftBot?.icon;
+  const handleChatAvatarState = useCallback(
+    (state: { mood: BotAvatarMood; expression: BotAvatarExpression | null }) => {
+      setChatAvatarState({ botId: headerBotId, ...state });
+    },
+    [headerBotId],
+  );
+  const headerMood =
+    botTab === 'chat' && chatAvatarState?.botId === headerBotId ? chatAvatarState.mood : undefined;
+  const headerExpression =
+    botTab === 'chat' && chatAvatarState?.botId === headerBotId ? chatAvatarState.expression : null;
+  const headerExprSig = headerExpression
+    ? `${headerExpression.key}:${headerExpression.action}`
+    : '';
+  useEffect(() => {
+    if (!onHeaderStateChange) return;
+    if (!headerName) {
+      onHeaderStateChange(null);
+      return;
+    }
+    onHeaderStateChange({
+      botId: headerBotId,
+      name: headerName,
+      icon: headerIcon,
+      enabled: displayedEnabled,
+      running: isBotRunning,
+      mood: headerMood,
+      expression: headerExpression,
+      dirty,
+      botTab,
+      onToggleSettings: () => actionsRef.current.onToggleSettings(),
+      onSelectTab: (tab) => actionsRef.current.onSelectTab(tab),
+      onBackToHub: () => actionsRef.current.onBackToHub(),
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [
+    onHeaderStateChange,
+    headerBotId,
+    headerName,
+    headerIcon,
+    displayedEnabled,
+    isBotRunning,
+    headerMood,
+    headerExprSig,
+    dirty,
+    botTab,
+  ]);
+  useEffect(() => {
+    if (!onHeaderStateChange) return;
+    return () => onHeaderStateChange(null);
+  }, [onHeaderStateChange]);
 
   if (!draftBot || !activeFlow) {
     return (
@@ -259,8 +335,6 @@ export const BotWorkspacePanel: React.FC<BotWorkspacePanelProps> = ({
     });
   };
 
-  const isBotRunning = botRuns.some((r) => r.status === 'running' || r.status === 'queued');
-
   return (
     <>
       <BotHeaderBar
@@ -336,6 +410,10 @@ export const BotWorkspacePanel: React.FC<BotWorkspacePanelProps> = ({
           onOpenConnectors={onOpenConnectors}
           onOpenSettings={() => onSetSettingsOpen(true)}
           onSwitchToDag={() => onSelectTab('dag')}
+          detailsOpen={settingsOpen}
+          dirty={dirty}
+          onToggleDetails={() => onSetSettingsOpen(!settingsOpen)}
+          onAvatarStateChange={handleChatAvatarState}
         />
       )}
 

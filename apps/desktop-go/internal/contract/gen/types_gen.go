@@ -13668,19 +13668,50 @@ const (
 	GatewayImportDiscoveredOutputBalanceCacheStatusError       GatewayImportDiscoveredOutputBalanceCacheStatus = "error"
 )
 
+type GatewayImportDiscoveredOutputBalanceCacheWindowsItem struct {
+	Id            string                     `json:"id"`
+	Label         *string                    `json:"label,omitempty"`
+	UsedPercent   float64                    `json:"usedPercent"`
+	Total         *float64                   `json:"total,omitempty"`
+	Used          *float64                   `json:"used,omitempty"`
+	Remaining     *float64                   `json:"remaining,omitempty"`
+	Unit          *string                    `json:"unit,omitempty"`
+	WindowMinutes *float64                   `json:"windowMinutes,omitempty"`
+	ResetAt       *float64                   `json:"resetAt,omitempty"`
+	Extra         map[string]json.RawMessage `json:"-"`
+}
+
+func (x *GatewayImportDiscoveredOutputBalanceCacheWindowsItem) UnmarshalJSON(data []byte) error {
+	type plain GatewayImportDiscoveredOutputBalanceCacheWindowsItem
+	return unmarshalLooseJSON(data, (*plain)(x), &x.Extra, "id", "label", "usedPercent", "total", "used", "remaining", "unit", "windowMinutes", "resetAt")
+}
+
+func (x GatewayImportDiscoveredOutputBalanceCacheWindowsItem) MarshalJSON() ([]byte, error) {
+	type plain GatewayImportDiscoveredOutputBalanceCacheWindowsItem
+	return marshalLooseJSON(plain(x), x.Extra)
+}
+
 type GatewayImportDiscoveredOutputBalanceCache struct {
-	ProviderId string                                          `json:"providerId"`
-	Status     GatewayImportDiscoveredOutputBalanceCacheStatus `json:"status"`
-	Amount     *float64                                        `json:"amount,omitempty"`
-	Currency   *string                                         `json:"currency,omitempty"`
-	CheckedAt  float64                                         `json:"checkedAt"`
-	Error      *string                                         `json:"error,omitempty"`
-	Extra      map[string]json.RawMessage                      `json:"-"`
+	ProviderId  string                                                 `json:"providerId"`
+	Status      GatewayImportDiscoveredOutputBalanceCacheStatus        `json:"status"`
+	Amount      *float64                                               `json:"amount,omitempty"`
+	Currency    *string                                                `json:"currency,omitempty"`
+	Plan        *string                                                `json:"plan,omitempty"`
+	Total       *float64                                               `json:"total,omitempty"`
+	Used        *float64                                               `json:"used,omitempty"`
+	Remaining   *float64                                               `json:"remaining,omitempty"`
+	UsedPercent *float64                                               `json:"usedPercent,omitempty"`
+	Unit        *string                                                `json:"unit,omitempty"`
+	ResetAt     *float64                                               `json:"resetAt,omitempty"`
+	Windows     []GatewayImportDiscoveredOutputBalanceCacheWindowsItem `json:"windows,omitempty"`
+	CheckedAt   float64                                                `json:"checkedAt"`
+	Error       *string                                                `json:"error,omitempty"`
+	Extra       map[string]json.RawMessage                             `json:"-"`
 }
 
 func (x *GatewayImportDiscoveredOutputBalanceCache) UnmarshalJSON(data []byte) error {
 	type plain GatewayImportDiscoveredOutputBalanceCache
-	return unmarshalLooseJSON(data, (*plain)(x), &x.Extra, "providerId", "status", "amount", "currency", "checkedAt", "error")
+	return unmarshalLooseJSON(data, (*plain)(x), &x.Extra, "providerId", "status", "amount", "currency", "plan", "total", "used", "remaining", "usedPercent", "unit", "resetAt", "windows", "checkedAt", "error")
 }
 
 func (x GatewayImportDiscoveredOutputBalanceCache) MarshalJSON() ([]byte, error) {
@@ -13706,34 +13737,68 @@ const (
 	GatewayImportDiscoveredOutputBalanceAuthNone    GatewayImportDiscoveredOutputBalanceAuth = "none"
 )
 
-// GatewayImportDiscoveredOutputBalanceMode 枚举：field | subtract | deepseek
+// GatewayImportDiscoveredOutputBalanceMode 枚举：field | subtract | deepseek | quota
 type GatewayImportDiscoveredOutputBalanceMode = string
 
 const (
 	GatewayImportDiscoveredOutputBalanceModeField    GatewayImportDiscoveredOutputBalanceMode = "field"
 	GatewayImportDiscoveredOutputBalanceModeSubtract GatewayImportDiscoveredOutputBalanceMode = "subtract"
 	GatewayImportDiscoveredOutputBalanceModeDeepseek GatewayImportDiscoveredOutputBalanceMode = "deepseek"
+	GatewayImportDiscoveredOutputBalanceModeQuota    GatewayImportDiscoveredOutputBalanceMode = "quota"
 )
 
+type GatewayImportDiscoveredOutputBalanceWindowsItem struct {
+	Id                   string                     `json:"id"`
+	Label                *string                    `json:"label,omitempty"`
+	WindowMinutes        *float64                   `json:"windowMinutes,omitempty"`
+	TotalPath            *string                    `json:"totalPath,omitempty"`
+	UsedPath             *string                    `json:"usedPath,omitempty"`
+	RemainingPath        *string                    `json:"remainingPath,omitempty"`
+	UsedPercentPath      *string                    `json:"usedPercentPath,omitempty"`
+	RemainingPercentPath *string                    `json:"remainingPercentPath,omitempty"`
+	ResetAtPath          *string                    `json:"resetAtPath,omitempty"`
+	Unit                 *string                    `json:"unit,omitempty"`
+	Scale                *float64                   `json:"scale,omitempty"`
+	Extra                map[string]json.RawMessage `json:"-"`
+}
+
+func (x *GatewayImportDiscoveredOutputBalanceWindowsItem) UnmarshalJSON(data []byte) error {
+	type plain GatewayImportDiscoveredOutputBalanceWindowsItem
+	return unmarshalLooseJSON(data, (*plain)(x), &x.Extra, "id", "label", "windowMinutes", "totalPath", "usedPath", "remainingPath", "usedPercentPath", "remainingPercentPath", "resetAtPath", "unit", "scale")
+}
+
+func (x GatewayImportDiscoveredOutputBalanceWindowsItem) MarshalJSON() ([]byte, error) {
+	type plain GatewayImportDiscoveredOutputBalanceWindowsItem
+	return marshalLooseJSON(plain(x), x.Extra)
+}
+
 type GatewayImportDiscoveredOutputBalance struct {
-	Url          string                                      `json:"url"`
-	Method       *GatewayImportDiscoveredOutputBalanceMethod `json:"method,omitempty"`
-	Auth         *GatewayImportDiscoveredOutputBalanceAuth   `json:"auth,omitempty"`
-	AuthHeader   *string                                     `json:"authHeader,omitempty"`
-	Headers      map[string]string                           `json:"headers,omitempty"`
-	Mode         *GatewayImportDiscoveredOutputBalanceMode   `json:"mode,omitempty"`
-	ValuePath    *string                                     `json:"valuePath,omitempty"`
-	TotalPath    *string                                     `json:"totalPath,omitempty"`
-	UsedPath     *string                                     `json:"usedPath,omitempty"`
-	Currency     *string                                     `json:"currency,omitempty"`
-	CurrencyPath *string                                     `json:"currencyPath,omitempty"`
-	Scale        *float64                                    `json:"scale,omitempty"`
-	Extra        map[string]json.RawMessage                  `json:"-"`
+	Url                  string                                            `json:"url"`
+	Method               *GatewayImportDiscoveredOutputBalanceMethod       `json:"method,omitempty"`
+	Auth                 *GatewayImportDiscoveredOutputBalanceAuth         `json:"auth,omitempty"`
+	AuthHeader           *string                                           `json:"authHeader,omitempty"`
+	Headers              map[string]string                                 `json:"headers,omitempty"`
+	Mode                 *GatewayImportDiscoveredOutputBalanceMode         `json:"mode,omitempty"`
+	ValuePath            *string                                           `json:"valuePath,omitempty"`
+	TotalPath            *string                                           `json:"totalPath,omitempty"`
+	UsedPath             *string                                           `json:"usedPath,omitempty"`
+	RemainingPath        *string                                           `json:"remainingPath,omitempty"`
+	UsedPercentPath      *string                                           `json:"usedPercentPath,omitempty"`
+	RemainingPercentPath *string                                           `json:"remainingPercentPath,omitempty"`
+	ResetAtPath          *string                                           `json:"resetAtPath,omitempty"`
+	Currency             *string                                           `json:"currency,omitempty"`
+	CurrencyPath         *string                                           `json:"currencyPath,omitempty"`
+	Unit                 *string                                           `json:"unit,omitempty"`
+	Plan                 *string                                           `json:"plan,omitempty"`
+	PlanPath             *string                                           `json:"planPath,omitempty"`
+	Scale                *float64                                          `json:"scale,omitempty"`
+	Windows              []GatewayImportDiscoveredOutputBalanceWindowsItem `json:"windows,omitempty"`
+	Extra                map[string]json.RawMessage                        `json:"-"`
 }
 
 func (x *GatewayImportDiscoveredOutputBalance) UnmarshalJSON(data []byte) error {
 	type plain GatewayImportDiscoveredOutputBalance
-	return unmarshalLooseJSON(data, (*plain)(x), &x.Extra, "url", "method", "auth", "authHeader", "headers", "mode", "valuePath", "totalPath", "usedPath", "currency", "currencyPath", "scale")
+	return unmarshalLooseJSON(data, (*plain)(x), &x.Extra, "url", "method", "auth", "authHeader", "headers", "mode", "valuePath", "totalPath", "usedPath", "remainingPath", "usedPercentPath", "remainingPercentPath", "resetAtPath", "currency", "currencyPath", "unit", "plan", "planPath", "scale", "windows")
 }
 
 func (x GatewayImportDiscoveredOutputBalance) MarshalJSON() ([]byte, error) {
@@ -13744,6 +13809,8 @@ func (x GatewayImportDiscoveredOutputBalance) MarshalJSON() ([]byte, error) {
 type GatewayImportDiscoveredOutput struct {
 	Id               string                                     `json:"id"`
 	Name             string                                     `json:"name"`
+	PresetId         *string                                    `json:"presetId,omitempty"`
+	CodingPlan       *bool                                      `json:"codingPlan,omitempty"`
 	Enabled          bool                                       `json:"enabled"`
 	Urls             map[string]string                          `json:"urls"`
 	Keys             []GatewayImportDiscoveredOutputKeysItem    `json:"keys"`
@@ -13757,7 +13824,7 @@ type GatewayImportDiscoveredOutput struct {
 
 func (x *GatewayImportDiscoveredOutput) UnmarshalJSON(data []byte) error {
 	type plain GatewayImportDiscoveredOutput
-	return unmarshalLooseJSON(data, (*plain)(x), &x.Extra, "id", "name", "enabled", "urls", "keys", "models", "balanceSupported", "balanceSource", "balanceCache", "balance")
+	return unmarshalLooseJSON(data, (*plain)(x), &x.Extra, "id", "name", "presetId", "codingPlan", "enabled", "urls", "keys", "models", "balanceSupported", "balanceSource", "balanceCache", "balance")
 }
 
 func (x GatewayImportDiscoveredOutput) MarshalJSON() ([]byte, error) {
@@ -13814,19 +13881,29 @@ const (
 	GatewayPrivacyAddAllowOutputProvidersItemBalanceCacheStatusError       GatewayPrivacyAddAllowOutputProvidersItemBalanceCacheStatus = "error"
 )
 
+type GatewayPrivacyAddAllowOutputProvidersItemBalanceCacheWindowsItem = GatewayImportDiscoveredOutputBalanceCacheWindowsItem
+
 type GatewayPrivacyAddAllowOutputProvidersItemBalanceCache struct {
-	ProviderId string                                                      `json:"providerId"`
-	Status     GatewayPrivacyAddAllowOutputProvidersItemBalanceCacheStatus `json:"status"`
-	Amount     *float64                                                    `json:"amount,omitempty"`
-	Currency   *string                                                     `json:"currency,omitempty"`
-	CheckedAt  float64                                                     `json:"checkedAt"`
-	Error      *string                                                     `json:"error,omitempty"`
-	Extra      map[string]json.RawMessage                                  `json:"-"`
+	ProviderId  string                                                             `json:"providerId"`
+	Status      GatewayPrivacyAddAllowOutputProvidersItemBalanceCacheStatus        `json:"status"`
+	Amount      *float64                                                           `json:"amount,omitempty"`
+	Currency    *string                                                            `json:"currency,omitempty"`
+	Plan        *string                                                            `json:"plan,omitempty"`
+	Total       *float64                                                           `json:"total,omitempty"`
+	Used        *float64                                                           `json:"used,omitempty"`
+	Remaining   *float64                                                           `json:"remaining,omitempty"`
+	UsedPercent *float64                                                           `json:"usedPercent,omitempty"`
+	Unit        *string                                                            `json:"unit,omitempty"`
+	ResetAt     *float64                                                           `json:"resetAt,omitempty"`
+	Windows     []GatewayPrivacyAddAllowOutputProvidersItemBalanceCacheWindowsItem `json:"windows,omitempty"`
+	CheckedAt   float64                                                            `json:"checkedAt"`
+	Error       *string                                                            `json:"error,omitempty"`
+	Extra       map[string]json.RawMessage                                         `json:"-"`
 }
 
 func (x *GatewayPrivacyAddAllowOutputProvidersItemBalanceCache) UnmarshalJSON(data []byte) error {
 	type plain GatewayPrivacyAddAllowOutputProvidersItemBalanceCache
-	return unmarshalLooseJSON(data, (*plain)(x), &x.Extra, "providerId", "status", "amount", "currency", "checkedAt", "error")
+	return unmarshalLooseJSON(data, (*plain)(x), &x.Extra, "providerId", "status", "amount", "currency", "plan", "total", "used", "remaining", "usedPercent", "unit", "resetAt", "windows", "checkedAt", "error")
 }
 
 func (x GatewayPrivacyAddAllowOutputProvidersItemBalanceCache) MarshalJSON() ([]byte, error) {
@@ -13852,34 +13929,45 @@ const (
 	GatewayPrivacyAddAllowOutputProvidersItemBalanceAuthNone    GatewayPrivacyAddAllowOutputProvidersItemBalanceAuth = "none"
 )
 
-// GatewayPrivacyAddAllowOutputProvidersItemBalanceMode 枚举：field | subtract | deepseek
+// GatewayPrivacyAddAllowOutputProvidersItemBalanceMode 枚举：field | subtract | deepseek | quota
 type GatewayPrivacyAddAllowOutputProvidersItemBalanceMode = string
 
 const (
 	GatewayPrivacyAddAllowOutputProvidersItemBalanceModeField    GatewayPrivacyAddAllowOutputProvidersItemBalanceMode = "field"
 	GatewayPrivacyAddAllowOutputProvidersItemBalanceModeSubtract GatewayPrivacyAddAllowOutputProvidersItemBalanceMode = "subtract"
 	GatewayPrivacyAddAllowOutputProvidersItemBalanceModeDeepseek GatewayPrivacyAddAllowOutputProvidersItemBalanceMode = "deepseek"
+	GatewayPrivacyAddAllowOutputProvidersItemBalanceModeQuota    GatewayPrivacyAddAllowOutputProvidersItemBalanceMode = "quota"
 )
 
+type GatewayPrivacyAddAllowOutputProvidersItemBalanceWindowsItem = GatewayImportDiscoveredOutputBalanceWindowsItem
+
 type GatewayPrivacyAddAllowOutputProvidersItemBalance struct {
-	Url          string                                                  `json:"url"`
-	Method       *GatewayPrivacyAddAllowOutputProvidersItemBalanceMethod `json:"method,omitempty"`
-	Auth         *GatewayPrivacyAddAllowOutputProvidersItemBalanceAuth   `json:"auth,omitempty"`
-	AuthHeader   *string                                                 `json:"authHeader,omitempty"`
-	Headers      map[string]string                                       `json:"headers,omitempty"`
-	Mode         *GatewayPrivacyAddAllowOutputProvidersItemBalanceMode   `json:"mode,omitempty"`
-	ValuePath    *string                                                 `json:"valuePath,omitempty"`
-	TotalPath    *string                                                 `json:"totalPath,omitempty"`
-	UsedPath     *string                                                 `json:"usedPath,omitempty"`
-	Currency     *string                                                 `json:"currency,omitempty"`
-	CurrencyPath *string                                                 `json:"currencyPath,omitempty"`
-	Scale        *float64                                                `json:"scale,omitempty"`
-	Extra        map[string]json.RawMessage                              `json:"-"`
+	Url                  string                                                        `json:"url"`
+	Method               *GatewayPrivacyAddAllowOutputProvidersItemBalanceMethod       `json:"method,omitempty"`
+	Auth                 *GatewayPrivacyAddAllowOutputProvidersItemBalanceAuth         `json:"auth,omitempty"`
+	AuthHeader           *string                                                       `json:"authHeader,omitempty"`
+	Headers              map[string]string                                             `json:"headers,omitempty"`
+	Mode                 *GatewayPrivacyAddAllowOutputProvidersItemBalanceMode         `json:"mode,omitempty"`
+	ValuePath            *string                                                       `json:"valuePath,omitempty"`
+	TotalPath            *string                                                       `json:"totalPath,omitempty"`
+	UsedPath             *string                                                       `json:"usedPath,omitempty"`
+	RemainingPath        *string                                                       `json:"remainingPath,omitempty"`
+	UsedPercentPath      *string                                                       `json:"usedPercentPath,omitempty"`
+	RemainingPercentPath *string                                                       `json:"remainingPercentPath,omitempty"`
+	ResetAtPath          *string                                                       `json:"resetAtPath,omitempty"`
+	Currency             *string                                                       `json:"currency,omitempty"`
+	CurrencyPath         *string                                                       `json:"currencyPath,omitempty"`
+	Unit                 *string                                                       `json:"unit,omitempty"`
+	Plan                 *string                                                       `json:"plan,omitempty"`
+	PlanPath             *string                                                       `json:"planPath,omitempty"`
+	Scale                *float64                                                      `json:"scale,omitempty"`
+	Windows              []GatewayPrivacyAddAllowOutputProvidersItemBalanceWindowsItem `json:"windows,omitempty"`
+	Extra                map[string]json.RawMessage                                    `json:"-"`
 }
 
 func (x *GatewayPrivacyAddAllowOutputProvidersItemBalance) UnmarshalJSON(data []byte) error {
 	type plain GatewayPrivacyAddAllowOutputProvidersItemBalance
-	return unmarshalLooseJSON(data, (*plain)(x), &x.Extra, "url", "method", "auth", "authHeader", "headers", "mode", "valuePath", "totalPath", "usedPath", "currency", "currencyPath", "scale")
+	return unmarshalLooseJSON(data, (*plain)(x), &x.Extra, "url", "method", "auth", "authHeader", "headers", "mode", "valuePath", "totalPath", "usedPath", "remainingPath", "usedPercentPath", "remainingPercentPath", "resetAtPath", "currency", "currencyPath", "unit", "plan", "planPath", "scale", "windows")
 }
 
 func (x GatewayPrivacyAddAllowOutputProvidersItemBalance) MarshalJSON() ([]byte, error) {
@@ -13890,6 +13978,8 @@ func (x GatewayPrivacyAddAllowOutputProvidersItemBalance) MarshalJSON() ([]byte,
 type GatewayPrivacyAddAllowOutputProvidersItem struct {
 	Id               string                                                 `json:"id"`
 	Name             string                                                 `json:"name"`
+	PresetId         *string                                                `json:"presetId,omitempty"`
+	CodingPlan       *bool                                                  `json:"codingPlan,omitempty"`
 	Enabled          bool                                                   `json:"enabled"`
 	Urls             map[string]string                                      `json:"urls"`
 	Keys             []GatewayPrivacyAddAllowOutputProvidersItemKeysItem    `json:"keys"`
@@ -13903,7 +13993,7 @@ type GatewayPrivacyAddAllowOutputProvidersItem struct {
 
 func (x *GatewayPrivacyAddAllowOutputProvidersItem) UnmarshalJSON(data []byte) error {
 	type plain GatewayPrivacyAddAllowOutputProvidersItem
-	return unmarshalLooseJSON(data, (*plain)(x), &x.Extra, "id", "name", "enabled", "urls", "keys", "models", "balanceSupported", "balanceSource", "balanceCache", "balance")
+	return unmarshalLooseJSON(data, (*plain)(x), &x.Extra, "id", "name", "presetId", "codingPlan", "enabled", "urls", "keys", "models", "balanceSupported", "balanceSource", "balanceCache", "balance")
 }
 
 func (x GatewayPrivacyAddAllowOutputProvidersItem) MarshalJSON() ([]byte, error) {
@@ -13965,19 +14055,29 @@ const (
 	GatewayPrivacyAddSecretOutputProvidersItemBalanceCacheStatusError       GatewayPrivacyAddSecretOutputProvidersItemBalanceCacheStatus = "error"
 )
 
+type GatewayPrivacyAddSecretOutputProvidersItemBalanceCacheWindowsItem = GatewayImportDiscoveredOutputBalanceCacheWindowsItem
+
 type GatewayPrivacyAddSecretOutputProvidersItemBalanceCache struct {
-	ProviderId string                                                       `json:"providerId"`
-	Status     GatewayPrivacyAddSecretOutputProvidersItemBalanceCacheStatus `json:"status"`
-	Amount     *float64                                                     `json:"amount,omitempty"`
-	Currency   *string                                                      `json:"currency,omitempty"`
-	CheckedAt  float64                                                      `json:"checkedAt"`
-	Error      *string                                                      `json:"error,omitempty"`
-	Extra      map[string]json.RawMessage                                   `json:"-"`
+	ProviderId  string                                                              `json:"providerId"`
+	Status      GatewayPrivacyAddSecretOutputProvidersItemBalanceCacheStatus        `json:"status"`
+	Amount      *float64                                                            `json:"amount,omitempty"`
+	Currency    *string                                                             `json:"currency,omitempty"`
+	Plan        *string                                                             `json:"plan,omitempty"`
+	Total       *float64                                                            `json:"total,omitempty"`
+	Used        *float64                                                            `json:"used,omitempty"`
+	Remaining   *float64                                                            `json:"remaining,omitempty"`
+	UsedPercent *float64                                                            `json:"usedPercent,omitempty"`
+	Unit        *string                                                             `json:"unit,omitempty"`
+	ResetAt     *float64                                                            `json:"resetAt,omitempty"`
+	Windows     []GatewayPrivacyAddSecretOutputProvidersItemBalanceCacheWindowsItem `json:"windows,omitempty"`
+	CheckedAt   float64                                                             `json:"checkedAt"`
+	Error       *string                                                             `json:"error,omitempty"`
+	Extra       map[string]json.RawMessage                                          `json:"-"`
 }
 
 func (x *GatewayPrivacyAddSecretOutputProvidersItemBalanceCache) UnmarshalJSON(data []byte) error {
 	type plain GatewayPrivacyAddSecretOutputProvidersItemBalanceCache
-	return unmarshalLooseJSON(data, (*plain)(x), &x.Extra, "providerId", "status", "amount", "currency", "checkedAt", "error")
+	return unmarshalLooseJSON(data, (*plain)(x), &x.Extra, "providerId", "status", "amount", "currency", "plan", "total", "used", "remaining", "usedPercent", "unit", "resetAt", "windows", "checkedAt", "error")
 }
 
 func (x GatewayPrivacyAddSecretOutputProvidersItemBalanceCache) MarshalJSON() ([]byte, error) {
@@ -14003,34 +14103,45 @@ const (
 	GatewayPrivacyAddSecretOutputProvidersItemBalanceAuthNone    GatewayPrivacyAddSecretOutputProvidersItemBalanceAuth = "none"
 )
 
-// GatewayPrivacyAddSecretOutputProvidersItemBalanceMode 枚举：field | subtract | deepseek
+// GatewayPrivacyAddSecretOutputProvidersItemBalanceMode 枚举：field | subtract | deepseek | quota
 type GatewayPrivacyAddSecretOutputProvidersItemBalanceMode = string
 
 const (
 	GatewayPrivacyAddSecretOutputProvidersItemBalanceModeField    GatewayPrivacyAddSecretOutputProvidersItemBalanceMode = "field"
 	GatewayPrivacyAddSecretOutputProvidersItemBalanceModeSubtract GatewayPrivacyAddSecretOutputProvidersItemBalanceMode = "subtract"
 	GatewayPrivacyAddSecretOutputProvidersItemBalanceModeDeepseek GatewayPrivacyAddSecretOutputProvidersItemBalanceMode = "deepseek"
+	GatewayPrivacyAddSecretOutputProvidersItemBalanceModeQuota    GatewayPrivacyAddSecretOutputProvidersItemBalanceMode = "quota"
 )
 
+type GatewayPrivacyAddSecretOutputProvidersItemBalanceWindowsItem = GatewayImportDiscoveredOutputBalanceWindowsItem
+
 type GatewayPrivacyAddSecretOutputProvidersItemBalance struct {
-	Url          string                                                   `json:"url"`
-	Method       *GatewayPrivacyAddSecretOutputProvidersItemBalanceMethod `json:"method,omitempty"`
-	Auth         *GatewayPrivacyAddSecretOutputProvidersItemBalanceAuth   `json:"auth,omitempty"`
-	AuthHeader   *string                                                  `json:"authHeader,omitempty"`
-	Headers      map[string]string                                        `json:"headers,omitempty"`
-	Mode         *GatewayPrivacyAddSecretOutputProvidersItemBalanceMode   `json:"mode,omitempty"`
-	ValuePath    *string                                                  `json:"valuePath,omitempty"`
-	TotalPath    *string                                                  `json:"totalPath,omitempty"`
-	UsedPath     *string                                                  `json:"usedPath,omitempty"`
-	Currency     *string                                                  `json:"currency,omitempty"`
-	CurrencyPath *string                                                  `json:"currencyPath,omitempty"`
-	Scale        *float64                                                 `json:"scale,omitempty"`
-	Extra        map[string]json.RawMessage                               `json:"-"`
+	Url                  string                                                         `json:"url"`
+	Method               *GatewayPrivacyAddSecretOutputProvidersItemBalanceMethod       `json:"method,omitempty"`
+	Auth                 *GatewayPrivacyAddSecretOutputProvidersItemBalanceAuth         `json:"auth,omitempty"`
+	AuthHeader           *string                                                        `json:"authHeader,omitempty"`
+	Headers              map[string]string                                              `json:"headers,omitempty"`
+	Mode                 *GatewayPrivacyAddSecretOutputProvidersItemBalanceMode         `json:"mode,omitempty"`
+	ValuePath            *string                                                        `json:"valuePath,omitempty"`
+	TotalPath            *string                                                        `json:"totalPath,omitempty"`
+	UsedPath             *string                                                        `json:"usedPath,omitempty"`
+	RemainingPath        *string                                                        `json:"remainingPath,omitempty"`
+	UsedPercentPath      *string                                                        `json:"usedPercentPath,omitempty"`
+	RemainingPercentPath *string                                                        `json:"remainingPercentPath,omitempty"`
+	ResetAtPath          *string                                                        `json:"resetAtPath,omitempty"`
+	Currency             *string                                                        `json:"currency,omitempty"`
+	CurrencyPath         *string                                                        `json:"currencyPath,omitempty"`
+	Unit                 *string                                                        `json:"unit,omitempty"`
+	Plan                 *string                                                        `json:"plan,omitempty"`
+	PlanPath             *string                                                        `json:"planPath,omitempty"`
+	Scale                *float64                                                       `json:"scale,omitempty"`
+	Windows              []GatewayPrivacyAddSecretOutputProvidersItemBalanceWindowsItem `json:"windows,omitempty"`
+	Extra                map[string]json.RawMessage                                     `json:"-"`
 }
 
 func (x *GatewayPrivacyAddSecretOutputProvidersItemBalance) UnmarshalJSON(data []byte) error {
 	type plain GatewayPrivacyAddSecretOutputProvidersItemBalance
-	return unmarshalLooseJSON(data, (*plain)(x), &x.Extra, "url", "method", "auth", "authHeader", "headers", "mode", "valuePath", "totalPath", "usedPath", "currency", "currencyPath", "scale")
+	return unmarshalLooseJSON(data, (*plain)(x), &x.Extra, "url", "method", "auth", "authHeader", "headers", "mode", "valuePath", "totalPath", "usedPath", "remainingPath", "usedPercentPath", "remainingPercentPath", "resetAtPath", "currency", "currencyPath", "unit", "plan", "planPath", "scale", "windows")
 }
 
 func (x GatewayPrivacyAddSecretOutputProvidersItemBalance) MarshalJSON() ([]byte, error) {
@@ -14041,6 +14152,8 @@ func (x GatewayPrivacyAddSecretOutputProvidersItemBalance) MarshalJSON() ([]byte
 type GatewayPrivacyAddSecretOutputProvidersItem struct {
 	Id               string                                                  `json:"id"`
 	Name             string                                                  `json:"name"`
+	PresetId         *string                                                 `json:"presetId,omitempty"`
+	CodingPlan       *bool                                                   `json:"codingPlan,omitempty"`
 	Enabled          bool                                                    `json:"enabled"`
 	Urls             map[string]string                                       `json:"urls"`
 	Keys             []GatewayPrivacyAddSecretOutputProvidersItemKeysItem    `json:"keys"`
@@ -14054,7 +14167,7 @@ type GatewayPrivacyAddSecretOutputProvidersItem struct {
 
 func (x *GatewayPrivacyAddSecretOutputProvidersItem) UnmarshalJSON(data []byte) error {
 	type plain GatewayPrivacyAddSecretOutputProvidersItem
-	return unmarshalLooseJSON(data, (*plain)(x), &x.Extra, "id", "name", "enabled", "urls", "keys", "models", "balanceSupported", "balanceSource", "balanceCache", "balance")
+	return unmarshalLooseJSON(data, (*plain)(x), &x.Extra, "id", "name", "presetId", "codingPlan", "enabled", "urls", "keys", "models", "balanceSupported", "balanceSource", "balanceCache", "balance")
 }
 
 func (x GatewayPrivacyAddSecretOutputProvidersItem) MarshalJSON() ([]byte, error) {
@@ -14158,19 +14271,29 @@ const (
 	GatewayPrivacyRemoveAllowOutputProvidersItemBalanceCacheStatusError       GatewayPrivacyRemoveAllowOutputProvidersItemBalanceCacheStatus = "error"
 )
 
+type GatewayPrivacyRemoveAllowOutputProvidersItemBalanceCacheWindowsItem = GatewayImportDiscoveredOutputBalanceCacheWindowsItem
+
 type GatewayPrivacyRemoveAllowOutputProvidersItemBalanceCache struct {
-	ProviderId string                                                         `json:"providerId"`
-	Status     GatewayPrivacyRemoveAllowOutputProvidersItemBalanceCacheStatus `json:"status"`
-	Amount     *float64                                                       `json:"amount,omitempty"`
-	Currency   *string                                                        `json:"currency,omitempty"`
-	CheckedAt  float64                                                        `json:"checkedAt"`
-	Error      *string                                                        `json:"error,omitempty"`
-	Extra      map[string]json.RawMessage                                     `json:"-"`
+	ProviderId  string                                                                `json:"providerId"`
+	Status      GatewayPrivacyRemoveAllowOutputProvidersItemBalanceCacheStatus        `json:"status"`
+	Amount      *float64                                                              `json:"amount,omitempty"`
+	Currency    *string                                                               `json:"currency,omitempty"`
+	Plan        *string                                                               `json:"plan,omitempty"`
+	Total       *float64                                                              `json:"total,omitempty"`
+	Used        *float64                                                              `json:"used,omitempty"`
+	Remaining   *float64                                                              `json:"remaining,omitempty"`
+	UsedPercent *float64                                                              `json:"usedPercent,omitempty"`
+	Unit        *string                                                               `json:"unit,omitempty"`
+	ResetAt     *float64                                                              `json:"resetAt,omitempty"`
+	Windows     []GatewayPrivacyRemoveAllowOutputProvidersItemBalanceCacheWindowsItem `json:"windows,omitempty"`
+	CheckedAt   float64                                                               `json:"checkedAt"`
+	Error       *string                                                               `json:"error,omitempty"`
+	Extra       map[string]json.RawMessage                                            `json:"-"`
 }
 
 func (x *GatewayPrivacyRemoveAllowOutputProvidersItemBalanceCache) UnmarshalJSON(data []byte) error {
 	type plain GatewayPrivacyRemoveAllowOutputProvidersItemBalanceCache
-	return unmarshalLooseJSON(data, (*plain)(x), &x.Extra, "providerId", "status", "amount", "currency", "checkedAt", "error")
+	return unmarshalLooseJSON(data, (*plain)(x), &x.Extra, "providerId", "status", "amount", "currency", "plan", "total", "used", "remaining", "usedPercent", "unit", "resetAt", "windows", "checkedAt", "error")
 }
 
 func (x GatewayPrivacyRemoveAllowOutputProvidersItemBalanceCache) MarshalJSON() ([]byte, error) {
@@ -14196,34 +14319,45 @@ const (
 	GatewayPrivacyRemoveAllowOutputProvidersItemBalanceAuthNone    GatewayPrivacyRemoveAllowOutputProvidersItemBalanceAuth = "none"
 )
 
-// GatewayPrivacyRemoveAllowOutputProvidersItemBalanceMode 枚举：field | subtract | deepseek
+// GatewayPrivacyRemoveAllowOutputProvidersItemBalanceMode 枚举：field | subtract | deepseek | quota
 type GatewayPrivacyRemoveAllowOutputProvidersItemBalanceMode = string
 
 const (
 	GatewayPrivacyRemoveAllowOutputProvidersItemBalanceModeField    GatewayPrivacyRemoveAllowOutputProvidersItemBalanceMode = "field"
 	GatewayPrivacyRemoveAllowOutputProvidersItemBalanceModeSubtract GatewayPrivacyRemoveAllowOutputProvidersItemBalanceMode = "subtract"
 	GatewayPrivacyRemoveAllowOutputProvidersItemBalanceModeDeepseek GatewayPrivacyRemoveAllowOutputProvidersItemBalanceMode = "deepseek"
+	GatewayPrivacyRemoveAllowOutputProvidersItemBalanceModeQuota    GatewayPrivacyRemoveAllowOutputProvidersItemBalanceMode = "quota"
 )
 
+type GatewayPrivacyRemoveAllowOutputProvidersItemBalanceWindowsItem = GatewayImportDiscoveredOutputBalanceWindowsItem
+
 type GatewayPrivacyRemoveAllowOutputProvidersItemBalance struct {
-	Url          string                                                     `json:"url"`
-	Method       *GatewayPrivacyRemoveAllowOutputProvidersItemBalanceMethod `json:"method,omitempty"`
-	Auth         *GatewayPrivacyRemoveAllowOutputProvidersItemBalanceAuth   `json:"auth,omitempty"`
-	AuthHeader   *string                                                    `json:"authHeader,omitempty"`
-	Headers      map[string]string                                          `json:"headers,omitempty"`
-	Mode         *GatewayPrivacyRemoveAllowOutputProvidersItemBalanceMode   `json:"mode,omitempty"`
-	ValuePath    *string                                                    `json:"valuePath,omitempty"`
-	TotalPath    *string                                                    `json:"totalPath,omitempty"`
-	UsedPath     *string                                                    `json:"usedPath,omitempty"`
-	Currency     *string                                                    `json:"currency,omitempty"`
-	CurrencyPath *string                                                    `json:"currencyPath,omitempty"`
-	Scale        *float64                                                   `json:"scale,omitempty"`
-	Extra        map[string]json.RawMessage                                 `json:"-"`
+	Url                  string                                                           `json:"url"`
+	Method               *GatewayPrivacyRemoveAllowOutputProvidersItemBalanceMethod       `json:"method,omitempty"`
+	Auth                 *GatewayPrivacyRemoveAllowOutputProvidersItemBalanceAuth         `json:"auth,omitempty"`
+	AuthHeader           *string                                                          `json:"authHeader,omitempty"`
+	Headers              map[string]string                                                `json:"headers,omitempty"`
+	Mode                 *GatewayPrivacyRemoveAllowOutputProvidersItemBalanceMode         `json:"mode,omitempty"`
+	ValuePath            *string                                                          `json:"valuePath,omitempty"`
+	TotalPath            *string                                                          `json:"totalPath,omitempty"`
+	UsedPath             *string                                                          `json:"usedPath,omitempty"`
+	RemainingPath        *string                                                          `json:"remainingPath,omitempty"`
+	UsedPercentPath      *string                                                          `json:"usedPercentPath,omitempty"`
+	RemainingPercentPath *string                                                          `json:"remainingPercentPath,omitempty"`
+	ResetAtPath          *string                                                          `json:"resetAtPath,omitempty"`
+	Currency             *string                                                          `json:"currency,omitempty"`
+	CurrencyPath         *string                                                          `json:"currencyPath,omitempty"`
+	Unit                 *string                                                          `json:"unit,omitempty"`
+	Plan                 *string                                                          `json:"plan,omitempty"`
+	PlanPath             *string                                                          `json:"planPath,omitempty"`
+	Scale                *float64                                                         `json:"scale,omitempty"`
+	Windows              []GatewayPrivacyRemoveAllowOutputProvidersItemBalanceWindowsItem `json:"windows,omitempty"`
+	Extra                map[string]json.RawMessage                                       `json:"-"`
 }
 
 func (x *GatewayPrivacyRemoveAllowOutputProvidersItemBalance) UnmarshalJSON(data []byte) error {
 	type plain GatewayPrivacyRemoveAllowOutputProvidersItemBalance
-	return unmarshalLooseJSON(data, (*plain)(x), &x.Extra, "url", "method", "auth", "authHeader", "headers", "mode", "valuePath", "totalPath", "usedPath", "currency", "currencyPath", "scale")
+	return unmarshalLooseJSON(data, (*plain)(x), &x.Extra, "url", "method", "auth", "authHeader", "headers", "mode", "valuePath", "totalPath", "usedPath", "remainingPath", "usedPercentPath", "remainingPercentPath", "resetAtPath", "currency", "currencyPath", "unit", "plan", "planPath", "scale", "windows")
 }
 
 func (x GatewayPrivacyRemoveAllowOutputProvidersItemBalance) MarshalJSON() ([]byte, error) {
@@ -14234,6 +14368,8 @@ func (x GatewayPrivacyRemoveAllowOutputProvidersItemBalance) MarshalJSON() ([]by
 type GatewayPrivacyRemoveAllowOutputProvidersItem struct {
 	Id               string                                                    `json:"id"`
 	Name             string                                                    `json:"name"`
+	PresetId         *string                                                   `json:"presetId,omitempty"`
+	CodingPlan       *bool                                                     `json:"codingPlan,omitempty"`
 	Enabled          bool                                                      `json:"enabled"`
 	Urls             map[string]string                                         `json:"urls"`
 	Keys             []GatewayPrivacyRemoveAllowOutputProvidersItemKeysItem    `json:"keys"`
@@ -14247,7 +14383,7 @@ type GatewayPrivacyRemoveAllowOutputProvidersItem struct {
 
 func (x *GatewayPrivacyRemoveAllowOutputProvidersItem) UnmarshalJSON(data []byte) error {
 	type plain GatewayPrivacyRemoveAllowOutputProvidersItem
-	return unmarshalLooseJSON(data, (*plain)(x), &x.Extra, "id", "name", "enabled", "urls", "keys", "models", "balanceSupported", "balanceSource", "balanceCache", "balance")
+	return unmarshalLooseJSON(data, (*plain)(x), &x.Extra, "id", "name", "presetId", "codingPlan", "enabled", "urls", "keys", "models", "balanceSupported", "balanceSource", "balanceCache", "balance")
 }
 
 func (x GatewayPrivacyRemoveAllowOutputProvidersItem) MarshalJSON() ([]byte, error) {
@@ -14293,19 +14429,29 @@ const (
 	GatewayPrivacyRemoveSecretOutputProvidersItemBalanceCacheStatusError       GatewayPrivacyRemoveSecretOutputProvidersItemBalanceCacheStatus = "error"
 )
 
+type GatewayPrivacyRemoveSecretOutputProvidersItemBalanceCacheWindowsItem = GatewayImportDiscoveredOutputBalanceCacheWindowsItem
+
 type GatewayPrivacyRemoveSecretOutputProvidersItemBalanceCache struct {
-	ProviderId string                                                          `json:"providerId"`
-	Status     GatewayPrivacyRemoveSecretOutputProvidersItemBalanceCacheStatus `json:"status"`
-	Amount     *float64                                                        `json:"amount,omitempty"`
-	Currency   *string                                                         `json:"currency,omitempty"`
-	CheckedAt  float64                                                         `json:"checkedAt"`
-	Error      *string                                                         `json:"error,omitempty"`
-	Extra      map[string]json.RawMessage                                      `json:"-"`
+	ProviderId  string                                                                 `json:"providerId"`
+	Status      GatewayPrivacyRemoveSecretOutputProvidersItemBalanceCacheStatus        `json:"status"`
+	Amount      *float64                                                               `json:"amount,omitempty"`
+	Currency    *string                                                                `json:"currency,omitempty"`
+	Plan        *string                                                                `json:"plan,omitempty"`
+	Total       *float64                                                               `json:"total,omitempty"`
+	Used        *float64                                                               `json:"used,omitempty"`
+	Remaining   *float64                                                               `json:"remaining,omitempty"`
+	UsedPercent *float64                                                               `json:"usedPercent,omitempty"`
+	Unit        *string                                                                `json:"unit,omitempty"`
+	ResetAt     *float64                                                               `json:"resetAt,omitempty"`
+	Windows     []GatewayPrivacyRemoveSecretOutputProvidersItemBalanceCacheWindowsItem `json:"windows,omitempty"`
+	CheckedAt   float64                                                                `json:"checkedAt"`
+	Error       *string                                                                `json:"error,omitempty"`
+	Extra       map[string]json.RawMessage                                             `json:"-"`
 }
 
 func (x *GatewayPrivacyRemoveSecretOutputProvidersItemBalanceCache) UnmarshalJSON(data []byte) error {
 	type plain GatewayPrivacyRemoveSecretOutputProvidersItemBalanceCache
-	return unmarshalLooseJSON(data, (*plain)(x), &x.Extra, "providerId", "status", "amount", "currency", "checkedAt", "error")
+	return unmarshalLooseJSON(data, (*plain)(x), &x.Extra, "providerId", "status", "amount", "currency", "plan", "total", "used", "remaining", "usedPercent", "unit", "resetAt", "windows", "checkedAt", "error")
 }
 
 func (x GatewayPrivacyRemoveSecretOutputProvidersItemBalanceCache) MarshalJSON() ([]byte, error) {
@@ -14331,34 +14477,45 @@ const (
 	GatewayPrivacyRemoveSecretOutputProvidersItemBalanceAuthNone    GatewayPrivacyRemoveSecretOutputProvidersItemBalanceAuth = "none"
 )
 
-// GatewayPrivacyRemoveSecretOutputProvidersItemBalanceMode 枚举：field | subtract | deepseek
+// GatewayPrivacyRemoveSecretOutputProvidersItemBalanceMode 枚举：field | subtract | deepseek | quota
 type GatewayPrivacyRemoveSecretOutputProvidersItemBalanceMode = string
 
 const (
 	GatewayPrivacyRemoveSecretOutputProvidersItemBalanceModeField    GatewayPrivacyRemoveSecretOutputProvidersItemBalanceMode = "field"
 	GatewayPrivacyRemoveSecretOutputProvidersItemBalanceModeSubtract GatewayPrivacyRemoveSecretOutputProvidersItemBalanceMode = "subtract"
 	GatewayPrivacyRemoveSecretOutputProvidersItemBalanceModeDeepseek GatewayPrivacyRemoveSecretOutputProvidersItemBalanceMode = "deepseek"
+	GatewayPrivacyRemoveSecretOutputProvidersItemBalanceModeQuota    GatewayPrivacyRemoveSecretOutputProvidersItemBalanceMode = "quota"
 )
 
+type GatewayPrivacyRemoveSecretOutputProvidersItemBalanceWindowsItem = GatewayImportDiscoveredOutputBalanceWindowsItem
+
 type GatewayPrivacyRemoveSecretOutputProvidersItemBalance struct {
-	Url          string                                                      `json:"url"`
-	Method       *GatewayPrivacyRemoveSecretOutputProvidersItemBalanceMethod `json:"method,omitempty"`
-	Auth         *GatewayPrivacyRemoveSecretOutputProvidersItemBalanceAuth   `json:"auth,omitempty"`
-	AuthHeader   *string                                                     `json:"authHeader,omitempty"`
-	Headers      map[string]string                                           `json:"headers,omitempty"`
-	Mode         *GatewayPrivacyRemoveSecretOutputProvidersItemBalanceMode   `json:"mode,omitempty"`
-	ValuePath    *string                                                     `json:"valuePath,omitempty"`
-	TotalPath    *string                                                     `json:"totalPath,omitempty"`
-	UsedPath     *string                                                     `json:"usedPath,omitempty"`
-	Currency     *string                                                     `json:"currency,omitempty"`
-	CurrencyPath *string                                                     `json:"currencyPath,omitempty"`
-	Scale        *float64                                                    `json:"scale,omitempty"`
-	Extra        map[string]json.RawMessage                                  `json:"-"`
+	Url                  string                                                            `json:"url"`
+	Method               *GatewayPrivacyRemoveSecretOutputProvidersItemBalanceMethod       `json:"method,omitempty"`
+	Auth                 *GatewayPrivacyRemoveSecretOutputProvidersItemBalanceAuth         `json:"auth,omitempty"`
+	AuthHeader           *string                                                           `json:"authHeader,omitempty"`
+	Headers              map[string]string                                                 `json:"headers,omitempty"`
+	Mode                 *GatewayPrivacyRemoveSecretOutputProvidersItemBalanceMode         `json:"mode,omitempty"`
+	ValuePath            *string                                                           `json:"valuePath,omitempty"`
+	TotalPath            *string                                                           `json:"totalPath,omitempty"`
+	UsedPath             *string                                                           `json:"usedPath,omitempty"`
+	RemainingPath        *string                                                           `json:"remainingPath,omitempty"`
+	UsedPercentPath      *string                                                           `json:"usedPercentPath,omitempty"`
+	RemainingPercentPath *string                                                           `json:"remainingPercentPath,omitempty"`
+	ResetAtPath          *string                                                           `json:"resetAtPath,omitempty"`
+	Currency             *string                                                           `json:"currency,omitempty"`
+	CurrencyPath         *string                                                           `json:"currencyPath,omitempty"`
+	Unit                 *string                                                           `json:"unit,omitempty"`
+	Plan                 *string                                                           `json:"plan,omitempty"`
+	PlanPath             *string                                                           `json:"planPath,omitempty"`
+	Scale                *float64                                                          `json:"scale,omitempty"`
+	Windows              []GatewayPrivacyRemoveSecretOutputProvidersItemBalanceWindowsItem `json:"windows,omitempty"`
+	Extra                map[string]json.RawMessage                                        `json:"-"`
 }
 
 func (x *GatewayPrivacyRemoveSecretOutputProvidersItemBalance) UnmarshalJSON(data []byte) error {
 	type plain GatewayPrivacyRemoveSecretOutputProvidersItemBalance
-	return unmarshalLooseJSON(data, (*plain)(x), &x.Extra, "url", "method", "auth", "authHeader", "headers", "mode", "valuePath", "totalPath", "usedPath", "currency", "currencyPath", "scale")
+	return unmarshalLooseJSON(data, (*plain)(x), &x.Extra, "url", "method", "auth", "authHeader", "headers", "mode", "valuePath", "totalPath", "usedPath", "remainingPath", "usedPercentPath", "remainingPercentPath", "resetAtPath", "currency", "currencyPath", "unit", "plan", "planPath", "scale", "windows")
 }
 
 func (x GatewayPrivacyRemoveSecretOutputProvidersItemBalance) MarshalJSON() ([]byte, error) {
@@ -14369,6 +14526,8 @@ func (x GatewayPrivacyRemoveSecretOutputProvidersItemBalance) MarshalJSON() ([]b
 type GatewayPrivacyRemoveSecretOutputProvidersItem struct {
 	Id               string                                                     `json:"id"`
 	Name             string                                                     `json:"name"`
+	PresetId         *string                                                    `json:"presetId,omitempty"`
+	CodingPlan       *bool                                                      `json:"codingPlan,omitempty"`
 	Enabled          bool                                                       `json:"enabled"`
 	Urls             map[string]string                                          `json:"urls"`
 	Keys             []GatewayPrivacyRemoveSecretOutputProvidersItemKeysItem    `json:"keys"`
@@ -14382,7 +14541,7 @@ type GatewayPrivacyRemoveSecretOutputProvidersItem struct {
 
 func (x *GatewayPrivacyRemoveSecretOutputProvidersItem) UnmarshalJSON(data []byte) error {
 	type plain GatewayPrivacyRemoveSecretOutputProvidersItem
-	return unmarshalLooseJSON(data, (*plain)(x), &x.Extra, "id", "name", "enabled", "urls", "keys", "models", "balanceSupported", "balanceSource", "balanceCache", "balance")
+	return unmarshalLooseJSON(data, (*plain)(x), &x.Extra, "id", "name", "presetId", "codingPlan", "enabled", "urls", "keys", "models", "balanceSupported", "balanceSource", "balanceCache", "balance")
 }
 
 func (x GatewayPrivacyRemoveSecretOutputProvidersItem) MarshalJSON() ([]byte, error) {
@@ -14431,19 +14590,29 @@ const (
 	GatewayPrivacySetActionOutputProvidersItemBalanceCacheStatusError       GatewayPrivacySetActionOutputProvidersItemBalanceCacheStatus = "error"
 )
 
+type GatewayPrivacySetActionOutputProvidersItemBalanceCacheWindowsItem = GatewayImportDiscoveredOutputBalanceCacheWindowsItem
+
 type GatewayPrivacySetActionOutputProvidersItemBalanceCache struct {
-	ProviderId string                                                       `json:"providerId"`
-	Status     GatewayPrivacySetActionOutputProvidersItemBalanceCacheStatus `json:"status"`
-	Amount     *float64                                                     `json:"amount,omitempty"`
-	Currency   *string                                                      `json:"currency,omitempty"`
-	CheckedAt  float64                                                      `json:"checkedAt"`
-	Error      *string                                                      `json:"error,omitempty"`
-	Extra      map[string]json.RawMessage                                   `json:"-"`
+	ProviderId  string                                                              `json:"providerId"`
+	Status      GatewayPrivacySetActionOutputProvidersItemBalanceCacheStatus        `json:"status"`
+	Amount      *float64                                                            `json:"amount,omitempty"`
+	Currency    *string                                                             `json:"currency,omitempty"`
+	Plan        *string                                                             `json:"plan,omitempty"`
+	Total       *float64                                                            `json:"total,omitempty"`
+	Used        *float64                                                            `json:"used,omitempty"`
+	Remaining   *float64                                                            `json:"remaining,omitempty"`
+	UsedPercent *float64                                                            `json:"usedPercent,omitempty"`
+	Unit        *string                                                             `json:"unit,omitempty"`
+	ResetAt     *float64                                                            `json:"resetAt,omitempty"`
+	Windows     []GatewayPrivacySetActionOutputProvidersItemBalanceCacheWindowsItem `json:"windows,omitempty"`
+	CheckedAt   float64                                                             `json:"checkedAt"`
+	Error       *string                                                             `json:"error,omitempty"`
+	Extra       map[string]json.RawMessage                                          `json:"-"`
 }
 
 func (x *GatewayPrivacySetActionOutputProvidersItemBalanceCache) UnmarshalJSON(data []byte) error {
 	type plain GatewayPrivacySetActionOutputProvidersItemBalanceCache
-	return unmarshalLooseJSON(data, (*plain)(x), &x.Extra, "providerId", "status", "amount", "currency", "checkedAt", "error")
+	return unmarshalLooseJSON(data, (*plain)(x), &x.Extra, "providerId", "status", "amount", "currency", "plan", "total", "used", "remaining", "usedPercent", "unit", "resetAt", "windows", "checkedAt", "error")
 }
 
 func (x GatewayPrivacySetActionOutputProvidersItemBalanceCache) MarshalJSON() ([]byte, error) {
@@ -14469,34 +14638,45 @@ const (
 	GatewayPrivacySetActionOutputProvidersItemBalanceAuthNone    GatewayPrivacySetActionOutputProvidersItemBalanceAuth = "none"
 )
 
-// GatewayPrivacySetActionOutputProvidersItemBalanceMode 枚举：field | subtract | deepseek
+// GatewayPrivacySetActionOutputProvidersItemBalanceMode 枚举：field | subtract | deepseek | quota
 type GatewayPrivacySetActionOutputProvidersItemBalanceMode = string
 
 const (
 	GatewayPrivacySetActionOutputProvidersItemBalanceModeField    GatewayPrivacySetActionOutputProvidersItemBalanceMode = "field"
 	GatewayPrivacySetActionOutputProvidersItemBalanceModeSubtract GatewayPrivacySetActionOutputProvidersItemBalanceMode = "subtract"
 	GatewayPrivacySetActionOutputProvidersItemBalanceModeDeepseek GatewayPrivacySetActionOutputProvidersItemBalanceMode = "deepseek"
+	GatewayPrivacySetActionOutputProvidersItemBalanceModeQuota    GatewayPrivacySetActionOutputProvidersItemBalanceMode = "quota"
 )
 
+type GatewayPrivacySetActionOutputProvidersItemBalanceWindowsItem = GatewayImportDiscoveredOutputBalanceWindowsItem
+
 type GatewayPrivacySetActionOutputProvidersItemBalance struct {
-	Url          string                                                   `json:"url"`
-	Method       *GatewayPrivacySetActionOutputProvidersItemBalanceMethod `json:"method,omitempty"`
-	Auth         *GatewayPrivacySetActionOutputProvidersItemBalanceAuth   `json:"auth,omitempty"`
-	AuthHeader   *string                                                  `json:"authHeader,omitempty"`
-	Headers      map[string]string                                        `json:"headers,omitempty"`
-	Mode         *GatewayPrivacySetActionOutputProvidersItemBalanceMode   `json:"mode,omitempty"`
-	ValuePath    *string                                                  `json:"valuePath,omitempty"`
-	TotalPath    *string                                                  `json:"totalPath,omitempty"`
-	UsedPath     *string                                                  `json:"usedPath,omitempty"`
-	Currency     *string                                                  `json:"currency,omitempty"`
-	CurrencyPath *string                                                  `json:"currencyPath,omitempty"`
-	Scale        *float64                                                 `json:"scale,omitempty"`
-	Extra        map[string]json.RawMessage                               `json:"-"`
+	Url                  string                                                         `json:"url"`
+	Method               *GatewayPrivacySetActionOutputProvidersItemBalanceMethod       `json:"method,omitempty"`
+	Auth                 *GatewayPrivacySetActionOutputProvidersItemBalanceAuth         `json:"auth,omitempty"`
+	AuthHeader           *string                                                        `json:"authHeader,omitempty"`
+	Headers              map[string]string                                              `json:"headers,omitempty"`
+	Mode                 *GatewayPrivacySetActionOutputProvidersItemBalanceMode         `json:"mode,omitempty"`
+	ValuePath            *string                                                        `json:"valuePath,omitempty"`
+	TotalPath            *string                                                        `json:"totalPath,omitempty"`
+	UsedPath             *string                                                        `json:"usedPath,omitempty"`
+	RemainingPath        *string                                                        `json:"remainingPath,omitempty"`
+	UsedPercentPath      *string                                                        `json:"usedPercentPath,omitempty"`
+	RemainingPercentPath *string                                                        `json:"remainingPercentPath,omitempty"`
+	ResetAtPath          *string                                                        `json:"resetAtPath,omitempty"`
+	Currency             *string                                                        `json:"currency,omitempty"`
+	CurrencyPath         *string                                                        `json:"currencyPath,omitempty"`
+	Unit                 *string                                                        `json:"unit,omitempty"`
+	Plan                 *string                                                        `json:"plan,omitempty"`
+	PlanPath             *string                                                        `json:"planPath,omitempty"`
+	Scale                *float64                                                       `json:"scale,omitempty"`
+	Windows              []GatewayPrivacySetActionOutputProvidersItemBalanceWindowsItem `json:"windows,omitempty"`
+	Extra                map[string]json.RawMessage                                     `json:"-"`
 }
 
 func (x *GatewayPrivacySetActionOutputProvidersItemBalance) UnmarshalJSON(data []byte) error {
 	type plain GatewayPrivacySetActionOutputProvidersItemBalance
-	return unmarshalLooseJSON(data, (*plain)(x), &x.Extra, "url", "method", "auth", "authHeader", "headers", "mode", "valuePath", "totalPath", "usedPath", "currency", "currencyPath", "scale")
+	return unmarshalLooseJSON(data, (*plain)(x), &x.Extra, "url", "method", "auth", "authHeader", "headers", "mode", "valuePath", "totalPath", "usedPath", "remainingPath", "usedPercentPath", "remainingPercentPath", "resetAtPath", "currency", "currencyPath", "unit", "plan", "planPath", "scale", "windows")
 }
 
 func (x GatewayPrivacySetActionOutputProvidersItemBalance) MarshalJSON() ([]byte, error) {
@@ -14507,6 +14687,8 @@ func (x GatewayPrivacySetActionOutputProvidersItemBalance) MarshalJSON() ([]byte
 type GatewayPrivacySetActionOutputProvidersItem struct {
 	Id               string                                                  `json:"id"`
 	Name             string                                                  `json:"name"`
+	PresetId         *string                                                 `json:"presetId,omitempty"`
+	CodingPlan       *bool                                                   `json:"codingPlan,omitempty"`
 	Enabled          bool                                                    `json:"enabled"`
 	Urls             map[string]string                                       `json:"urls"`
 	Keys             []GatewayPrivacySetActionOutputProvidersItemKeysItem    `json:"keys"`
@@ -14520,7 +14702,7 @@ type GatewayPrivacySetActionOutputProvidersItem struct {
 
 func (x *GatewayPrivacySetActionOutputProvidersItem) UnmarshalJSON(data []byte) error {
 	type plain GatewayPrivacySetActionOutputProvidersItem
-	return unmarshalLooseJSON(data, (*plain)(x), &x.Extra, "id", "name", "enabled", "urls", "keys", "models", "balanceSupported", "balanceSource", "balanceCache", "balance")
+	return unmarshalLooseJSON(data, (*plain)(x), &x.Extra, "id", "name", "presetId", "codingPlan", "enabled", "urls", "keys", "models", "balanceSupported", "balanceSource", "balanceCache", "balance")
 }
 
 func (x GatewayPrivacySetActionOutputProvidersItem) MarshalJSON() ([]byte, error) {
@@ -14565,19 +14747,29 @@ const (
 	GatewayRefreshBalancesOutputValueStatusError       GatewayRefreshBalancesOutputValueStatus = "error"
 )
 
+type GatewayRefreshBalancesOutputValueWindowsItem = GatewayImportDiscoveredOutputBalanceCacheWindowsItem
+
 type GatewayRefreshBalancesOutputValue struct {
-	ProviderId string                                  `json:"providerId"`
-	Status     GatewayRefreshBalancesOutputValueStatus `json:"status"`
-	Amount     *float64                                `json:"amount,omitempty"`
-	Currency   *string                                 `json:"currency,omitempty"`
-	CheckedAt  float64                                 `json:"checkedAt"`
-	Error      *string                                 `json:"error,omitempty"`
-	Extra      map[string]json.RawMessage              `json:"-"`
+	ProviderId  string                                         `json:"providerId"`
+	Status      GatewayRefreshBalancesOutputValueStatus        `json:"status"`
+	Amount      *float64                                       `json:"amount,omitempty"`
+	Currency    *string                                        `json:"currency,omitempty"`
+	Plan        *string                                        `json:"plan,omitempty"`
+	Total       *float64                                       `json:"total,omitempty"`
+	Used        *float64                                       `json:"used,omitempty"`
+	Remaining   *float64                                       `json:"remaining,omitempty"`
+	UsedPercent *float64                                       `json:"usedPercent,omitempty"`
+	Unit        *string                                        `json:"unit,omitempty"`
+	ResetAt     *float64                                       `json:"resetAt,omitempty"`
+	Windows     []GatewayRefreshBalancesOutputValueWindowsItem `json:"windows,omitempty"`
+	CheckedAt   float64                                        `json:"checkedAt"`
+	Error       *string                                        `json:"error,omitempty"`
+	Extra       map[string]json.RawMessage                     `json:"-"`
 }
 
 func (x *GatewayRefreshBalancesOutputValue) UnmarshalJSON(data []byte) error {
 	type plain GatewayRefreshBalancesOutputValue
-	return unmarshalLooseJSON(data, (*plain)(x), &x.Extra, "providerId", "status", "amount", "currency", "checkedAt", "error")
+	return unmarshalLooseJSON(data, (*plain)(x), &x.Extra, "providerId", "status", "amount", "currency", "plan", "total", "used", "remaining", "usedPercent", "unit", "resetAt", "windows", "checkedAt", "error")
 }
 
 func (x GatewayRefreshBalancesOutputValue) MarshalJSON() ([]byte, error) {
@@ -14650,19 +14842,29 @@ const (
 	GatewaySetOptionsOutputProvidersItemBalanceCacheStatusError       GatewaySetOptionsOutputProvidersItemBalanceCacheStatus = "error"
 )
 
+type GatewaySetOptionsOutputProvidersItemBalanceCacheWindowsItem = GatewayImportDiscoveredOutputBalanceCacheWindowsItem
+
 type GatewaySetOptionsOutputProvidersItemBalanceCache struct {
-	ProviderId string                                                 `json:"providerId"`
-	Status     GatewaySetOptionsOutputProvidersItemBalanceCacheStatus `json:"status"`
-	Amount     *float64                                               `json:"amount,omitempty"`
-	Currency   *string                                                `json:"currency,omitempty"`
-	CheckedAt  float64                                                `json:"checkedAt"`
-	Error      *string                                                `json:"error,omitempty"`
-	Extra      map[string]json.RawMessage                             `json:"-"`
+	ProviderId  string                                                        `json:"providerId"`
+	Status      GatewaySetOptionsOutputProvidersItemBalanceCacheStatus        `json:"status"`
+	Amount      *float64                                                      `json:"amount,omitempty"`
+	Currency    *string                                                       `json:"currency,omitempty"`
+	Plan        *string                                                       `json:"plan,omitempty"`
+	Total       *float64                                                      `json:"total,omitempty"`
+	Used        *float64                                                      `json:"used,omitempty"`
+	Remaining   *float64                                                      `json:"remaining,omitempty"`
+	UsedPercent *float64                                                      `json:"usedPercent,omitempty"`
+	Unit        *string                                                       `json:"unit,omitempty"`
+	ResetAt     *float64                                                      `json:"resetAt,omitempty"`
+	Windows     []GatewaySetOptionsOutputProvidersItemBalanceCacheWindowsItem `json:"windows,omitempty"`
+	CheckedAt   float64                                                       `json:"checkedAt"`
+	Error       *string                                                       `json:"error,omitempty"`
+	Extra       map[string]json.RawMessage                                    `json:"-"`
 }
 
 func (x *GatewaySetOptionsOutputProvidersItemBalanceCache) UnmarshalJSON(data []byte) error {
 	type plain GatewaySetOptionsOutputProvidersItemBalanceCache
-	return unmarshalLooseJSON(data, (*plain)(x), &x.Extra, "providerId", "status", "amount", "currency", "checkedAt", "error")
+	return unmarshalLooseJSON(data, (*plain)(x), &x.Extra, "providerId", "status", "amount", "currency", "plan", "total", "used", "remaining", "usedPercent", "unit", "resetAt", "windows", "checkedAt", "error")
 }
 
 func (x GatewaySetOptionsOutputProvidersItemBalanceCache) MarshalJSON() ([]byte, error) {
@@ -14688,34 +14890,45 @@ const (
 	GatewaySetOptionsOutputProvidersItemBalanceAuthNone    GatewaySetOptionsOutputProvidersItemBalanceAuth = "none"
 )
 
-// GatewaySetOptionsOutputProvidersItemBalanceMode 枚举：field | subtract | deepseek
+// GatewaySetOptionsOutputProvidersItemBalanceMode 枚举：field | subtract | deepseek | quota
 type GatewaySetOptionsOutputProvidersItemBalanceMode = string
 
 const (
 	GatewaySetOptionsOutputProvidersItemBalanceModeField    GatewaySetOptionsOutputProvidersItemBalanceMode = "field"
 	GatewaySetOptionsOutputProvidersItemBalanceModeSubtract GatewaySetOptionsOutputProvidersItemBalanceMode = "subtract"
 	GatewaySetOptionsOutputProvidersItemBalanceModeDeepseek GatewaySetOptionsOutputProvidersItemBalanceMode = "deepseek"
+	GatewaySetOptionsOutputProvidersItemBalanceModeQuota    GatewaySetOptionsOutputProvidersItemBalanceMode = "quota"
 )
 
+type GatewaySetOptionsOutputProvidersItemBalanceWindowsItem = GatewayImportDiscoveredOutputBalanceWindowsItem
+
 type GatewaySetOptionsOutputProvidersItemBalance struct {
-	Url          string                                             `json:"url"`
-	Method       *GatewaySetOptionsOutputProvidersItemBalanceMethod `json:"method,omitempty"`
-	Auth         *GatewaySetOptionsOutputProvidersItemBalanceAuth   `json:"auth,omitempty"`
-	AuthHeader   *string                                            `json:"authHeader,omitempty"`
-	Headers      map[string]string                                  `json:"headers,omitempty"`
-	Mode         *GatewaySetOptionsOutputProvidersItemBalanceMode   `json:"mode,omitempty"`
-	ValuePath    *string                                            `json:"valuePath,omitempty"`
-	TotalPath    *string                                            `json:"totalPath,omitempty"`
-	UsedPath     *string                                            `json:"usedPath,omitempty"`
-	Currency     *string                                            `json:"currency,omitempty"`
-	CurrencyPath *string                                            `json:"currencyPath,omitempty"`
-	Scale        *float64                                           `json:"scale,omitempty"`
-	Extra        map[string]json.RawMessage                         `json:"-"`
+	Url                  string                                                   `json:"url"`
+	Method               *GatewaySetOptionsOutputProvidersItemBalanceMethod       `json:"method,omitempty"`
+	Auth                 *GatewaySetOptionsOutputProvidersItemBalanceAuth         `json:"auth,omitempty"`
+	AuthHeader           *string                                                  `json:"authHeader,omitempty"`
+	Headers              map[string]string                                        `json:"headers,omitempty"`
+	Mode                 *GatewaySetOptionsOutputProvidersItemBalanceMode         `json:"mode,omitempty"`
+	ValuePath            *string                                                  `json:"valuePath,omitempty"`
+	TotalPath            *string                                                  `json:"totalPath,omitempty"`
+	UsedPath             *string                                                  `json:"usedPath,omitempty"`
+	RemainingPath        *string                                                  `json:"remainingPath,omitempty"`
+	UsedPercentPath      *string                                                  `json:"usedPercentPath,omitempty"`
+	RemainingPercentPath *string                                                  `json:"remainingPercentPath,omitempty"`
+	ResetAtPath          *string                                                  `json:"resetAtPath,omitempty"`
+	Currency             *string                                                  `json:"currency,omitempty"`
+	CurrencyPath         *string                                                  `json:"currencyPath,omitempty"`
+	Unit                 *string                                                  `json:"unit,omitempty"`
+	Plan                 *string                                                  `json:"plan,omitempty"`
+	PlanPath             *string                                                  `json:"planPath,omitempty"`
+	Scale                *float64                                                 `json:"scale,omitempty"`
+	Windows              []GatewaySetOptionsOutputProvidersItemBalanceWindowsItem `json:"windows,omitempty"`
+	Extra                map[string]json.RawMessage                               `json:"-"`
 }
 
 func (x *GatewaySetOptionsOutputProvidersItemBalance) UnmarshalJSON(data []byte) error {
 	type plain GatewaySetOptionsOutputProvidersItemBalance
-	return unmarshalLooseJSON(data, (*plain)(x), &x.Extra, "url", "method", "auth", "authHeader", "headers", "mode", "valuePath", "totalPath", "usedPath", "currency", "currencyPath", "scale")
+	return unmarshalLooseJSON(data, (*plain)(x), &x.Extra, "url", "method", "auth", "authHeader", "headers", "mode", "valuePath", "totalPath", "usedPath", "remainingPath", "usedPercentPath", "remainingPercentPath", "resetAtPath", "currency", "currencyPath", "unit", "plan", "planPath", "scale", "windows")
 }
 
 func (x GatewaySetOptionsOutputProvidersItemBalance) MarshalJSON() ([]byte, error) {
@@ -14726,6 +14939,8 @@ func (x GatewaySetOptionsOutputProvidersItemBalance) MarshalJSON() ([]byte, erro
 type GatewaySetOptionsOutputProvidersItem struct {
 	Id               string                                            `json:"id"`
 	Name             string                                            `json:"name"`
+	PresetId         *string                                           `json:"presetId,omitempty"`
+	CodingPlan       *bool                                             `json:"codingPlan,omitempty"`
 	Enabled          bool                                              `json:"enabled"`
 	Urls             map[string]string                                 `json:"urls"`
 	Keys             []GatewaySetOptionsOutputProvidersItemKeysItem    `json:"keys"`
@@ -14739,7 +14954,7 @@ type GatewaySetOptionsOutputProvidersItem struct {
 
 func (x *GatewaySetOptionsOutputProvidersItem) UnmarshalJSON(data []byte) error {
 	type plain GatewaySetOptionsOutputProvidersItem
-	return unmarshalLooseJSON(data, (*plain)(x), &x.Extra, "id", "name", "enabled", "urls", "keys", "models", "balanceSupported", "balanceSource", "balanceCache", "balance")
+	return unmarshalLooseJSON(data, (*plain)(x), &x.Extra, "id", "name", "presetId", "codingPlan", "enabled", "urls", "keys", "models", "balanceSupported", "balanceSource", "balanceCache", "balance")
 }
 
 func (x GatewaySetOptionsOutputProvidersItem) MarshalJSON() ([]byte, error) {
@@ -14785,19 +15000,29 @@ const (
 	GatewayStateOutputProvidersItemBalanceCacheStatusError       GatewayStateOutputProvidersItemBalanceCacheStatus = "error"
 )
 
+type GatewayStateOutputProvidersItemBalanceCacheWindowsItem = GatewayImportDiscoveredOutputBalanceCacheWindowsItem
+
 type GatewayStateOutputProvidersItemBalanceCache struct {
-	ProviderId string                                            `json:"providerId"`
-	Status     GatewayStateOutputProvidersItemBalanceCacheStatus `json:"status"`
-	Amount     *float64                                          `json:"amount,omitempty"`
-	Currency   *string                                           `json:"currency,omitempty"`
-	CheckedAt  float64                                           `json:"checkedAt"`
-	Error      *string                                           `json:"error,omitempty"`
-	Extra      map[string]json.RawMessage                        `json:"-"`
+	ProviderId  string                                                   `json:"providerId"`
+	Status      GatewayStateOutputProvidersItemBalanceCacheStatus        `json:"status"`
+	Amount      *float64                                                 `json:"amount,omitempty"`
+	Currency    *string                                                  `json:"currency,omitempty"`
+	Plan        *string                                                  `json:"plan,omitempty"`
+	Total       *float64                                                 `json:"total,omitempty"`
+	Used        *float64                                                 `json:"used,omitempty"`
+	Remaining   *float64                                                 `json:"remaining,omitempty"`
+	UsedPercent *float64                                                 `json:"usedPercent,omitempty"`
+	Unit        *string                                                  `json:"unit,omitempty"`
+	ResetAt     *float64                                                 `json:"resetAt,omitempty"`
+	Windows     []GatewayStateOutputProvidersItemBalanceCacheWindowsItem `json:"windows,omitempty"`
+	CheckedAt   float64                                                  `json:"checkedAt"`
+	Error       *string                                                  `json:"error,omitempty"`
+	Extra       map[string]json.RawMessage                               `json:"-"`
 }
 
 func (x *GatewayStateOutputProvidersItemBalanceCache) UnmarshalJSON(data []byte) error {
 	type plain GatewayStateOutputProvidersItemBalanceCache
-	return unmarshalLooseJSON(data, (*plain)(x), &x.Extra, "providerId", "status", "amount", "currency", "checkedAt", "error")
+	return unmarshalLooseJSON(data, (*plain)(x), &x.Extra, "providerId", "status", "amount", "currency", "plan", "total", "used", "remaining", "usedPercent", "unit", "resetAt", "windows", "checkedAt", "error")
 }
 
 func (x GatewayStateOutputProvidersItemBalanceCache) MarshalJSON() ([]byte, error) {
@@ -14823,34 +15048,45 @@ const (
 	GatewayStateOutputProvidersItemBalanceAuthNone    GatewayStateOutputProvidersItemBalanceAuth = "none"
 )
 
-// GatewayStateOutputProvidersItemBalanceMode 枚举：field | subtract | deepseek
+// GatewayStateOutputProvidersItemBalanceMode 枚举：field | subtract | deepseek | quota
 type GatewayStateOutputProvidersItemBalanceMode = string
 
 const (
 	GatewayStateOutputProvidersItemBalanceModeField    GatewayStateOutputProvidersItemBalanceMode = "field"
 	GatewayStateOutputProvidersItemBalanceModeSubtract GatewayStateOutputProvidersItemBalanceMode = "subtract"
 	GatewayStateOutputProvidersItemBalanceModeDeepseek GatewayStateOutputProvidersItemBalanceMode = "deepseek"
+	GatewayStateOutputProvidersItemBalanceModeQuota    GatewayStateOutputProvidersItemBalanceMode = "quota"
 )
 
+type GatewayStateOutputProvidersItemBalanceWindowsItem = GatewayImportDiscoveredOutputBalanceWindowsItem
+
 type GatewayStateOutputProvidersItemBalance struct {
-	Url          string                                        `json:"url"`
-	Method       *GatewayStateOutputProvidersItemBalanceMethod `json:"method,omitempty"`
-	Auth         *GatewayStateOutputProvidersItemBalanceAuth   `json:"auth,omitempty"`
-	AuthHeader   *string                                       `json:"authHeader,omitempty"`
-	Headers      map[string]string                             `json:"headers,omitempty"`
-	Mode         *GatewayStateOutputProvidersItemBalanceMode   `json:"mode,omitempty"`
-	ValuePath    *string                                       `json:"valuePath,omitempty"`
-	TotalPath    *string                                       `json:"totalPath,omitempty"`
-	UsedPath     *string                                       `json:"usedPath,omitempty"`
-	Currency     *string                                       `json:"currency,omitempty"`
-	CurrencyPath *string                                       `json:"currencyPath,omitempty"`
-	Scale        *float64                                      `json:"scale,omitempty"`
-	Extra        map[string]json.RawMessage                    `json:"-"`
+	Url                  string                                              `json:"url"`
+	Method               *GatewayStateOutputProvidersItemBalanceMethod       `json:"method,omitempty"`
+	Auth                 *GatewayStateOutputProvidersItemBalanceAuth         `json:"auth,omitempty"`
+	AuthHeader           *string                                             `json:"authHeader,omitempty"`
+	Headers              map[string]string                                   `json:"headers,omitempty"`
+	Mode                 *GatewayStateOutputProvidersItemBalanceMode         `json:"mode,omitempty"`
+	ValuePath            *string                                             `json:"valuePath,omitempty"`
+	TotalPath            *string                                             `json:"totalPath,omitempty"`
+	UsedPath             *string                                             `json:"usedPath,omitempty"`
+	RemainingPath        *string                                             `json:"remainingPath,omitempty"`
+	UsedPercentPath      *string                                             `json:"usedPercentPath,omitempty"`
+	RemainingPercentPath *string                                             `json:"remainingPercentPath,omitempty"`
+	ResetAtPath          *string                                             `json:"resetAtPath,omitempty"`
+	Currency             *string                                             `json:"currency,omitempty"`
+	CurrencyPath         *string                                             `json:"currencyPath,omitempty"`
+	Unit                 *string                                             `json:"unit,omitempty"`
+	Plan                 *string                                             `json:"plan,omitempty"`
+	PlanPath             *string                                             `json:"planPath,omitempty"`
+	Scale                *float64                                            `json:"scale,omitempty"`
+	Windows              []GatewayStateOutputProvidersItemBalanceWindowsItem `json:"windows,omitempty"`
+	Extra                map[string]json.RawMessage                          `json:"-"`
 }
 
 func (x *GatewayStateOutputProvidersItemBalance) UnmarshalJSON(data []byte) error {
 	type plain GatewayStateOutputProvidersItemBalance
-	return unmarshalLooseJSON(data, (*plain)(x), &x.Extra, "url", "method", "auth", "authHeader", "headers", "mode", "valuePath", "totalPath", "usedPath", "currency", "currencyPath", "scale")
+	return unmarshalLooseJSON(data, (*plain)(x), &x.Extra, "url", "method", "auth", "authHeader", "headers", "mode", "valuePath", "totalPath", "usedPath", "remainingPath", "usedPercentPath", "remainingPercentPath", "resetAtPath", "currency", "currencyPath", "unit", "plan", "planPath", "scale", "windows")
 }
 
 func (x GatewayStateOutputProvidersItemBalance) MarshalJSON() ([]byte, error) {
@@ -14861,6 +15097,8 @@ func (x GatewayStateOutputProvidersItemBalance) MarshalJSON() ([]byte, error) {
 type GatewayStateOutputProvidersItem struct {
 	Id               string                                       `json:"id"`
 	Name             string                                       `json:"name"`
+	PresetId         *string                                      `json:"presetId,omitempty"`
+	CodingPlan       *bool                                        `json:"codingPlan,omitempty"`
 	Enabled          bool                                         `json:"enabled"`
 	Urls             map[string]string                            `json:"urls"`
 	Keys             []GatewayStateOutputProvidersItemKeysItem    `json:"keys"`
@@ -14874,7 +15112,7 @@ type GatewayStateOutputProvidersItem struct {
 
 func (x *GatewayStateOutputProvidersItem) UnmarshalJSON(data []byte) error {
 	type plain GatewayStateOutputProvidersItem
-	return unmarshalLooseJSON(data, (*plain)(x), &x.Extra, "id", "name", "enabled", "urls", "keys", "models", "balanceSupported", "balanceSource", "balanceCache", "balance")
+	return unmarshalLooseJSON(data, (*plain)(x), &x.Extra, "id", "name", "presetId", "codingPlan", "enabled", "urls", "keys", "models", "balanceSupported", "balanceSource", "balanceCache", "balance")
 }
 
 func (x GatewayStateOutputProvidersItem) MarshalJSON() ([]byte, error) {
@@ -14985,34 +15223,45 @@ const (
 	GatewayTestBalanceInputBalanceAuthNone    GatewayTestBalanceInputBalanceAuth = "none"
 )
 
-// GatewayTestBalanceInputBalanceMode 枚举：field | subtract | deepseek
+// GatewayTestBalanceInputBalanceMode 枚举：field | subtract | deepseek | quota
 type GatewayTestBalanceInputBalanceMode = string
 
 const (
 	GatewayTestBalanceInputBalanceModeField    GatewayTestBalanceInputBalanceMode = "field"
 	GatewayTestBalanceInputBalanceModeSubtract GatewayTestBalanceInputBalanceMode = "subtract"
 	GatewayTestBalanceInputBalanceModeDeepseek GatewayTestBalanceInputBalanceMode = "deepseek"
+	GatewayTestBalanceInputBalanceModeQuota    GatewayTestBalanceInputBalanceMode = "quota"
 )
 
+type GatewayTestBalanceInputBalanceWindowsItem = GatewayImportDiscoveredOutputBalanceWindowsItem
+
 type GatewayTestBalanceInputBalance struct {
-	Url          string                                `json:"url"`
-	Method       *GatewayTestBalanceInputBalanceMethod `json:"method,omitempty"`
-	Auth         *GatewayTestBalanceInputBalanceAuth   `json:"auth,omitempty"`
-	AuthHeader   *string                               `json:"authHeader,omitempty"`
-	Headers      map[string]string                     `json:"headers,omitempty"`
-	Mode         *GatewayTestBalanceInputBalanceMode   `json:"mode,omitempty"`
-	ValuePath    *string                               `json:"valuePath,omitempty"`
-	TotalPath    *string                               `json:"totalPath,omitempty"`
-	UsedPath     *string                               `json:"usedPath,omitempty"`
-	Currency     *string                               `json:"currency,omitempty"`
-	CurrencyPath *string                               `json:"currencyPath,omitempty"`
-	Scale        *float64                              `json:"scale,omitempty"`
-	Extra        map[string]json.RawMessage            `json:"-"`
+	Url                  string                                      `json:"url"`
+	Method               *GatewayTestBalanceInputBalanceMethod       `json:"method,omitempty"`
+	Auth                 *GatewayTestBalanceInputBalanceAuth         `json:"auth,omitempty"`
+	AuthHeader           *string                                     `json:"authHeader,omitempty"`
+	Headers              map[string]string                           `json:"headers,omitempty"`
+	Mode                 *GatewayTestBalanceInputBalanceMode         `json:"mode,omitempty"`
+	ValuePath            *string                                     `json:"valuePath,omitempty"`
+	TotalPath            *string                                     `json:"totalPath,omitempty"`
+	UsedPath             *string                                     `json:"usedPath,omitempty"`
+	RemainingPath        *string                                     `json:"remainingPath,omitempty"`
+	UsedPercentPath      *string                                     `json:"usedPercentPath,omitempty"`
+	RemainingPercentPath *string                                     `json:"remainingPercentPath,omitempty"`
+	ResetAtPath          *string                                     `json:"resetAtPath,omitempty"`
+	Currency             *string                                     `json:"currency,omitempty"`
+	CurrencyPath         *string                                     `json:"currencyPath,omitempty"`
+	Unit                 *string                                     `json:"unit,omitempty"`
+	Plan                 *string                                     `json:"plan,omitempty"`
+	PlanPath             *string                                     `json:"planPath,omitempty"`
+	Scale                *float64                                    `json:"scale,omitempty"`
+	Windows              []GatewayTestBalanceInputBalanceWindowsItem `json:"windows,omitempty"`
+	Extra                map[string]json.RawMessage                  `json:"-"`
 }
 
 func (x *GatewayTestBalanceInputBalance) UnmarshalJSON(data []byte) error {
 	type plain GatewayTestBalanceInputBalance
-	return unmarshalLooseJSON(data, (*plain)(x), &x.Extra, "url", "method", "auth", "authHeader", "headers", "mode", "valuePath", "totalPath", "usedPath", "currency", "currencyPath", "scale")
+	return unmarshalLooseJSON(data, (*plain)(x), &x.Extra, "url", "method", "auth", "authHeader", "headers", "mode", "valuePath", "totalPath", "usedPath", "remainingPath", "usedPercentPath", "remainingPercentPath", "resetAtPath", "currency", "currencyPath", "unit", "plan", "planPath", "scale", "windows")
 }
 
 func (x GatewayTestBalanceInputBalance) MarshalJSON() ([]byte, error) {
@@ -15047,19 +15296,29 @@ const (
 	GatewayTestBalanceOutputStatusError       GatewayTestBalanceOutputStatus = "error"
 )
 
+type GatewayTestBalanceOutputWindowsItem = GatewayImportDiscoveredOutputBalanceCacheWindowsItem
+
 type GatewayTestBalanceOutput struct {
-	ProviderId string                         `json:"providerId"`
-	Status     GatewayTestBalanceOutputStatus `json:"status"`
-	Amount     *float64                       `json:"amount,omitempty"`
-	Currency   *string                        `json:"currency,omitempty"`
-	CheckedAt  float64                        `json:"checkedAt"`
-	Error      *string                        `json:"error,omitempty"`
-	Extra      map[string]json.RawMessage     `json:"-"`
+	ProviderId  string                                `json:"providerId"`
+	Status      GatewayTestBalanceOutputStatus        `json:"status"`
+	Amount      *float64                              `json:"amount,omitempty"`
+	Currency    *string                               `json:"currency,omitempty"`
+	Plan        *string                               `json:"plan,omitempty"`
+	Total       *float64                              `json:"total,omitempty"`
+	Used        *float64                              `json:"used,omitempty"`
+	Remaining   *float64                              `json:"remaining,omitempty"`
+	UsedPercent *float64                              `json:"usedPercent,omitempty"`
+	Unit        *string                               `json:"unit,omitempty"`
+	ResetAt     *float64                              `json:"resetAt,omitempty"`
+	Windows     []GatewayTestBalanceOutputWindowsItem `json:"windows,omitempty"`
+	CheckedAt   float64                               `json:"checkedAt"`
+	Error       *string                               `json:"error,omitempty"`
+	Extra       map[string]json.RawMessage            `json:"-"`
 }
 
 func (x *GatewayTestBalanceOutput) UnmarshalJSON(data []byte) error {
 	type plain GatewayTestBalanceOutput
-	return unmarshalLooseJSON(data, (*plain)(x), &x.Extra, "providerId", "status", "amount", "currency", "checkedAt", "error")
+	return unmarshalLooseJSON(data, (*plain)(x), &x.Extra, "providerId", "status", "amount", "currency", "plan", "total", "used", "remaining", "usedPercent", "unit", "resetAt", "windows", "checkedAt", "error")
 }
 
 func (x GatewayTestBalanceOutput) MarshalJSON() ([]byte, error) {
@@ -15182,34 +15441,45 @@ const (
 	GatewayUpsertProviderInputBalanceAuthNone    GatewayUpsertProviderInputBalanceAuth = "none"
 )
 
-// GatewayUpsertProviderInputBalanceMode 枚举：field | subtract | deepseek
+// GatewayUpsertProviderInputBalanceMode 枚举：field | subtract | deepseek | quota
 type GatewayUpsertProviderInputBalanceMode = string
 
 const (
 	GatewayUpsertProviderInputBalanceModeField    GatewayUpsertProviderInputBalanceMode = "field"
 	GatewayUpsertProviderInputBalanceModeSubtract GatewayUpsertProviderInputBalanceMode = "subtract"
 	GatewayUpsertProviderInputBalanceModeDeepseek GatewayUpsertProviderInputBalanceMode = "deepseek"
+	GatewayUpsertProviderInputBalanceModeQuota    GatewayUpsertProviderInputBalanceMode = "quota"
 )
 
+type GatewayUpsertProviderInputBalanceWindowsItem = GatewayImportDiscoveredOutputBalanceWindowsItem
+
 type GatewayUpsertProviderInputBalance struct {
-	Url          string                                   `json:"url"`
-	Method       *GatewayUpsertProviderInputBalanceMethod `json:"method,omitempty"`
-	Auth         *GatewayUpsertProviderInputBalanceAuth   `json:"auth,omitempty"`
-	AuthHeader   *string                                  `json:"authHeader,omitempty"`
-	Headers      map[string]string                        `json:"headers,omitempty"`
-	Mode         *GatewayUpsertProviderInputBalanceMode   `json:"mode,omitempty"`
-	ValuePath    *string                                  `json:"valuePath,omitempty"`
-	TotalPath    *string                                  `json:"totalPath,omitempty"`
-	UsedPath     *string                                  `json:"usedPath,omitempty"`
-	Currency     *string                                  `json:"currency,omitempty"`
-	CurrencyPath *string                                  `json:"currencyPath,omitempty"`
-	Scale        *float64                                 `json:"scale,omitempty"`
-	Extra        map[string]json.RawMessage               `json:"-"`
+	Url                  string                                         `json:"url"`
+	Method               *GatewayUpsertProviderInputBalanceMethod       `json:"method,omitempty"`
+	Auth                 *GatewayUpsertProviderInputBalanceAuth         `json:"auth,omitempty"`
+	AuthHeader           *string                                        `json:"authHeader,omitempty"`
+	Headers              map[string]string                              `json:"headers,omitempty"`
+	Mode                 *GatewayUpsertProviderInputBalanceMode         `json:"mode,omitempty"`
+	ValuePath            *string                                        `json:"valuePath,omitempty"`
+	TotalPath            *string                                        `json:"totalPath,omitempty"`
+	UsedPath             *string                                        `json:"usedPath,omitempty"`
+	RemainingPath        *string                                        `json:"remainingPath,omitempty"`
+	UsedPercentPath      *string                                        `json:"usedPercentPath,omitempty"`
+	RemainingPercentPath *string                                        `json:"remainingPercentPath,omitempty"`
+	ResetAtPath          *string                                        `json:"resetAtPath,omitempty"`
+	Currency             *string                                        `json:"currency,omitempty"`
+	CurrencyPath         *string                                        `json:"currencyPath,omitempty"`
+	Unit                 *string                                        `json:"unit,omitempty"`
+	Plan                 *string                                        `json:"plan,omitempty"`
+	PlanPath             *string                                        `json:"planPath,omitempty"`
+	Scale                *float64                                       `json:"scale,omitempty"`
+	Windows              []GatewayUpsertProviderInputBalanceWindowsItem `json:"windows,omitempty"`
+	Extra                map[string]json.RawMessage                     `json:"-"`
 }
 
 func (x *GatewayUpsertProviderInputBalance) UnmarshalJSON(data []byte) error {
 	type plain GatewayUpsertProviderInputBalance
-	return unmarshalLooseJSON(data, (*plain)(x), &x.Extra, "url", "method", "auth", "authHeader", "headers", "mode", "valuePath", "totalPath", "usedPath", "currency", "currencyPath", "scale")
+	return unmarshalLooseJSON(data, (*plain)(x), &x.Extra, "url", "method", "auth", "authHeader", "headers", "mode", "valuePath", "totalPath", "usedPath", "remainingPath", "usedPercentPath", "remainingPercentPath", "resetAtPath", "currency", "currencyPath", "unit", "plan", "planPath", "scale", "windows")
 }
 
 func (x GatewayUpsertProviderInputBalance) MarshalJSON() ([]byte, error) {
@@ -15259,19 +15529,29 @@ const (
 	GatewayUpsertProviderOutputBalanceCacheStatusError       GatewayUpsertProviderOutputBalanceCacheStatus = "error"
 )
 
+type GatewayUpsertProviderOutputBalanceCacheWindowsItem = GatewayImportDiscoveredOutputBalanceCacheWindowsItem
+
 type GatewayUpsertProviderOutputBalanceCache struct {
-	ProviderId string                                        `json:"providerId"`
-	Status     GatewayUpsertProviderOutputBalanceCacheStatus `json:"status"`
-	Amount     *float64                                      `json:"amount,omitempty"`
-	Currency   *string                                       `json:"currency,omitempty"`
-	CheckedAt  float64                                       `json:"checkedAt"`
-	Error      *string                                       `json:"error,omitempty"`
-	Extra      map[string]json.RawMessage                    `json:"-"`
+	ProviderId  string                                               `json:"providerId"`
+	Status      GatewayUpsertProviderOutputBalanceCacheStatus        `json:"status"`
+	Amount      *float64                                             `json:"amount,omitempty"`
+	Currency    *string                                              `json:"currency,omitempty"`
+	Plan        *string                                              `json:"plan,omitempty"`
+	Total       *float64                                             `json:"total,omitempty"`
+	Used        *float64                                             `json:"used,omitempty"`
+	Remaining   *float64                                             `json:"remaining,omitempty"`
+	UsedPercent *float64                                             `json:"usedPercent,omitempty"`
+	Unit        *string                                              `json:"unit,omitempty"`
+	ResetAt     *float64                                             `json:"resetAt,omitempty"`
+	Windows     []GatewayUpsertProviderOutputBalanceCacheWindowsItem `json:"windows,omitempty"`
+	CheckedAt   float64                                              `json:"checkedAt"`
+	Error       *string                                              `json:"error,omitempty"`
+	Extra       map[string]json.RawMessage                           `json:"-"`
 }
 
 func (x *GatewayUpsertProviderOutputBalanceCache) UnmarshalJSON(data []byte) error {
 	type plain GatewayUpsertProviderOutputBalanceCache
-	return unmarshalLooseJSON(data, (*plain)(x), &x.Extra, "providerId", "status", "amount", "currency", "checkedAt", "error")
+	return unmarshalLooseJSON(data, (*plain)(x), &x.Extra, "providerId", "status", "amount", "currency", "plan", "total", "used", "remaining", "usedPercent", "unit", "resetAt", "windows", "checkedAt", "error")
 }
 
 func (x GatewayUpsertProviderOutputBalanceCache) MarshalJSON() ([]byte, error) {
@@ -15297,34 +15577,45 @@ const (
 	GatewayUpsertProviderOutputBalanceAuthNone    GatewayUpsertProviderOutputBalanceAuth = "none"
 )
 
-// GatewayUpsertProviderOutputBalanceMode 枚举：field | subtract | deepseek
+// GatewayUpsertProviderOutputBalanceMode 枚举：field | subtract | deepseek | quota
 type GatewayUpsertProviderOutputBalanceMode = string
 
 const (
 	GatewayUpsertProviderOutputBalanceModeField    GatewayUpsertProviderOutputBalanceMode = "field"
 	GatewayUpsertProviderOutputBalanceModeSubtract GatewayUpsertProviderOutputBalanceMode = "subtract"
 	GatewayUpsertProviderOutputBalanceModeDeepseek GatewayUpsertProviderOutputBalanceMode = "deepseek"
+	GatewayUpsertProviderOutputBalanceModeQuota    GatewayUpsertProviderOutputBalanceMode = "quota"
 )
 
+type GatewayUpsertProviderOutputBalanceWindowsItem = GatewayImportDiscoveredOutputBalanceWindowsItem
+
 type GatewayUpsertProviderOutputBalance struct {
-	Url          string                                    `json:"url"`
-	Method       *GatewayUpsertProviderOutputBalanceMethod `json:"method,omitempty"`
-	Auth         *GatewayUpsertProviderOutputBalanceAuth   `json:"auth,omitempty"`
-	AuthHeader   *string                                   `json:"authHeader,omitempty"`
-	Headers      map[string]string                         `json:"headers,omitempty"`
-	Mode         *GatewayUpsertProviderOutputBalanceMode   `json:"mode,omitempty"`
-	ValuePath    *string                                   `json:"valuePath,omitempty"`
-	TotalPath    *string                                   `json:"totalPath,omitempty"`
-	UsedPath     *string                                   `json:"usedPath,omitempty"`
-	Currency     *string                                   `json:"currency,omitempty"`
-	CurrencyPath *string                                   `json:"currencyPath,omitempty"`
-	Scale        *float64                                  `json:"scale,omitempty"`
-	Extra        map[string]json.RawMessage                `json:"-"`
+	Url                  string                                          `json:"url"`
+	Method               *GatewayUpsertProviderOutputBalanceMethod       `json:"method,omitempty"`
+	Auth                 *GatewayUpsertProviderOutputBalanceAuth         `json:"auth,omitempty"`
+	AuthHeader           *string                                         `json:"authHeader,omitempty"`
+	Headers              map[string]string                               `json:"headers,omitempty"`
+	Mode                 *GatewayUpsertProviderOutputBalanceMode         `json:"mode,omitempty"`
+	ValuePath            *string                                         `json:"valuePath,omitempty"`
+	TotalPath            *string                                         `json:"totalPath,omitempty"`
+	UsedPath             *string                                         `json:"usedPath,omitempty"`
+	RemainingPath        *string                                         `json:"remainingPath,omitempty"`
+	UsedPercentPath      *string                                         `json:"usedPercentPath,omitempty"`
+	RemainingPercentPath *string                                         `json:"remainingPercentPath,omitempty"`
+	ResetAtPath          *string                                         `json:"resetAtPath,omitempty"`
+	Currency             *string                                         `json:"currency,omitempty"`
+	CurrencyPath         *string                                         `json:"currencyPath,omitempty"`
+	Unit                 *string                                         `json:"unit,omitempty"`
+	Plan                 *string                                         `json:"plan,omitempty"`
+	PlanPath             *string                                         `json:"planPath,omitempty"`
+	Scale                *float64                                        `json:"scale,omitempty"`
+	Windows              []GatewayUpsertProviderOutputBalanceWindowsItem `json:"windows,omitempty"`
+	Extra                map[string]json.RawMessage                      `json:"-"`
 }
 
 func (x *GatewayUpsertProviderOutputBalance) UnmarshalJSON(data []byte) error {
 	type plain GatewayUpsertProviderOutputBalance
-	return unmarshalLooseJSON(data, (*plain)(x), &x.Extra, "url", "method", "auth", "authHeader", "headers", "mode", "valuePath", "totalPath", "usedPath", "currency", "currencyPath", "scale")
+	return unmarshalLooseJSON(data, (*plain)(x), &x.Extra, "url", "method", "auth", "authHeader", "headers", "mode", "valuePath", "totalPath", "usedPath", "remainingPath", "usedPercentPath", "remainingPercentPath", "resetAtPath", "currency", "currencyPath", "unit", "plan", "planPath", "scale", "windows")
 }
 
 func (x GatewayUpsertProviderOutputBalance) MarshalJSON() ([]byte, error) {
@@ -15335,6 +15626,8 @@ func (x GatewayUpsertProviderOutputBalance) MarshalJSON() ([]byte, error) {
 type GatewayUpsertProviderOutput struct {
 	Id               string                                   `json:"id"`
 	Name             string                                   `json:"name"`
+	PresetId         *string                                  `json:"presetId,omitempty"`
+	CodingPlan       *bool                                    `json:"codingPlan,omitempty"`
 	Enabled          bool                                     `json:"enabled"`
 	Urls             map[string]string                        `json:"urls"`
 	Keys             []GatewayUpsertProviderOutputKeysItem    `json:"keys"`
@@ -15348,7 +15641,7 @@ type GatewayUpsertProviderOutput struct {
 
 func (x *GatewayUpsertProviderOutput) UnmarshalJSON(data []byte) error {
 	type plain GatewayUpsertProviderOutput
-	return unmarshalLooseJSON(data, (*plain)(x), &x.Extra, "id", "name", "enabled", "urls", "keys", "models", "balanceSupported", "balanceSource", "balanceCache", "balance")
+	return unmarshalLooseJSON(data, (*plain)(x), &x.Extra, "id", "name", "presetId", "codingPlan", "enabled", "urls", "keys", "models", "balanceSupported", "balanceSource", "balanceCache", "balance")
 }
 
 func (x GatewayUpsertProviderOutput) MarshalJSON() ([]byte, error) {

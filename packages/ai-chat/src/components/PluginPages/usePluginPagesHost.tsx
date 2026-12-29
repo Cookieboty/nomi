@@ -2,8 +2,8 @@
  * Plugin workbench.page contributions as main views (peer of tasks / assets / fleet).
  * Sandboxed iframes via PluginSlotFrame; Safe Mode and empty contributions add no nav.
  */
-import { useLocale } from '@nomi-ai/ui';
-import { IconPuzzle } from '@tabler/icons-react';
+import { t, useLocale } from '@nomi-ai/ui';
+import { IconChevronDown, IconChevronUp, IconPuzzle } from '@tabler/icons-react';
 import React, {
   useCallback,
   useEffect,
@@ -38,10 +38,83 @@ export interface PluginPagesHostControl {
   onClose: () => void;
 }
 
+const MAX_VISIBLE_EXT_TILES = 6;
+
+const ExtensionsTileSection: React.FC<{
+  items: ActivePluginUISlot[];
+  collapsed: boolean;
+  navActive: boolean;
+  openKey: string | null;
+  onShow: (key: string) => void;
+  onOpenMarket?: () => void;
+}> = ({ items, collapsed, navActive, openKey, onShow, onOpenMarket }) => {
+  const [expanded, setExpanded] = useState(false);
+  const canCollapse = items.length > MAX_VISIBLE_EXT_TILES;
+  const shown = canCollapse && !expanded ? items.slice(0, MAX_VISIBLE_EXT_TILES) : items;
+
+  return (
+    <div className={styles.extSection} data-testid="user-menu-extensions">
+      <div className={styles.extHead}>
+        <span className={styles.extTitle}>{t('ui.workbench.market-cat-extensions')}</span>
+        <span className={styles.extCount}>{items.length}</span>
+        <span className={styles.extGrow} />
+        {onOpenMarket && (
+          <button
+            type="button"
+            className={styles.extAction}
+            onClick={onOpenMarket}
+            data-testid="user-menu-ext-market"
+          >
+            {t('ui.foundation.plugin-marketplace')}
+          </button>
+        )}
+      </div>
+      <div className={styles.extGrid}>
+        {shown.map((item) => {
+          const key = slotKey(item);
+          const label = item.title || item.id;
+          return (
+            <SideNavItem
+              key={key}
+              icon={IconPuzzle}
+              label={label}
+              title={label}
+              collapsed={collapsed}
+              active={navActive && openKey === key}
+              onOpen={() => onShow(key)}
+              plain
+              variant="tile"
+              testId={`plugin-page-open-${item.pluginId}-${item.id}`}
+            />
+          );
+        })}
+      </div>
+      {canCollapse && (
+        <button
+          type="button"
+          className={styles.extToggle}
+          data-keep-open="true"
+          aria-expanded={expanded}
+          onClick={() => setExpanded((v) => !v)}
+          data-testid="user-menu-ext-toggle"
+        >
+          <span>
+            {expanded
+              ? t('ui.knowledge-local.collapse')
+              : t('ui.usage-tools.extensions-show-all', items.length)}
+          </span>
+          {expanded ? <IconChevronUp size={13} /> : <IconChevronDown size={13} />}
+        </button>
+      )}
+    </div>
+  );
+};
+
 export function usePluginPagesHost(
   collapsed: boolean,
   control?: PluginPagesHostControl,
   pageContext?: { sessionId?: string | null; projectId?: string | null },
+  onOpenMarket?: () => void,
 ) {
   const wb = useSyncExternalStore(subscribeWorkbench, getWorkbenchState);
   const plugins = useSyncExternalStore(subscribePlugins, getInstalledPlugins);
@@ -116,27 +189,16 @@ export function usePluginPagesHost(
   const nav = useMemo(() => {
     if (!available) return null;
     return (
-      <>
-        {items.map((item) => {
-          const key = slotKey(item);
-          const label = item.title || item.id;
-          return (
-            <SideNavItem
-              key={key}
-              icon={IconPuzzle}
-              label={label}
-              title={label}
-              collapsed={collapsed}
-              active={navActive && openKey === key}
-              onOpen={() => show(key)}
-              plain
-              testId={`plugin-page-open-${item.pluginId}-${item.id}`}
-            />
-          );
-        })}
-      </>
+      <ExtensionsTileSection
+        items={items}
+        collapsed={collapsed}
+        navActive={navActive}
+        openKey={openKey}
+        onShow={show}
+        onOpenMarket={onOpenMarket}
+      />
     );
-  }, [available, items, collapsed, navActive, openKey, show]);
+  }, [available, items, collapsed, navActive, openKey, show, onOpenMarket]);
 
   const hasMounted = Object.keys(mounted).length > 0 || (openItem !== null && openKey !== null);
   const pageSessionId = pageContext?.sessionId;
@@ -183,5 +245,6 @@ export function usePluginPagesHost(
     chatHidden: openItem !== null,
     close,
     openKey: openItem ? openKey : null,
+    count: available ? items.length : 0,
   };
 }

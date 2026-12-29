@@ -85,7 +85,12 @@ function useCurrentSession(): CurrentSession | null {
   const store = ipc?.conversationStore?.() as ConversationStore | undefined;
   const tab = isDev && tabs.isCliTab ? tabs.activeTab : null;
   if (tab) {
-    const meta = store?.list().find((c) => c.tabId === tab.id);
+    const list = store?.list() ?? [];
+    const meta =
+      list.find((c) => c.tabId === tab.id) ??
+      (tab.cliSessionId
+        ? list.find((c) => c.backend === tab.backend && c.cliSessionId === tab.cliSessionId)
+        : undefined);
     return {
       id: meta?.id,
       tabId: tab.id,
@@ -410,11 +415,13 @@ const PAGE_TITLE = {
 
 export const TitleBarTitle: React.FC<{
   page: keyof typeof PAGE_TITLE | `plugin:${string}` | null;
+  customTitle?: React.ReactNode;
   onFork?: (id: string) => void;
   onExport?: (id: string) => void;
-}> = ({ page, onFork, onExport }) => {
+}> = ({ page, customTitle, onFork, onExport }) => {
   useLocale();
   if (!page) return <SessionTitle onFork={onFork} onExport={onExport} />;
+  if (customTitle) return <>{customTitle}</>;
   if (page.startsWith('plugin:')) {
     return (
       <span className="app-titlebar-session" data-testid="titlebar-page">

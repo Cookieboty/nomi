@@ -1,20 +1,57 @@
 import { Badge, Button, Icon, Select, t } from '@nomi-ai/ui';
-import { IconArrowLeft, IconFileText } from '@tabler/icons-react';
-import React, { useEffect, useMemo, useState } from 'react';
+import {
+  IconArrowLeft,
+  IconFileText,
+  IconLayoutBoard,
+  IconPhoto,
+  IconPresentation,
+  IconStack2,
+  IconTable,
+  IconWorld,
+} from '@tabler/icons-react';
+import React, { useEffect, useMemo, useState, useSyncExternalStore } from 'react';
 
 import { useLibrary } from '../../contexts/ArtifactLibrary';
 import { api } from '../../services/api';
 import {
+  artifactKindLabelKey,
+  studioTypeToArtifactKind,
+  type ArtifactKind,
+} from '../../services/artifacts';
+import { getInstalledPlugins, subscribePlugins } from '../../services/plugins';
+import {
   acceptStudioRevision,
+  findPluginForStudioType,
   listStudioRevisions,
   subscribeStudioDocChanged,
   type StudioDocView,
 } from '../../services/studio';
+import { getWorkbenchState, subscribeWorkbench } from '../../services/workbench';
 import { diffStrings } from '../../utils/lineDiff';
+import type { PluginStudioTarget } from '../../utils/sideTabs';
 import { DiffView } from '../Conversation/DiffView';
 import { Markdown } from '../Conversation/Markdown';
 
 import styles from './Documents.module.css';
+
+export function artifactKindIcon(kind: ArtifactKind) {
+  switch (kind) {
+    case 'canvas':
+      return IconLayoutBoard;
+    case 'slides':
+      return IconPresentation;
+    case 'doc':
+      return IconFileText;
+    case 'web':
+      return IconWorld;
+    case 'sheet':
+      return IconTable;
+    case 'image':
+      return IconPhoto;
+    default:
+      return IconStack2;
+  }
+}
 
 type Snapshot = {
   current: StudioDocView;
@@ -28,6 +65,7 @@ type PreviewProps = {
   version?: number;
   fromVersion?: number;
   onBack: () => void;
+  onOpenPluginStudio?: (target: PluginStudioTarget) => void;
 };
 
 export function DocumentPreview(props: PreviewProps) {
@@ -35,8 +73,16 @@ export function DocumentPreview(props: PreviewProps) {
   return <RevisionPreview key={JSON.stringify([docId, version, fromVersion])} {...props} />;
 }
 
-function RevisionPreview({ docId, version, fromVersion, onBack }: PreviewProps) {
+function RevisionPreview({
+  docId,
+  version,
+  fromVersion,
+  onBack,
+  onOpenPluginStudio,
+}: PreviewProps) {
   const library = useLibrary();
+  const wb = useSyncExternalStore(subscribeWorkbench, getWorkbenchState);
+  const installedPlugins = useSyncExternalStore(subscribePlugins, getInstalledPlugins);
   const [chosen, setChosen] = useState(version);
   const [compare, setCompare] = useState(fromVersion);
   const [snapshot, setSnapshot] = useState<Snapshot>();
@@ -61,7 +107,7 @@ function RevisionPreview({ docId, version, fromVersion, onBack }: PreviewProps) 
       };
       try {
         const [head, revisions] = await Promise.all([read(), listStudioRevisions(docId)]);
-        const latest = head.document.contentVersion ?? 1;
+        const latest = head.document.contentVersion ?? head.document.headRevision ?? 1;
         const versions = Array.from(
           new Set([
             latest,
@@ -94,6 +140,20 @@ function RevisionPreview({ docId, version, fromVersion, onBack }: PreviewProps) 
     };
   }, [docId, chosen, compare, retry]);
   const doc = snapshot?.current.document;
+  const isMarkdownDoc = !doc?.studioType || doc.studioType === 'markdown';
+  const docKind = doc?.studioType ? studioTypeToArtifactKind(doc.studioType) : 'doc';
+  const studioPlugin = useMemo(() => {
+    void installedPlugins;
+    if (!doc?.studioType || doc.studioType === 'markdown' || wb.safeMode) return null;
+    return findPluginForStudioType(doc.studioType);
+  }, [doc?.studioType, installedPlugins, wb.safeMode]);
+  const sortedItems = useMemo(() => {
+    if (!doc || isMarkdownDoc) return [];
+    return Object.values(doc.items ?? {}).sort(
+      (a, b) => (a.layout?.order ?? 0) - (b.layout?.order ?? 0),
+    );
+  }, [doc, isMarkdownDoc]);
+  const hasChangedItems = useMemo(() => sortedItems.some((item) => item.changed), [sortedItems]);
   const body = snapshot?.current.payloads?.body;
   const before = snapshot?.prior?.payloads?.body;
   const diff = useMemo(
@@ -116,13 +176,20 @@ function RevisionPreview({ docId, version, fromVersion, onBack }: PreviewProps) 
           {t('ui.session-workspace.artifacts-back')}
         </Button>
         <span className={styles.previewIcon} aria-hidden>
-          <Icon icon={IconFileText} size={15} />
+          <Icon icon={artifactKindIcon(docKind)} size={15} />
         </span>
         <strong className={styles.title} title={doc?.title}>
           {doc?.title}
         </strong>
-        {doc && <Badge tone="neutral">{t('ui.knowledge-local.documents')}</Badge>}
-        {snapshot && (
+        {doc && (
+          <Badge tone="neutral">
+            {t(isMarkdownDoc ? 'ui.knowledge-local.documents' : artifactKindLabelKey(docKind))}
+          </Badge>
+        )}
+        {doc && !isMarkdownDoc && (
+          <Badge tone="neutral">v{doc.contentVersion ?? doc.headRevision ?? 1}</Badge>
+        )}
+        {isMarkdownDoc && snapshot && (
           <Select
             size="sm"
             variant="ghost"
@@ -133,7 +200,7 @@ function RevisionPreview({ docId, version, fromVersion, onBack }: PreviewProps) 
             onChange={(e) => select(Number(e.target.value))}
           />
         )}
-        {((snapshot && !latest) || missing) && (
+        {isMarkdownDoc && ((snapshot && !latest) || missing) && (
           <Button size="sm" variant="secondary" onClick={() => select()}>
             {t('ui.media.artifact-latest')}
           </Button>
@@ -147,7 +214,104 @@ function RevisionPreview({ docId, version, fromVersion, onBack }: PreviewProps) 
           </Button>
         </div>
       )}
-      {doc && current && snapshot && (
+      {doc && snapshot && !isMarkdownDoc && (
+        <>
+          <div className={styles.actionBar}>
+            {studioPlugin && onOpenPluginStudio ? (
+              <Button
+                size="sm"
+                variant="primary"
+                data-testid="document-preview-open-studio"
+                onClick={() =>
+                  onOpenPluginStudio({
+                    pluginId: studioPlugin.pluginId,
+                    studioType: doc.studioType,
+                    docId: doc.id,
+                    title: doc.title,
+                  })
+                }
+              >
+                {t('ui.session-workspace.studio-open-in')}
+              </Button>
+            ) : !wb.safeMode && library ? (
+              <>
+                <span className={styles.meta}>{t('ui.session-workspace.studio-no-plugin')}</span>
+                <Button size="sm" variant="secondary" onClick={library.openMarket}>
+                  {t('ui.session-workspace.studio-install-from-market')}
+                </Button>
+              </>
+            ) : null}
+            {hasChangedItems && !wb.safeMode && (
+              <Button
+                size="sm"
+                variant="ghost"
+                onClick={() =>
+                  void acceptStudioRevision(docId)
+                    .then(() => setRetry((r) => r + 1))
+                    .catch(() => setError(t('ui.media.artifact-load-failed')))
+                }
+              >
+                {t('ui.session-workspace.artifacts-accept-changes')}
+              </Button>
+            )}
+          </div>
+          <div className={styles.body}>
+            {sortedItems.length === 0 ? (
+              <p className={styles.meta}>{t('ui.media.artifact-empty')}</p>
+            ) : (
+              <div className={styles.itemList}>
+                {sortedItems.map((item) => {
+                  const payload = snapshot.current.payloads?.[item.id];
+                  return (
+                    <article
+                      key={item.id}
+                      className={styles.itemCard}
+                      data-testid={`artifact-item-${item.id}`}
+                    >
+                      <div className={styles.itemHead}>
+                        <span className={styles.itemTitle}>{item.title || item.id}</span>
+                        <Badge tone="neutral">{item.contentType}</Badge>
+                        {item.changed && (
+                          <Badge tone="accent">
+                            {t('ui.session-workspace.studio-pending-review', 1)}
+                          </Badge>
+                        )}
+                      </div>
+                      {payload !== undefined &&
+                        (item.contentType === 'markdown' ? (
+                          <Markdown text={payload} settled />
+                        ) : (
+                          <pre className={styles.itemPre}>{payload}</pre>
+                        ))}
+                    </article>
+                  );
+                })}
+              </div>
+            )}
+            {(doc.annotations?.length ?? 0) > 0 && (
+              <>
+                <h4 className={styles.sectionTitle}>
+                  {t('ui.session-workspace.artifacts-comments-count', doc.annotations.length)}
+                </h4>
+                <div className={styles.itemList}>
+                  {doc.annotations.map((ann) => (
+                    <article key={ann.id} className={styles.itemCard}>
+                      <div className={styles.itemHead}>
+                        <Badge tone={ann.status === 'open' ? 'accent' : 'neutral'}>
+                          {ann.status}
+                        </Badge>
+                        <span className={styles.itemTitle}>{ann.author}</span>
+                      </div>
+                      <div className={styles.commentBody}>{ann.body}</div>
+                    </article>
+                  ))}
+                </div>
+              </>
+            )}
+          </div>
+        </>
+      )}
+      {doc && current && snapshot && isMarkdownDoc && (
         <>
           <div className={styles.actionBar}>
             {library?.enabled && (

@@ -7,7 +7,6 @@ import {
 } from '@tabler/icons-react';
 import React from 'react';
 
-import { BotAvatar } from './BotAvatar';
 import type { BotTab } from './botDefaults';
 import styles from './Bots.module.css';
 import type { BotSpec } from './DagEditor/types';
@@ -42,45 +41,27 @@ export const BotHeaderBar: React.FC<BotHeaderBarProps> = ({
   botTab,
   detailsOpen,
   busy,
-  running,
   onToggleDetails,
   onBackToChat,
   onSave,
   onTestRun,
 }) => {
-  const isChat = botTab === 'chat';
+  // 方案三：对话态不渲染二级顶栏，Bot 名称与快捷入口统一上移至窗口顶栏及输入框工具按钮
+  if (botTab === 'chat') return null;
 
   return (
-    <header className={styles.chatTopbar} data-subview={!isChat || undefined}>
+    <header className={styles.chatTopbar} data-subview="true">
       <div className={styles.chatTopLeft}>
-        {isChat ? (
-          <>
-            <BotAvatar
-              seed={draftBot.id || draftBot.name}
-              icon={draftBot.icon}
-              size="sm"
-              badge={!displayedEnabled ? 'disabled' : running ? 'running' : 'none'}
-            />
-            <span className={styles.chatHeaderTitle} title={draftBot.name}>
-              {draftBot.name}
-            </span>
-            {!displayedEnabled && <Badge tone="neutral">{t('ui.bots.filter-disabled')}</Badge>}
-            {dirty && <Badge tone="warning">{t('ui.session-workspace.unsaved')}</Badge>}
-          </>
-        ) : (
-          <>
-            <Button size="sm" variant="ghost" onClick={onBackToChat} data-testid="bot-back-to-chat">
-              <Icon icon={IconArrowLeft} size={15} />
-              {t('ui.bots.back-to-bot-chat')}
-            </Button>
-            <span className={styles.chatHeaderSep} aria-hidden="true" />
-            <span className={styles.chatHeaderTitle}>{t(SUBVIEW_TITLE_KEY[botTab])}</span>
-            <span className={styles.chatHeaderSubName} title={draftBot.name}>
-              {draftBot.name}
-            </span>
-            {dirty && <Badge tone="warning">{t('ui.session-workspace.unsaved')}</Badge>}
-          </>
-        )}
+        <Button size="sm" variant="ghost" onClick={onBackToChat} data-testid="bot-back-to-chat">
+          <Icon icon={IconArrowLeft} size={15} />
+          {t('ui.bots.back-to-bot-chat')}
+        </Button>
+        <span className={styles.chatHeaderSep} aria-hidden="true" />
+        <span className={styles.chatHeaderTitle}>{t(SUBVIEW_TITLE_KEY[botTab])}</span>
+        <span className={styles.chatHeaderSubName} title={draftBot.name}>
+          {draftBot.name}
+        </span>
+        {dirty && <Badge tone="warning">{t('ui.session-workspace.unsaved')}</Badge>}
       </div>
 
       <div className={styles.chatTopRight}>

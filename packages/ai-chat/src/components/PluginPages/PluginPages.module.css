@@ -53,3 +53,77 @@
   min-height: 0;
   border: 0;
 }
+
+/* 个人中心弹窗里的工作台扩展磁贴分组 */
+.extSection {
+  display: flex;
+  flex-direction: column;
+  gap: var(--cd-space-1);
+  margin-top: var(--cd-space-1);
+}
+.extHead {
+  display: flex;
+  align-items: center;
+  gap: var(--cd-space-1-5);
+  padding: 0 var(--cd-space-1);
+}
+.extTitle {
+  font-size: var(--cd-font-size-xs);
+  font-weight: var(--cd-font-weight-medium);
+  color: var(--cd-color-text-muted);
+}
+.extCount {
+  font-family: var(--cd-font-mono);
+  font-size: 10.5px;
+  font-variant-numeric: tabular-nums;
+  color: var(--cd-color-text-subtle);
+}
+.extGrow {
+  flex: 1;
+}
+.extAction {
+  border: none;
+  background: none;
+  padding: 1px var(--cd-space-1);
+  border-radius: var(--cd-radius-sm);
+  font: inherit;
+  font-size: var(--cd-font-size-xs);
+  color: var(--cd-color-accent-strong);
+  cursor: pointer;
+}
+.extAction:hover {
+  background: var(--cd-color-hover);
+}
+.extAction:focus-visible {
+  outline: 2px solid var(--cd-color-accent-strong);
+  outline-offset: 2px;
+}
+.extGrid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--cd-space-1-5);
+}
+.extToggle {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  width: 100%;
+  height: var(--cd-control-h-2xs);
+  padding: 0 var(--cd-space-1-5);
+  border: none;
+  border-radius: var(--cd-radius-sm);
+  background: transparent;
+  color: var(--cd-color-text-muted);
+  font: inherit;
+  font-size: var(--cd-font-size-xs);
+  cursor: pointer;
+}
+.extToggle:hover {
+  background: var(--cd-color-hover);
+  color: var(--cd-color-text);
+}
+.extToggle:focus-visible {
+  outline: 2px solid var(--cd-color-accent-strong);
+  outline-offset: 2px;
+}

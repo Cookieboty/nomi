@@ -126,7 +126,7 @@ export function useMainPages(
   // 持久 Bot 工作台（侧栏原生折叠分组直达对话，控制入口收拢进个人中心菜单 topNav）
   const bots = useBotsHost(true, botsControl, paneActions);
   // 插件一级主视图（docs/design/plugin-system.md §4.2 workbench.page）
-  const plugins = usePluginPagesHost(true, pluginsControl, pageContext);
+  const plugins = usePluginPagesHost(true, pluginsControl, pageContext, onOpenMarket);
 
   // 若激活的插件主页面已卸载或被安全模式关闭，同步归零 activePage
   const openPage: MainPage | null =
@@ -137,11 +137,16 @@ export function useMainPages(
   const botsNav = bots.nav;
   const pluginNav = plugins.nav;
   const topNav = useMemo(() => {
-    return tasksNav || fleetNav || botsNav || pluginNav ? (
+    const hasCore = Boolean(tasksNav || fleetNav || botsNav);
+    return hasCore || pluginNav ? (
       <div className="side-top-nav" onClickCapture={onNavigate}>
-        {tasksNav}
-        {fleetNav}
-        {botsNav}
+        {hasCore && (
+          <div className="side-top-nav-grid">
+            {tasksNav}
+            {fleetNav}
+            {botsNav}
+          </div>
+        )}
         {pluginNav}
       </div>
     ) : null;
@@ -182,6 +187,8 @@ export function useMainPages(
       onOpenBots: openBots,
       onOpenBotChat: bots.openCreateBot ? bots.openBotChat : undefined,
       onOpenBotWorkflow: bots.openCreateBot ? bots.openBotWorkflow : undefined,
+      onOpenBotSettings: bots.openCreateBot ? bots.openBotSettings : undefined,
+      onOpenBotRuns: bots.openCreateBot ? bots.openBotRuns : undefined,
       onStopBotRun: bots.openCreateBot ? bots.cancelBotRun : undefined,
       onCreateBot: bots.openCreateBot,
     }),
@@ -197,6 +204,8 @@ export function useMainPages(
       bots.activeBotId,
       bots.openBotChat,
       bots.openBotWorkflow,
+      bots.openBotSettings,
+      bots.openBotRuns,
       bots.cancelBotRun,
       bots.openCreateBot,
       openFleet,
@@ -206,6 +215,7 @@ export function useMainPages(
 
   return {
     openPage,
+    pageTitle: openPage === 'bots' ? bots.titlebarTitle : null,
     topNav,
     quickNav,
     leave,

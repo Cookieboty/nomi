@@ -1004,12 +1004,17 @@ html[data-chat-bg] .main-content--with-changes [data-testid='center-preview-pane
   display: none;
 }
 
-/* 侧栏会话列表上方的固定入口（任务、素材库）：竖排 */
+/* 个人中心弹窗内的固定入口（任务、Agents、Bot 编排 + 工作台扩展）：3 列紧凑磁贴网格 */
 .side-top-nav {
   display: flex;
   flex-direction: column;
-  gap: 1px;
-  margin-bottom: var(--cd-space-1);
+  gap: var(--cd-space-1);
+  margin: var(--cd-space-1) 0;
+}
+.side-top-nav-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--cd-space-1-5);
 }
 
 /* 对话旁的标签区（子任务 + 文件）：隐藏的标签只隐藏不卸载 */

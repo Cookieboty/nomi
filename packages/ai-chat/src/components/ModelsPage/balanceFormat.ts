@@ -1,4 +1,5 @@
 import { cliName, isBuiltinCliId } from '@nomi-ai/cli-catalog';
+import { t } from '@nomi-ai/ui';
 
 import {
   WIRES,
@@ -9,25 +10,33 @@ import {
 } from '../../services/gatewayClient';
 
 /**
- * 格式化余额金额：仅当 status 为 'ok' 且 amount 为有限数值时返回带币种符号的金额，
- * 其他情况（未配置、不支持、缺少 Key、查询出错）统一返回 '—'。
+ * 格式化余额或 Coding Plan 配额摘要：
+ * - 有数值 amount 时返回带币种符号的金额；
+ * - 无 amount 但有 usedPercent / windows 时返回剩余百分比文案；
+ * - 其他情况统一返回 '—'。
  */
 export function formatBalanceAmount(res?: BalanceResult): string {
-  if (
-    !res ||
-    res.status !== 'ok' ||
-    typeof res.amount !== 'number' ||
-    !Number.isFinite(res.amount)
-  ) {
-    return '—';
+  if (!res || res.status !== 'ok') return '—';
+  if (typeof res.amount === 'number' && Number.isFinite(res.amount)) {
+    const num = res.amount.toFixed(2);
+    const cur = (res.currency ?? '').trim().toUpperCase();
+    if (cur === 'CNY' || cur === 'RMB') return `¥${num}`;
+    if (cur === 'USD') return `$${num}`;
+    if (cur === 'EUR') return `€${num}`;
+    if (cur) return `${cur} ${num}`;
+    return num;
   }
-  const num = res.amount.toFixed(2);
-  const cur = (res.currency ?? '').trim().toUpperCase();
-  if (cur === 'CNY' || cur === 'RMB') return `¥${num}`;
-  if (cur === 'USD') return `$${num}`;
-  if (cur === 'EUR') return `€${num}`;
-  if (cur) return `${cur} ${num}`;
-  return num;
+  const pct =
+    typeof res.usedPercent === 'number' && Number.isFinite(res.usedPercent)
+      ? res.usedPercent
+      : res.windows && res.windows.length > 0
+        ? Math.max(...res.windows.map((w) => w.usedPercent))
+        : undefined;
+  if (typeof pct === 'number' && Number.isFinite(pct)) {
+    const rem = Math.max(0, Math.min(100, Math.round(100 - pct)));
+    return t('ui.usage-tools.remaining', rem);
+  }
+  return '—';
 }
 
 /**
