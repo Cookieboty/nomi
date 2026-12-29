@@ -1,6 +1,6 @@
 {
   "name": "@nomi-ai/plugin-sdk",
-  "version": "0.1.3",
+  "version": "0.1.4",
   "private": true,
   "license": "MIT",
   "description": "Developer SDK and nomi-plugin CLI for building, validating, and packing .nomiplugin workbench extensions",

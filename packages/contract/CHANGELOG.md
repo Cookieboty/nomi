@@ -1,5 +1,11 @@
 # @nomi-ai/contract
 
+## 0.9.4
+
+### Patch Changes
+
+- 4b7f3d2: fix(plugins,gateway): harden plugin secret capture, balance host guard, and conversation export redaction
+
 ## 0.9.3
 
 ### Patch Changes
