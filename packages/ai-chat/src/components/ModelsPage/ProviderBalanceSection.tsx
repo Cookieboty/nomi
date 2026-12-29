@@ -177,6 +177,7 @@ export const ProviderBalanceSection: React.FC<Props> = ({
                   { value: 'field', label: t('ui.models.balance-mode-field') },
                   { value: 'subtract', label: t('ui.models.balance-mode-subtract') },
                   { value: 'deepseek', label: t('ui.models.balance-mode-deepseek') },
+                  { value: 'quota', label: t('ui.models.balance-mode-quota') },
                 ]}
                 onChange={(e) => patchSpec({ mode: e.target.value as BalanceMode })}
                 data-testid="pd-balance-mode"
@@ -217,6 +218,87 @@ export const ProviderBalanceSection: React.FC<Props> = ({
                     placeholder="data.total_usage"
                     onChange={(e) => patchSpec({ usedPath: e.target.value })}
                     data-testid="pd-balance-used-path"
+                  />
+                </label>
+              </>
+            )}
+            {mode === 'quota' && (
+              <>
+                <label className={styles.field}>
+                  <span>{t('ui.models.balance-used-percent-path')}</span>
+                  <Input
+                    size="sm"
+                    value={spec.usedPercentPath ?? ''}
+                    readOnly={readOnly}
+                    placeholder="data.used_percent"
+                    onChange={(e) => patchSpec({ usedPercentPath: e.target.value })}
+                    data-testid="pd-balance-used-percent-path"
+                  />
+                </label>
+                <label className={styles.field}>
+                  <span>{t('ui.models.balance-total-path')}</span>
+                  <Input
+                    size="sm"
+                    value={spec.totalPath ?? ''}
+                    readOnly={readOnly}
+                    placeholder="data.limit"
+                    onChange={(e) => patchSpec({ totalPath: e.target.value })}
+                    data-testid="pd-balance-total-path"
+                  />
+                </label>
+                <label className={styles.field}>
+                  <span>{t('ui.models.balance-used-path')}</span>
+                  <Input
+                    size="sm"
+                    value={spec.usedPath ?? ''}
+                    readOnly={readOnly}
+                    placeholder="data.used"
+                    onChange={(e) => patchSpec({ usedPath: e.target.value })}
+                    data-testid="pd-balance-used-path"
+                  />
+                </label>
+                <label className={styles.field}>
+                  <span>{t('ui.models.balance-remaining-path')}</span>
+                  <Input
+                    size="sm"
+                    value={spec.remainingPath ?? ''}
+                    readOnly={readOnly}
+                    placeholder="data.remaining"
+                    onChange={(e) => patchSpec({ remainingPath: e.target.value })}
+                    data-testid="pd-balance-remaining-path"
+                  />
+                </label>
+                <label className={styles.field}>
+                  <span>{t('ui.models.balance-plan-path')}</span>
+                  <Input
+                    size="sm"
+                    value={spec.planPath ?? ''}
+                    readOnly={readOnly}
+                    placeholder="data.plan"
+                    onChange={(e) => patchSpec({ planPath: e.target.value })}
+                    data-testid="pd-balance-plan-path"
+                  />
+                </label>
+                <label className={styles.field}>
+                  <span>{t('ui.models.balance-reset-at-path')}</span>
+                  <Input
+                    size="sm"
+                    value={spec.resetAtPath ?? ''}
+                    readOnly={readOnly}
+                    placeholder="data.reset_at"
+                    onChange={(e) => patchSpec({ resetAtPath: e.target.value })}
+                    data-testid="pd-balance-reset-at-path"
+                  />
+                </label>
+                <label className={styles.field}>
+                  <span>{t('ui.models.balance-unit')}</span>
+                  <Input
+                    size="sm"
+                    value={spec.unit ?? ''}
+                    readOnly={readOnly}
+                    placeholder="req / token"
+                    onChange={(e) => patchSpec({ unit: e.target.value })}
+                    data-testid="pd-balance-unit"
                   />
                 </label>
               </>

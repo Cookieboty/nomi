@@ -293,4 +293,33 @@ func TestBalanceCleanAndPassThrough(t *testing.T) {
 	if len(h.gw.saved) != 2 || h.gw.saved[1].Balance != nil {
 		t.Fatalf("expected cross-origin balance stripped, got %+v", h.gw.saved[1].Balance)
 	}
+
+	// 同源 quota mode 与 windows 应白名单透传
+	h.svc.Receive(importURL(map[string]any{
+		"name": "QuotaOrigin",
+		"urls": map[string]any{"chat": "https://coding.example.com/v1"},
+		"key":  "sk-quota-123456",
+		"balance": map[string]any{
+			"url":      "https://coding.example.com/v1/quota",
+			"mode":     "quota",
+			"planPath": "data.plan",
+			"windows": []any{
+				map[string]any{
+					"id":              "5h",
+					"windowMinutes":   float64(300),
+					"usedPercentPath": "data.used_pct",
+				},
+			},
+		},
+	}))
+	list = h.svc.List()
+	if len(list) != 1 {
+		t.Fatalf("expected 1 quota offer, got %+v", list)
+	}
+	if _, err := h.svc.Accept(list[0].ID); err != nil {
+		t.Fatal(err)
+	}
+	if len(h.gw.saved) != 3 || h.gw.saved[2].Balance == nil || h.gw.saved[2].Balance["mode"] != "quota" {
+		t.Fatalf("expected quota balance pass-through, got %+v", h.gw.saved[2].Balance)
+	}
 }

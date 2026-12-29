@@ -13,6 +13,7 @@ import type { StarterScenario } from './botScenarios';
 import { BotsGlobalViews } from './BotsGlobalViews';
 import { BotsHubView, type HubTab } from './BotsHubView';
 import { BotsStatusBanners } from './BotsStatusBanners';
+import type { BotStudioHeaderState } from './BotTitleMenu';
 import { BotWorkspacePanel } from './BotWorkspacePanel';
 import type { BotRunDetail } from './DagEditor/types';
 import { TemplateGalleryModal } from './TemplateGalleryModal';
@@ -26,6 +27,7 @@ export const BotsPage: React.FC<{
   routeTarget?: BotsRouteTarget;
   initialMode?: 'hub' | 'create' | 'studio';
   onActiveBotChange?: (botId: string | null) => void;
+  onStudioHeaderChange?: (state: BotStudioHeaderState | null) => void;
   paneActions?: SubagentPaneActions;
 }> = ({
   active = true,
@@ -34,6 +36,7 @@ export const BotsPage: React.FC<{
   routeTarget,
   initialMode = 'hub',
   onActiveBotChange,
+  onStudioHeaderChange,
   paneActions,
 }) => {
   useLocale();
@@ -94,13 +97,15 @@ export const BotsPage: React.FC<{
     } else {
       setSelectedBotId(routeTarget.botId);
       setBotTab(routeTarget.tab);
+      if (routeTarget.openSettings) setSettingsOpen(true);
     }
     setPageMode(routeTarget.mode);
   }
 
   useEffect(() => {
     onActiveBotChange?.(pageMode === 'studio' ? effectiveBotId || null : null);
-  }, [effectiveBotId, onActiveBotChange, pageMode]);
+    if (pageMode !== 'studio') onStudioHeaderChange?.(null);
+  }, [effectiveBotId, onActiveBotChange, onStudioHeaderChange, pageMode]);
 
   useEffect(() => {
     queueMicrotask(() => setRunDetail(null));
@@ -290,6 +295,7 @@ export const BotsPage: React.FC<{
               setHubTab('inbox');
             }}
             onOpenConnectors={() => setConnectorOpen(true)}
+            onHeaderStateChange={onStudioHeaderChange}
             runSafe={runSafe}
           />
         )}

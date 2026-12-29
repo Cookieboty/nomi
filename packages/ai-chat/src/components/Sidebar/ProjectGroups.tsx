@@ -382,7 +382,7 @@ export const ProjectGroups: React.FC<{
                         });
                         return;
                       }
-                      if (libraryEnabled && pane?.openArtifacts) {
+                      if (!safeMode && !wb.safeMode && pane?.openArtifacts) {
                         pane.openArtifacts({ docId: studioBucket.latestDocId });
                       }
                     }}

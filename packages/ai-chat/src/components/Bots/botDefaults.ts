@@ -5,6 +5,7 @@ import { t } from '@nomi-ai/ui';
 import type { RunnerSource } from '../../services/delegateClient';
 import { splitFileAttachments } from '../../services/fileAttachments';
 
+import type { BotAvatarExpression, BotAvatarMood } from './botAvatarExpression';
 import type { BotRuntimeModelValue } from './BotRuntimeModelPicker';
 import type {
   BotRun,
@@ -57,12 +58,14 @@ export interface SidebarBotItem {
   activeRunId?: string;
   queuedOnly?: boolean;
   multipleRuns?: boolean;
+  mood?: BotAvatarMood;
+  expression?: BotAvatarExpression | null;
 }
 
 export type BotsRouteTarget =
   | { mode: 'hub'; nonce: number }
   | { mode: 'create'; nonce: number; returnToChat?: boolean }
-  | { mode: 'studio'; botId: string; tab: BotTab; nonce: number };
+  | { mode: 'studio'; botId: string; tab: BotTab; nonce: number; openSettings?: boolean };
 
 export const BOT_PREVIEW_EVENT = 'nomi:bot-preview-updated';
 const PREVIEW_STORAGE_KEY = 'nomi.bots.preview.v1';

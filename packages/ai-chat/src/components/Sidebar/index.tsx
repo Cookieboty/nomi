@@ -141,6 +141,8 @@ interface SidebarProps {
     onOpenBots?: () => void;
     onOpenBotChat?: (botId: string) => void;
     onOpenBotWorkflow?: (botId: string) => void;
+    onOpenBotSettings?: (botId: string) => void;
+    onOpenBotRuns?: (botId: string) => void;
     onStopBotRun?: (botId: string, runId?: string) => void;
     onCreateBot?: () => void;
   };
@@ -948,6 +950,8 @@ const SidebarImpl: React.FC<SidebarProps> = ({
                       activeId={quickNav.openPage === 'bots' ? quickNav.activeBotId : undefined}
                       onOpenChat={quickNav.onOpenBotChat}
                       onOpenWorkflow={quickNav.onOpenBotWorkflow}
+                      onOpenSettings={quickNav.onOpenBotSettings}
+                      onOpenRuns={quickNav.onOpenBotRuns}
                       onStopRun={quickNav.onStopBotRun}
                       onCreate={quickNav.onCreateBot}
                     />

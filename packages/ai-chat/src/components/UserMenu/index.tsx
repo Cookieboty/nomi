@@ -1,17 +1,14 @@
 /**
- * 顶栏的「用户」入口：
- * - 桌面环境顶部集成「今日消耗」摘要卡（点击从右侧滑出今日详情抽屉）与「已登录账号订阅额度」列表；
- * - 点开菜单时若开启了「主动刷新额度」，对无有效缓存或缓存 > 5 分钟的订阅账号自动静默刷新一次（60 秒冷却）；
- * - 订阅账号 ≥ 3 个时默认折叠为单行摘要，点击任意工具原地展开查看全部窗口；
- * - 下半部分保留原整页入口（任务 / Agent 看板 / 素材库）与设置；
- * - 任意账号剩余额度 ≤ 20% 时在人像按钮右上角显示低额度预警圆点；
- * - 菜单挂在 body 上（fixed）：顶栏有 overflow 裁切，原地展开会被切掉。
+ * 顶栏 / 侧栏底部的「用户」入口（加宽单栏 376px 个人控制中心）：
+ * - 桌面环境顶部集成「今日消耗」摘要卡（点击从右侧滑出今日详情抽屉）；
+ * - 中部为多列紧凑磁贴导航（核心工作台 + 可折叠工作台扩展）与 CLI 模式开关；
+ * - 下部为统一「订阅与额度」中心：聚合官方 CLI 订阅、三方供应商 Coding Plan 与 API 余额，
+ *   支持自适应分类筛选胶囊、单卡/全局刷新、低余量预警与超量折叠原地展开；
+ * - 菜单挂在 body 上（fixed）：避免被侧栏/顶栏 overflow 裁切。
  */
 import { Icon, t } from '@nomi-ai/ui';
 import {
-  IconChevronDown as ChevronDown,
   IconChevronRight as ChevronRight,
-  IconChevronUp as ChevronUp,
   IconLoader2 as LoaderCircle,
   IconLogout as LeaveIcon,
   IconRefresh as RefreshCw,
@@ -20,74 +17,54 @@ import {
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 
-import { useActiveCliAccounts, type ActiveCliAccountInfo } from '../../hooks/useActiveCliAccounts';
 import { useChatMode } from '../../hooks/useChatMode';
 import { useComputerName } from '../../hooks/useComputerName';
 import { useTodayUsage } from '../../hooks/useTodayUsage';
-import { isQuotaTool, useToolQuota } from '../../hooks/useToolQuota';
-import { isCliKind } from '../../services/cliSource';
-import { USAGE_SOURCE_LABEL, usageClient, type UsageQuotaEntry } from '../../services/usageClient';
-import { localOnly } from '../../utils/cliCaps';
+import { usageClient } from '../../services/usageClient';
 import { AppIcon } from '../AppIcons';
-import { ENDPOINT_COLOR } from '../EndpointIcon';
 import type { SettingsTab } from '../SettingsView/sections';
-import {
-  changePct,
-  convert,
-  formatMoney,
-  formatPct,
-  formatTokens,
-  quotaWindowShort,
-} from '../UsagePanel/format';
-import {
-  compactResetShort,
-  getLowestRemainingPct,
-  isSignedInSubscriptionEntry,
-} from '../UsagePanel/quotaHelpers';
-import { quotaRemainingPct } from '../UsagePanel/QuotaWindows';
-import { moneyOf, SourceIcon } from '../UsagePanel/shared';
+import { changePct, convert, formatMoney, formatPct, formatTokens } from '../UsagePanel/format';
+import { moneyOf } from '../UsagePanel/shared';
 
 import styles from './index.module.css';
 import { ModeSwitchRow } from './ModeSwitchRow';
+import { SubscriptionCard } from './SubscriptionCard';
 import { TodayUsageModal } from './TodayUsageModal';
+import {
+  resetUserMenuAutoRefreshMemo,
+  useUnifiedSubscriptions,
+  type SubscriptionFilter,
+} from './useUnifiedSubscriptions';
+
+export { resetUserMenuAutoRefreshMemo };
 
 const GAP = 6;
 const EDGE = 8;
 const HOVER_CLOSE_DELAY_MS = 160;
-const USER_MENU_AUTO_REFRESH_COOLDOWN_MS = 60_000;
-const USER_MENU_CACHE_STALE_MS = 5 * 60_000;
-const userMenuAutoRefreshedAt = new Map<string, number>();
 
-/** 测试用：清空个人菜单按需自动刷新的冷却记录 */
-export function resetUserMenuAutoRefreshMemo(): void {
-  userMenuAutoRefreshedAt.clear();
-}
+const FILTER_ORDER: readonly SubscriptionFilter[] = ['all', 'cli', 'coding-plan', 'balance'];
 
-function getQuotaSummary(e: UsageQuotaEntry) {
-  if (e.status !== 'ok') return null;
-  // agy 的 Claude / GPT 额度只在展开明细里显示，摘要优先取 Gemini 周额度。
-  const active = e.windows.filter((w) => !w.expired && !w.id.startsWith('3p-'));
-  if (!active.length) return null;
-  const selected =
-    active.find((w) => w.id === 'gemini-weekly') ??
-    active.reduce((a, b) => (a.usedPercent >= b.usedPercent ? a : b));
-  const usedPct = Math.round(selected.usedPercent);
-  return {
-    remPct: quotaRemainingPct(usedPct),
-    tone: usedPct >= 90 ? 'high' : usedPct >= 70 ? 'mid' : undefined,
-  };
-}
+const FILTER_LABEL: Record<SubscriptionFilter, string> = {
+  all: 'ui.providers-schedule.all',
+  cli: 'ui.usage-tools.filter-cli',
+  'coding-plan': 'ui.usage-tools.coding-plan-badge',
+  balance: 'ui.usage-tools.filter-balance',
+};
 
 export interface UserMenuProps {
-  /** 任务 / Agents / Bots / 素材库的入口行（由 useMainPages 生成，点一下自己打开对应整页） */
+  /** 任务 / Agents / Bots / 工作台扩展的磁贴入口（由 useMainPages 生成） */
   nav?: React.ReactNode;
   /** 跳到「设置 → 用量与分析」的指定标签（如 'overview' / 'quota'） */
   onOpenUsage?: (tab?: SettingsTab) => void;
+  /** 跳到「设置 → 模型与 Agents」（管理三方供应商与 Coding Plan） */
+  onOpenModels?: () => void;
+  /** 跳到「设置 → 插件市场」 */
+  onOpenMarketplace?: () => void;
   /** 菜单开合（顶栏据此避让 / 上报） */
   onOpenChange?: (open: boolean) => void;
   /** 菜单弹出方向（底栏用 top 向上展开，顶栏默认 bottom 向下展开） */
   placement?: 'bottom' | 'top';
-  /** 触发按钮形态：icon 仅图标；footer 带圆形头像与「本地」标签 */
+  /** 触发按钮形态：icon 仅图标；footer 带圆形头像与计算机名 */
   variant?: 'icon' | 'footer';
   /** 是否支持鼠标移上去自动展开浮层 */
   hoverOpen?: boolean;
@@ -95,168 +72,11 @@ export interface UserMenuProps {
   label?: string;
 }
 
-const QuotaCompactCard: React.FC<{
-  entry: UsageQuotaEntry;
-  account?: ActiveCliAccountInfo;
-  now: number;
-  loading: boolean;
-  collapsible: boolean;
-  expanded: boolean;
-  onToggleExpand: () => void;
-  onRefresh: () => void;
-}> = ({ entry: e, account, now, loading, collapsible, expanded, onToggleExpand, onRefresh }) => {
-  const k = USAGE_SOURCE_LABEL[e.id];
-  const name = k ? t(k) : e.label;
-  const refreshable = isQuotaTool(e.id);
-  const windows = e.status === 'ok' ? e.windows.slice(0, 4) : [];
-  const plan = e.plan || account?.plan;
-  const showLocalBadge = !plan && isCliKind(e.id) && localOnly(e.id);
-  const showAccount =
-    account?.label && account.label.trim().toLowerCase() !== name.trim().toLowerCase();
-  const summary = getQuotaSummary(e);
-
-  const titleContent = (
-    <>
-      <SourceIcon source={e.id} size={14} />
-      <span className={styles.quotaCardName}>{name}</span>
-      {plan ? (
-        <span className={styles.planPill}>{plan}</span>
-      ) : showLocalBadge ? (
-        <span className={styles.planPill} data-testid={`user-menu-quota-local-${e.id}`}>
-          {t('ui.models.runner-picker-local-label')}
-        </span>
-      ) : null}
-    </>
-  );
-
-  const brandStyle = isCliKind(e.id)
-    ? ({ '--quota-brand': ENDPOINT_COLOR[e.id] } as React.CSSProperties)
-    : undefined;
-
-  return (
-    <div
-      className={styles.quotaCard}
-      style={brandStyle}
-      data-collapsed={collapsible && !expanded ? 'true' : undefined}
-      data-testid={`user-menu-quota-${e.id}`}
-    >
-      <div className={styles.quotaCardHead}>
-        {collapsible ? (
-          <button
-            type="button"
-            className={styles.quotaCompactToggle}
-            data-keep-open="true"
-            aria-expanded={expanded}
-            onClick={onToggleExpand}
-            data-testid={`user-menu-quota-toggle-${e.id}`}
-          >
-            {titleContent}
-            <span className={styles.grow} />
-            {!expanded && summary && (
-              <span className={styles.quotaMiniSummary}>
-                <span className={styles.quotaMiniBar} data-tone={summary.tone} aria-hidden="true">
-                  <i
-                    style={{
-                      width: summary.remPct <= 0 ? '0%' : `${Math.max(4, summary.remPct)}%`,
-                    }}
-                  />
-                </span>
-                <span className={styles.quotaWinPct} data-tone={summary.tone}>
-                  {t('ui.usage-tools.remaining', summary.remPct)}
-                </span>
-              </span>
-            )}
-            <AppIcon
-              icon={expanded ? ChevronUp : ChevronDown}
-              size={13}
-              className={styles.quotaChevron}
-            />
-          </button>
-        ) : (
-          <div className={styles.quotaCardTitle}>
-            {titleContent}
-            <span className={styles.grow} />
-          </div>
-        )}
-        {refreshable && (
-          <button
-            type="button"
-            className={styles.iconActionBtn}
-            data-keep-open="true"
-            disabled={loading}
-            onClick={onRefresh}
-            aria-label={t('ui.usage-tools.refresh-quota', name)}
-            data-testid={`user-menu-quota-refresh-${e.id}`}
-          >
-            <AppIcon
-              icon={loading ? LoaderCircle : RefreshCw}
-              size={12}
-              className={loading ? styles.spin : undefined}
-            />
-          </button>
-        )}
-      </div>
-
-      {(!collapsible || expanded) && (
-        <>
-          {showAccount && (
-            <div className={styles.quotaAccount} data-testid={`user-menu-quota-account-${e.id}`}>
-              {account.label}
-            </div>
-          )}
-
-          {e.status === 'ok' && windows.length > 0 ? (
-            <ul className={styles.quotaWinList}>
-              {windows.map((w) => {
-                const usedPct = Math.round(w.usedPercent);
-                const remPct = quotaRemainingPct(w.usedPercent);
-                const tone = usedPct >= 90 ? 'high' : usedPct >= 70 ? 'mid' : undefined;
-                return (
-                  <li key={w.id} className={styles.quotaWinRow}>
-                    <div className={styles.quotaWinMeta}>
-                      <span className={styles.quotaWinLabel}>
-                        {quotaWindowShort(w.id, w.windowMinutes)}
-                      </span>
-                      {w.expired ? (
-                        <span className={styles.dimText}>
-                          {t('ui.usage-tools.window-reset-updates-after-next-use')}
-                        </span>
-                      ) : (
-                        <>
-                          {w.resetAt ? (
-                            <span className={styles.dimText}>
-                              {compactResetShort(w.resetAt, now)}
-                            </span>
-                          ) : null}
-                          <span className={styles.quotaWinPct} data-tone={tone}>
-                            {t('ui.usage-tools.remaining', remPct)}
-                          </span>
-                        </>
-                      )}
-                    </div>
-                    {!w.expired && (
-                      <div className={styles.quotaBar} data-tone={tone} aria-hidden="true">
-                        <i style={{ width: remPct <= 0 ? '0%' : `${Math.max(2, remPct)}%` }} />
-                      </div>
-                    )}
-                  </li>
-                );
-              })}
-            </ul>
-          ) : (
-            <span className={styles.dimText}>
-              {t('ui.usage-tools.no-usable-quota-returned-yet')}
-            </span>
-          )}
-        </>
-      )}
-    </div>
-  );
-};
-
 export const UserMenu: React.FC<UserMenuProps> = ({
   nav,
   onOpenUsage,
+  onOpenModels,
+  onOpenMarketplace: _onOpenMarketplace,
   onOpenChange,
   placement = 'bottom',
   variant = 'icon',
@@ -266,6 +86,7 @@ export const UserMenu: React.FC<UserMenuProps> = ({
   const [open, setOpen] = useState(false);
   const [modalOpen, setModalOpen] = useState(false);
   const [expandedIds, setExpandedIds] = useState<Record<string, boolean>>({});
+  const [selectedFilter, setSelectedFilter] = useState<SubscriptionFilter>('all');
   const [pos, setPos] = useState<React.CSSProperties>({ visibility: 'hidden' });
   const trigger = useRef<HTMLButtonElement>(null);
   const pop = useRef<HTMLDivElement>(null);
@@ -282,48 +103,33 @@ export const UserMenu: React.FC<UserMenuProps> = ({
   } = useTodayUsage({
     enabled: hasUsage,
   });
-  const activeAccounts = useActiveCliAccounts({ enabled: hasUsage });
+
   const {
-    rows: quotaRows,
-    cards: quotaCards,
-    active,
+    items: subItems,
+    counts: subCounts,
     now,
-    refreshTool,
-    refreshAll,
+    lowQuotaLevel,
     anyLoading,
-  } = useToolQuota({ poll: false });
+    refreshAll,
+  } = useUnifiedSubscriptions({
+    enabled: hasUsage,
+    open,
+  });
 
-  const subEntries = useMemo(
-    () => (quotaRows ?? []).filter(isSignedInSubscriptionEntry),
-    [quotaRows],
+  const availableCategories = useMemo(
+    () => FILTER_ORDER.filter((f) => f !== 'all' && subCounts[f] > 0),
+    [subCounts],
   );
-  const collapsible = subEntries.length >= 3;
-  const lowestPct = useMemo(() => getLowestRemainingPct(quotaRows), [quotaRows]);
-  const lowQuotaLevel =
-    lowestPct !== null && lowestPct <= 10
-      ? 'high'
-      : lowestPct !== null && lowestPct <= 20
-        ? 'mid'
-        : null;
+  const showFilter = availableCategories.length >= 2;
+  const activeFilter: SubscriptionFilter =
+    selectedFilter !== 'all' && subCounts[selectedFilter] === 0 ? 'all' : selectedFilter;
 
-  // 点开个人菜单时，若开启了主动刷新，对无有效缓存或缓存已过期的订阅账号自动静默拉取一次（60 秒冷却）
-  useEffect(() => {
-    if (!open || !hasUsage || !active || quotaRows === null) return;
-    const ts = Date.now();
-    for (const e of subEntries) {
-      if (!isQuotaTool(e.id)) continue;
-      if (quotaCards[e.id]?.phase === 'loading') continue;
-      const hasUsableWindow =
-        e.status === 'ok' && e.windows.length > 0 && e.windows.some((w) => !w.expired);
-      const cacheFresh =
-        hasUsableWindow && (!e.updatedAt || ts - e.updatedAt <= USER_MENU_CACHE_STALE_MS);
-      if (cacheFresh) continue;
-      const prev = userMenuAutoRefreshedAt.get(e.id) ?? 0;
-      if (ts - prev < USER_MENU_AUTO_REFRESH_COOLDOWN_MS) continue;
-      userMenuAutoRefreshedAt.set(e.id, ts);
-      void refreshTool(e.id);
-    }
-  }, [open, hasUsage, active, quotaRows, subEntries, quotaCards, refreshTool]);
+  const visibleItems = useMemo(
+    () =>
+      activeFilter === 'all' ? subItems : subItems.filter((item) => item.category === activeFilter),
+    [subItems, activeFilter],
+  );
+  const collapsible = visibleItems.length >= 3;
 
   const clearCloseTimer = useCallback(() => {
     if (closeTimerRef.current !== null) {
@@ -373,7 +179,7 @@ export const UserMenu: React.FC<UserMenuProps> = ({
     const rawTop = placement === 'top' ? b.top - GAP - h : b.bottom + GAP;
     const top = Math.max(EDGE, Math.min(rawTop, window.innerHeight - EDGE - h));
     setPos({ left, top });
-  }, [open, placement, todayData, subEntries.length, expandedIds]);
+  }, [open, placement, todayData, visibleItems.length, activeFilter, expandedIds]);
 
   // 点外面 / Esc / 窗口缩放时关掉（位置会失效）
   useEffect(() => {
@@ -401,7 +207,7 @@ export const UserMenu: React.FC<UserMenuProps> = ({
     };
   }, [open, show]);
 
-  // 点菜单里的整页入口后自动收起；带 data-keep-open="true" 的按钮（刷新/展开）保持菜单展开
+  // 点菜单里的整页入口后自动收起；带 data-keep-open="true" 的按钮（刷新/展开/筛选）保持菜单展开
   const onPopClick = (e: React.MouseEvent) => {
     const btn = (e.target as HTMLElement).closest('button');
     if (btn && btn.dataset.keepOpen !== 'true') show(false);
@@ -425,6 +231,27 @@ export const UserMenu: React.FC<UserMenuProps> = ({
   const dailyBudget = usageState?.settings.dailyBudget ?? 0;
   const budgetPct =
     s && dailyBudget > 0 ? Math.min(100, Math.round((costOf(s.costUsd) / dailyBudget) * 100)) : 0;
+
+  const canManage =
+    activeFilter === 'coding-plan' || activeFilter === 'balance'
+      ? Boolean(onOpenModels || onOpenUsage)
+      : Boolean(onOpenUsage);
+
+  const handleManageClick = () => {
+    show(false);
+    if ((activeFilter === 'coding-plan' || activeFilter === 'balance') && onOpenModels) {
+      onOpenModels();
+    } else {
+      onOpenUsage?.('quota');
+    }
+  };
+
+  const handleManageProvider = onOpenModels
+    ? () => {
+        show(false);
+        onOpenModels();
+      }
+    : undefined;
 
   return (
     <>
@@ -554,8 +381,11 @@ export const UserMenu: React.FC<UserMenuProps> = ({
                   <span className={styles.quotaSectionTitle}>
                     {t('ui.usage-tools.account-quotas')}
                   </span>
+                  {subItems.length > 0 && (
+                    <span className={styles.sectionCount}>{subItems.length}</span>
+                  )}
                   <span className={styles.grow} />
-                  {subEntries.length > 0 && (
+                  {subItems.length > 0 && (
                     <button
                       type="button"
                       className={styles.iconActionBtn}
@@ -572,33 +402,60 @@ export const UserMenu: React.FC<UserMenuProps> = ({
                       />
                     </button>
                   )}
-                  {onOpenUsage && (
+                  {canManage && (
                     <button
                       type="button"
                       className={styles.manageLink}
-                      onClick={() => {
-                        show(false);
-                        onOpenUsage('quota');
-                      }}
+                      onClick={handleManageClick}
                       data-testid="user-menu-quota-manage"
                     >
                       {t('ui.usage-tools.manage')}
                     </button>
                   )}
                 </div>
-                {subEntries.length > 0 ? (
+
+                {showFilter && (
+                  <div
+                    className={styles.filterTabs}
+                    role="tablist"
+                    aria-label={t('ui.usage-tools.account-quotas')}
+                    data-testid="user-menu-quota-filter"
+                  >
+                    {FILTER_ORDER.filter((f) => f === 'all' || subCounts[f] > 0).map((f) => {
+                      const activeTab = activeFilter === f;
+                      return (
+                        <button
+                          key={f}
+                          type="button"
+                          role="tab"
+                          aria-selected={activeTab}
+                          data-active={activeTab || undefined}
+                          data-keep-open="true"
+                          className={styles.filterTab}
+                          onClick={() => setSelectedFilter(f)}
+                          data-testid={`user-menu-quota-filter-${f}`}
+                        >
+                          <span>{t(FILTER_LABEL[f])}</span>
+                          <span className={styles.filterTabCount}>{subCounts[f]}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
+
+                {visibleItems.length > 0 ? (
                   <div className={styles.quotaScroll}>
-                    {subEntries.map((e) => (
-                      <QuotaCompactCard
-                        key={e.id}
-                        entry={e}
-                        account={activeAccounts[e.id]}
+                    {visibleItems.map((item) => (
+                      <SubscriptionCard
+                        key={item.key}
+                        item={item}
                         now={now}
-                        loading={quotaCards[e.id]?.phase === 'loading'}
                         collapsible={collapsible}
-                        expanded={Boolean(expandedIds[e.id])}
-                        onToggleExpand={() => setExpandedIds((p) => ({ ...p, [e.id]: !p[e.id] }))}
-                        onRefresh={() => isQuotaTool(e.id) && void refreshTool(e.id)}
+                        expanded={Boolean(expandedIds[item.key])}
+                        onToggleExpand={() =>
+                          setExpandedIds((p) => ({ ...p, [item.key]: !p[item.key] }))
+                        }
+                        onManageProvider={handleManageProvider}
                       />
                     ))}
                   </div>

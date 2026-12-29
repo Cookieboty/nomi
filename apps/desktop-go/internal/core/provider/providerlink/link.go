@@ -280,7 +280,7 @@ func cleanBalance(raw any, allowedOrigins []string) map[string]any {
 	if mode == "" {
 		mode = "field"
 	}
-	if mode != "field" && mode != "subtract" && mode != "deepseek" {
+	if mode != "field" && mode != "subtract" && mode != "deepseek" && mode != "quota" {
 		return nil
 	}
 	out := map[string]any{"url": bu, "mode": mode}
@@ -293,9 +293,70 @@ func cleanBalance(raw any, allowedOrigins []string) map[string]any {
 	if ah := strings.TrimFunc(strOf(o["authHeader"]), jsSpace); ah != "" {
 		out["authHeader"] = ah
 	}
-	for _, k := range []string{"valuePath", "totalPath", "usedPath", "currency", "currencyPath"} {
+	for _, k := range []string{
+		"valuePath",
+		"totalPath",
+		"usedPath",
+		"remainingPath",
+		"usedPercentPath",
+		"remainingPercentPath",
+		"resetAtPath",
+		"currency",
+		"currencyPath",
+		"unit",
+		"plan",
+		"planPath",
+	} {
 		if v := strings.TrimFunc(strOf(o[k]), jsSpace); v != "" {
 			out[k] = v
+		}
+	}
+	if rawWins, ok := o["windows"].([]any); ok && len(rawWins) > 0 {
+		wins := make([]map[string]any, 0, len(rawWins))
+		for _, rw := range rawWins {
+			wo, ok := rw.(map[string]any)
+			if !ok {
+				continue
+			}
+			id := strings.TrimFunc(strOf(wo["id"]), jsSpace)
+			if id == "" {
+				continue
+			}
+			wm := map[string]any{"id": id}
+			for _, k := range []string{
+				"label",
+				"totalPath",
+				"usedPath",
+				"remainingPath",
+				"usedPercentPath",
+				"remainingPercentPath",
+				"resetAtPath",
+				"unit",
+			} {
+				if v := strings.TrimFunc(strOf(wo[k]), jsSpace); v != "" {
+					wm[k] = v
+				}
+			}
+			if mins, ok := wo["windowMinutes"].(float64); ok && mins > 0 {
+				wm["windowMinutes"] = mins
+			}
+			if sc, ok := wo["scale"].(float64); ok && sc > 0 {
+				wm["scale"] = sc
+			}
+			hasMetric := wm["usedPercentPath"] != nil ||
+				wm["remainingPercentPath"] != nil ||
+				(wm["totalPath"] != nil && wm["usedPath"] != nil) ||
+				(wm["totalPath"] != nil && wm["remainingPath"] != nil)
+			if !hasMetric {
+				continue
+			}
+			wins = append(wins, wm)
+			if len(wins) >= 6 {
+				break
+			}
+		}
+		if len(wins) > 0 {
+			out["windows"] = wins
 		}
 	}
 	if mode == "field" && out["valuePath"] == nil {
@@ -303,6 +364,15 @@ func cleanBalance(raw any, allowedOrigins []string) map[string]any {
 	}
 	if mode == "subtract" && (out["totalPath"] == nil || out["usedPath"] == nil) {
 		return nil
+	}
+	if mode == "quota" {
+		hasTop := out["usedPercentPath"] != nil ||
+			out["remainingPercentPath"] != nil ||
+			(out["totalPath"] != nil && out["usedPath"] != nil) ||
+			(out["totalPath"] != nil && out["remainingPath"] != nil)
+		if !hasTop && out["windows"] == nil {
+			return nil
+		}
 	}
 	if sc, ok := o["scale"].(float64); ok && sc > 0 {
 		out["scale"] = sc

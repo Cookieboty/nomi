@@ -64,7 +64,9 @@ my-provider-plugin/
 }
 ```
 
-可选 `provider.balance` 支持 `mode` 为 `"field"`（读取 `valuePath`）、`"subtract"`（`totalPath - usedPath`）或 `"deepseek"`（读取 `balance_infos`），并支持 `method`（`GET`/`POST`）、`auth`（`bearer`/`x-api-key`/`header` + `authHeader`）、`currency`/`currencyPath`、`scale`。`balance.url` 必须为公网 `https://`，且不得指向官方厂商域名。
+可选 `provider.codingPlan`（布尔值）用于将插件标记为 Coding Plan / 编程套餐供应商，并在侧栏个人中心「订阅与额度」中归入 `Coding Plan` 分类。
+
+可选 `provider.balance` 支持 `mode` 为 `"field"`（读取 `valuePath`）、`"subtract"`（`totalPath - usedPath`）、`"deepseek"`（读取 `balance_infos`）或 `"quota"`（声明式编程套餐 / 多窗口配额），并支持 `method`（`GET`/`POST`）、`auth`（`bearer`/`x-api-key`/`header` + `authHeader`）、`currency`/`currencyPath`、`unit`、`plan`/`planPath`、`totalPath`/`usedPath`/`remainingPath`、`usedPercentPath`/`remainingPercentPath`、`resetAtPath`、`scale` 以及最多 6 个 `windows` 窗口定义（每项支持 `id`、`label`、`windowMinutes`、`totalPath`、`usedPath`、`remainingPath`、`usedPercentPath`、`remainingPercentPath`、`resetAtPath`、`unit`、`scale`）。`balance.url` 必须为公网 `https://`，且不得指向官方厂商域名。
 
 ### 字段与安全约束
 

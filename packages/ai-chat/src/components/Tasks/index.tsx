@@ -58,6 +58,7 @@ export const TasksNav: React.FC<{
       count={running}
       onOpen={onOpen}
       plain
+      variant="tile"
       testId="tasks-open"
     />
   );

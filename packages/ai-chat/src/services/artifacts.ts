@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 import type { AssetItem } from '../components/AssetLibrary/ImageViewer';
 import { useAssets } from '../components/AssetLibrary/useAssets';
+import { parseSessionKey } from '../utils/sessionPanes';
 
 import { hasTransport } from './api';
 import {
@@ -115,6 +116,60 @@ export function normalizeArtifactSessionId(raw?: string | null): string {
   if (!trimmed) return '';
   if (trimmed.startsWith('nomi:')) return trimmed.slice('nomi:'.length).trim();
   return trimmed;
+}
+
+export interface ArtifactSessionLookupStore {
+  findByTabId?: (tabId: string) => { id: string } | undefined;
+  findByCliSessionId?: (backend: never, cliSessionId: string) => { id: string } | undefined;
+  list?: () => ReadonlyArray<{
+    id: string;
+    tabId?: string;
+    backend?: string;
+    cliSessionId?: string;
+  }>;
+}
+
+/**
+ * 统一解析当前激活会话（含 CLI 标签对应的 ConversationStore 镜像会话 meta.id）
+ * 的产物查询 sessionId，确保侧栏、标题栏、右侧 DocumentTab 与外部插件宿主口径一致。
+ */
+export function resolveArtifactSessionId(opts: {
+  store?: ArtifactSessionLookupStore | null;
+  cliTab?: { id: string; backend: string; cliSessionId?: string | null } | null;
+  nomiSessionId?: string | null;
+  sessionKey?: string | null;
+}): string | null {
+  const { store, cliTab, nomiSessionId, sessionKey } = opts;
+  const findByTab = (tabId: string) =>
+    store?.findByTabId?.(tabId)?.id ?? store?.list?.().find((c) => c.tabId === tabId)?.id;
+  const findByCli = (backend: string, cliSessionId: string) =>
+    store?.findByCliSessionId?.(backend as never, cliSessionId)?.id ??
+    store?.list?.().find((c) => c.backend === backend && c.cliSessionId === cliSessionId)?.id;
+
+  if (cliTab) {
+    const byTab = findByTab(cliTab.id);
+    if (byTab) return byTab;
+    if (cliTab.cliSessionId) {
+      const byCli = findByCli(cliTab.backend, cliTab.cliSessionId);
+      if (byCli) return byCli;
+    }
+    return `tab:${cliTab.id}`;
+  }
+
+  const parsed = parseSessionKey(sessionKey ?? null);
+  if (parsed?.kind === 'tab') {
+    return findByTab(parsed.id) ?? `tab:${parsed.id}`;
+  }
+  if (parsed?.kind === 'cli') {
+    return findByCli(parsed.backend, parsed.sessionId) ?? null;
+  }
+  if (parsed?.kind === 'nomi') {
+    return normalizeArtifactSessionId(parsed.id) || null;
+  }
+
+  return (
+    normalizeArtifactSessionId(nomiSessionId) || normalizeArtifactSessionId(sessionKey) || null
+  );
 }
 
 export type ArtifactEntry =

@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 
 import { BoopFaceAvatar } from './BoopFaceAvatar';
 import styles from './BotAvatar.module.css';
+import type { BotAvatarExpression, BotAvatarMood } from './botAvatarExpression';
 import {
   defaultBoopAvatarForSeed,
   hashAvatarSeed,
@@ -34,8 +35,23 @@ export const BotAvatar: React.FC<{
   size?: BotAvatarSize;
   badge?: BotAvatarBadge;
   interactive?: boolean;
+  pointerFollow?: boolean;
+  pointerRangePx?: number;
+  mood?: BotAvatarMood;
+  expression?: BotAvatarExpression | null;
   className?: string;
-}> = ({ seed, icon, size = 'sm', badge = 'none', interactive, className }) => {
+}> = ({
+  seed,
+  icon,
+  size = 'sm',
+  badge = 'none',
+  interactive,
+  pointerFollow,
+  pointerRangePx,
+  mood,
+  expression,
+  className,
+}) => {
   const [tilt, setTilt] = useState<{ rx: number; ry: number } | null>(null);
   const h = hashAvatarSeed(seed || 'bot');
   const animDelay = `${((h % 36) * 0.1).toFixed(1)}s`;
@@ -48,14 +64,16 @@ export const BotAvatar: React.FC<{
     !isDataUrl && !pet ? (parseBoopAvatar(icon) ?? defaultBoopAvatarForSeed(seed)) : null;
   const frameless = Boolean(pet || boop);
 
+  const isBusyMood = mood === 'thinking' || mood === 'tool' || mood === 'speaking';
   const motion = !isDataUrl
     ? ''
-    : badge === 'running'
+    : badge === 'running' || isBusyMood
       ? styles.runningAnim
       : shouldFloat && !tilt
         ? styles.floatAnim
         : '';
 
+  const petState = mood === 'sleeping' ? 'disabled' : isBusyMood ? 'running' : badge;
   let content: React.ReactNode;
   if (isDataUrl) {
     content = <img src={icon} alt="" className={styles.img} />;
@@ -63,7 +81,7 @@ export const BotAvatar: React.FC<{
     content = (
       <span
         className={styles.pet}
-        data-state={badge}
+        data-state={petState}
         style={{ backgroundPositionY: (pet.row * 100) / 8 + '%', animationDelay: '-' + animDelay }}
       />
     );
@@ -74,6 +92,10 @@ export const BotAvatar: React.FC<{
         sizePx={SIZE_PX[size]}
         badge={badge}
         interactive={isInteractive}
+        pointerFollow={pointerFollow}
+        pointerRangePx={pointerRangePx}
+        mood={mood}
+        expression={expression}
       />
     );
   }

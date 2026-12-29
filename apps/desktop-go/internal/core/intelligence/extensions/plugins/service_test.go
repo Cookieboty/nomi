@@ -327,3 +327,82 @@ func TestImportDirBalanceValidationAndPresetSync(t *testing.T) {
 		t.Fatal("expected ImportDir with http/forbidden header balance to fail")
 	}
 }
+
+func TestImportDirCodingPlanQuotaPresetSync(t *testing.T) {
+	cleanupPluginsRuntime(t)
+	t.Cleanup(func() { gwproviders.UnregisterProviderSpec("plugin:acme-coding") })
+	svc := New(Deps{Root: t.TempDir()})
+
+	goodDir := t.TempDir()
+	_ = os.WriteFile(filepath.Join(goodDir, "nomi-plugin.json"), []byte(`{
+		"manifestVersion": 1,
+		"kind": "model-provider",
+		"id": "acme-coding",
+		"name": "Acme Coding",
+		"description": "Coding plan quota test",
+		"author": "Dev",
+		"license": "MIT",
+		"version": "1.0.0",
+		"provider": {
+			"protocol": "openai-chat",
+			"baseURL": "https://api.acme-coding.example.com/v1",
+			"urls": { "chat": "https://api.acme-coding.example.com/v1" },
+			"hosts": ["api.acme-coding.example.com"],
+			"codingPlan": true,
+			"balance": {
+				"url": "https://api.acme-coding.example.com/v1/quota",
+				"mode": "quota",
+				"planPath": "data.plan",
+				"windows": [
+					{
+						"id": "5h",
+						"label": "5h",
+						"windowMinutes": 300,
+						"usedPercentPath": "data.pct"
+					}
+				]
+			}
+		}
+	}`), 0o644)
+	if _, err := svc.ImportDir(goodDir); err != nil {
+		t.Fatalf("ImportDir with valid codingPlan quota failed: %v", err)
+	}
+	preset := aiproviders.FindPreset("acme-coding")
+	if preset == nil || preset.Get("codingPlan") != true {
+		t.Fatalf("expected codingPlan=true in preset, got %+v", preset)
+	}
+	bal, _ := preset.Get("balance").(*u.Obj)
+	if bal == nil || bal.Get("mode") != "quota" || bal.Get("planPath") != "data.plan" {
+		t.Fatalf("unexpected codingPlan balance preset: %+v", bal)
+	}
+	wins, _ := bal.Get("windows").([]any)
+	if len(wins) != 1 {
+		t.Fatalf("expected 1 quota window in preset, got %v", bal.Get("windows"))
+	}
+
+	// 空 quota mode（没有任何指标路径和 windows）必须被拦截
+	badDir := t.TempDir()
+	_ = os.WriteFile(filepath.Join(badDir, "nomi-plugin.json"), []byte(`{
+		"manifestVersion": 1,
+		"kind": "model-provider",
+		"id": "acme-coding-bad",
+		"name": "Acme Bad Coding",
+		"description": "Invalid quota test",
+		"author": "Dev",
+		"license": "MIT",
+		"version": "1.0.0",
+		"provider": {
+			"protocol": "openai-chat",
+			"baseURL": "https://api.acme-coding.example.com/v1",
+			"urls": { "chat": "https://api.acme-coding.example.com/v1" },
+			"hosts": ["api.acme-coding.example.com"],
+			"balance": {
+				"url": "https://api.acme-coding.example.com/v1/quota",
+				"mode": "quota"
+			}
+		}
+	}`), 0o644)
+	if _, err := svc.ImportDir(badDir); err == nil {
+		t.Fatal("expected ImportDir with empty quota spec to fail")
+	}
+}

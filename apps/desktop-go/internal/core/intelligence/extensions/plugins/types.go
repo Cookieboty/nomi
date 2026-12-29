@@ -53,19 +53,41 @@ type ModelMeta struct {
 	ToolCalling *bool  `json:"toolCalling,omitempty"`
 }
 
+type BalanceWindowSpec struct {
+	ID                   string  `json:"id"`
+	Label                string  `json:"label,omitempty"`
+	WindowMinutes        float64 `json:"windowMinutes,omitempty"`
+	TotalPath            string  `json:"totalPath,omitempty"`
+	UsedPath             string  `json:"usedPath,omitempty"`
+	RemainingPath        string  `json:"remainingPath,omitempty"`
+	UsedPercentPath      string  `json:"usedPercentPath,omitempty"`
+	RemainingPercentPath string  `json:"remainingPercentPath,omitempty"`
+	ResetAtPath          string  `json:"resetAtPath,omitempty"`
+	Unit                 string  `json:"unit,omitempty"`
+	Scale                float64 `json:"scale,omitempty"`
+}
+
 type BalanceSpec struct {
-	URL          string            `json:"url"`
-	Method       string            `json:"method,omitempty"`
-	Auth         string            `json:"auth,omitempty"`
-	AuthHeader   string            `json:"authHeader,omitempty"`
-	Headers      map[string]string `json:"headers,omitempty"`
-	Mode         string            `json:"mode,omitempty"`
-	ValuePath    string            `json:"valuePath,omitempty"`
-	TotalPath    string            `json:"totalPath,omitempty"`
-	UsedPath     string            `json:"usedPath,omitempty"`
-	Currency     string            `json:"currency,omitempty"`
-	CurrencyPath string            `json:"currencyPath,omitempty"`
-	Scale        float64           `json:"scale,omitempty"`
+	URL                  string              `json:"url"`
+	Method               string              `json:"method,omitempty"`
+	Auth                 string              `json:"auth,omitempty"`
+	AuthHeader           string              `json:"authHeader,omitempty"`
+	Headers              map[string]string   `json:"headers,omitempty"`
+	Mode                 string              `json:"mode,omitempty"`
+	ValuePath            string              `json:"valuePath,omitempty"`
+	TotalPath            string              `json:"totalPath,omitempty"`
+	UsedPath             string              `json:"usedPath,omitempty"`
+	RemainingPath        string              `json:"remainingPath,omitempty"`
+	UsedPercentPath      string              `json:"usedPercentPath,omitempty"`
+	RemainingPercentPath string              `json:"remainingPercentPath,omitempty"`
+	ResetAtPath          string              `json:"resetAtPath,omitempty"`
+	Currency             string              `json:"currency,omitempty"`
+	CurrencyPath         string              `json:"currencyPath,omitempty"`
+	Unit                 string              `json:"unit,omitempty"`
+	Plan                 string              `json:"plan,omitempty"`
+	PlanPath             string              `json:"planPath,omitempty"`
+	Scale                float64             `json:"scale,omitempty"`
+	Windows              []BalanceWindowSpec `json:"windows,omitempty"`
 }
 
 type ProviderConfig struct {
@@ -82,6 +104,7 @@ type ProviderConfig struct {
 	ModelMeta      []ModelMeta       `json:"modelMeta,omitempty"`
 	Hosts          []string          `json:"hosts,omitempty"`
 	Native         string            `json:"native,omitempty"`
+	CodingPlan     *bool             `json:"codingPlan,omitempty"`
 	Quirks         *u.Obj            `json:"quirks,omitempty"`
 	Response       *ResponseRules    `json:"response,omitempty"`
 	Balance        *BalanceSpec      `json:"balance,omitempty"`

@@ -107,9 +107,11 @@
 .menu {
   position: fixed;
   z-index: var(--cd-z-tooltip);
-  min-width: 280px;
-  width: 316px;
-  max-width: min(340px, calc(100vw - 16px));
+  min-width: 336px;
+  width: 376px;
+  max-width: min(392px, calc(100vw - 16px));
+  max-height: calc(100vh - 16px);
+  overflow: hidden;
   padding: var(--cd-space-2);
   border: 1px solid var(--cd-facet-border);
   border-radius: var(--cd-radius-lg);
@@ -214,12 +216,14 @@
   font-size: var(--cd-font-size-xs);
 }
 
-/* 账号订阅额度区块 */
+/* 账号订阅与额度中心 */
 .quotaSection {
   display: flex;
   flex-direction: column;
+  flex: 1;
+  min-height: 0;
   gap: var(--cd-space-1-5);
-  padding: var(--cd-space-1-5) var(--cd-space-1) var(--cd-space-0-5);
+  padding: var(--cd-space-1) var(--cd-space-0-5) var(--cd-space-0-5);
 }
 .quotaSectionHead {
   display: flex;
@@ -231,6 +235,65 @@
   font-size: var(--cd-font-size-xs);
   font-weight: var(--cd-font-weight-medium);
   color: var(--cd-color-text-muted);
+}
+.sectionCount {
+  font-family: var(--cd-font-mono);
+  font-size: 10.5px;
+  font-variant-numeric: tabular-nums;
+  color: var(--cd-color-text-subtle);
+}
+.filterTabs {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 2px;
+  border: 1px solid var(--cd-prism-well-border);
+  border-radius: var(--cd-radius-md);
+  background: var(--cd-prism-well-bg);
+  overflow-x: auto;
+}
+.filterTab {
+  flex: 1 0 auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  height: 22px;
+  padding: 0 var(--cd-space-2);
+  border: none;
+  border-radius: var(--cd-radius-sm);
+  background: transparent;
+  color: var(--cd-color-text-muted);
+  font: inherit;
+  font-size: var(--cd-font-size-xs);
+  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    background-color var(--cd-duration-fast) var(--cd-ease),
+    color var(--cd-duration-fast) var(--cd-ease);
+}
+.filterTab:hover:not([data-active='true']) {
+  background: var(--cd-color-hover);
+  color: var(--cd-color-text);
+}
+.filterTab[data-active='true'] {
+  background: var(--cd-prism-row-bg);
+  box-shadow: var(--cd-prism-keycap-shadow);
+  color: var(--cd-color-text);
+  font-weight: var(--cd-font-weight-medium);
+}
+.filterTab:focus-visible {
+  outline: 2px solid var(--cd-color-accent-strong);
+  outline-offset: -2px;
+}
+.filterTabCount {
+  font-family: var(--cd-font-mono);
+  font-size: 10.5px;
+  font-variant-numeric: tabular-nums;
+  color: var(--cd-color-text-subtle);
+}
+.filterTab[data-active='true'] .filterTabCount {
+  color: var(--cd-color-accent-strong);
 }
 .manageLink {
   border: none;
@@ -274,8 +337,9 @@
   display: flex;
   flex-direction: column;
   gap: var(--cd-space-1-5);
-  max-height: min(340px, 46vh);
+  max-height: min(310px, 40vh);
   overflow-y: auto;
+  padding-right: 1px;
 }
 .quotaCard {
   position: relative;
@@ -395,12 +459,81 @@
   font-weight: var(--cd-font-weight-medium);
   line-height: 1.4;
 }
+.brandIconWrap {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  height: 16px;
+}
+.quotaMetaLine {
+  display: flex;
+  align-items: center;
+  gap: var(--cd-space-2);
+  min-width: 0;
+}
 .quotaAccount {
   font-size: var(--cd-font-size-xs);
   color: var(--cd-color-text-muted);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+  min-width: 0;
+}
+.balanceValue {
+  flex: none;
+  font-family: var(--cd-font-mono);
+  font-size: var(--cd-font-size-xs);
+  font-weight: var(--cd-font-weight-bold);
+  font-variant-numeric: tabular-nums;
+  color: var(--cd-color-text);
+  white-space: nowrap;
+}
+.balanceSubValue {
+  flex: none;
+  font-family: var(--cd-font-mono);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  color: var(--cd-color-text-muted);
+  white-space: nowrap;
+}
+.balanceDetailRow {
+  display: flex;
+  align-items: center;
+  gap: var(--cd-space-1-5);
+}
+.quotaWinQty {
+  flex: none;
+  font-family: var(--cd-font-mono);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  color: var(--cd-color-text-muted);
+  white-space: nowrap;
+}
+.activePlanRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--cd-space-2);
+  flex-wrap: wrap;
+}
+.inlineConfigLink {
+  border: none;
+  background: none;
+  padding: 0;
+  font: inherit;
+  font-size: var(--cd-font-size-xs);
+  font-weight: var(--cd-font-weight-medium);
+  color: var(--cd-color-accent-strong);
+  cursor: pointer;
+}
+.inlineConfigLink:hover {
+  text-decoration: underline;
+}
+.inlineConfigLink:focus-visible {
+  outline: 2px solid var(--cd-color-accent-strong);
+  outline-offset: 2px;
 }
 .quotaWinList {
   list-style: none;

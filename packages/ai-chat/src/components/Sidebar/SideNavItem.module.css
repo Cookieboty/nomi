@@ -101,3 +101,111 @@
   display: flex;
   width: 100%;
 }
+
+/* 个人中心弹窗内的多列紧凑磁贴形态 */
+.tile {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--cd-space-1);
+  width: 100%;
+  min-width: 0;
+  height: 54px;
+  padding: var(--cd-space-1-5) var(--cd-space-2);
+  border: 1px solid var(--cd-prism-well-border);
+  border-radius: var(--cd-radius-md);
+  background: var(--cd-prism-well-bg);
+  box-shadow: var(--cd-prism-keycap-shadow);
+  color: var(--cd-color-text-muted);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition:
+    background-color var(--cd-duration-fast) var(--cd-ease),
+    border-color var(--cd-duration-fast) var(--cd-ease),
+    box-shadow var(--cd-duration-fast) var(--cd-ease),
+    color var(--cd-duration-fast) var(--cd-ease),
+    transform var(--cd-duration-fast) var(--cd-ease);
+}
+.tile:hover:not([aria-current='page']) {
+  background: var(--cd-prism-row-bg);
+  border-color: color-mix(in srgb, var(--cd-color-accent-strong) 28%, var(--cd-prism-well-border));
+  color: var(--cd-color-text);
+  transform: translateY(-1px);
+}
+.tile[aria-current='page'] {
+  background: var(--cd-color-accent-soft);
+  border-color: color-mix(in srgb, var(--cd-color-accent-strong) 48%, var(--cd-prism-well-border));
+  color: var(--cd-color-text);
+}
+.tile[aria-current='page'] .tileIconWrap {
+  color: var(--cd-color-accent-strong);
+}
+.tile:active {
+  background: var(--cd-color-nav-pressed);
+  transform: none;
+}
+.tile:focus-visible {
+  outline: 2px solid var(--cd-color-accent-strong);
+  outline-offset: 2px;
+}
+.tileTop {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--cd-space-1);
+  width: 100%;
+  min-width: 0;
+}
+.tileIconWrap {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--cd-color-text);
+}
+.tileLabel {
+  width: 100%;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--cd-font-size-xs);
+  font-weight: var(--cd-font-weight-medium);
+  line-height: 1.25;
+  color: var(--cd-color-text);
+}
+.tileCount {
+  flex: none;
+  min-width: 18px;
+  padding: 0 5px;
+  border-radius: var(--cd-radius-full);
+  background: var(--cd-color-hover);
+  color: var(--cd-color-text-muted);
+  font-family: var(--cd-font-mono);
+  font-size: 10.5px;
+  font-variant-numeric: tabular-nums;
+  line-height: 16px;
+  text-align: center;
+}
+.tileBadge {
+  flex: none;
+  min-width: 18px;
+  padding: 0 5px;
+  border-radius: var(--cd-radius-full);
+  background: var(--cd-color-danger);
+  color: var(--cd-color-text-on-danger);
+  font-family: var(--cd-font-mono);
+  font-size: 10.5px;
+  font-variant-numeric: tabular-nums;
+  line-height: 16px;
+  text-align: center;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tile {
+    transition: none;
+  }
+}

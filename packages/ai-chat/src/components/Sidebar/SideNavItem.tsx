@@ -29,35 +29,69 @@ export const SideNavItem: React.FC<{
    * 也不按 collapsed 变圆图标。
    */
   plain?: boolean;
-}> = ({ icon, label, title, collapsed, active, count, badge, onOpen, testId, plain }) => {
+  /** row：经典列表行；tile：个人中心弹窗里的紧凑磁贴 */
+  variant?: 'row' | 'tile';
+}> = ({
+  icon,
+  label,
+  title,
+  collapsed,
+  active,
+  count,
+  badge,
+  onOpen,
+  testId,
+  plain,
+  variant = 'row',
+}) => {
   const tip = title ?? label;
+  const isTile = variant === 'tile';
   const row = (
     <button
       type="button"
-      className={styles.item}
-      data-collapsed={(!plain && collapsed) || undefined}
+      className={isTile ? styles.tile : styles.item}
+      data-collapsed={(!isTile && !plain && collapsed) || undefined}
+      data-variant={isTile ? 'tile' : undefined}
       aria-current={active ? 'page' : undefined}
       aria-label={tip}
       role={plain ? 'menuitem' : undefined}
       onClick={onOpen}
       data-testid={testId}
     >
-      <span className={styles.iconWrap}>
-        <Icon icon={icon} size="nav" className={styles.icon} />
-      </span>
-      {(!collapsed || plain) && <span className={styles.label}>{label}</span>}
-      {badge ? (
-        collapsed && !plain ? (
-          <span className={styles.dot} data-testid={`${testId}-dot`} aria-hidden />
-        ) : (
-          <span className={styles.badge}>{badge}</span>
-        )
+      {isTile ? (
+        <>
+          <span className={styles.tileTop}>
+            <span className={styles.tileIconWrap}>
+              <Icon icon={icon} size={18} className={styles.icon} />
+            </span>
+            {badge ? (
+              <span className={styles.tileBadge}>{badge}</span>
+            ) : (
+              !!count && <span className={styles.tileCount}>{count}</span>
+            )}
+          </span>
+          <span className={styles.tileLabel}>{label}</span>
+        </>
       ) : (
-        (!collapsed || plain) && !!count && <span className={styles.count}>{count}</span>
+        <>
+          <span className={styles.iconWrap}>
+            <Icon icon={icon} size="nav" className={styles.icon} />
+          </span>
+          {(!collapsed || plain) && <span className={styles.label}>{label}</span>}
+          {badge ? (
+            collapsed && !plain ? (
+              <span className={styles.dot} data-testid={`${testId}-dot`} aria-hidden />
+            ) : (
+              <span className={styles.badge}>{badge}</span>
+            )
+          ) : (
+            (!collapsed || plain) && !!count && <span className={styles.count}>{count}</span>
+          )}
+        </>
       )}
     </button>
   );
-  if (plain) return row;
+  if (plain || isTile) return row;
   return (
     <Tooltip placement="right" content={tip} className={styles.tipHost}>
       {row}
