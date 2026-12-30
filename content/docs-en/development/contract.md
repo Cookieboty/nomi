@@ -21,6 +21,10 @@ Procedure access control is declared directly on the definition and enforced by 
 
 - `surfaces`: Allowed calling surfaces (`chat` / `mascot` / `settings`); omitted means all surfaces; mismatches return `FORBIDDEN`.
 - `dangerous: true`: Accepts only trusted callers (procedures that modify files, execute commands, or touch secrets).
+- `remotePolicy` / `remoteScope`: Cross-machine `HostMux` routing policy (fail-closed by default):
+  - `local-only`: Always runs locally (window controls, themes, language, `remotePeers.*`, `mobileCp.*`).
+  - `host-routable`: Forwards to the selected remote host over the encrypted channel when the remote caller holds the required `remoteScope` (`control` / `workspace.read` / `terminal` / `providers.write` / `delegate`).
+  - `remote-denied`: Forbidden over remote connections (e.g., resetting gateway tokens, allowing private hosts, exporting local secrets).
 - The caller's surface is determined by the host: each window gets a one-time token, the core maps `token -> surface`, and if the surface claimed in the subprotocol does not match, the handshake is rejected (`internal/contract/websocket.go`). Views cannot choose their own identity.
 
 ## Transport

@@ -101,6 +101,7 @@ function featureListFor(lang) {
         "Bot 自动化工作台（预设、一句话生成工作流、预览与权限设置）",
         "去中心化蜂群协作（Git Worktree 隔离并行、共享消息板 @成员 互审与 @对话 跨主接力）",
         "Flutter 原生 iOS / Android 手机伴侣（局域网 TLS + SPKI 公钥固定、逐行 Diff、细粒度审批与灵动岛）",
+        "跨机切换与无头 Linux 服务端 nomi-daemon（固定连接串 nomi-link://v1、SSH 一键配对、自建 E2E 中继）",
         "四协议本地统一模型网关（Anthropic Messages / OpenAI Responses / Chat Completions / Gemini）",
         "可按需展开的多标签侧边工作区（并排 Diff、内置分屏终端、运行轨迹与原生浏览器）",
         "本地文件夹知识库问答、macOS 系统沙箱与外部内容污点保护",
@@ -110,6 +111,7 @@ function featureListFor(lang) {
         "Bot automation with presets, natural language workflows, previews and permissions",
         "Decentralized Swarm collaboration with isolated Git worktrees, shared board @member reviews & @chat handoffs",
         "Flutter native iOS / Android companion app (LAN TLS + SPKI pinning, Git diffs, granular approvals & Dynamic Island)",
+        "Cross-machine desktop switching & headless Linux nomi-daemon server (nomi-link://v1 static link, SSH bootstrap, self-hosted E2EE relay)",
         "Local 4-protocol unified model gateway (Anthropic Messages, OpenAI Responses, Chat Completions, Gemini)",
         "On-demand multi-tab side workspace with side-by-side Diff, built-in split terminal, run traces & native browser",
         "Local folder knowledge base, macOS system sandbox, and external-content taint protection",
@@ -525,6 +527,7 @@ outputs["llms.txt"] = `# Nomi (诺米)
 - **Parallel Agent Board**: Monitor Nomi chats, background sub-tasks, dispatched agents, and external terminal/IDE sessions (read-only) in one place, with automatic memory-pressure pause & resume.
 - **Decentralized Swarm Collaboration**: Switch any thread between Orchestra and Swarm. Up to 6 named workers run in isolated Git worktrees, coordinate via @member peer reviews on a shared board, and hand off across threads via @chat.
 - **Native Mobile Companion (iOS / Android)**: Flutter app acting as a second screen for your running desktop: LAN-first TLS with SPKI pinning, mDNS rediscovery, custom tunnel & optional self-hosted E2E relay fallback, Git diff review, granular approvals, swarm steering, and Dynamic Island / Live Updates.
+- **Cross-Machine Desktop & Headless Server (nomi-daemon)**: Switch the entire workbench between your local machine and remote Nomi desktops or headless Linux servers from the bottom-left user menu via static key links (nomi-link://v1), one-click SSH bootstrap, or pairing codes over LAN, tunnel, or self-hosted E2EE relay.
 - **Unified Workspace & Direct CLI Base**: Manage all projects and 9 built-in CLI endpoints (Claude Code, Codex, Gemini CLI, Grok, dsh, Kimi Code, MiniMax Code, Antigravity CLI, Cursor Agent) in one unified sidebar, and pick installed official CLIs per conversation in main chat.
 - **Multi-Tab Side Workspace**: Expand on demand with side-by-side Diff review, per-turn undo, run traces (graph/timeline/thinking), integrated split terminal, native embedded browser, and side chat.
 - **Models & Agents + Local Unified Gateway**: Configure task & cost routing, official accounts, third-party providers (4-protocol loopback translation across Anthropic Messages, OpenAI Responses, OpenAI Chat Completions, and Gemini generateContent), and local models (llama.cpp / Ollama) in one place; retries stay on the same model.

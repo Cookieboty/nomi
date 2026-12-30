@@ -135,6 +135,7 @@
         "Bot automation with presets, natural language workflows, previews and permissions",
         "Decentralized Swarm collaboration with isolated Git worktrees, shared board @member reviews & @chat handoffs",
         "Flutter native iOS / Android companion app (LAN TLS + SPKI pinning, Git diffs, granular approvals & Dynamic Island)",
+        "Cross-machine desktop switching & headless Linux nomi-daemon server (nomi-link://v1 static link, SSH bootstrap, self-hosted E2EE relay)",
         "Local 4-protocol unified model gateway (Anthropic Messages, OpenAI Responses, Chat Completions, Gemini)",
         "On-demand multi-tab side workspace with side-by-side Diff, built-in split terminal, run traces & native browser",
         "Local folder knowledge base, macOS system sandbox, and external-content taint protection"
@@ -246,6 +247,14 @@
           "acceptedAnswer": {
             "@type": "Answer",
             "text": "Nothing ships built-in. Open Settings → Plugin Marketplace and install from nomi-characters, nomi-themes, nomi-plugins, and nomi-workbench."
+          }
+        },
+        {
+          "@type": "Question",
+          "name": "Can I switch to another computer or a headless Linux server?",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "Open the bottom-left user menu and select Connect another computer… to add another Nomi desktop or a headless nomi-daemon server via a static link (nomi-link://v1), one-click SSH bootstrap (~/.ssh/config), or pairing code. All workbench panels target the selected host while local settings stay local."
           }
         }
       ]
@@ -397,8 +406,10 @@
             <li data-i18n="mob.li1">Line-by-line Git diff review, granular approvals (Allow once / session / plan / reject with feedback), and Swarm board control</li>
             <li data-i18n="mob.li2">iOS Dynamic Island Live Activities & Android API 36 Live Updates for one-tap pending approvals</li>
             <li data-i18n="mob.li3">Desktop must stay powered on and online; supports optional self-hosted ntfy content-free alerts (no APNs/FCM)</li>
+            <li data-i18n="mob.desktop">Desktop can also switch to another Nomi computer or headless Linux server (nomi-daemon) from the bottom-left user menu via static link (nomi-link://v1), SSH bootstrap, or pairing code</li>
           </ul>
           <a class="text-link" href="features.html#mobile" data-i18n="mob.more">Read Mobile Companion details →</a>
+          <a class="text-link" href="docs/remote-computers.html" data-i18n="mob.desktopLink" style="margin-left:16px">Remote computers & headless →</a>
           </details>
         </div>
         <div class="phones">
@@ -709,6 +720,10 @@
         <details class="faq-item">
           <summary data-i18n="faq.12.q">Where do I install desktop characters and themes?</summary>
           <p data-i18n="faq.12.a">Nothing ships built-in. Open Settings → Plugin Marketplace and install from nomi-characters, nomi-themes, nomi-plugins, and nomi-workbench.</p>
+        </details>
+        <details class="faq-item">
+          <summary data-i18n="faq.13.q">Can I switch to another computer or a headless Linux server?</summary>
+          <p data-i18n="faq.13.a">Open the bottom-left user menu and select Connect another computer… to add another Nomi desktop or a headless nomi-daemon server via a static link (nomi-link://v1), one-click SSH bootstrap (~/.ssh/config), or pairing code. All workbench panels target the selected host while local settings stay local.</p>
         </details>
       </div>
     </section>

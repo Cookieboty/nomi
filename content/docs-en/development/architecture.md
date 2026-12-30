@@ -13,6 +13,8 @@ Go process (apps/desktop-go)
  └─ Auxiliary windows                           Dynamic Island (pages generated directly by Go), etc.
 ```
 
+Headless Linux servers can run `cmd/nomi-daemon` (reusing the same Go core with `internal/shell/headlessshell`, with no Wails / GTK / WebKit / X11 dependency) for cross-machine desktop connections. See [Remote computers & headless](../features/remote-computers.md).
+
 - The composition root is `main.go` and `*_wiring.go`: they instantiate services, register contract procedures, and launch the shell. `internal/shell` defines the shell interface, and `wailsshell/` is the only package that depends on Wails; business modules (`internal/core`) do not depend on Wails.
 - Views access the core exclusively through the app contract: the page URL fragment carries `ws://127.0.0.1:<port>` and a per-window one-time token provided by the host. Each view's `services/api.ts` calls `installGoHostTransport` to configure the WebSocket transport (this is the only file in each view package allowed to select the transport and create the client; ESLint blocks all other locations).
   The core identifies the caller's surface by its token, and the contract guard enforces the `surfaces` and `dangerous` flags declared on each procedure. Window-scoped events are registered in the contract's `eventSurfaces`, and the transport layer filters subscriptions by the caller's surface.
@@ -24,7 +26,8 @@ Go process (apps/desktop-go)
 
 | Location | Role |
 | --- | --- |
-| `apps/desktop-go/internal/core` | Business modules: agent orchestration, usage tracking, gateway provider store, desktop capabilities, knowledge base, long-term memory, scheduler, local models, extensions, voice, updates, diagnostics, etc., plus contract handlers |
+| `apps/desktop-go/internal/core` | Business modules: agent orchestration, usage tracking, gateway provider store, cross-machine peer management (`app/remotepeers`), headless control socket (`app/daemonctl`), desktop capabilities, knowledge base, long-term memory, scheduler, local models, extensions, voice, updates, diagnostics, etc., plus contract handlers |
+| `apps/desktop-go/internal/contract` | Contract router, WebSocket transport, and `HostMux` cross-machine proxy (`proxy.go`) |
 | `apps/desktop-go/internal/ai` | AI runtime: providers and routing, LLM client, MCP bridge, AI facade |
 | `apps/desktop-go/internal/gateway` | Unified gateway: request IR and streaming translation across Messages / Responses / Chat / Gemini |
 | `apps/desktop-go/internal/clisdk` | Agent plugin contract and shared session drivers (`acp` / `stream-json` / `app-server` / `exec`); see `docs/development/coding-agents.md` |

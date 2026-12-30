@@ -90,3 +90,12 @@ Delegated agent tabs are visible only inside Nomi (subtask cards in chat, the su
 - Secrets such as API keys: a master key is stored in the OS keychain and encrypted `enc:` values are persisted on disk (`internal/core/security/secretbox.go`); if the keychain is unavailable, it fails closed rather than falling back to plaintext.
 - Privacy mode: the gateway substitutes secrets, tokens, and other sensitive strings with placeholders before sending requests upstream and restores them in responses (`internal/gateway/privacy`).
 - Diagnostic logs and audit records are redacted before writing (`internal/core/services/redact.go`, `audit_log.go`).
+
+## Cross-Machine Control & Headless Daemon
+
+Desktop-to-desktop and desktop-to-`nomi-daemon` connections reuse `mobilecp` and the optional `mobilecp-relay` binary:
+
+- **`HostMux` and remote guard**: `internal/contract/proxy.go` splits procedures by `remotePolicy`. Remote calls enter `Router.guard` with `Caller{Surface: "chat", Remote: true, RemoteScopes: ...}` and require `remotePolicy == "host-routable"` plus the matching scope (fail-closed by default). Enforced statically by `TestRemotePolicyGuard` in `internal/archguard`.
+- **Frame chunking limits**: `internal/core/app/mobilecp/framechunk` splits payloads above 256 KiB after E2E encryption, capping messages at 64 MiB with a 30-second reassembly timeout.
+- **Static links and env scrubbing**: `staticlink` (`nomi-link://v1`) derives `relayKey` and `deviceToken` via HKDF-SHA256 from a 256-bit random root key. `nomi-daemon` rejects plaintext `--link` argv flags, unsets `NOMI_LINK*` immediately after reading, and `security.StripSensitiveBootstrapEnv` filters `NOMI_LINK*` from CLI plugin and side-terminal child environments.
+- **Headless keyring and control socket**: `security.NewHeadlessKeyring` uses `0600` AES-256-GCM `keyring.enc` unlocked by `$CREDENTIALS_DIRECTORY/nomi-master-key` (or `0600` `master.key`) with fail-closed Unix owner/mode checks. `internal/core/app/daemonctl` uses a `0600` `daemon.sock` on Unix (`127.0.0.1:0` + `0600` `daemon.ctl.json` on Windows).

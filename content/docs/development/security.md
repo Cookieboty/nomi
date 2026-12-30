@@ -193,6 +193,15 @@ Agents 自带的沙箱（如 Codex 的 Seatbelt）照常生效；这一层只解
   Go 侧同一做法是 `PinnedTLSConfig`），不信任系统根证书，也不需要用户把证书装进手机；没有固定值的配对链接 App 不接受。
 - 第一阶段仅局域网：没有中转、推送或公网隧道（ngrok 等）。
 
+### 跨机控制与无头守护进程
+
+桌面端之间以及桌面端与 Linux 无头服务端（`cmd/nomi-daemon`）之间的跨机连接复用 `mobilecp` 与可选的 `mobilecp-relay`（详见 [remote-desktop-relay.md](../design/remote-desktop-relay.md)）：
+
+- **`HostMux` 与远端守卫**：`internal/contract/proxy.go` 按 `remotePolicy` 分流；远端请求在目标主机上以 `Caller{Surface: "chat", Remote: true, RemoteScopes: ...}` 进 `Router.guard`，强校验 `remotePolicy == "host-routable"` 与对应 scope，未标注过程默认拒绝。`TestRemotePolicyGuard`（`internal/archguard`）静态守卫。
+- **帧分片上限**：`internal/core/app/mobilecp/framechunk` 对超过 256 KiB 的载荷在端到端加密后分片，单消息上限 64 MiB、重组超时 30 秒。
+- **静态连接串与环境清理**：`staticlink`（`nomi-link://v1`）以 256 位随机根密钥经 HKDF-SHA256 派生 `relayKey` 与 `deviceToken`；`nomi-daemon` 拒绝明文 `--link` 命令行参数，读取 `NOMI_LINK*` 后立即 `Unsetenv`，且 `security.StripSensitiveBootstrapEnv` 会在 CLI 插件与侧边终端子进程中再次过滤 `NOMI_LINK*`。
+- **无头钥匙串与控制通道**：`security.NewHeadlessKeyring` 使用 `0600` 的 AES-256-GCM `keyring.enc` 与 `$CREDENTIALS_DIRECTORY/nomi-master-key`（或 `0600` `master.key`），Unix 下属主或权限不符合 fail-closed 拒绝启动；`internal/core/app/daemonctl` 在 Unix 上使用 `0600` `daemon.sock`，Windows 上使用 `127.0.0.1:0` + `0600` `daemon.ctl.json`。
+
 ## 密钥与隐私
 
 - API Key 等机密：系统钥匙串里存一把主密钥，磁盘上存加密后的 `enc:` 值（`internal/core/foundation/security/secretbox.go`）；钥匙串不可用时失败关闭，不落明文。

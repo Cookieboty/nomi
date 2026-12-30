@@ -92,6 +92,14 @@ API keys, cloud recognition keys, and MCP secrets/tokens are encrypted via the O
 - Nomi's speech bubbles and the Dynamic Island render plain text only.
 - Before contacting external URLs, Nomi validates and blocks localhost, LAN, and other internal addresses (including obfuscated notations and post-DNS-resolution targets); local or LAN model endpoints require explicit confirmation.
 
+## Cross-Machine Connections & Headless Server (Optional)
+
+In addition to the mobile app, you can connect the desktop workbench to another Nomi desktop or a headless Linux server (`nomi-daemon`) from the bottom-left user menu. See [Remote computers & headless](remote-computers.md).
+
+- **Keys and transport**: Static links (`nomi-link://v1#...`) carry a 256-bit random root key that derives `relayKey` and `deviceToken` via HKDF-SHA256. Issue one dedicated link per controller computer. Over a self-hosted relay, only AES-256-GCM ciphertext traverses the relay server.
+- **Contract isolation**: `HostMux` enforces `local-only`, `host-routable`, and `remote-denied` (fail-closed by default). Switching back to Local, window controls, themes, language, the desktop character, and settings marked **Local setting** stay on the local machine. Raw provider API keys never leave the remote host, and local `localStorage` chat history is never migrated to a remote host.
+- **Headless keyring and env scrubbing**: `nomi-daemon` stores secrets in AES-256-GCM `keyring.enc` (`0600`), unlocked by systemd's `$CREDENTIALS_DIRECTORY/nomi-master-key` or a `0600` `master.key`. On Unix, wider permissions cause startup to fail closed. `NOMI_LINK*` is scrubbed immediately after startup and never passed to CLI subprocesses or terminals.
+
 ## Implementation
 
 - [Security Boundaries](../development/security.md), [Application Contract](../development/contract.md).

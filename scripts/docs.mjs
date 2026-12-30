@@ -25,6 +25,7 @@ export const GROUPS = [
       { slug: "agent-monitor", src: "features/agent-monitor.md", zh: ["Agent 监视", "本机编程工具的进度提醒"], en: ["Agent monitor", "Progress notices for local coding tools"] },
       { slug: "slash-commands", src: "features/slash-commands.md", zh: ["斜杠命令", "输入 / 弹出命令，内置命令在界面里执行，其余转给 CLI"], en: ["Slash commands", "The / palette; built-ins run in the UI, the rest go to the CLI"] },
       { slug: "privacy-security", src: "features/privacy-security.md", zh: ["隐私与安全", "数据位置、仅本地模式、外发保护、权限确认、导出与清除"], en: ["Privacy & security", "Data location, local-only mode, outbound masking, prompts, export"] },
+      { slug: "remote-computers", src: "features/remote-computers.md", zh: ["跨机连接与无头服务器", "在左下角切换另一台 Nomi 电脑或 Linux 无头服务端：固定连接串、SSH 一键配对与端到端加密中继"], en: ["Remote computers & headless", "Switch to another Nomi desktop or Linux headless server via static link, SSH, or E2EE relay"] },
     ],
   },
   {

@@ -135,6 +135,7 @@
         "Bot 自动化工作台（预设、一句话生成工作流、预览与权限设置）",
         "去中心化蜂群协作（Git Worktree 隔离并行、共享消息板 @成员 互审与 @对话 跨主接力）",
         "Flutter 原生 iOS / Android 手机伴侣（局域网 TLS + SPKI 公钥固定、逐行 Diff、细粒度审批与灵动岛）",
+        "跨机切换与无头 Linux 服务端 nomi-daemon（固定连接串 nomi-link://v1、SSH 一键配对、自建 E2E 中继）",
         "四协议本地统一模型网关（Anthropic Messages / OpenAI Responses / Chat Completions / Gemini）",
         "可按需展开的多标签侧边工作区（并排 Diff、内置分屏终端、运行轨迹与原生浏览器）",
         "本地文件夹知识库问答、macOS 系统沙箱与外部内容污点保护"
@@ -246,6 +247,14 @@
           "acceptedAnswer": {
             "@type": "Answer",
             "text": "默认不内置。打开「设置 → 插件市场」，从 nomi-characters、nomi-themes、nomi-plugins、nomi-workbench 安装角色、主题、供应商插件和工作台扩展。"
+          }
+        },
+        {
+          "@type": "Question",
+          "name": "如何在电脑之间切换或连接无头 Linux 服务器？",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "在左下角用户菜单点「连接另一台电脑…」，支持固定连接串（nomi-link://v1）、SSH 一键连接（复用 ~/.ssh/config）或配对码接入另一台桌面端或 nomi-daemon 无头服务端。切换后全部业务面板面向目标主机运行，本机设置仍留在本机，可随时切回。"
           }
         }
       ]
@@ -397,8 +406,10 @@
             <li data-i18n="mob.li1">支持查看分支逐行 Git Diff、细粒度审批（单次 / 本会话 / 计划 / 附意见拒绝）与蜂群消息板插话</li>
             <li data-i18n="mob.li2">支持 iOS 灵动岛实时活动与 Android API 36 Live Updates 胶囊，不进 App 也能快捷批准待确认操作</li>
             <li data-i18n="mob.li3">电脑需保持开机在线；可选自托管 ntfy 服务器推送无内容静默提醒（未实现 APNs / FCM）</li>
+            <li data-i18n="mob.desktop">桌面端也可从左下角用户菜单切换至另一台 Nomi 电脑或 Linux 无头服务端（nomi-daemon），支持固定连接串（nomi-link://v1）、SSH 一键连接与配对码</li>
           </ul>
           <a class="text-link" href="features.html#mobile" data-i18n="mob.more">查看手机端功能与网络配置 →</a>
+          <a class="text-link" href="docs/remote-computers.html" data-i18n="mob.desktopLink" style="margin-left:16px">跨机连接与无头服务器 →</a>
           </details>
         </div>
         <div class="phones">
@@ -709,6 +720,10 @@
         <details class="faq-item">
           <summary data-i18n="faq.12.q">桌面角色和主题从哪里安装？</summary>
           <p data-i18n="faq.12.a">默认不内置。打开「设置 → 插件市场」，从 nomi-characters、nomi-themes、nomi-plugins、nomi-workbench 安装角色、主题、供应商插件和工作台扩展。</p>
+        </details>
+        <details class="faq-item">
+          <summary data-i18n="faq.13.q">如何在电脑之间切换或连接无头 Linux 服务器？</summary>
+          <p data-i18n="faq.13.a">在左下角用户菜单点「连接另一台电脑…」，支持固定连接串（nomi-link://v1）、SSH 一键连接（复用 ~/.ssh/config）或配对码接入另一台桌面端或 nomi-daemon 无头服务端。切换后全部业务面板面向目标主机运行，本机设置仍留在本机，可随时切回。</p>
         </details>
       </div>
     </section>
