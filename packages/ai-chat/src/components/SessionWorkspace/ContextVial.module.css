@@ -181,7 +181,6 @@
   max-height: min(76vh, 540px);
   overflow-x: hidden;
   overflow-y: auto;
-  scrollbar-width: thin;
   padding: 12px;
   border-radius: 18px;
   background: var(--cd-prism-glass-bg);
@@ -194,16 +193,6 @@
   line-height: 1.45;
   transform-origin: bottom right;
   animation: vialSpringIn 0.24s var(--cd-ease-spring);
-}
-
-.popover::-webkit-scrollbar {
-  width: 4px;
-  height: 0;
-}
-
-.popover::-webkit-scrollbar-thumb {
-  background: color-mix(in srgb, var(--cd-color-text-subtle) 35%, transparent);
-  border-radius: var(--cd-radius-full);
 }
 
 .popover[data-single='true'] {

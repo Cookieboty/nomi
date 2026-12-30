@@ -37,7 +37,7 @@ export const ModelChoiceRow: React.FC<{
   >
     <span className={styles.modelRowLabel}>{source.rowLabel}</span>
     <span className={styles.modelRowValue}>
-      {source.rowIcon ? <span className={styles.modelIconWrap}>{source.rowIcon}</span> : null}
+      {source.rowIcon}
       <span className={styles.modelLinkText}>{source.rowValue}</span>
     </span>
     <Icon icon={ChevronRight} size={16} />

@@ -463,9 +463,7 @@ export const ModelEffortChip: React.FC<ModelEffortChipProps> = ({
                 >
                   <span className={styles.modelRowLabel}>{t('ui.foundation.model')}</span>
                   <span className={styles.modelRowValue}>
-                    {source.modelIcon ? (
-                      <span className={styles.modelIconWrap}>{source.modelIcon}</span>
-                    ) : null}
+                    {source.modelIcon}
                     <span className={styles.modelLinkText}>{source.modelLabel}</span>
                     {source.modelProviderBadge && (
                       <span

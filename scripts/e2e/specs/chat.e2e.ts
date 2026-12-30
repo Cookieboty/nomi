@@ -47,17 +47,16 @@ describe('chat (Grok over ACP, mock CLI)', () => {
       '修改 src/a.ts',
       '补充单测',
     ]);
-    // 编辑工具的 diff：文件改动卡片
-    await expect(
-      e
-        .panel()
-        .getByRole('button', { name: /src\/a\.ts \+1 −1/ })
-        .last(),
-    ).toBeVisible();
+    // 编辑工具的 diff：单行文件改动摘要条与查看变更入口
+    const editSummary = e.panel().getByTestId('turn-edit-summary').last();
+    await expect(editSummary).toContainText('1 个文件');
+    await expect(editSummary).toContainText('+1');
+    await expect(editSummary).toContainText('-1');
+    await expect(editSummary.getByRole('button', { name: '查看变更' })).toBeVisible();
     // 工具步骤可以展开查看
     const steps = e
       .panel()
-      .getByRole('button', { name: /已处理 .* 步/ })
+      .getByRole('button', { name: /已完成 \d+ 个步骤/ })
       .last();
     await steps.click();
     await expect(
