@@ -234,8 +234,21 @@ export const SessionTitle: React.FC<{
           <span
             style={
               projectColorVar(s.place.color)
-                ? { color: projectColorVar(s.place.color), display: 'inline-flex', flex: 'none' }
-                : { display: 'inline-flex', flex: 'none' }
+                ? {
+                    color: projectColorVar(s.place.color),
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    lineHeight: 0,
+                    flex: 'none',
+                  }
+                : {
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    lineHeight: 0,
+                    flex: 'none',
+                  }
             }
             aria-hidden
           >

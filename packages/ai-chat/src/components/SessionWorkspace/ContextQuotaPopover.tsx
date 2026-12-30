@@ -8,7 +8,8 @@
  */
 import { Badge, formatContext, Icon, IconButton, t } from '@nomi-ai/ui';
 import { IconRefresh as RefreshCw } from '@tabler/icons-react';
-import React, { useEffect, useId, useMemo, useRef } from 'react';
+import React, { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 
 import { usePrismRim } from '../../hooks/usePrismRim';
 import { isQuotaTool, useToolQuota } from '../../hooks/useToolQuota';
@@ -39,23 +40,27 @@ export function resetVialAutoRefreshMemo(): void {
   autoRefreshedAt.clear();
 }
 
-/** 左侧大型封闭胶囊玻璃液位管的几何常量（与图 2 对标） */
-const INNER_X = 9.5;
-const INNER_W = 31;
-const INNER_R = 15.5;
-const INNER_TOP = 9.5;
-const INNER_H = 156;
+/** 左侧大型封闭胶囊玻璃液位管的几何常量（与左栏宽度 1:1 严格对齐） */
+const VIAL_SVG_W = 86;
+const VIAL_SVG_H = 134;
+const INNER_X = 4.5;
+const INNER_W = 29;
+const INNER_R = 14.5;
+const INNER_TOP = 4;
+const INNER_H = 126;
 const INNER_BOTTOM = INNER_TOP + INNER_H;
-const MIN_LIQ_H = 18;
+const MIN_LIQ_H = 14;
 const VIAL_SIM_OPTS = { x: INNER_X, width: INNER_W, topY: INNER_TOP, bottomY: INNER_BOTTOM };
 
 const CAT_DOT_COLORS: Record<string, string> = {
   system: '#60a5fa',
-  unclassified: 'var(--cd-color-text-subtle)',
+  toolDefs: '#818cf8',
+  memory: '#f59e0b',
   user: '#38bdf8',
   assistant: '#a78bfa',
   tools: '#34d399',
-  thinking: '#fbbf24',
+  thinking: '#f472b6',
+  unclassified: 'var(--cd-color-text-subtle)',
 };
 
 function updatedAgoText(updatedAt: number, now: number): string {
@@ -103,6 +108,10 @@ export interface ContextQuotaPopoverProps {
   onEnableLong: () => void;
   activeBackend: ConversationBackend;
   showQuotaSection: boolean;
+  anchorRef?: React.RefObject<HTMLElement | null>;
+  popoverRef?: React.RefObject<HTMLDivElement | null>;
+  onPopoverMouseEnter?: React.MouseEventHandler<HTMLDivElement>;
+  onPopoverMouseLeave?: React.MouseEventHandler<HTMLDivElement>;
 }
 
 export const ContextQuotaPopover: React.FC<ContextQuotaPopoverProps> = ({
@@ -120,9 +129,52 @@ export const ContextQuotaPopover: React.FC<ContextQuotaPopoverProps> = ({
   onEnableLong,
   activeBackend,
   showQuotaSection,
+  anchorRef,
+  popoverRef,
+  onPopoverMouseEnter,
+  onPopoverMouseLeave,
 }) => {
   const uid = useId().replace(/[^a-zA-Z0-9_-]/g, '');
   const { rows, cards, active, now, refreshTool } = useToolQuota({ poll: false });
+  const [portalStyle, setPortalStyle] = useState<{
+    shell?: React.CSSProperties;
+    maxHeight?: number;
+  }>({});
+
+  useLayoutEffect(() => {
+    const updatePosition = () => {
+      const anchor = anchorRef?.current;
+      if (!anchor || typeof window === 'undefined') return;
+      const r = anchor.getBoundingClientRect();
+      if (r.width === 0 && r.height === 0 && r.top === 0 && r.left === 0) {
+        setPortalStyle({});
+        return;
+      }
+      const titlebarBottom =
+        document.querySelector('.app-titlebar')?.getBoundingClientRect().bottom ?? 0;
+      const topSafe = Math.max(12, titlebarBottom + 8);
+      const gap = 8;
+      const availMaxH = Math.max(180, r.top - topSafe - gap);
+      setPortalStyle({
+        shell: {
+          position: 'fixed',
+          right: Math.max(8, window.innerWidth - r.right),
+          bottom: Math.max(8, window.innerHeight - r.top),
+          paddingBottom: gap,
+          zIndex: 'var(--cd-z-tooltip)',
+        },
+        maxHeight: Math.min(540, availMaxH),
+      });
+    };
+    updatePosition();
+    if (typeof window === 'undefined') return;
+    window.addEventListener('resize', updatePosition);
+    window.addEventListener('scroll', updatePosition, true);
+    return () => {
+      window.removeEventListener('resize', updatePosition);
+      window.removeEventListener('scroll', updatePosition, true);
+    };
+  }, [anchorRef]);
 
   const isTool = showQuotaSection && isQuotaTool(activeBackend);
   const entry = isTool ? (rows?.find((r) => r.id === activeBackend) ?? null) : null;
@@ -154,7 +206,7 @@ export const ContextQuotaPopover: React.FC<ContextQuotaPopoverProps> = ({
 
   const majorTicks = [0.75, 0.5, 0.25].map((ratio) => {
     const y = INNER_TOP + (1 - ratio) * INNER_H;
-    const lit = pct > 0 && liquidY <= y + 4;
+    const lit = pct >= Math.round(ratio * 100);
     return {
       ratio,
       y,
@@ -164,7 +216,7 @@ export const ContextQuotaPopover: React.FC<ContextQuotaPopoverProps> = ({
   });
   const minorTicks = [0.875, 0.625, 0.375, 0.125].map((ratio) => {
     const y = INNER_TOP + (1 - ratio) * INNER_H;
-    return { ratio, y, lit: pct > 0 && liquidY <= y + 2 };
+    return { ratio, y, lit: pct >= ratio * 100 };
   });
 
   const cavityClipId = `cap-vial-cav-${uid}`;
@@ -195,6 +247,42 @@ export const ContextQuotaPopover: React.FC<ContextQuotaPopoverProps> = ({
     () => categories.reduce((sum, item) => sum + Math.max(0, item.tokens), 0),
     [categories],
   );
+  const displayCategories = useMemo(() => {
+    const hasSystem = categories.some((c) => c.key === 'system');
+    let base: Array<{ key: string; label: string; tokens: number }>;
+    if (hasSystem) {
+      base = categories;
+    } else {
+      const byKey = new Map(categories.map((c) => [c.key, c]));
+      const coreDefs = [
+        { key: 'user', label: t('ui.slash-commands.user') },
+        { key: 'assistant', label: t('ui.providers-schedule.assistants') },
+        { key: 'tools', label: t('ui.foundation.tool') },
+        { key: 'thinking', label: t('ui.voice-mascot.think') },
+      ];
+      const coreKeys = new Set(coreDefs.map((d) => d.key));
+      base = [
+        ...coreDefs.map((d) => byKey.get(d.key) ?? { key: d.key, label: d.label, tokens: 0 }),
+        ...categories.filter((c) => !coreKeys.has(c.key) && c.tokens > 0),
+      ];
+    }
+    if (base.length <= 2) {
+      return base.map((c) => ({ ...c, spanFull: true }));
+    }
+    const items = base.map((c) => ({
+      ...c,
+      spanFull: c.label.includes('/') || c.label.length > 18,
+    }));
+    const regularIndices = items.reduce<number[]>(
+      (acc, item, idx) => (item.spanFull ? acc : [...acc, idx]),
+      [],
+    );
+    if (regularIndices.length % 2 === 1) {
+      const lastIdx = regularIndices[regularIndices.length - 1]!;
+      items[lastIdx] = { ...items[lastIdx]!, spanFull: true };
+    }
+    return items;
+  }, [categories]);
   const tipParts = useMemo(() => {
     const m = tip.match(/^(.+?\s)(\d[\d.,]*[KMB]?)(\s*\/\s*\d[\d.,]*[KMB]?.*)$/i);
     return m ? { label: m[1]!, used: m[2]!, total: m[3]! } : null;
@@ -348,8 +436,8 @@ export const ContextQuotaPopover: React.FC<ContextQuotaPopoverProps> = ({
     if (!svgEl) return 0.5;
     const rect = svgEl.getBoundingClientRect();
     if (rect.width <= 0) return 0.5;
-    const innerLeft = rect.left + (INNER_X / 96) * rect.width;
-    const innerW = (INNER_W / 96) * rect.width;
+    const innerLeft = rect.left + (INNER_X / VIAL_SVG_W) * rect.width;
+    const innerW = (INNER_W / VIAL_SVG_W) * rect.width;
     if (innerW <= 0) return 0.5;
     return Math.max(0, Math.min(1, (clientX - innerLeft) / innerW));
   };
@@ -378,531 +466,554 @@ export const ContextQuotaPopover: React.FC<ContextQuotaPopoverProps> = ({
     sim.splash(normXForPointer(e.clientX), 30, 3.2);
   };
 
-  return (
+  const popoverContent = (
     <div
-      className={styles.popover}
-      role={role}
-      aria-label={role === 'dialog' ? t('ui.usage-tools.context-vial-label') : undefined}
-      data-testid="context-usage-detail"
-      data-single={!visibleQuota ? 'true' : undefined}
-      onPointerMove={rim.onPointerMove}
-      onPointerLeave={rim.onPointerLeave}
+      ref={popoverRef}
+      className={styles.popoverPortal}
+      style={portalStyle.shell}
+      onMouseEnter={onPopoverMouseEnter}
+      onMouseLeave={onPopoverMouseLeave}
     >
-      <div className={styles.topContextDeck}>
-        {/* 左栏：5 层立体封闭硼硅玻璃胶囊液位管 + 右侧双级联动刻度标尺 */}
-        <div className={styles.vialMeterCol} data-testid="context-popover-vial">
-          <div className={styles.vialMeterHead}>
-            <span className={styles.vialPctText} data-level={level}>
-              {pct}%
-            </span>
-            <span className={styles.vialHeadSep} aria-hidden="true">
-              ·
-            </span>
-            <span className={styles.vialCapText}>{formatContext(windowSize)}</span>
-          </div>
+      <div
+        className={styles.popover}
+        style={portalStyle.maxHeight ? { maxHeight: portalStyle.maxHeight } : undefined}
+        role={role}
+        aria-label={role === 'dialog' ? t('ui.usage-tools.context-vial-label') : undefined}
+        data-testid="context-usage-detail"
+        data-single={!visibleQuota ? 'true' : undefined}
+        onPointerMove={rim.onPointerMove}
+        onPointerLeave={rim.onPointerLeave}
+      >
+        <div className={styles.topContextDeck}>
+          {/* 左栏：满宽顶部胶囊 + 1:1 对齐的 5 层立体硼硅玻璃胶囊液位管与精准刻度标尺 */}
+          <div className={styles.vialMeterCol} data-testid="context-popover-vial">
+            <div className={styles.vialMeterHead}>
+              <span className={styles.vialPctText} data-level={level}>
+                {pct}%
+              </span>
+              <span className={styles.vialHeadSep} aria-hidden="true">
+                ·
+              </span>
+              <span className={styles.vialCapText}>{formatContext(windowSize)}</span>
+            </div>
 
-          <div
-            className={styles.vialBodyCenter}
-            data-testid="vial-interactive-surface"
-            onPointerMove={handleVialPointerMove}
-            onPointerDown={handleVialPointerDown}
-            onPointerLeave={() => {
-              lastPointerRef.current = null;
-            }}
-          >
-            <svg
-              ref={vialSvgRef}
-              className={styles.bigVialSvg}
-              width={96}
-              height={176}
-              viewBox="0 0 96 176"
-              aria-hidden="true"
-              focusable="false"
-              data-testid="capsule-vial-svg"
+            <div
+              className={styles.vialBodyCenter}
+              data-testid="vial-interactive-surface"
+              onPointerMove={handleVialPointerMove}
+              onPointerDown={handleVialPointerDown}
+              onPointerLeave={() => {
+                lastPointerRef.current = null;
+              }}
             >
-              <defs>
-                <clipPath id={cavityClipId}>
-                  <rect x={INNER_X} y={INNER_TOP} width={INNER_W} height={INNER_H} rx={INNER_R} />
-                </clipPath>
-                <clipPath id={liqClipId}>
-                  <path ref={frontWaveClipRef} d={initialWave.frontD} />
-                </clipPath>
+              <svg
+                ref={vialSvgRef}
+                className={styles.bigVialSvg}
+                width={VIAL_SVG_W}
+                height={VIAL_SVG_H}
+                viewBox={`0 0 ${VIAL_SVG_W} ${VIAL_SVG_H}`}
+                aria-hidden="true"
+                focusable="false"
+                data-testid="capsule-vial-svg"
+              >
+                <defs>
+                  <clipPath id={cavityClipId}>
+                    <rect x={INNER_X} y={INNER_TOP} width={INNER_W} height={INNER_H} rx={INNER_R} />
+                  </clipPath>
+                  <clipPath id={liqClipId}>
+                    <path ref={frontWaveClipRef} d={initialWave.frontD} />
+                  </clipPath>
 
-                {/* 内腔玻璃深邃纵深渐变（双态自适应硼硅玻璃腔体折光） */}
-                <linearGradient id={innerBgId} x1="0%" y1="0%" x2="100%" y2="0%">
-                  <stop offset="0%" stopColor="var(--cd-prism-vial-cavity-0)" />
-                  <stop offset="16%" stopColor="var(--cd-prism-vial-cavity-1)" />
-                  <stop offset="48%" stopColor="var(--cd-prism-vial-cavity-2)" />
-                  <stop offset="84%" stopColor="var(--cd-prism-vial-cavity-3)" />
-                  <stop offset="100%" stopColor="var(--cd-prism-vial-cavity-4)" />
-                </linearGradient>
+                  {/* 内腔玻璃深邃纵深渐变（双态自适应硼硅玻璃腔体折光） */}
+                  <linearGradient id={innerBgId} x1="0%" y1="0%" x2="100%" y2="0%">
+                    <stop offset="0%" stopColor="var(--cd-prism-vial-cavity-0)" />
+                    <stop offset="16%" stopColor="var(--cd-prism-vial-cavity-1)" />
+                    <stop offset="48%" stopColor="var(--cd-prism-vial-cavity-2)" />
+                    <stop offset="84%" stopColor="var(--cd-prism-vial-cavity-3)" />
+                    <stop offset="100%" stopColor="var(--cd-prism-vial-cavity-4)" />
+                  </linearGradient>
 
-                {/* 垂直电离液柱渐变 */}
-                <linearGradient id={liqGradId} x1="0%" y1="0%" x2="0%" y2="100%">
-                  {level === 'high' ? (
+                  {/* 垂直电离液柱渐变 */}
+                  <linearGradient id={liqGradId} x1="0%" y1="0%" x2="0%" y2="100%">
+                    {level === 'high' ? (
+                      <>
+                        <stop offset="0%" stopColor="#fb7185" />
+                        <stop offset="35%" stopColor="#e11d48" />
+                        <stop offset="75%" stopColor="#be123c" />
+                        <stop offset="100%" stopColor="#881337" />
+                      </>
+                    ) : level === 'mid' ? (
+                      <>
+                        <stop offset="0%" stopColor="#fde047" />
+                        <stop offset="36%" stopColor="#f59e0b" />
+                        <stop offset="76%" stopColor="#d97706" />
+                        <stop offset="100%" stopColor="#92400e" />
+                      </>
+                    ) : (
+                      <>
+                        <stop offset="0%" stopColor="var(--cd-prism-vial-liq-top)" />
+                        <stop offset="32%" stopColor="var(--cd-prism-vial-liq-upper)" />
+                        <stop offset="74%" stopColor="var(--cd-prism-vial-liq-lower)" />
+                        <stop offset="100%" stopColor="var(--cd-prism-vial-liq-bottom)" />
+                      </>
+                    )}
+                  </linearGradient>
+
+                  {/* 3D 圆柱横向立体光影 */}
+                  <linearGradient id={cylShadeId} x1="0%" y1="0%" x2="100%" y2="0%">
+                    <stop offset="0%" stopColor="var(--cd-prism-vial-cyl-edge)" />
+                    <stop offset="22%" stopColor="var(--cd-prism-vial-cyl-spec)" />
+                    <stop offset="48%" stopColor="var(--cd-prism-vial-cyl-mid)" />
+                    <stop offset="86%" stopColor="var(--cd-prism-vial-cyl-shade)" />
+                    <stop offset="100%" stopColor="var(--cd-prism-vial-cyl-spec)" />
+                  </linearGradient>
+
+                  {/* 液面下方电离扩散辉光 */}
+                  <linearGradient id={meniscusGlowId} x1="0%" y1="0%" x2="0%" y2="100%">
+                    <stop
+                      offset="0%"
+                      stopColor={
+                        level === 'high'
+                          ? 'rgba(254, 205, 211, 0.56)'
+                          : level === 'mid'
+                            ? 'rgba(254, 240, 138, 0.54)'
+                            : 'var(--cd-prism-vial-meniscus-glow)'
+                      }
+                    />
+                    <stop offset="100%" stopColor="transparent" />
+                  </linearGradient>
+
+                  {/* 顶部拱顶反光渐变 */}
+                  <radialGradient id={capHighlightId} cx="42%" cy="22%" r="65%">
+                    <stop offset="0%" stopColor="rgba(255, 255, 255, 0.55)" />
+                    <stop offset="55%" stopColor="rgba(226, 232, 240, 0.14)" />
+                    <stop offset="100%" stopColor="rgba(255, 255, 255, 0)" />
+                  </radialGradient>
+
+                  {/* 左侧玻璃壁纵向镜面高光带 */}
+                  <linearGradient id={leftSpecId} x1="0%" y1="0%" x2="0%" y2="100%">
+                    <stop offset="0%" stopColor="rgba(255, 255, 255, 0.06)" />
+                    <stop offset="22%" stopColor="rgba(255, 255, 255, 0.42)" />
+                    <stop offset="78%" stopColor="rgba(255, 255, 255, 0.24)" />
+                    <stop offset="100%" stopColor="rgba(255, 255, 255, 0.05)" />
+                  </linearGradient>
+                </defs>
+
+                {/* Layer 1：外层硼硅玻璃双层封闭胶囊轮廓 */}
+                <rect
+                  className={styles.vialOuterRim}
+                  x={2}
+                  y={1.5}
+                  width={34}
+                  height={131}
+                  rx={17}
+                  strokeWidth={1.3}
+                />
+                <rect
+                  className={styles.vialInnerBg}
+                  x={INNER_X}
+                  y={INNER_TOP}
+                  width={INNER_W}
+                  height={INNER_H}
+                  rx={INNER_R}
+                  fill={`url(#${innerBgId})`}
+                  strokeWidth={0.9}
+                />
+
+                {/* Layer 2：顶部与底部玻璃拱顶折射光晕 */}
+                <ellipse cx={19} cy={11} rx={11} ry={6.5} fill={`url(#${capHighlightId})`} />
+                <ellipse
+                  cx={19}
+                  cy={123.5}
+                  rx={10}
+                  ry={4.2}
+                  fill={
+                    level === 'high'
+                      ? 'rgba(251, 113, 133, 0.2)'
+                      : level === 'mid'
+                        ? 'rgba(251, 191, 36, 0.2)'
+                        : 'var(--cd-prism-vial-base-glow)'
+                  }
+                />
+                <ellipse cx={19} cy={125} rx={8} ry={2.6} fill="rgba(255, 255, 255, 0.18)" />
+
+                {/* Layer 3：严格裁剪在胶囊内腔中的浅水波双层液柱 + 焦散光纹 + 微气泡 + 弯月高光丝带 */}
+                <g clipPath={`url(#${cavityClipId})`}>
+                  {liquidH > 0 && (
                     <>
-                      <stop offset="0%" stopColor="#fb7185" />
-                      <stop offset="35%" stopColor="#e11d48" />
-                      <stop offset="75%" stopColor="#be123c" />
-                      <stop offset="100%" stopColor="#881337" />
-                    </>
-                  ) : level === 'mid' ? (
-                    <>
-                      <stop offset="0%" stopColor="#fde047" />
-                      <stop offset="36%" stopColor="#f59e0b" />
-                      <stop offset="76%" stopColor="#d97706" />
-                      <stop offset="100%" stopColor="#92400e" />
-                    </>
-                  ) : (
-                    <>
-                      <stop offset="0%" stopColor="var(--cd-prism-vial-liq-top)" />
-                      <stop offset="32%" stopColor="var(--cd-prism-vial-liq-upper)" />
-                      <stop offset="74%" stopColor="var(--cd-prism-vial-liq-lower)" />
-                      <stop offset="100%" stopColor="var(--cd-prism-vial-liq-bottom)" />
+                      {/* 后景镜像反相浅水波 */}
+                      <path
+                        ref={backWaveRef}
+                        d={initialWave.backD}
+                        fill={backWaveColor}
+                        opacity={0.62}
+                        data-testid="vial-wave-back"
+                      />
+                      {/* 前景主液柱：严格按 24 节点实时波面裁剪 */}
+                      <g clipPath={`url(#${liqClipId})`}>
+                        <rect
+                          x={INNER_X}
+                          y={INNER_TOP}
+                          width={INNER_W}
+                          height={INNER_H}
+                          fill={`url(#${liqGradId})`}
+                        />
+                        <rect
+                          x={INNER_X}
+                          y={INNER_TOP}
+                          width={INNER_W}
+                          height={INNER_H}
+                          fill={`url(#${cylShadeId})`}
+                        />
+                        <rect
+                          x={INNER_X}
+                          y={liquidY}
+                          width={INNER_W}
+                          height={Math.min(20, liquidH + 2)}
+                          fill={`url(#${meniscusGlowId})`}
+                        />
+                        {/* 水下折射焦散光纹 */}
+                        <path
+                          ref={causticARef}
+                          d={initialWave.causticAD}
+                          fill="rgba(255, 255, 255, 0.16)"
+                          data-testid="vial-caustic"
+                        />
+                        <path
+                          ref={causticBRef}
+                          d={initialWave.causticBD}
+                          fill="rgba(255, 255, 255, 0.1)"
+                        />
+                        {/* 上浮微气泡与电离星尘 */}
+                        {initialWave.bubbles.map((b, i) => (
+                          <circle
+                            key={i}
+                            ref={(el) => {
+                              bubbleRefs.current[i] = el;
+                            }}
+                            cx={b.cx}
+                            cy={b.cy}
+                            r={b.r}
+                            fill="#ffffff"
+                            opacity={b.opacity}
+                          />
+                        ))}
+                      </g>
+
+                      {/* 贴合实时前波顶线的弯月液面柔光 + 高光丝带 */}
+                      <path
+                        ref={crestGlowRef}
+                        d={initialWave.crestD}
+                        fill="none"
+                        stroke={meniscusColor}
+                        strokeWidth={2.6}
+                        strokeLinecap="round"
+                        opacity={0.72}
+                      />
+                      <path
+                        ref={crestLineRef}
+                        d={initialWave.crestD}
+                        fill="none"
+                        stroke="rgba(255, 255, 255, 0.92)"
+                        strokeWidth={1.15}
+                        strokeLinecap="round"
+                        data-testid="vial-wave-crest"
+                      />
                     </>
                   )}
-                </linearGradient>
+                </g>
 
-                {/* 3D 圆柱横向立体光影 */}
-                <linearGradient id={cylShadeId} x1="0%" y1="0%" x2="100%" y2="0%">
-                  <stop offset="0%" stopColor="var(--cd-prism-vial-cyl-edge)" />
-                  <stop offset="22%" stopColor="var(--cd-prism-vial-cyl-spec)" />
-                  <stop offset="48%" stopColor="var(--cd-prism-vial-cyl-mid)" />
-                  <stop offset="86%" stopColor="var(--cd-prism-vial-cyl-shade)" />
-                  <stop offset="100%" stopColor="var(--cd-prism-vial-cyl-spec)" />
-                </linearGradient>
-
-                {/* 液面下方电离扩散辉光 */}
-                <linearGradient id={meniscusGlowId} x1="0%" y1="0%" x2="0%" y2="100%">
-                  <stop
-                    offset="0%"
-                    stopColor={
-                      level === 'high'
-                        ? 'rgba(254, 205, 211, 0.56)'
-                        : level === 'mid'
-                          ? 'rgba(254, 240, 138, 0.54)'
-                          : 'var(--cd-prism-vial-meniscus-glow)'
-                    }
-                  />
-                  <stop offset="100%" stopColor="transparent" />
-                </linearGradient>
-
-                {/* 顶部拱顶反光渐变 */}
-                <radialGradient id={capHighlightId} cx="42%" cy="22%" r="65%">
-                  <stop offset="0%" stopColor="rgba(255, 255, 255, 0.55)" />
-                  <stop offset="55%" stopColor="rgba(226, 232, 240, 0.14)" />
-                  <stop offset="100%" stopColor="rgba(255, 255, 255, 0)" />
-                </radialGradient>
-
-                {/* 左侧玻璃壁纵向镜面高光带 */}
-                <linearGradient id={leftSpecId} x1="0%" y1="0%" x2="0%" y2="100%">
-                  <stop offset="0%" stopColor="rgba(255, 255, 255, 0.06)" />
-                  <stop offset="22%" stopColor="rgba(255, 255, 255, 0.42)" />
-                  <stop offset="78%" stopColor="rgba(255, 255, 255, 0.24)" />
-                  <stop offset="100%" stopColor="rgba(255, 255, 255, 0.05)" />
-                </linearGradient>
-              </defs>
-
-              {/* Layer 1：外层硼硅玻璃双层封闭胶囊轮廓 */}
-              <rect
-                className={styles.vialOuterRim}
-                x={7}
-                y={7}
-                width={36}
-                height={161}
-                rx={18}
-                strokeWidth={1.3}
-              />
-              <rect
-                className={styles.vialInnerBg}
-                x={INNER_X}
-                y={INNER_TOP}
-                width={INNER_W}
-                height={INNER_H}
-                rx={INNER_R}
-                fill={`url(#${innerBgId})`}
-                strokeWidth={0.9}
-              />
-
-              {/* Layer 2：顶部与底部玻璃拱顶折射光晕 */}
-              <ellipse cx={25} cy={17} rx={12} ry={8} fill={`url(#${capHighlightId})`} />
-              <ellipse
-                cx={25}
-                cy={158.5}
-                rx={11}
-                ry={5}
-                fill={
-                  level === 'high'
-                    ? 'rgba(251, 113, 133, 0.2)'
-                    : level === 'mid'
-                      ? 'rgba(251, 191, 36, 0.2)'
-                      : 'var(--cd-prism-vial-base-glow)'
-                }
-              />
-              <ellipse cx={25} cy={160} rx={9} ry={3.2} fill="rgba(255, 255, 255, 0.18)" />
-
-              {/* Layer 3：严格裁剪在胶囊内腔中的浅水波双层液柱 + 焦散光纹 + 微气泡 + 弯月高光丝带 */}
-              <g clipPath={`url(#${cavityClipId})`}>
-                {liquidH > 0 && (
-                  <>
-                    {/* 后景镜像反相浅水波 */}
-                    <path
-                      ref={backWaveRef}
-                      d={initialWave.backD}
-                      fill={backWaveColor}
-                      opacity={0.62}
-                      data-testid="vial-wave-back"
-                    />
-                    {/* 前景主液柱：严格按 24 节点实时波面裁剪 */}
-                    <g clipPath={`url(#${liqClipId})`}>
-                      <rect
-                        x={INNER_X}
-                        y={INNER_TOP}
-                        width={INNER_W}
-                        height={INNER_H}
-                        fill={`url(#${liqGradId})`}
-                      />
-                      <rect
-                        x={INNER_X}
-                        y={INNER_TOP}
-                        width={INNER_W}
-                        height={INNER_H}
-                        fill={`url(#${cylShadeId})`}
-                      />
-                      <rect
-                        x={INNER_X}
-                        y={liquidY}
-                        width={INNER_W}
-                        height={Math.min(20, liquidH + 2)}
-                        fill={`url(#${meniscusGlowId})`}
-                      />
-                      {/* 水下折射焦散光纹 */}
-                      <path
-                        ref={causticARef}
-                        d={initialWave.causticAD}
-                        fill="rgba(255, 255, 255, 0.16)"
-                        data-testid="vial-caustic"
-                      />
-                      <path
-                        ref={causticBRef}
-                        d={initialWave.causticBD}
-                        fill="rgba(255, 255, 255, 0.1)"
-                      />
-                      {/* 上浮微气泡与电离星尘 */}
-                      {initialWave.bubbles.map((b, i) => (
-                        <circle
-                          key={i}
-                          ref={(el) => {
-                            bubbleRefs.current[i] = el;
-                          }}
-                          cx={b.cx}
-                          cy={b.cy}
-                          r={b.r}
-                          fill="#ffffff"
-                          opacity={b.opacity}
-                        />
-                      ))}
-                    </g>
-
-                    {/* 贴合实时前波顶线的弯月液面柔光 + 高光丝带 */}
-                    <path
-                      ref={crestGlowRef}
-                      d={initialWave.crestD}
-                      fill="none"
-                      stroke={meniscusColor}
-                      strokeWidth={2.6}
-                      strokeLinecap="round"
-                      opacity={0.72}
-                    />
-                    <path
-                      ref={crestLineRef}
-                      d={initialWave.crestD}
-                      fill="none"
-                      stroke="rgba(255, 255, 255, 0.92)"
-                      strokeWidth={1.15}
-                      strokeLinecap="round"
-                      data-testid="vial-wave-crest"
-                    />
-                  </>
-                )}
-              </g>
-
-              {/* Layer 4：玻璃壁前侧镜面反光与右内侧细高光 */}
-              <rect
-                x={11.8}
-                y={17}
-                width={2.6}
-                height={141}
-                rx={1.3}
-                fill={`url(#${leftSpecId})`}
-              />
-              <rect
-                x={36.8}
-                y={20}
-                width={1.15}
-                height={134}
-                rx={0.55}
-                fill="rgba(255, 255, 255, 0.24)"
-              />
-
-              {/* Layer 5：右侧主次双级联动标尺（随液位点亮已淹没或临近刻度） */}
-              {minorTicks.map((tk) => (
-                <line
-                  key={`m-${tk.ratio}`}
-                  className={tk.lit ? styles.vialMinorTickLit : styles.vialMinorTick}
-                  data-level={level}
-                  x1={46}
-                  y1={tk.y}
-                  x2={48.5}
-                  y2={tk.y}
-                  strokeWidth={1}
-                  strokeLinecap="round"
+                {/* Layer 4：玻璃壁前侧镜面反光与右内侧细高光 */}
+                <rect
+                  x={6.8}
+                  y={11}
+                  width={2.3}
+                  height={112}
+                  rx={1.15}
+                  fill={`url(#${leftSpecId})`}
                 />
-              ))}
-              {majorTicks.map((tk) => (
-                <g
-                  key={tk.ratio}
-                  data-testid={`vial-tick-${Math.round(tk.ratio * 100)}`}
-                  data-lit={tk.lit ? 'true' : 'false'}
-                >
+                <rect
+                  x={30.6}
+                  y={14}
+                  width={1.1}
+                  height={106}
+                  rx={0.55}
+                  fill="rgba(255, 255, 255, 0.24)"
+                />
+
+                {/* Layer 5：右侧主次双级联动标尺（随真实百分比点亮，文字与刻度线中心对齐） */}
+                {minorTicks.map((tk) => (
                   <line
-                    className={tk.lit ? styles.vialScaleTickLit : styles.vialScaleTick}
+                    key={`m-${tk.ratio}`}
+                    className={tk.lit ? styles.vialMinorTickLit : styles.vialMinorTick}
                     data-level={level}
-                    x1={46}
+                    data-testid={`vial-minor-tick-${Math.round(tk.ratio * 1000)}`}
+                    data-lit={tk.lit ? 'true' : 'false'}
+                    x1={40}
                     y1={tk.y}
-                    x2={51.5}
+                    x2={43}
                     y2={tk.y}
-                    strokeWidth={tk.lit ? 1.5 : 1.1}
+                    strokeWidth={1}
                     strokeLinecap="round"
                   />
-                  <text
-                    x={54}
-                    y={tk.y + 3}
-                    className={tk.lit ? styles.vialScaleTextLit : styles.vialScaleText}
+                ))}
+                {majorTicks.map((tk) => (
+                  <g
+                    key={tk.ratio}
+                    data-testid={`vial-tick-${Math.round(tk.ratio * 100)}`}
+                    data-lit={tk.lit ? 'true' : 'false'}
                   >
-                    {tk.label}
-                  </text>
-                </g>
-              ))}
-            </svg>
+                    <line
+                      className={tk.lit ? styles.vialScaleTickLit : styles.vialScaleTick}
+                      data-level={level}
+                      x1={40}
+                      y1={tk.y}
+                      x2={45.5}
+                      y2={tk.y}
+                      strokeWidth={tk.lit ? 1.5 : 1.1}
+                      strokeLinecap="round"
+                    />
+                    <text
+                      x={48.5}
+                      y={tk.y}
+                      dominantBaseline="central"
+                      className={tk.lit ? styles.vialScaleTextLit : styles.vialScaleText}
+                    >
+                      {tk.label}
+                    </text>
+                  </g>
+                ))}
+              </svg>
+            </div>
           </div>
-        </div>
 
-        {/* 右上：当前会话上下文构成明细（与左栏玻璃管等高对齐） */}
-        <div className={styles.sectionCtx}>
-          <div className={styles.sectionHeader}>
-            <span className={styles.sectionTitle}>
-              {tipParts ? (
-                <>
-                  <span className={styles.sectionTitleLabel}>{tipParts.label}</span>
-                  <span className={styles.sectionTitleMetric}>
-                    <span className={styles.sectionTitleUsed}>{tipParts.used}</span>
-                    <span className={styles.sectionTitleTotal}>{tipParts.total}</span>
-                  </span>
-                </>
-              ) : (
-                tip
-              )}
-            </span>
-            {cacheHitPct !== null && (
-              <span className={styles.cacheTag} data-testid="context-cache-hit-rate">
-                {t('ui.usage-tools.cache-hit-rate-short')} {cacheHitPct}%
+          {/* 右栏：一体化舱头（与下半舱对称）+ 紧凑双列横向胶囊进度微卡矩阵 */}
+          <div className={styles.sectionCtx}>
+            <div className={styles.ctxHeaderBar}>
+              <span className={styles.sectionTitle}>
+                {tipParts ? (
+                  <>
+                    <span className={styles.sectionTitleLabel}>{tipParts.label}</span>
+                    <span className={styles.sectionTitleMetric}>
+                      <span className={styles.sectionTitleUsed}>{tipParts.used}</span>
+                      <span className={styles.sectionTitleTotal}>{tipParts.total}</span>
+                    </span>
+                  </>
+                ) : (
+                  tip
+                )}
               </span>
-            )}
-          </div>
-
-          {totalCatTokens > 0 && (
-            <div className={styles.ctxSpectrumTrack} aria-hidden="true">
-              {categories
-                .filter((c) => c.tokens > 0)
-                .map((c) => {
-                  const color = CAT_DOT_COLORS[c.key] ?? 'var(--cd-color-brand)';
-                  const share = Math.max(2.5, (c.tokens / totalCatTokens) * 100);
-                  return (
-                    <span
-                      key={c.key}
-                      className={styles.ctxSpectrumSeg}
-                      style={{ flexGrow: share, background: color }}
-                    />
-                  );
-                })}
-            </div>
-          )}
-
-          <div className={styles.ctxRows}>
-            {categories.map((c) => {
-              const color = CAT_DOT_COLORS[c.key] ?? 'var(--cd-color-brand)';
-              return (
-                <div key={c.key} className={styles.ctxRow}>
-                  <span className={styles.ctxLabelWithDot}>
-                    <span
-                      className={styles.catDot}
-                      style={{
-                        background: color,
-                        boxShadow: `0 0 6px color-mix(in srgb, ${color} 55%, transparent)`,
-                      }}
-                      aria-hidden="true"
-                    />
-                    <span>{c.label}</span>
-                  </span>
-                  <span className={styles.ctxRowLeader} aria-hidden="true" />
-                  <span className={styles.ctxValue}>{formatTokens(c.tokens)}</span>
-                </div>
-              );
-            })}
-          </div>
-
-          {basisRows.length > 0 && (
-            <div className={styles.ctxBasisFoot}>
-              {basisRows.map((row) => (
-                <div key={row}>{row}</div>
-              ))}
-            </div>
-          )}
-
-          {offerLong && activeLong ? (
-            <div className={styles.offerBox} data-testid="long-context-offer">
-              <div>{t('ui.session-workspace.near-the-standard-window-cli-will-compact')}</div>
-              <button
-                type="button"
-                className={styles.offerBtn}
-                data-testid="long-context-enable"
-                onClick={onEnableLong}
-              >
-                {t('ui.models.enable-long-context', formatContext(activeLong.full))}
-              </button>
-              {activeLong.priceNote ? (
-                <div className={styles.noteDim}>{activeLong.priceNote}</div>
-              ) : null}
-              {longError ? (
-                <div className={styles.offerErr} role="alert">
-                  {longError}
-                </div>
-              ) : null}
-            </div>
-          ) : null}
-        </div>
-      </div>
-
-      {/* 下半舱：横跨全宽展示当前底座分模型池配额矩阵 */}
-      {visibleQuota && (
-        <div className={styles.sectionQuota} data-testid="vial-quota-section">
-          <div className={styles.sectionHeader}>
-            <span className={styles.quotaBackendTitle} data-testid="vial-quota-backend">
-              <EndpointIcon backend={activeBackend} size={13} decorative />
-              <span className={styles.sectionTitle}>{backendName}</span>
-              {entry?.plan && <Badge tone="neutral">{entry.plan}</Badge>}
-              {hasExhausted && (
-                <Badge tone="danger" data-testid="vial-quota-exhausted">
-                  {t('ui.usage-tools.model-quota-exhausted')}
-                </Badge>
-              )}
-            </span>
-            <div className={styles.headerActions}>
-              {updatedLabel && (
-                <span className={styles.quotaUpdatedText} data-testid="vial-quota-updated">
-                  {updatedLabel}
+              {cacheHitPct !== null && (
+                <span className={styles.cacheTag} data-testid="context-cache-hit-rate">
+                  {t('ui.usage-tools.cache-hit-rate-short')} {cacheHitPct}%
                 </span>
               )}
-              <IconButton
-                size="sm"
-                disabled={refreshingOne}
-                label={t('ui.usage-tools.refresh-quota', backendName)}
-                data-testid="vial-quota-refresh"
-                onClick={() => void refreshTool(activeBackend)}
-                icon={
-                  <Icon
-                    icon={RefreshCw}
-                    size={12}
-                    className={refreshingOne ? styles.spin : undefined}
-                  />
-                }
-              />
             </div>
-          </div>
 
-          {activeWindows.length > 0 && (
-            <ul
-              className={styles.quotaList}
-              data-grid={activeWindows.length >= 2 ? 'true' : undefined}
-              aria-label={t('ui.usage-tools.endpoint-model-quota')}
-              data-testid="usage-quota-windows"
-            >
-              {activeWindows.map((w) => {
-                const usedPct = Math.round(w.usedPercent);
-                const remainingPct = quotaRemainingPct(w.usedPercent);
-                const label = quotaWindowShort(w.id, w.windowMinutes);
-                const tone = poolToneFor(w, usedPct);
-                const remainingText = t('ui.usage-tools.remaining', remainingPct);
-                const remMatch = remainingText.match(/^(.*?)(\d+%.*)$/);
+            <div className={styles.ctxGrid} data-cols={displayCategories.length <= 2 ? '1' : '2'}>
+              {displayCategories.map((c) => {
+                const color = CAT_DOT_COLORS[c.key] ?? 'var(--cd-color-brand)';
+                const fillPct =
+                  c.tokens <= 0 || totalCatTokens <= 0
+                    ? 0
+                    : Math.max(6, Math.round((c.tokens / totalCatTokens) * 100));
                 return (
-                  <li key={w.id} className={styles.quotaItem} data-testid="usage-quota-window">
-                    <div className={styles.quotaRowHead}>
-                      <span className={styles.quotaNameWrap}>
-                        <span className={styles.quotaPoolDot} data-tone={tone} aria-hidden="true" />
-                        <span className={styles.quotaRowName}>{label}</span>
-                      </span>
-                      {!w.expired && (
-                        <span className={styles.quotaRowMeta}>
-                          <span className={styles.quotaPctVal}>
-                            {remMatch ? (
-                              <>
-                                <span className={styles.quotaRemPrefix}>{remMatch[1]}</span>
-                                <span>{remMatch[2]}</span>
-                              </>
-                            ) : (
-                              remainingText
-                            )}
-                          </span>
+                  <div
+                    key={c.key}
+                    className={styles.ctxCard}
+                    data-span={c.spanFull ? 'full' : undefined}
+                    data-testid={`context-cat-${c.key}`}
+                  >
+                    <div className={styles.ctxCardHead}>
+                      <span className={styles.ctxNameWrap}>
+                        <span
+                          className={styles.ctxCatDot}
+                          style={{ background: color }}
+                          aria-hidden="true"
+                        />
+                        <span className={styles.ctxCardLabel} title={c.label}>
+                          {c.label}
                         </span>
-                      )}
+                      </span>
+                      <span className={styles.ctxValue}>{formatTokens(c.tokens)}</span>
                     </div>
-                    {w.expired ? (
-                      <div className={styles.quotaResetDim}>
-                        {t('ui.usage-tools.window-reset-updates-after-next-use')}
-                      </div>
-                    ) : (
-                      <div className={styles.quotaProgressRow}>
-                        <div
-                          className={styles.quotaTrack}
-                          role="progressbar"
-                          aria-valuemin={0}
-                          aria-valuemax={100}
-                          aria-valuenow={remainingPct}
-                          aria-label={label}
-                        >
-                          <i
-                            className={styles.quotaBarFill}
-                            data-tone={tone}
-                            style={{
-                              width: remainingPct <= 0 ? '0%' : `${Math.max(4, remainingPct)}%`,
-                            }}
-                          />
-                        </div>
-                        {w.resetAt ? (
-                          <span className={styles.quotaResetDim}>
-                            {compactResetCountdown(w.resetAt, now)}
-                          </span>
-                        ) : null}
-                      </div>
-                    )}
-                  </li>
+                    <div className={styles.ctxBarTrack} aria-hidden="true">
+                      <i
+                        className={styles.ctxBarFill}
+                        style={{
+                          width: `${fillPct}%`,
+                          background: color,
+                          ...(fillPct > 0
+                            ? { boxShadow: `0 0 6px color-mix(in srgb, ${color} 45%, transparent)` }
+                            : {}),
+                        }}
+                      />
+                    </div>
+                  </div>
                 );
               })}
-            </ul>
-          )}
-
-          {entry && activeWindows.length === 0 && (
-            <div className={styles.noteDim} data-testid="vial-quota-empty">
-              {t('ui.usage-tools.no-usable-quota-returned-yet')}
             </div>
-          )}
 
-          {cardState?.note?.tone === 'err' && (
-            <div className={styles.noteErr}>{cardState.note.text}</div>
-          )}
+            {basisRows.length > 0 && (
+              <div className={styles.ctxBasisFoot}>
+                {basisRows.map((row) => (
+                  <div key={row}>{row}</div>
+                ))}
+              </div>
+            )}
+
+            {offerLong && activeLong ? (
+              <div className={styles.offerBox} data-testid="long-context-offer">
+                <div>{t('ui.session-workspace.near-the-standard-window-cli-will-compact')}</div>
+                <button
+                  type="button"
+                  className={styles.offerBtn}
+                  data-testid="long-context-enable"
+                  onClick={onEnableLong}
+                >
+                  {t('ui.models.enable-long-context', formatContext(activeLong.full))}
+                </button>
+                {activeLong.priceNote ? (
+                  <div className={styles.noteDim}>{activeLong.priceNote}</div>
+                ) : null}
+                {longError ? (
+                  <div className={styles.offerErr} role="alert">
+                    {longError}
+                  </div>
+                ) : null}
+              </div>
+            ) : null}
+          </div>
         </div>
-      )}
+
+        {/* 下半舱：横跨全宽展示当前底座分模型池配额矩阵 */}
+        {visibleQuota && (
+          <div className={styles.sectionQuota} data-testid="vial-quota-section">
+            <div className={styles.sectionHeader}>
+              <span className={styles.quotaBackendTitle} data-testid="vial-quota-backend">
+                <EndpointIcon backend={activeBackend} size={13} decorative />
+                <span className={styles.sectionTitle}>{backendName}</span>
+                {entry?.plan && <Badge tone="neutral">{entry.plan}</Badge>}
+                {hasExhausted && (
+                  <Badge tone="danger" data-testid="vial-quota-exhausted">
+                    {t('ui.usage-tools.model-quota-exhausted')}
+                  </Badge>
+                )}
+              </span>
+              <div className={styles.headerActions}>
+                {updatedLabel && (
+                  <span className={styles.quotaUpdatedText} data-testid="vial-quota-updated">
+                    {updatedLabel}
+                  </span>
+                )}
+                <IconButton
+                  size="sm"
+                  disabled={refreshingOne}
+                  label={t('ui.usage-tools.refresh-quota', backendName)}
+                  data-testid="vial-quota-refresh"
+                  onClick={() => void refreshTool(activeBackend)}
+                  icon={
+                    <Icon
+                      icon={RefreshCw}
+                      size={12}
+                      className={refreshingOne ? styles.spin : undefined}
+                    />
+                  }
+                />
+              </div>
+            </div>
+
+            {activeWindows.length > 0 && (
+              <ul
+                className={styles.quotaList}
+                data-grid={activeWindows.length >= 2 ? 'true' : undefined}
+                aria-label={t('ui.usage-tools.endpoint-model-quota')}
+                data-testid="usage-quota-windows"
+              >
+                {activeWindows.map((w) => {
+                  const usedPct = Math.round(w.usedPercent);
+                  const remainingPct = quotaRemainingPct(w.usedPercent);
+                  const label = quotaWindowShort(w.id, w.windowMinutes);
+                  const tone = poolToneFor(w, usedPct);
+                  const remainingText = t('ui.usage-tools.remaining', remainingPct);
+                  const remMatch = remainingText.match(/^(.*?)(\d+%.*)$/);
+                  return (
+                    <li key={w.id} className={styles.quotaItem} data-testid="usage-quota-window">
+                      <div className={styles.quotaRowHead}>
+                        <span className={styles.quotaNameWrap}>
+                          <span
+                            className={styles.quotaPoolDot}
+                            data-tone={tone}
+                            aria-hidden="true"
+                          />
+                          <span className={styles.quotaRowName}>{label}</span>
+                        </span>
+                        {!w.expired && (
+                          <span className={styles.quotaRowMeta}>
+                            <span className={styles.quotaPctVal}>
+                              {remMatch ? (
+                                <>
+                                  <span className={styles.quotaRemPrefix}>{remMatch[1]}</span>
+                                  <span>{remMatch[2]}</span>
+                                </>
+                              ) : (
+                                remainingText
+                              )}
+                            </span>
+                          </span>
+                        )}
+                      </div>
+                      {w.expired ? (
+                        <div className={styles.quotaResetDim}>
+                          {t('ui.usage-tools.window-reset-updates-after-next-use')}
+                        </div>
+                      ) : (
+                        <div className={styles.quotaProgressRow}>
+                          <div
+                            className={styles.quotaTrack}
+                            role="progressbar"
+                            aria-valuemin={0}
+                            aria-valuemax={100}
+                            aria-valuenow={remainingPct}
+                            aria-label={label}
+                          >
+                            <i
+                              className={styles.quotaBarFill}
+                              data-tone={tone}
+                              style={{
+                                width: remainingPct <= 0 ? '0%' : `${Math.max(4, remainingPct)}%`,
+                              }}
+                            />
+                          </div>
+                          {w.resetAt ? (
+                            <span className={styles.quotaResetDim}>
+                              {compactResetCountdown(w.resetAt, now)}
+                            </span>
+                          ) : null}
+                        </div>
+                      )}
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
+
+            {entry && activeWindows.length === 0 && (
+              <div className={styles.noteDim} data-testid="vial-quota-empty">
+                {t('ui.usage-tools.no-usable-quota-returned-yet')}
+              </div>
+            )}
+
+            {cardState?.note?.tone === 'err' && (
+              <div className={styles.noteErr}>{cardState.note.text}</div>
+            )}
+          </div>
+        )}
+      </div>
     </div>
   );
+
+  return typeof document !== 'undefined'
+    ? createPortal(popoverContent, document.body)
+    : popoverContent;
 };

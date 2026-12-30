@@ -20,8 +20,8 @@
   background: transparent;
   color: var(--cd-color-text);
   font-family: inherit;
-  font-size: var(--cd-font-size-sm);
-  line-height: var(--cd-line-height-sm);
+  font-size: var(--cd-font-size-xs);
+  line-height: var(--cd-line-height-xs);
   font-weight: var(--cd-font-weight-medium);
   cursor: pointer;
   white-space: nowrap;
@@ -58,7 +58,9 @@
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
-  line-height: var(--cd-line-height-sm);
+  line-height: var(--cd-line-height-xs);
+  position: relative;
+  top: -0.5px;
 }
 /* 极窄输入栏（与 MessageInput 的 composer 容器同一档）：只留图标 + 箭头，模式名在 aria-label / title 里 */
 @container composer (max-width: 440px) {

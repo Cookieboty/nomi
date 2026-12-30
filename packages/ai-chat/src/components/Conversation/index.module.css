@@ -680,6 +680,9 @@
 }
 .statusIcon {
   display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  line-height: 0;
   flex: none;
   color: var(--cd-color-accent-strong);
 }

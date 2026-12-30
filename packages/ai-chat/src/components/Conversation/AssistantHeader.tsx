@@ -31,7 +31,7 @@ export const AssistantIdentity: React.FC<{
         aria-label={sender}
       >
         <span className={styles.icon} aria-hidden="true">
-          <EndpointIcon backend={backend} size={18} decorative />
+          <EndpointIcon backend={backend} size={16} decorative />
         </span>
       </span>
     </Tooltip>

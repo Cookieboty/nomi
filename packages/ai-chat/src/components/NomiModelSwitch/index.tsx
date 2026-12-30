@@ -321,7 +321,7 @@ export const NomiModelSwitch: React.FC<{ binding?: NomiModelBinding }> = ({ bind
     label: fallbackCliOnly ? t('ui.models.choose-a-model') : chipLabel,
     muted: fallbackCliOnly || (!level && !parts),
     brand: fallbackCliOnly ? undefined : brand,
-    runtimeIcon: runtimeSource ? <EndpointIcon backend="nomi" size={16} decorative /> : undefined,
+    runtimeIcon: runtimeSource ? <EndpointIcon backend="nomi" size={14} decorative /> : undefined,
     ariaLabel: fallbackCliOnly
       ? t('ui.models.model-for-nomi-chat')
       : level
@@ -386,7 +386,7 @@ export const NomiModelSwitch: React.FC<{ binding?: NomiModelBinding }> = ({ bind
     },
     modelIcon:
       !fallbackCliOnly && brand ? (
-        <BrandIcon brand={brand} name={modelLabel} size={16} inline />
+        <BrandIcon brand={brand} name={modelLabel} size={14} inline />
       ) : null,
     modelLabel,
     modelRowAria: t('ui.chat-settings.switch-model', modelLabel),

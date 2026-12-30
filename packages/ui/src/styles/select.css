@@ -59,7 +59,8 @@
   border-radius: var(--cd-radius-full);
   background: transparent;
   box-shadow: none;
-  font-size: var(--cd-font-size-sm);
+  font-size: var(--cd-font-size-xs);
+  line-height: var(--cd-line-height-xs);
 }
 .cd-dropdown--chip .cd-dropdown__trigger:hover:not(:disabled) {
   border-color: var(--cd-panel-border);
@@ -73,20 +74,21 @@
   border-radius: var(--cd-radius-md);
   background: transparent;
   box-shadow: none;
-  font-size: var(--cd-font-size-sm);
+  font-size: var(--cd-font-size-xs);
+  line-height: var(--cd-line-height-xs);
 }
 .cd-dropdown--bare .cd-dropdown__trigger:hover:not(:disabled) {
   border-color: transparent;
   background: var(--cd-control-hover-bg);
 }
 .cd-dropdown--bare .cd-dropdown__chevron {
-  width: 14px;
-  height: 14px;
+  width: 12px;
+  height: 12px;
 }
 /* 与同一行模型 / 权限按钮的小箭头同大 */
 .cd-dropdown--chip .cd-dropdown__chevron {
-  width: 14px;
-  height: 14px;
+  width: 12px;
+  height: 12px;
 }
 .cd-dropdown__trigger:focus-visible,
 .cd-dropdown[data-open] .cd-dropdown__trigger {
@@ -240,6 +242,9 @@
 .cd-dropdown__label {
   flex: 1 1 auto;
   min-width: 0;
+  line-height: var(--cd-line-height-sm);
+  position: relative;
+  top: -0.5px;
 }
 /* 说明再长也不撑出横向滚动条：最多占一行的一半多一点，超出省略（完整内容在悬停提示里） */
 .cd-dropdown__desc {
@@ -256,6 +261,9 @@
 }
 .cd-dropdown__icon {
   display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  line-height: 0;
   flex: none;
 }
 .cd-dropdown__checkslot {

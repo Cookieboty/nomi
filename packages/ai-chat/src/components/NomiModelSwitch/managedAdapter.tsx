@@ -158,7 +158,7 @@ export function buildRuntimePageSource(args: {
     title: t('ui.chat-settings.managed-runtime-label'),
     rowLabel: t('ui.chat-settings.managed-runtime-label'),
     rowValue: activeLabel,
-    rowIcon: <EndpointIcon backend={endpointKeyOf(activeId)} size={16} decorative />,
+    rowIcon: <EndpointIcon backend={endpointKeyOf(activeId)} size={14} decorative />,
     rowAriaLabel: isInteractiveLocked
       ? t('ui.chat-settings.managed-runtime-locked', activeLabel)
       : t('ui.chat-settings.managed-runtime-switch', activeLabel),
@@ -547,7 +547,7 @@ export function useCliManagedSource({
       label: chipLabel,
       muted: !effectiveRef,
       brand: chipModelBrand,
-      runtimeIcon: <EndpointIcon backend={endpointKey} size={16} decorative />,
+      runtimeIcon: <EndpointIcon backend={endpointKey} size={14} decorative />,
       ariaLabel: chipEffort
         ? t('ui.chat-settings.model-and-reasoning-effort', chipLabel)
         : t('ui.chat-settings.model', cliTitle, chipLabel),
@@ -593,7 +593,7 @@ export function useCliManagedSource({
       model: modelPage,
       account: null,
       modelIcon: modelBrand ? (
-        <BrandIcon brand={modelBrand} name={modelDisplay} size={16} inline />
+        <BrandIcon brand={modelBrand} name={modelDisplay} size={14} inline />
       ) : null,
       modelLabel: modelDisplay,
       modelProviderBadge:
@@ -742,7 +742,7 @@ export function useCliManagedSource({
         ...(defaultBrand
           ? {
               icon: (
-                <BrandIcon brand={defaultBrand} name={defaultLabel ?? cliTitle} size={16} inline />
+                <BrandIcon brand={defaultBrand} name={defaultLabel ?? cliTitle} size={14} inline />
               ),
             }
           : {}),
@@ -807,7 +807,7 @@ export function useCliManagedSource({
         return {
           value: m.id,
           label: m.id === 'cli-default' ? t('ui.providers-schedule.default-model') : m.label,
-          ...(b ? { icon: <BrandIcon brand={b} name={m.label} size={16} inline /> } : {}),
+          ...(b ? { icon: <BrandIcon brand={b} name={m.label} size={14} inline /> } : {}),
           testId: `managed-model-${m.id}`,
         };
       }),
@@ -874,7 +874,7 @@ export function useCliManagedSource({
     label: chipLabel,
     muted: false,
     brand: chipModelBrand,
-    runtimeIcon: <EndpointIcon backend={endpointKey} size={16} decorative />,
+    runtimeIcon: <EndpointIcon backend={endpointKey} size={14} decorative />,
     ariaLabel: chipEffort
       ? t('ui.chat-settings.model-and-reasoning-effort', chipLabel)
       : t('ui.chat-settings.model', cliTitle, chipLabel),
@@ -933,7 +933,7 @@ export function useCliManagedSource({
       : modelPage,
     account: accountSource,
     modelIcon: modelBrand ? (
-      <BrandIcon brand={modelBrand} name={modelDisplay} size={16} inline />
+      <BrandIcon brand={modelBrand} name={modelDisplay} size={14} inline />
     ) : null,
     modelLabel: modelDisplay,
     modelRowAria: t('ui.chat-settings.switch-model', modelDisplay),

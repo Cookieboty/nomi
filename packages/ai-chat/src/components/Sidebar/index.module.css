@@ -374,7 +374,7 @@
 }
 .thread {
   display: grid;
-  grid-template-columns: 14px minmax(0, 1fr) auto;
+  grid-template-columns: 16px minmax(0, 1fr) auto;
   column-gap: var(--cd-space-2);
   align-items: center;
   padding: var(--cd-space-2) 10px;
@@ -393,6 +393,7 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+  line-height: var(--cd-line-height-sm);
 }
 /* 当前会话标题左侧的 agent 底座图标：跟随接管 / 切回底座换图形 */
 .threadLeadIcon {
@@ -400,6 +401,9 @@
   align-items: center;
   justify-content: center;
   flex-shrink: 0;
+  width: 16px;
+  height: 16px;
+  line-height: 0;
 }
 .threadTime {
   font-size: var(--cd-font-size-xs);
@@ -494,7 +498,7 @@
   position: relative;
   z-index: 0;
   width: 100%;
-  grid-template-columns: 14px minmax(0, 1fr) auto;
+  grid-template-columns: 16px minmax(0, 1fr) auto;
   background: transparent;
 }
 .row .thread:hover {
@@ -743,7 +747,7 @@
 }
 .thread[data-layout='icon'],
 .row .thread[data-layout='icon'] {
-  grid-template-columns: 14px minmax(0, 1fr) auto;
+  grid-template-columns: 16px minmax(0, 1fr) auto;
 }
 .thread[data-layout='plain'],
 .row .thread[data-layout='plain'] {

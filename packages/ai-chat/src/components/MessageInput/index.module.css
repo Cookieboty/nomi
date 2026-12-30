@@ -517,14 +517,14 @@
   align-items: center;
   gap: var(--cd-space-1-5);
   height: var(--cd-control-h-ms);
-  padding: 0 var(--cd-space-3);
+  padding: 0 10px;
   border-radius: var(--cd-radius-full);
   border: 1px solid transparent;
   background: var(--cd-color-accent-soft);
   color: var(--cd-color-accent-strong);
   font-family: inherit;
-  font-size: var(--cd-font-size-sm);
-  line-height: var(--cd-line-height-sm);
+  font-size: var(--cd-font-size-xs);
+  line-height: var(--cd-line-height-xs);
   font-weight: var(--cd-font-weight-medium);
   cursor: pointer;
   min-width: 0;
@@ -540,6 +540,9 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+  line-height: var(--cd-line-height-xs);
+  position: relative;
+  top: -0.5px;
 }
 .chip:hover {
   border-color: var(--cd-color-accent-strong);

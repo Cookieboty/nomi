@@ -14,6 +14,7 @@
   align-items: center;
   justify-content: center;
   min-height: 24px;
+  line-height: 0;
 }
 
 .icon {
@@ -21,8 +22,9 @@
   align-items: center;
   justify-content: center;
   flex: none;
-  width: 18px;
-  height: 18px;
+  width: 16px;
+  height: 16px;
+  line-height: 0;
 }
 
 .minimalWrap {
@@ -82,6 +84,9 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+  line-height: var(--cd-line-height-sm);
+  position: relative;
+  top: -0.5px;
 }
 
 .minimalLiveStatus {
@@ -166,6 +171,8 @@
   color: var(--cd-color-text);
   font-weight: var(--cd-font-weight-medium);
   white-space: nowrap;
+  position: relative;
+  top: -0.5px;
 }
 
 .summaryAdd {

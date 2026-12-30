@@ -176,7 +176,7 @@ export const SwarmComposerChip: React.FC<SwarmComposerChipProps> = ({
         data-joinable={joinable ? 'true' : 'false'}
         data-testid="composer-topology-chip"
       >
-        <Icon icon={active ? SwarmIcon : OrchestraIcon} size={16} />
+        <Icon icon={active ? SwarmIcon : OrchestraIcon} size={14} />
         <span className={styles.label}>{label}</span>
         {joinable && (
           <span
@@ -185,7 +185,7 @@ export const SwarmComposerChip: React.FC<SwarmComposerChipProps> = ({
             aria-hidden="true"
           />
         )}
-        <Icon icon={ChevronDown} size={14} className={styles.chevron} />
+        <Icon icon={ChevronDown} size={12} className={styles.chevron} />
       </button>
       <FloatingTip
         anchor={!open && tipOpen ? buttonElement : null}

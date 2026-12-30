@@ -754,6 +754,7 @@ html[data-platform='darwin'] .app-titlebar[data-sidebar='collapsed'] {
   gap: var(--cd-space-2);
   min-width: 0;
   font-size: var(--cd-font-size-md);
+  line-height: var(--cd-line-height-md);
   font-weight: var(--cd-font-weight-medium);
   color: var(--cd-color-text);
 }
@@ -764,6 +765,9 @@ html[data-platform='darwin'] .app-titlebar[data-sidebar='collapsed'] {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+  line-height: var(--cd-line-height-md);
+  position: relative;
+  top: -0.5px;
 }
 .app-titlebar-session-cwd {
   flex: 0 1 auto;
@@ -775,6 +779,7 @@ html[data-platform='darwin'] .app-titlebar[data-sidebar='collapsed'] {
   text-overflow: ellipsis;
   white-space: nowrap;
   font-size: var(--cd-font-size-sm);
+  line-height: var(--cd-line-height-sm);
   font-weight: var(--cd-font-weight-regular);
   color: var(--cd-color-text-subtle);
 }

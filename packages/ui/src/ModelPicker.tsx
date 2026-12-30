@@ -168,7 +168,7 @@ export const ModelPicker: React.FC<ModelPickerProps> = ({
           <BrandIcon
             brand={brand}
             name={m.label ?? m.id}
-            size={16}
+            size={14}
             inline
             fallbackIcon={Sparkles}
           />
@@ -192,7 +192,7 @@ export const ModelPicker: React.FC<ModelPickerProps> = ({
           group: p.name,
           // browse：去掉厂商前缀（上方已有厂商微筹码与分组标题），完整 id 照样能搜到
           label: browse ? shortModelName(name) : name,
-          icon: <BrandIcon brand={brand} name={name} size={16} inline fallbackIcon={Sparkles} />,
+          icon: <BrandIcon brand={brand} name={name} size={14} inline fallbackIcon={Sparkles} />,
           // 能力（推理 · 视觉 …）只放悬停提示：选项行留给模型名，避免被截断
           ...(caps ? { hint: caps } : {}),
           ...(showWire && m.wire

@@ -1,4 +1,7 @@
 // @vitest-environment jsdom
+import { readFileSync } from 'node:fs';
+
+import { repoPath } from '@nomi-ai/repo-paths';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import React from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -417,5 +420,84 @@ describe('ContextUsageBar optical vial & active-backend quota popover', () => {
     expect(screen.getByTestId('context-usage-detail').getAttribute('role')).toBe('dialog');
     fireEvent.click(toggle);
     expect(screen.queryByTestId('context-usage-detail')).toBeNull();
+  });
+
+  it('通过 Portal 渲染且无假滚动 ::after，1%/28% 精准点亮刻度，3 项补齐为 2x2 对称四宫格', async () => {
+    const css = readFileSync(
+      repoPath('packages/ai-chat/src/components/SessionWorkspace/ContextVial.module.css'),
+      'utf8',
+    );
+    expect(css).not.toMatch(/\.popover::after\s*\{/);
+    expect(css).toMatch(/\.sectionTitleLabel\s*\{[^}]*white-space:\s*nowrap;/);
+
+    const { rerender } = render(
+      <ContextUsageBar
+        messages={[
+          { id: 'u1', role: 'user', text: 'hi', at: 1 },
+          {
+            id: 'a1',
+            role: 'assistant',
+            text: 'ok',
+            at: 2,
+            usage: { contextTokens: 2_720, contextWindow: 272_000 },
+          },
+        ]}
+      />,
+    );
+    fireEvent.click(screen.getByTestId('context-usage-toggle'));
+    const detail = await screen.findByTestId('context-usage-detail');
+    expect(detail.closest('[class*="popoverPortal"]')?.parentElement).toBe(document.body);
+    // 1% 低液位下不能误点亮 12.5% 次刻度或 25% 主刻度
+    expect(screen.getByTestId('vial-minor-tick-125').getAttribute('data-lit')).toBe('false');
+    expect(screen.getByTestId('vial-tick-25').getAttribute('data-lit')).toBe('false');
+    // 无 breakdown 且仅有非零项时补齐 2x2 四宫格
+    for (const key of ['user', 'assistant', 'tools', 'thinking']) {
+      expect(screen.getByTestId(`context-cat-${key}`)).toBeTruthy();
+    }
+
+    // 28% 液位下精准点亮 25% 主刻度而不误点亮 50% 主刻度
+    rerender(
+      <ContextUsageBar
+        messages={[
+          { id: 'u1', role: 'user', text: 'hi', at: 1 },
+          {
+            id: 'a1',
+            role: 'assistant',
+            text: 'ok',
+            at: 2,
+            usage: {
+              contextTokens: 74_900,
+              contextWindow: 272_000,
+              inputTokens: 10_000,
+              cacheReadTokens: 9_400,
+              breakdown: {
+                system: 1_330,
+                toolDefs: 9_510,
+                memory: 120,
+                user: 5,
+                assistant: 213,
+                tools: 62_900,
+              },
+            },
+          },
+        ]}
+      />,
+    );
+    expect(screen.getByTestId('vial-tick-25').getAttribute('data-lit')).toBe('true');
+    expect(screen.getByTestId('vial-tick-50').getAttribute('data-lit')).toBe('false');
+
+    for (const key of ['system', 'toolDefs', 'memory', 'user', 'assistant', 'tools']) {
+      expect(screen.getByTestId(`context-cat-${key}`)).toBeTruthy();
+    }
+    const toolDefsFill = screen
+      .getByTestId('context-cat-toolDefs')
+      .querySelector('i[style*="background"]') as HTMLElement | null;
+    const memoryFill = screen
+      .getByTestId('context-cat-memory')
+      .querySelector('i[style*="background"]') as HTMLElement | null;
+    expect(toolDefsFill?.style.background).toBeTruthy();
+    expect(memoryFill?.style.background).toBeTruthy();
+    expect(toolDefsFill?.style.background).not.toBe(memoryFill?.style.background);
+    expect(detail.querySelector('[class*="ctxSpectrumTrack"]')).toBeNull();
   });
 });

@@ -364,9 +364,9 @@ export const PermissionModeChip: React.FC<{
         data-mode={mode}
         onClick={() => setOpen((o) => !o)}
       >
-        <Icon icon={ICON[mode]} size={16} />
+        <Icon icon={ICON[mode]} size={14} />
         <span className={styles.label}>{modeLabel(mode, hintBackend)}</span>
-        <Icon icon={ChevronDown} size={14} className={styles.chevron} />
+        <Icon icon={ChevronDown} size={12} className={styles.chevron} />
       </button>
       {noteText && (
         <span className={styles.note} role="status" data-testid="permission-mode-note">

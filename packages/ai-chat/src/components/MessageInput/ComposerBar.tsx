@@ -129,7 +129,7 @@ const ComposerBarImpl: React.FC<ComposerBarProps> = ({
       />
       {kbMode && kbAvailable && (
         <button type="button" className={styles.chip} onClick={toggleKb} data-testid="kb-mode-chip">
-          <Icon icon={BookOpen} size={16} />
+          <Icon icon={BookOpen} size={14} />
           {tr('ui.foundation.knowledge-base')}
         </button>
       )}
@@ -145,9 +145,9 @@ const ComposerBarImpl: React.FC<ComposerBarProps> = ({
               aria-label={tr('ui.media.deliver-cancel', label)}
               data-testid={`delivery-target-chip-${deliveryTarget}`}
             >
-              <Icon icon={deliveryTarget === 'canvas' ? LayoutBoard : Photo} size={16} />
+              <Icon icon={deliveryTarget === 'canvas' ? LayoutBoard : Photo} size={14} />
               <span className={styles.chipText}>{label}</span>
-              <Icon icon={X} size={14} />
+              <Icon icon={X} size={12} />
             </button>
           );
         })()}
@@ -167,7 +167,7 @@ const ComposerBarImpl: React.FC<ComposerBarProps> = ({
               <span className={styles.chipText} title={delegateLabel}>
                 {tr('ui.session-workspace.to', delegateLabel)}
               </span>
-              <Icon icon={X} size={14} />
+              <Icon icon={X} size={12} />
             </button>
           );
         })()}

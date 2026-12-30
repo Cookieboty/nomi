@@ -19,8 +19,8 @@
   background: transparent;
   color: var(--cd-color-text);
   font-family: inherit;
-  font-size: var(--cd-font-size-sm);
-  line-height: var(--cd-line-height-sm);
+  font-size: var(--cd-font-size-xs);
+  line-height: var(--cd-line-height-xs);
   font-weight: var(--cd-font-weight-medium);
   cursor: pointer;
   white-space: nowrap;
@@ -56,7 +56,7 @@
 .chipSep {
   flex: none;
   width: 1px;
-  height: 12px;
+  height: 11px;
   margin: 0 var(--cd-space-0-5);
   background: var(--cd-color-border-strong);
   opacity: 0.7;
@@ -69,7 +69,9 @@
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
-  line-height: var(--cd-line-height-sm);
+  line-height: var(--cd-line-height-xs);
+  position: relative;
+  top: -0.5px;
 }
 @container composer (max-width: 440px) {
   .label {
@@ -545,6 +547,9 @@
   text-overflow: ellipsis;
   white-space: nowrap;
   color: var(--cd-color-text);
+  line-height: var(--cd-line-height-xs);
+  position: relative;
+  top: -0.5px;
 }
 .modelProviderBadge {
   flex: none;

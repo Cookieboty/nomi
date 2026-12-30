@@ -62,10 +62,10 @@ export const EndpointIcon: React.FC<{
       className={className}
       width={size}
       height={size}
-      viewBox={mark ? (backend === 'nomi' ? '2.8 2.8 10.4 10.4' : '2.5 2.5 11 11') : '0 0 16 16'}
+      viewBox={mark ? (backend === 'nomi' ? '2.8 3.05 10.4 10.4' : '2.5 2.5 11 11') : '0 0 16 16'}
       data-testid={`endpoint-icon-${backend}`}
       data-endpoint={backend}
-      style={{ display: 'block', flexShrink: 0 }}
+      style={{ display: 'block', flexShrink: 0, verticalAlign: 'middle' }}
       {...(decorative ? { 'aria-hidden': true } : { role: 'img', 'aria-label': name })}
     >
       {!decorative && <title>{name}</title>}

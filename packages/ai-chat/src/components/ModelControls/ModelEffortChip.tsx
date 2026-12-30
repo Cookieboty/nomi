@@ -344,14 +344,14 @@ export const ModelEffortChip: React.FC<ModelEffortChipProps> = ({
         {source.runtimeIcon && source.brand && (
           <span className={styles.chipSep} aria-hidden="true" data-testid={`${prefix}-chip-sep`} />
         )}
-        {source.brand && <BrandIcon brand={source.brand} name={source.label} size={16} inline />}
+        {source.brand && <BrandIcon brand={source.brand} name={source.label} size={14} inline />}
         <span className={styles.label}>{source.label}</span>
         {source.longBadge && (
           <span className={styles.longBadge} data-testid={`${prefix}-chip-long`}>
             {t('ui.models.long-context-short')}
           </span>
         )}
-        <Icon icon={ChevronDown} size={14} className={styles.chevron} />
+        <Icon icon={ChevronDown} size={12} className={styles.chevron} />
       </button>
       {source.note && (
         <span className={styles.note} role="status" data-testid={`${prefix}-chip-note`}>
