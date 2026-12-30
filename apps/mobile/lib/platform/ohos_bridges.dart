@@ -1,7 +1,6 @@
 // HarmonyOS NEXT (API 12+) native MethodChannel bridges.
 // Every bridge degrades gracefully when the native ArkTS plugin is not registered (e.g. unit tests).
 import 'dart:async';
-import 'dart:typed_data';
 
 import 'package:flutter/services.dart';
 

@@ -334,9 +334,12 @@ class _FilePreview extends StatelessWidget {
       return Center(child: Text(s.workspaceBinaryFile, style: t.subhead));
     }
     final mono = t.mono.copyWith(fontSize: 12.5, height: 1.5);
-    final spans = file.language.isNotEmpty
-        ? highlightCode(file.content, file.language, c, mono)
+    final tokens = file.language.isNotEmpty
+        ? highlightTokens(file.language, file.content)
         : null;
+    final spans = tokens
+        ?.map((tok) => TextSpan(text: tok.text, style: hlStyle(c, tok.scope)))
+        .toList();
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [

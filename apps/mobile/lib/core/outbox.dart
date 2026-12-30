@@ -58,9 +58,9 @@ class OutboxItem {
 }
 
 class OutboxQueue {
-  OutboxQueue({this.path, NomiClient? client}) : _client = client {
-    if (_client != null) {
-      _client!.changed.listen(_onClientChanged);
+  OutboxQueue({this.path, NomiClient? client}) {
+    if (client != null) {
+      attachClient(client);
     }
   }
 

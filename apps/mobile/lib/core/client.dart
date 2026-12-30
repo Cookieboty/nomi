@@ -2938,7 +2938,7 @@ class NomiClient {
   }) async {
     final res = await _call('memory.setEnabled', {
       'enabled': enabled,
-      if (recall != null) 'recall': recall,
+      'recall': ?recall,
     });
     return MemorySettings.fromJson(res['settings']);
   }
@@ -2972,10 +2972,10 @@ class NomiClient {
   }) async {
     final res = await _call('bots.updateMeta', {
       'botId': botId,
-      if (name != null) 'name': name,
-      if (description != null) 'description': description,
-      if (systemPrompt != null) 'systemPrompt': systemPrompt,
-      if (modelRef != null) 'modelRef': modelRef,
+      'name': ?name,
+      'description': ?description,
+      'systemPrompt': ?systemPrompt,
+      'modelRef': ?modelRef,
     });
     final updated = BotSummary.fromJson(res['bot']);
     if (updated != null) {

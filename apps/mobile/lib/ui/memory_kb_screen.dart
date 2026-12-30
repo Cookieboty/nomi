@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../core/client.dart';
 import '../core/models.dart';
+import 'chrome.dart';
 import 'icons.dart';
 import 'scope.dart';
 import 'strings.dart';

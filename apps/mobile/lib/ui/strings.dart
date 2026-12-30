@@ -1483,7 +1483,6 @@ class S {
   String get botDeleteAction => _t('删除 Bot', 'Delete Bot');
   String get botDeleteConfirm => _t('确定永久删除该 Bot 吗？', 'Permanently delete this Bot?');
   String get botPromptLabel => _t('系统提示词', 'System Prompt');
-  String get save => _t('保存', 'Save');
   String get offlineReadOnly => _t('当前离线，仅可浏览缓存', 'Offline — showing cached data');
   String get selectSessionPrompt => _t('选择左侧会话开始查看', 'Select a session to view');
   String get selectBotPrompt => _t('选择左侧 Bot 开始对话', 'Select a Bot to start chatting');

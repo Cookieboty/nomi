@@ -15,11 +15,13 @@ import { fileURLToPath } from 'node:url';
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const MOBILE_DIR = path.join(ROOT, 'apps/mobile');
 const LIB_DIR = path.join(MOBILE_DIR, 'lib');
+const TEST_DIR = path.join(MOBILE_DIR, 'test');
 const PUBSPEC = path.join(MOBILE_DIR, 'pubspec.yaml');
 const OVERRIDES = path.join(MOBILE_DIR, 'pubspec_overrides.yaml');
 
 const MAT_UI = "import 'package:material_ui/material_ui.dart';";
 const MAT_SDK = "import 'package:flutter/material.dart';";
+const FLUTTER_L10N = "import 'package:flutter_localizations/flutter_localizations.dart';";
 
 const mode = process.argv[2] || '--check';
 
@@ -35,17 +37,23 @@ function walkDart(dir, out = []) {
 
 if (mode === '--apply') {
   let count = 0;
-  for (const file of walkDart(LIB_DIR)) {
+  for (const file of [...walkDart(LIB_DIR), ...walkDart(TEST_DIR)]) {
     const raw = fs.readFileSync(file, 'utf8');
     if (raw.includes(MAT_UI)) {
-      fs.writeFileSync(file, raw.replaceAll(MAT_UI, MAT_SDK), 'utf8');
+      const eol = raw.includes('\r\n') ? '\r\n' : '\n';
+      const replacement =
+        raw.includes('GlobalMaterialLocalizations') && !raw.includes(FLUTTER_L10N)
+          ? `${MAT_SDK}${eol}${FLUTTER_L10N}`
+          : MAT_SDK;
+      fs.writeFileSync(file, raw.replaceAll(MAT_UI, replacement), 'utf8');
       count += 1;
     }
   }
   const pubRaw = fs.readFileSync(PUBSPEC, 'utf8');
   const pubNext = pubRaw
     .replace(/sdk:\s*\^3\.14\.0/, 'sdk: ^3.8.0')
-    .replace(/^\s*material_ui:\s*[^\n]+\r?\n/m, '');
+    .replace(/^\s*material_ui:\s*[^\n]+\r?\n/m, '')
+    .replace(/^(\s*test:\s*)\^1\.32\.0/m, '$1any');
   if (pubNext !== pubRaw) {
     fs.writeFileSync(PUBSPEC, pubNext, 'utf8');
   }
@@ -67,15 +75,21 @@ if (mode === '--apply') {
   console.log(`prepare-ohos: applied OHOS compat layer (${count} Dart file(s) switched)`);
 } else if (mode === '--restore') {
   let count = 0;
-  for (const file of walkDart(LIB_DIR)) {
+  for (const file of [...walkDart(LIB_DIR), ...walkDart(TEST_DIR)]) {
     const raw = fs.readFileSync(file, 'utf8');
     if (raw.includes(MAT_SDK)) {
-      fs.writeFileSync(file, raw.replaceAll(MAT_SDK, MAT_UI), 'utf8');
+      const next = raw
+        .replaceAll(`${MAT_SDK}\r\n${FLUTTER_L10N}`, MAT_UI)
+        .replaceAll(`${MAT_SDK}\n${FLUTTER_L10N}`, MAT_UI)
+        .replaceAll(MAT_SDK, MAT_UI);
+      fs.writeFileSync(file, next, 'utf8');
       count += 1;
     }
   }
   const pubRaw = fs.readFileSync(PUBSPEC, 'utf8');
-  let pubNext = pubRaw.replace(/sdk:\s*\^3\.8\.0/, 'sdk: ^3.14.0');
+  let pubNext = pubRaw
+    .replace(/sdk:\s*\^3\.8\.0/, 'sdk: ^3.14.0')
+    .replace(/^(\s*test:\s*)any/m, '$1^1.32.0');
   if (!/^\s*material_ui:/m.test(pubNext)) {
     pubNext = pubNext.replace(/(flutter:\r?\n\s*sdk:\s*flutter\r?\n)/, '$1  material_ui: ^1.1.0\n');
   }
@@ -90,7 +104,7 @@ if (mode === '--apply') {
   );
 } else if (mode === '--check') {
   const issues = [];
-  for (const file of walkDart(LIB_DIR)) {
+  for (const file of [...walkDart(LIB_DIR), ...walkDart(TEST_DIR)]) {
     const raw = fs.readFileSync(file, 'utf8');
     if (raw.includes(MAT_SDK)) {
       issues.push(`${path.relative(ROOT, file)} uses legacy flutter/material.dart import`);
@@ -102,6 +116,9 @@ if (mode === '--apply') {
   }
   if (!/sdk:\s*\^3\.14\.0/.test(pubRaw)) {
     issues.push('apps/mobile/pubspec.yaml Dart SDK floor is not ^3.14.0');
+  }
+  if (!/^\s*test:\s*\^1\.32\.0/m.test(pubRaw)) {
+    issues.push('apps/mobile/pubspec.yaml test constraint is not ^1.32.0');
   }
   if (fs.existsSync(OVERRIDES)) {
     issues.push('apps/mobile/pubspec_overrides.yaml should not be committed');
