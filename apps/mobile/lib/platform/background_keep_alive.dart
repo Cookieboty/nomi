@@ -7,6 +7,7 @@ import 'package:flutter/services.dart';
 import '../core/client.dart';
 import '../core/models.dart';
 import 'live_activity.dart';
+import 'platform_env.dart';
 import '../ui/prefs.dart';
 
 /// Coordinates short background grace keep-alive (iOS + Android) and Android
@@ -21,9 +22,11 @@ class BackgroundKeepAliveController {
     this.androidIdleGraceDuration,
     bool? isAndroidOverride,
     bool? isIOSOverride,
+    bool? isOhosOverride,
   }) : _channel = channel ?? const MethodChannel('nomi/background'),
        _isAndroid = isAndroidOverride ?? Platform.isAndroid,
-       _isIOS = isIOSOverride ?? Platform.isIOS {
+       _isIOS = isIOSOverride ?? Platform.isIOS,
+       _isOhos = isOhosOverride ?? isOhosPlatform {
     _channel.setMethodCallHandler(_handlePlatformCall);
     _snapshotSessionStates();
     client.changed.listen(_onClientChanged);
@@ -40,6 +43,7 @@ class BackgroundKeepAliveController {
   final Duration? androidIdleGraceDuration;
   final bool _isAndroid;
   final bool _isIOS;
+  final bool _isOhos;
 
   StreamSubscription<ReminderNotice>? _reminderSub;
   Timer? _graceTimer;
@@ -195,7 +199,18 @@ class BackgroundKeepAliveController {
       return;
     }
 
-    if (_isIOS) {
+    if (_isIOS || _isOhos) {
+      if (_isOhos && _hasActiveSession) {
+        final started = await _startAndroidForegroundService();
+        if (_disposed || !_inBackground) {
+          if (started) unawaited(_stopAndroidForegroundService());
+          return;
+        }
+        if (started) {
+          _androidFgRunning = true;
+          return;
+        }
+      }
       _iosBgTaskActive = await _beginIosBackgroundTask();
       if (_disposed || !_inBackground) {
         if (_iosBgTaskActive) unawaited(_endIosBackgroundTask());

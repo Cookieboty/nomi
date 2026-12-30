@@ -268,3 +268,20 @@ mDNS 发现、隧道、中继、推送通知都不在阶段 1。手机只用配�
 - `lib/platform`：凭据只进系统钥匙串（iOS「首次解锁后、仅本机」、不同步；Android Keystore，关闭备份与换机迁移；iOS 删 App 后残留的钥匙串项在首次安装时清掉）；缓存放系统缓存目录（不进备份），原子写，只留最近 30 个会话，本地回显不落盘。
 - 界面（`lib/ui`）：按上面 9 条原则与视觉规范实现（2026-11-29 第三版按用户设计稿重做）。欢迎页 → 配对；配对后底栏是四栏：会话、工作台、Agents、设置（2026-11-30 按 v2 设计稿对齐信息架构与排版，主题色冻结为已落地的桌面 light / dark，不采用设计稿焦糖 / 杏色渐变）。会话页顶栏是设备胶囊（在线点、电脑名，打开「选择设备」抽屉）、「当前设备的对话记录」和「新建会话」入口（协议尚不支持从手机建会话，标即将支持）；「置顶重点」列出进行中 / 待确认的会话（协议没有置顶字段，用运行中与待确认近似），「最近时间流」是其余会话。选择设备抽屉文案为「切换当前工作空间关联的主机」，只列出这台手机已配对的真实电脑，只能选在线设备；离线只展示不可切；不把设计稿里的示例设备名写成已配对设备。手机本地可保存并切换多台已配对电脑（同一时间只连一台）；离线的只能查看不能切；撤销只去掉本机在当前电脑上的令牌。无法同时在线连接两台电脑。工作台是设备胶囊、「移动工作空间」、Agents 总览卡（运行中 / 待确认数字 + 按已完成占比计算的环形进度，点进 Agents 页）、最近会话、快捷操作三宫格（文件传输、远程协助、任务同步）。「远程协助」只打开选择设备抽屉，不做远程桌面、看屏幕或远程解锁。Agents 页是四态滑动筛选「全部 / 运行中 / 待确认 / 已完成」，待确认可进入对应会话 / 审批。文件传输页走已鉴权的 `files.*`：发送/接收滑动切换、选取文件或照片、真实进度，成功后切「已送达」并记入最近传输；电脑落盘在用户文档 `Nomi Mobile/From Phone` 与 `To Phone`，手机收到的文件在应用文档 `Nomi/From Computer`（iOS 可通过文件 App 看见）。超 25 MiB 会明确报错，不截断。任务同步是电脑 → 本机的快照，不是把手机变成云端会话客户端：勾选「当前任务」会拉 `sessions.list` 的状态/待确认数，并借 `sessions.history` 取最近一条结果摘要；勾选「会话记录」把最近会话写入本地缓存（最多 30 段，与缓存上限一致；每段最多 200 条，`more` 表示电脑上还有更早的；图片只有数量、没有字节）。勾选「文件与素材」只传输用户在电脑「To Phone」里明确勾选的文件，复用已有 `files.*` 通道，不另建传输栈，也不把文件同步当作发指令的 RPC。离线不能当完整副本继续跑任务。成功后记下上次同步时间，按钮按设计稿走「旋转加载 → 对勾 → 复原」，并尊重减少动态效果。设置页是「此手机的连接与偏好」：外观三选（浅色 / 深色 / 跟随系统）可即时切换；「连接的电脑」（管理配对）；「任务提醒」（请求确认与运行完成，默认关；打开后点开电脑经可选 ntfy 发来的提醒会进入需要你处理的会话。通知正文只有固定提示，Click 是不含会话 id 的通用深链接 `nomi-phone://needs-you` / `nomi-phone://open`。实际发推送仍由电脑设置里的可选 ntfy 控制）；「显示诺米形象」默认关，欢迎页仍展示英雄图。动效沿用设计稿曲线（`--ease-spring` / `--ease-fluid` / `--ease-press`、按下 `scale(0.965)`、滑动胶囊、输入三点呼吸态），并尊重系统减少动态效果。设备胶囊和设置里标明当前通路（局域网 / 自建通道 / 本机 / 中继），依据 hello.reachability 与当前 route，不写死「直连 · 局域网」。切到后台会断开连接并停止重试，回到前台按「直连 → 发现 → 中继」重新连接。已在中继上保持前台时，不会在会话中途自动探测并切回局域网（新的一次 connect 仍会优先直连）。状态行常驻会话标题下方；会话流仍是倒序虚拟列表，流式输出只重绘那一条，离开底部出现「回到最新」，往上翻时新消息不会把正在看的内容顶走；流式开始前显示三点呼吸态；输入框占位「继续这段会话···」。会话 Markdown 对齐桌面 Agents 会话（GFM 表格 / 任务列表 / 删除线 / 字面链接，标题降一级，不渲染原始 HTML，链接与图片协议白名单同桌面，代码块语言名 + 复制 + 与桌面同一语言集的高亮，流式按桌面规则分块、未闭合围栏不高亮；用户气泡原文不变只有链接可点；Mermaid 与引用 `[n]` 按源码 / 原文显示）；工具调用一行、点开看输出；审批卡固定在输入框上方，计划只能拒绝；胶囊输入框，发送 / 停止切换。离线时输入与审批都不可用、只看缓存；配对支持扫码、粘贴、深链接；中英文文案集中在 `strings.dart`，语言可跟随系统或手动选。
 - 测试：`flutter test`（共用加密向量、链接与证书指纹、客户端状态机、存储、界面 widget 测试；主要界面另有截图测试，按需渲染 PNG）；Go 侧 `TestDartClientEndToEnd` 用真实控制服务与中继跑 Dart 客户端（按设置页那条真实链接配对、直连批准、错指纹被拒、离开局域网后经中继连回、实时事件、拒绝）；`TestVectorsInteropDart` 跑 Dart 的向量测试。没装 Dart 时这两个 Go 测试跳过。
+
+## 2026-12 桌面端齐平与 HarmonyOS NEXT（纯血鸿蒙）更新
+
+- **新增协议能力（`mobilecp.v1` 白名单，均已在 `protocol.go` 注册为 `ready`）**：
+  - 会话生命周期与恢复/重发：`sessions.rename`、`sessions.pin`、`sessions.archive`、`sessions.delete`、`sessions.resolveRecovery`、`sessions.rewind`（`sessions.list` 支持可选 `includeArchived`；`SessionSummary` 新增 `pinned` / `archived`）。
+  - 工作区文件与富发送：`workspace.files`、`workspace.readFile`（严格限制在已授权项目根目录并校验 symlink 与二进制检测）；`sessions.send` 支持可选 `fileRefs` 与小型文本/代码附件 `attachments`（单文件 ≤ 64 KiB，最多 4 个）。
+  - 领域扩展与只读可观测性：`gateway.balances`（零密钥脱敏余额与今日请求数）、`host.metrics`（CPU、内存压力、磁盘剩余、系统架构、运行时长）、`memory.{list,upsertFact,remove,setEnabled}`、`kb.{state,search,toggleSource,reindex}`、`bots.{updateMeta,delete}`。
+- **移动端体验升级（`apps/mobile`）**：
+  - `OutboxQueue` 持久化离线待发队列（重连后 FIFO 自动发送）；
+  - 纯 Dart 轻量 Mermaid 图表渲染（`flowchart`/`graph` 与 `sequenceDiagram` 支持图表/源码切换）；
+  - 宽度 ≥ 720pt 自动切换 `NavigationRail` 与双栏 Master-Detail 布局；
+  - 移除 `assets/placeholder/*.png`，统一使用 `assets/brand/nomi-halfbody.webp` 透明立绘；
+  - 版本同步脚本 `scripts/mobile/sync-version.mjs` 与 CI Android AAB 构建产物。
+- **HarmonyOS NEXT 原生工程（`apps/mobile/ohos/`）**：
+  - 基于 Stage 模型（API 12+），通过 6 个模块化 ArkTS 桥接对接 `@kit.AssetStoreKit`、`@kit.ScanKit`、`@kit.CoreFileKit`/`MediaLibraryKit`、`@kit.NetworkKit`、`@kit.AudioKit`、`@kit.BackgroundTasksKit`/`NotificationKit`/`LiveViewKit`；
+  - Dart 侧统一通过 `Platform.operatingSystem == 'ohos'`（`lib/platform/platform_env.dart`）保持在上游 Flutter 3.50 与 `openharmony-tpc/flutter_flutter` 上零报错；
+  - 通过 `scripts/mobile/prepare-ohos.mjs` 与 `scripts/mobile/build-ohos.sh` 一键切换依赖并构建 `.hap`（退出自动还原上游状态）。

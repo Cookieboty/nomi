@@ -12,6 +12,8 @@ import 'core/log.dart';
 import 'core/sync_store.dart';
 import 'core/transfer_log.dart';
 import 'platform/bootstrap.dart';
+import 'platform/ohos_bridges.dart';
+import 'platform/platform_env.dart';
 import 'platform/transfer_picker.dart';
 import 'ui/app.dart';
 import 'ui/prefs.dart';
@@ -47,23 +49,32 @@ Future<void> main() async {
   } catch (_) {
     receiveDir = null;
   }
-  final links = AppLinks();
   Uri? initial;
-  try {
-    initial = await links.getInitialLink();
-  } catch (_) {
-    initial = null;
+  Stream<Uri>? linkStream;
+  OhosDeepLinkSource? ohosLinks;
+  if (isOhosPlatform) {
+    ohosLinks = OhosDeepLinkSource();
+    initial = await ohosLinks.getInitialLink();
+    linkStream = ohosLinks.uriLinkStream;
+  } else {
+    final links = AppLinks();
+    try {
+      initial = await links.getInitialLink();
+    } catch (_) {
+      initial = null;
+    }
+    linkStream = links.uriLinkStream;
   }
   runApp(
     TransferScope(
-      picker: FilePickerTransferPicker(),
+      picker: isOhosPlatform ? OhosTransferPicker() : FilePickerTransferPicker(),
       log: transferLog,
       syncStore: syncStore,
       receiveDir: receiveDir,
       child: NomiApp(
         client: client,
         prefs: prefs,
-        links: links.uriLinkStream,
+        links: linkStream,
         initialLink: initial,
       ),
     ),

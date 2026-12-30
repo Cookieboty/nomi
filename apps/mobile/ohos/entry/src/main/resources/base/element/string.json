@@ -1,0 +1,20 @@
+{
+  "string": [
+    {
+      "name": "module_desc",
+      "value": "Nomi mobile remote control module"
+    },
+    {
+      "name": "EntryAbility_desc",
+      "value": "Nomi companion entry"
+    },
+    {
+      "name": "EntryAbility_label",
+      "value": "Nomi"
+    },
+    {
+      "name": "mic_reason",
+      "value": "用于语音输入并转写为聊天消息"
+    }
+  ]
+}

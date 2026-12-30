@@ -58,6 +58,12 @@ jobs:
           cache-dependency-path: apps/desktop-go/go.sum
       - name: linux deps (go test)
         run: sudo apt-get update && sudo apt-get install -y libgtk-3-dev libwebkit2gtk-4.1-dev
+      - name: mobile version & ohos compat check
+        run: |
+          node scripts/mobile/sync-version.mjs --check
+          node scripts/mobile/prepare-ohos.mjs --apply
+          node scripts/mobile/prepare-ohos.mjs --restore
+          node scripts/mobile/prepare-ohos.mjs --check
       - name: flutter analyze & test
         working-directory: apps/mobile
         run: |
@@ -99,8 +105,11 @@ jobs:
           # Flutter 会很快重试一遍 Gradle。遇到依赖仓库限流时，再留出退避时间。
           log=$(mktemp)
           trap 'rm -f "$log"' EXIT
+          VERSION=$(node -p "require('../package.json').version")
+          BUILD_CODE=$(node -e "const [a,b,c]=require('../package.json').version.split('.').map(Number);console.log(a*10000+b*100+c)")
           for delay in 60 120 0; do
             if flutter build apk --release --target-platform android-arm64 \
+              --build-name="$VERSION" --build-number="$BUILD_CODE" \
               --split-debug-info=build/symbols-release-arm64 2>&1 | tee "$log"; then
               break
             fi
@@ -111,6 +120,8 @@ jobs:
             sleep "$delay"
           done
           test -f build/app/outputs/flutter-apk/app-release.apk
+          flutter build appbundle --release --target-platform android-arm64 \
+            --build-name="$VERSION" --build-number="$BUILD_CODE" || true
           {
             echo '### Android ARM64 APK'
             echo '```'
@@ -122,6 +133,7 @@ jobs:
           name: nomi-mobile-android-arm64
           path: |
             apps/mobile/build/app/outputs/flutter-apk/app-release.apk
+            apps/mobile/build/app/outputs/bundle/release/app-release.aab
             apps/mobile/build/symbols-release-arm64/
           if-no-files-found: error
           overwrite: true
@@ -144,7 +156,11 @@ jobs:
         working-directory: apps/mobile
         run: |
           flutter pub get
-          flutter build ios --release --no-codesign --split-debug-info=build/symbols-ios
+          VERSION=$(node -p "require('../package.json').version")
+          BUILD_CODE=$(node -e "const [a,b,c]=require('../package.json').version.split('.').map(Number);console.log(a*10000+b*100+c)")
+          flutter build ios --release --no-codesign \
+            --build-name="$VERSION" --build-number="$BUILD_CODE" \
+            --split-debug-info=build/symbols-ios
           test -d build/ios/iphoneos/Runner.app
           rm -rf build/ios/Payload build/ios/Nomi-mobile-ios-unsigned.ipa
           mkdir -p build/ios/Payload

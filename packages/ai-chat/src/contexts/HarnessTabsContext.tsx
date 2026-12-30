@@ -696,6 +696,15 @@ export function useHarnessTabById(tabId: string | null | undefined): HarnessTabM
   );
 }
 
+/** 不触发重渲染的按需读取器：只在事件回调里查标签元数据，避免根组件订阅完整列表 */
+export function useHarnessTabsLookup(): (tabId: string) => HarnessTabMeta | undefined {
+  const store = useContext(StateStoreCtx);
+  return useCallback(
+    (tabId: string) => store.get()?.tabs.find((x) => x.id === tabId),
+    [store],
+  );
+}
+
 /**
  * 某个标签的消息（不必是当前标签）。侧栏打开委派会话时钉住这份缓存，
  * 流式定稿经 tab-message 写进来，主列仍停在来源对话。

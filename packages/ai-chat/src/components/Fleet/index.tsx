@@ -15,7 +15,7 @@ import {
   selectIpcClient,
   useAiChatSelector,
 } from '../../contexts/aiChatStore';
-import { useHarnessTabs } from '../../contexts/HarnessTabsContext';
+import { useHarnessTabsCore, useHarnessTabsLookup } from '../../contexts/HarnessTabsContext';
 import { useSubagentPane } from '../../contexts/SubagentPaneContext';
 import { useChatMode } from '../../hooks/useChatMode';
 import { useDispatchNomi } from '../../hooks/useDispatchNomi';
@@ -155,8 +155,9 @@ export function useFleetHost(
 
   // 切到别的会话 / 标签时回到对话（与任务页一致；受控模式下由 useMainPages 统一收口）
   const first = useAiChatSelector(selectFirstMessageId);
-  const tabs = useHarnessTabs();
-  const tabId = tabs.state?.activeTabId;
+  const tabs = useHarnessTabsCore();
+  const findTab = useHarnessTabsLookup();
+  const tabId = tabs.activeTabId;
   const last = useRef({ first, tabId });
   useEffect(() => {
     if (!control && (last.current.first !== first || last.current.tabId !== tabId)) {
@@ -186,7 +187,7 @@ export function useFleetHost(
    */
   const openTab = useCallback(
     (id: string) => {
-      const tab = tabs.state?.tabs.find((x) => x.id === id);
+      const tab = findTab(id);
       const agent = state?.agents.find((a) => a.tabId === id);
       const delegated = tab ? isNomiDelegated(tab) : !!agent && agent.origin !== 'workbench';
       if (delegated) {
@@ -194,7 +195,7 @@ export function useFleetHost(
         const convId = agent?.conversationId;
         if (convId) {
           const scope = `nomi:${convId}`;
-          if (tabs.available && tabs.state?.activeTabId !== MAIN_TAB_ID)
+          if (tabs.available && tabs.activeTabId !== MAIN_TAB_ID)
             void tabs.activate(MAIN_TAB_ID).catch(() => undefined);
           if (pane?.scope === scope) {
             pane.openSubagent(id);
@@ -215,7 +216,7 @@ export function useFleetHost(
         .then(() => close())
         .catch(() => undefined);
     },
-    [tabs, state, pane, close],
+    [tabs, findTab, state, pane, close],
   );
   const openTask = useCallback(
     (id: string) => {

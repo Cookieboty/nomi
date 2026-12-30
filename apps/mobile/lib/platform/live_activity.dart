@@ -9,6 +9,7 @@ import '../core/session_stream.dart';
 import '../core/signal.dart';
 import '../ui/prefs.dart';
 import 'island_policy.dart';
+import 'platform_env.dart';
 
 typedef LiveNotificationActionCallback = FutureOr<void> Function(String action, String sessionId);
 
@@ -246,7 +247,7 @@ class LiveActivityController {
   }
 
   Future<void> ensurePermissionIfNeeded() async {
-    if (_disposed || !Platform.isAndroid || !prefs.liveIsland || _autoRequestedPermission) return;
+    if (_disposed || (!Platform.isAndroid && !isOhosPlatform) || !prefs.liveIsland || _autoRequestedPermission) return;
     await refreshCapabilities();
     if (_disposed || notificationGranted) return;
     _autoRequestedPermission = true;

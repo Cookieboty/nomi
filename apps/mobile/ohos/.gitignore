@@ -1,0 +1,10 @@
+build/
+.hvigor/
+oh_modules/
+har/
+*.hap
+*.app
+*.p7b
+*.p12
+*.cer
+local.properties
