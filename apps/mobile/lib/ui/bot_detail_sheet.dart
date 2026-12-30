@@ -308,6 +308,20 @@ class _BotDetailSheetState extends State<_BotDetailSheet> {
                     );
                   },
                 ),
+                GroupedRow(
+                  key: const Key('bot-detail-edit'),
+                  title: s.botEditAction,
+                  icon: NomiIconData.pencil,
+                  enabled: online,
+                  onTap: online ? () => unawaited(_editBot()) : null,
+                ),
+                GroupedRow(
+                  key: const Key('bot-detail-delete'),
+                  title: s.botDeleteAction,
+                  icon: NomiIconData.trash,
+                  enabled: online,
+                  onTap: online ? () => unawaited(_deleteBot()) : null,
+                ),
               ],
             ),
             const SizedBox(height: Space.x3),
@@ -320,6 +334,71 @@ class _BotDetailSheetState extends State<_BotDetailSheet> {
         ),
       ),
     );
+  }
+
+  Future<void> _editBot() async {
+    final s = S.of(context);
+    final client = AppScope.of(context).client;
+    final nameCtrl = TextEditingController(text: widget.bot.name);
+    final descCtrl = TextEditingController(text: widget.bot.description);
+    final promptCtrl = TextEditingController();
+    final saved = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(s.botEditAction),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            TextField(controller: nameCtrl, decoration: InputDecoration(labelText: s.botsNameLabel)),
+            const SizedBox(height: Space.x2),
+            TextField(controller: descCtrl, maxLines: 2, decoration: InputDecoration(labelText: s.botsDescLabel)),
+            const SizedBox(height: Space.x2),
+            TextField(controller: promptCtrl, maxLines: 3, decoration: InputDecoration(labelText: s.botPromptLabel)),
+          ],
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: Text(s.cancel)),
+          FilledButton(onPressed: () => Navigator.pop(ctx, true), child: Text(s.save)),
+        ],
+      ),
+    );
+    final name = nameCtrl.text.trim();
+    final desc = descCtrl.text.trim();
+    final prompt = promptCtrl.text.trim();
+    nameCtrl.dispose();
+    descCtrl.dispose();
+    promptCtrl.dispose();
+    if (saved != true || !mounted) return;
+    try {
+      await client.updateBotMeta(
+        botId: widget.bot.id,
+        name: name.isNotEmpty ? name : null,
+        description: desc,
+        systemPrompt: prompt.isNotEmpty ? prompt : null,
+      );
+      if (mounted) Navigator.of(context).pop();
+    } on Object catch (e) {
+      if (mounted) setState(() => _toggleErr = s.sendError(e));
+    }
+  }
+
+  Future<void> _deleteBot() async {
+    final s = S.of(context);
+    final client = AppScope.of(context).client;
+    final nav = Navigator.of(context);
+    final ok = await confirmAction(
+      context,
+      title: s.botDeleteAction,
+      body: s.botDeleteConfirm,
+      action: s.botDeleteAction,
+    );
+    if (!ok || !mounted) return;
+    try {
+      await client.deleteBot(widget.bot.id);
+      if (mounted) nav.pop();
+    } on Object catch (e) {
+      if (mounted) setState(() => _toggleErr = s.sendError(e));
+    }
   }
 }
 

@@ -27,11 +27,13 @@ type sessionSubscribeParams struct {
 }
 
 type sessionSendParams struct {
-	SessionID     string            `json:"sessionId"`
-	Text          string            `json:"text"`
-	Images        []json.RawMessage `json:"images"`
-	Swarm         bool              `json:"swarm,omitempty"`
-	LinkedPeerIDs []string          `json:"linkedPeerIds,omitempty"`
+	SessionID     string               `json:"sessionId"`
+	Text          string               `json:"text"`
+	Images        []json.RawMessage    `json:"images"`
+	FileRefs      []string             `json:"fileRefs,omitempty"`
+	Attachments   []SendTextAttachment `json:"attachments,omitempty"`
+	Swarm         bool                 `json:"swarm,omitempty"`
+	LinkedPeerIDs []string             `json:"linkedPeerIds,omitempty"`
 }
 
 type sessionApprovalParams struct {
@@ -108,12 +110,28 @@ func sanitizeSummary(it SessionSummary) SessionSummary {
 
 // ---- 方法 ----
 
-func (s *Service) doList(ctx context.Context) (any, error) {
+func (s *Service) doList(ctx context.Context, raw json.RawMessage) (any, error) {
+	var in struct {
+		IncludeArchived bool `json:"includeArchived,omitempty"`
+	}
+	if len(raw) > 0 && string(raw) != "null" {
+		_ = json.Unmarshal(raw, &in)
+	}
 	src, err := s.source()
 	if err != nil {
 		return nil, err
 	}
-	all, lerr := src.List(ctx)
+	var all []SessionSummary
+	var lerr error
+	if in.IncludeArchived {
+		if ext, ok := src.(SessionListOptionsExtensions); ok {
+			all, lerr = ext.ListWithOptions(ctx, true)
+		} else {
+			all, lerr = src.List(ctx)
+		}
+	} else {
+		all, lerr = src.List(ctx)
+	}
 	if lerr != nil {
 		return nil, mapSourceErr(lerr)
 	}
@@ -251,9 +269,17 @@ func (s *Service) doSend(ctx context.Context, raw json.RawMessage) (any, error) 
 	if perr != nil {
 		return nil, perr
 	}
+	fileRefs, ferr := parseSendFileRefs(in.FileRefs)
+	if ferr != nil {
+		return nil, ferr
+	}
+	atts, aerr := parseSendAttachments(in.Attachments)
+	if aerr != nil {
+		return nil, aerr
+	}
 	text := strings.TrimSpace(in.Text)
-	if text == "" && len(imgs) == 0 {
-		return nil, errCode(CodeBadInput, "text or images is required")
+	if text == "" && len(imgs) == 0 && len(fileRefs) == 0 && len(atts) == 0 {
+		return nil, errCode(CodeBadInput, "text, images, fileRefs, or attachments is required")
 	}
 	if len(text) > maxSendText {
 		return nil, errCode(CodeBadInput, "text is too long")
@@ -267,6 +293,20 @@ func (s *Service) doSend(ctx context.Context, raw json.RawMessage) (any, error) 
 			if err := ext.ActivateSwarmForSend(ctx, in.SessionID, text, in.LinkedPeerIDs); err != nil {
 				return nil, mapSourceErr(err)
 			}
+		}
+	}
+	if len(fileRefs) > 0 || len(atts) > 0 {
+		if ext, ok := src.(RichSendExtensions); ok {
+			if err := ext.SendRich(ctx, RichSendReq{
+				SessionID:   in.SessionID,
+				Text:        text,
+				Images:      imgs,
+				FileRefs:    fileRefs,
+				Attachments: atts,
+			}); err != nil {
+				return nil, mapSourceErr(err)
+			}
+			return map[string]any{"sessionId": in.SessionID, "accepted": true}, nil
 		}
 	}
 	if len(imgs) > 0 {

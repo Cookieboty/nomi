@@ -1410,4 +1410,79 @@ class S {
       ),
     ),
   ];
+
+  // ---- session lifecycle, recovery, rewind, outbox & workspace files ----
+  String get filterArchived => _t('已归档', 'Archived');
+  String get renameSession => _t('重命名', 'Rename');
+  String get renameSessionTitle => _t('重命名会话', 'Rename Session');
+  String get pinSession => _t('置顶会话', 'Pin Session');
+  String get unpinSession => _t('取消置顶', 'Unpin Session');
+  String get archiveSession => _t('归档会话', 'Archive Session');
+  String get unarchiveSession => _t('取消归档', 'Unarchive Session');
+  String get deleteSession => _t('删除会话', 'Delete Session');
+  String get deleteSessionConfirm => _t('确定永久删除这个会话吗？此操作无法撤销。', 'Delete this session permanently? This cannot be undone.');
+  String get sessionPinnedBadge => _t('已置顶', 'Pinned');
+  String get recoveryNewSession => _t('新开会话', 'New Session');
+  String get recoveryRollback => _t('回滚切换', 'Rollback');
+  String get recoveryAbandon => _t('放弃恢复', 'Abandon');
+  String get editAndResend => _t('编辑并重发', 'Edit & Resend');
+  String get regenerateReply => _t('重新生成', 'Regenerate');
+  String get copyMessage => _t('复制内容', 'Copy');
+  String get outboxQueueAction => _t('加入待发', 'Queue');
+  String outboxPendingBanner(int n) => _t('离线待发 $n 条，重连后自动发送', '$n queued offline — sends when back online');
+  String get workspaceFilesTitle => _t('工作区文件', 'Workspace Files');
+  String get quoteFileTitle => _t('引用文件', 'Reference File');
+  String get workspaceFilesSearchHint => _t('搜索项目文件…', 'Search project files…');
+  String get workspaceFilesEmpty => _t('没有匹配的文件', 'No matching files');
+  String get workspaceBinaryFile => _t('二进制文件不支持文本预览', 'Binary file cannot be previewed as text');
+  String get workspaceFileTruncated => _t('文件较大，仅展示前 128 KB', 'Large file truncated to first 128 KB');
+  String get quoteToChat => _t('引用', 'Quote');
+  String get attachTextFile => _t('文档/代码附件', 'Text/Code File');
+  String get attachPhoto => _t('图片', 'Photo');
+  String get diagramView => _t('图表', 'Diagram');
+  String get sourceView => _t('源码', 'Source');
+
+  // ---- gateway balances, host metrics, memory, kb & bot edit ----
+  String get gatewayBalancesTitle => _t('API 供应商余额', 'API Balances');
+  String gatewayTodayRequests(int n) => _t('今日请求 $n 次', '$n requests today');
+  String get hostMetricsTitle => _t('主机实时状态', 'Host System Metrics');
+  String get metricCpu => _t('CPU 占用', 'CPU Usage');
+  String get metricMemory => _t('可用内存', 'Available Memory');
+  String get metricDisk => _t('磁盘可用', 'Disk Free');
+  String get metricUptime => _t('运行时间', 'Uptime');
+  String get memoryKbTitle => _t('记忆与知识库', 'Memory & Knowledge');
+  String get memoryKbCardSub => _t('管理长期记忆、检索本地知识库文档', 'Manage long-term memory and search local docs');
+  String get memoryTab => _t('记忆', 'Memory');
+  String get kbTab => _t('知识库', 'Knowledge Base');
+  String get memoryEnabledTitle => _t('启用长期记忆', 'Enable Memory');
+  String memoryCountSummary(int facts, int eps) => _t('$facts 条事实 · $eps 段摘要', '$facts facts · $eps episodes');
+  String get memorySearchHint => _t('筛选记忆内容…', 'Filter memories…');
+  String get memoryAddShort => _t('新增', 'Add');
+  String get memoryAddFact => _t('新增长期记忆', 'Add Memory Fact');
+  String get memoryAddFactHint => _t('例如：回答尽量简洁，优先使用 Go…', 'e.g. Prefer concise answers using Go…');
+  String get memoryEmpty => _t('暂无匹配的记忆', 'No matching memories');
+  String get memoryFactsHeader => _t('记忆事实', 'Facts');
+  String get memoryEpisodesHeader => _t('对话摘要', 'Episodes');
+  String get kbSearchHint => _t('搜索知识库文档片段…', 'Search knowledge base chunks…');
+  String get kbSearchAction => _t('检索', 'Search');
+  String kbHitsHeader(int n) => _t('命中 $n 条片段', '$n Matching Chunks');
+  String kbStatsSummary(int docs, int chunks) => _t('$docs 篇文档 · $chunks 个片段', '$docs docs · $chunks chunks');
+  String kbIndexingProgress(int d, int t) => _t('正在索引 $d/$t…', 'Indexing $d/$t…');
+  String get kbLocalOnlyLabel => _t('仅本地索引（隐私优先）', 'Local-only index');
+  String get kbCloudEmbedLabel => _t('已启用云端向量', 'Cloud embeddings enabled');
+  String get kbReindex => _t('重建索引', 'Reindex');
+  String get kbSourcesHeader => _t('数据源', 'Sources');
+  String get kbSourcesEmpty => _t('暂未添加数据源，请在电脑端添加目录', 'No sources yet — add folders on desktop');
+  String get botEditAction => _t('编辑 Bot', 'Edit Bot');
+  String get botsNameLabel => _t('名称', 'Name');
+  String get botsDescLabel => _t('描述', 'Description');
+  String get botDeleteAction => _t('删除 Bot', 'Delete Bot');
+  String get botDeleteConfirm => _t('确定永久删除该 Bot 吗？', 'Permanently delete this Bot?');
+  String get botPromptLabel => _t('系统提示词', 'System Prompt');
+  String get save => _t('保存', 'Save');
+  String get offlineReadOnly => _t('当前离线，仅可浏览缓存', 'Offline — showing cached data');
+  String get selectSessionPrompt => _t('选择左侧会话开始查看', 'Select a session to view');
+  String get selectBotPrompt => _t('选择左侧 Bot 开始对话', 'Select a Bot to start chatting');
+  String get ohosScanStarting => _t('正在打开系统扫码…', 'Opening system scanner…');
+  String get ohosScanRetry => _t('重新扫码', 'Scan Again');
 }

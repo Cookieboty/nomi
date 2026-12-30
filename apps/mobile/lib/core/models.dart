@@ -7,6 +7,7 @@ import 'b64.dart';
 
 export 'board_models.dart';
 export 'bot_models.dart';
+export 'parity_models.dart';
 
 final _pinRe = RegExp(r'^[0-9a-f]{64}$');
 final _relayKeyRe = RegExp(r'^[A-Za-z0-9_-]{43}$');
@@ -383,6 +384,8 @@ class SessionSummary {
     this.lastMessage = '',
     this.lastMessageRole = '',
     this.pendingApprovals = 0,
+    this.pinned = false,
+    this.archived = false,
     this.swarmActive = false,
     this.swarmWorkers = 0,
     this.joinable = false,
@@ -402,6 +405,8 @@ class SessionSummary {
   final String lastMessage;
   final String lastMessageRole;
   final int pendingApprovals;
+  final bool pinned;
+  final bool archived;
   final bool swarmActive;
   final int swarmWorkers;
   final bool joinable;
@@ -425,6 +430,8 @@ class SessionSummary {
     String? lastMessage,
     String? lastMessageRole,
     int? pendingApprovals,
+    bool? pinned,
+    bool? archived,
     bool? swarmActive,
     int? swarmWorkers,
     bool? joinable,
@@ -444,6 +451,8 @@ class SessionSummary {
     lastMessage: lastMessage ?? this.lastMessage,
     lastMessageRole: lastMessageRole ?? this.lastMessageRole,
     pendingApprovals: pendingApprovals ?? this.pendingApprovals,
+    pinned: pinned ?? this.pinned,
+    archived: archived ?? this.archived,
     swarmActive: swarmActive ?? this.swarmActive,
     swarmWorkers: swarmWorkers ?? this.swarmWorkers,
     joinable: joinable ?? this.joinable,
@@ -467,6 +476,8 @@ class SessionSummary {
       lastMessage: '${j['lastMessage'] ?? ''}',
       lastMessageRole: '${j['lastMessageRole'] ?? ''}',
       pendingApprovals: _int(j['pendingApprovals']),
+      pinned: j['pinned'] == true,
+      archived: j['archived'] == true,
       swarmActive: j['swarmActive'] == true,
       swarmWorkers: _int(j['swarmWorkers']),
       joinable: j['joinable'] == true,
@@ -489,6 +500,8 @@ class SessionSummary {
     if (lastMessage.isNotEmpty) 'lastMessage': lastMessage,
     if (lastMessageRole.isNotEmpty) 'lastMessageRole': lastMessageRole,
     'pendingApprovals': pendingApprovals,
+    if (pinned) 'pinned': true,
+    if (archived) 'archived': true,
     if (swarmActive) 'swarmActive': true,
     if (swarmWorkers > 0) 'swarmWorkers': swarmWorkers,
     if (joinable) 'joinable': true,

@@ -13,14 +13,13 @@ import 'theme.dart';
 
 // Shared building blocks. Everything reads tokens from theme.dart.
 
-/// Placeholder illustrations cut from the design draft (peach backgrounds, not transparent).
-/// They must be replaced with final artwork before release; see apps/mobile/README.md.
+/// Semantic brand illustration identifiers (all render official transparent `assets/brand/nomi-halfbody.webp`).
 abstract final class Art {
-  static const hero = 'assets/placeholder/hero.png';
-  static const homeMascot = 'assets/placeholder/home_mascot.png';
-  static const agentsMascot = 'assets/placeholder/agents_mascot.png';
-  static const devicesMascot = 'assets/placeholder/devices_mascot.png';
-  static const avatar = 'assets/placeholder/settings_avatar.png';
+  static const hero = 'brand:hero';
+  static const homeMascot = 'brand:home';
+  static const agentsMascot = 'brand:agents';
+  static const devicesMascot = 'brand:devices';
+  static const avatar = 'brand:avatar';
   static const all = [hero, homeMascot, agentsMascot, devicesMascot, avatar];
 }
 

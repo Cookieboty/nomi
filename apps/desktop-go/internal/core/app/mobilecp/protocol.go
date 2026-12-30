@@ -153,18 +153,36 @@ var methods = []struct {
 	{"sessions.switchRuntime", StatusReady, "切换会话底座"},
 	{"sessions.setProject", StatusReady, "绑定或切换会话工作目录（projects.Store）"},
 	{"sessions.create", StatusReady, "新建会话"},
+	{"sessions.rename", StatusReady, "重命名会话或 CLI 标签"},
+	{"sessions.pin", StatusReady, "置顶或取消置顶会话"},
+	{"sessions.archive", StatusReady, "归档或取消归档会话"},
+	{"sessions.delete", StatusReady, "删除会话或关闭 CLI 标签"},
+	{"sessions.resolveRecovery", StatusReady, "处理会话恢复提示（开新会话 / 回滚 / 放弃）"},
+	{"sessions.rewind", StatusReady, "回滚到指定消息并支持编辑重发或重新生成"},
 	{"sessions.changes", StatusReady, "会话工作区变更文件树与 Diff 预览"},
 	{"sessions.context", StatusReady, "会话上下文用量与构成明细"},
 	{"sessions.modelCatalog", StatusReady, "读取会话可用模型、思考深度档位、来源与账号列表"},
 	{"sessions.setModel", StatusReady, "切换会话或全局模型、思考深度、来源或账号"},
 	{"workspace.dirs", StatusReady, "安全浏览电脑端工作区目录（经 CheckProtectedDir 守卫）"},
 	{"workspace.pickDir", StatusReady, "选中电脑端文件夹并注册为已授权项目"},
+	{"workspace.files", StatusReady, "安全浏览或搜索已授权项目文件树"},
+	{"workspace.readFile", StatusReady, "只读预览已授权项目内的文本/源码文件"},
 	{"sessions.image.start", StatusReady, "会话多模态发图：开始上传图片"},
 	{"sessions.image.chunk", StatusReady, "会话多模态发图：上传图片分块"},
 	{"sessions.image.finish", StatusReady, "会话多模态发图：校验并导入聊天素材库"},
 	{"sessions.image.get", StatusReady, "分块读取会话内的 chat-asset 图片"},
 	{"quota.list", StatusReady, "读取 Antigravity / Claude / Codex / Grok 订阅额度缓存"},
 	{"quota.refresh", StatusReady, "按需刷新单个或全部订阅底座的实时额度"},
+	{"gateway.balances", StatusReady, "只读查询统一网关 API 供应商余额与今日请求数"},
+	{"host.metrics", StatusReady, "读取主机 CPU、内存压力、磁盘空间与运行时指标"},
+	{"memory.list", StatusReady, "列出记忆事实与对话摘要"},
+	{"memory.upsertFact", StatusReady, "新增或更新长期记忆事实"},
+	{"memory.remove", StatusReady, "删除记忆事实或摘要"},
+	{"memory.setEnabled", StatusReady, "开关记忆与自动召回"},
+	{"kb.state", StatusReady, "读取本地知识库状态、数据源与索引进度"},
+	{"kb.search", StatusReady, "检索本地知识库片段"},
+	{"kb.toggleSource", StatusReady, "启用或停用知识库数据源"},
+	{"kb.reindex", StatusReady, "触发本地知识库重建索引"},
 	{"fleet.state", StatusReady, "读取 Agents 看板运行态、内存守护与调度策略"},
 	{"fleet.control", StatusReady, "控制 Agent 暂停 / 继续 / 归档与内存守护 / 并发策略"},
 	{"swarm.overview", StatusReady, "读取全局蜂群多主 Nomi 编组拓扑、轨迹与可被蜂群待命会话"},
@@ -188,6 +206,8 @@ var methods = []struct {
 	{"bots.inboxList", StatusReady, "列出待处理 HITL 人工审批请求"},
 	{"bots.resolveInbox", StatusReady, "批准、按修改参数批准、带意见打回或中止 HITL 请求"},
 	{"bots.setEnabled", StatusReady, "启用或停用 Bot（服务端校验连接器绑定）"},
+	{"bots.updateMeta", StatusReady, "编辑 Bot 名称、描述、提示词与模型引用"},
+	{"bots.delete", StatusReady, "删除指定 Bot"},
 	{"bots.draftFromChat", StatusReady, "多轮纯对话生成轻量级 Bot 草案"},
 	{"bots.createSimple", StatusReady, "按草案创建服务端受限的 2 节点轻量对话 Bot"},
 	{"bots.replayStep", StatusReady, "从指定检查点节点重放 Bot Run"},
@@ -333,7 +353,7 @@ func (s *Service) dispatch(ctx context.Context, c *conn, method string, params j
 		// 它不是协议字段，conn.loop 发出去之前会去掉（revokeResult）。
 		return revokeResult{Revoked: true, Self: in.ID == dev.ID}, nil
 	case "sessions.list":
-		return s.doList(ctx)
+		return s.doList(ctx, params)
 	case "sessions.history":
 		return s.doHistory(ctx, params)
 	case "sessions.subscribe":
@@ -356,6 +376,18 @@ func (s *Service) dispatch(ctx context.Context, c *conn, method string, params j
 		return s.doSetSessionProject(ctx, params)
 	case "sessions.create":
 		return s.doCreateSession(ctx, params)
+	case "sessions.rename":
+		return s.doRenameSession(ctx, params)
+	case "sessions.pin":
+		return s.doPinSession(ctx, params)
+	case "sessions.archive":
+		return s.doArchiveSession(ctx, params)
+	case "sessions.delete":
+		return s.doDeleteSession(ctx, params)
+	case "sessions.resolveRecovery":
+		return s.doResolveRecovery(ctx, params)
+	case "sessions.rewind":
+		return s.doRewindSession(ctx, params)
 	case "sessions.changes":
 		return s.doChanges(ctx, params)
 	case "sessions.context":
@@ -368,6 +400,10 @@ func (s *Service) dispatch(ctx context.Context, c *conn, method string, params j
 		return s.doWorkspaceDirs(ctx, params)
 	case "workspace.pickDir":
 		return s.doWorkspacePickDir(ctx, params)
+	case "workspace.files":
+		return s.doWorkspaceFiles(ctx, params)
+	case "workspace.readFile":
+		return s.doWorkspaceReadFile(ctx, params)
 	case "sessions.image.start":
 		return s.doImageStart(ctx, c, params)
 	case "sessions.image.chunk":
@@ -380,6 +416,26 @@ func (s *Service) dispatch(ctx context.Context, c *conn, method string, params j
 		return s.doQuotaList(ctx)
 	case "quota.refresh":
 		return s.doQuotaRefresh(ctx, params)
+	case "gateway.balances":
+		return s.doGatewayBalances(ctx, params)
+	case "host.metrics":
+		return s.doHostMetrics(ctx)
+	case "memory.list":
+		return s.doMemoryList(ctx, params)
+	case "memory.upsertFact":
+		return s.doMemoryUpsertFact(ctx, params)
+	case "memory.remove":
+		return s.doMemoryRemove(ctx, params)
+	case "memory.setEnabled":
+		return s.doMemorySetEnabled(ctx, params)
+	case "kb.state":
+		return s.doKbState(ctx)
+	case "kb.search":
+		return s.doKbSearch(ctx, params)
+	case "kb.toggleSource":
+		return s.doKbToggleSource(ctx, params)
+	case "kb.reindex":
+		return s.doKbReindex(ctx, params)
 	case "fleet.state":
 		return s.doFleetState(ctx)
 	case "fleet.control":
@@ -426,6 +482,10 @@ func (s *Service) dispatch(ctx context.Context, c *conn, method string, params j
 		return s.doBotsResolveInbox(ctx, params)
 	case "bots.setEnabled":
 		return s.doBotsSetEnabled(ctx, params)
+	case "bots.updateMeta":
+		return s.doBotsUpdateMeta(ctx, params)
+	case "bots.delete":
+		return s.doBotsDelete(ctx, params)
 	case "bots.draftFromChat":
 		return s.doBotsDraftFromChat(ctx, params)
 	case "bots.createSimple":

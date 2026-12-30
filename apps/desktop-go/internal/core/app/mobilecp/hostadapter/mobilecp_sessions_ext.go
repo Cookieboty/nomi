@@ -114,11 +114,7 @@ func (m *mobilecpSessionSource) convSubscribeSnapshot(cid string) (mobilecp.Sess
 				h.Approvals = append(h.Approvals, convApproval(aid, info[aid]))
 			}
 		} else if rt.Recovery.Kind == cr.RecoveryError {
-			app := mobilecp.PendingApproval{ID: mobilecpPendingApproval, Kind: "plan", Summary: rt.Recovery.Detail}
-			if app.Summary == "" {
-				app.Summary = "recovery"
-			}
-			h.Approvals = append(h.Approvals, app)
+			h.Approvals = append(h.Approvals, recoveryApprovalCard(rt.Recovery.Detail))
 		}
 		m.markApprovalsSeen(sid, h.Approvals)
 		if qs := m.pendingQuestionsForSession(sid); len(qs) > 0 {
@@ -356,11 +352,7 @@ func (m *mobilecpSessionSource) convHistoryPage(cid string, beforeSeq int, befor
 					h.Approvals = append(h.Approvals, convApproval(aid, info[aid]))
 				}
 			} else if rt.Recovery.Kind == cr.RecoveryError {
-				app := mobilecp.PendingApproval{ID: mobilecpPendingApproval, Kind: "plan", Summary: rt.Recovery.Detail}
-				if app.Summary == "" {
-					app.Summary = "recovery"
-				}
-				h.Approvals = append(h.Approvals, app)
+				h.Approvals = append(h.Approvals, recoveryApprovalCard(rt.Recovery.Detail))
 			}
 		}
 		if qs := m.pendingQuestionsForSession(sid); len(qs) > 0 {
@@ -560,7 +552,12 @@ func (m *mobilecpSessionSource) ApprovalWithOptions(ctx context.Context, id, app
 			if st.Recovery.Kind != cr.RecoveryError {
 				return mobilecp.ErrSessionNotFound
 			}
-			return planDesktopOnlyErr("recovery is only handled on the desktop")
+			opt := strings.TrimSpace(ans.OptionID)
+			if opt == "new-native" || opt == "rollback-switch" || opt == "abandon" {
+				_, err := m.ResolveRecovery(ctx, id, opt)
+				return err
+			}
+			return planDesktopOnlyErr("recovery requires decision: new-native, rollback-switch, or abandon")
 		}
 		if !hasString(st.Approvals, approvalID) {
 			return mobilecp.ErrSessionNotFound

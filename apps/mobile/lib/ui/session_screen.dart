@@ -30,6 +30,7 @@ import 'swarm_sheet.dart';
 import 'theme.dart';
 import 'transfer_scope.dart';
 import 'widgets.dart';
+import 'workspace_files_sheet.dart';
 
 /// Offset (px from the newest message) within which the transcript follows new output.
 const _followSlack = 40.0;
@@ -742,7 +743,12 @@ class _SessionScreenState extends State<SessionScreen> {
     setState(() => _answering = true);
     try {
       unawaited(NomiHaptics.medium());
-      await _client!.answer(s, a, approve: approve, optionId: optionId, choice: choice, feedback: feedback);
+      if (a.id == 'pending-plan' &&
+          (optionId == 'new-native' || optionId == 'rollback-switch' || optionId == 'abandon')) {
+        await _client!.resolveSessionRecovery(widget.summary.id, optionId!);
+      } else {
+        await _client!.answer(s, a, approve: approve, optionId: optionId, choice: choice, feedback: feedback);
+      }
       unawaited(_refreshChanges());
     } on RpcError {
       _snack(str.answerFailed);
@@ -901,6 +907,37 @@ class _SessionScreenState extends State<SessionScreen> {
                     return Row(
                       mainAxisSize: MainAxisSize.min,
                       children: [
+                        if (_client!.phase == Phase.online) ...[
+                          Pressable(
+                            onTap: () => unawaited(
+                              showWorkspaceFilesSheet(
+                                context,
+                                sessionId: widget.summary.id,
+                                projectId: summary.projectId,
+                                onQuoteFile: (rel) {
+                                  final cur = _text.text;
+                                  final token = '@$rel ';
+                                  _text.text = cur.isEmpty ? token : '$cur $token';
+                                  _text.selection = TextSelection.collapsed(offset: _text.text.length);
+                                },
+                              ),
+                            ),
+                            borderRadius: BorderRadius.circular(Radii.pill),
+                            child: Container(
+                              key: const Key('session-files-chip'),
+                              width: 26,
+                              height: 26,
+                              alignment: Alignment.center,
+                              decoration: BoxDecoration(
+                                color: context.colors.surface,
+                                borderRadius: BorderRadius.circular(Radii.pill),
+                                border: Border.all(color: context.colors.cardBorder, width: 0.75),
+                              ),
+                              child: NomiIcon(NomiIconData.folder, size: 13, color: context.colors.textSecondary),
+                            ),
+                          ),
+                          const SizedBox(width: Space.x1_5),
+                        ],
                         if (showQuotaPill) _buildQuotaHeaderPill(context, activeBackend),
                         if (showQuotaPill && showDiffChip) const SizedBox(width: Space.x1_5),
                         if (showDiffChip)
@@ -2348,6 +2385,35 @@ class _ApprovalCardState extends State<ApprovalCard> {
                   ],
                 ),
               ],
+            ],
+            if (a.id == 'pending-plan') ...[
+              const SizedBox(height: Space.x3),
+              Container(height: Sizes.hairline, color: c.separator),
+              const SizedBox(height: Space.x2_5),
+              Wrap(
+                spacing: Space.x2,
+                runSpacing: Space.x2,
+                children: [
+                  FilledButton(
+                    key: const Key('recovery-new-native'),
+                    style: CardButtonStyles.primary(context, compact: true),
+                    onPressed: busy ? null : () => widget.onAnswer(a, true, optionId: 'new-native'),
+                    child: CardButtonLabel(label: s.recoveryNewSession, color: c.onAccent),
+                  ),
+                  OutlinedButton(
+                    key: const Key('recovery-rollback'),
+                    style: CardButtonStyles.secondary(context, compact: true),
+                    onPressed: busy ? null : () => widget.onAnswer(a, true, optionId: 'rollback-switch'),
+                    child: CardButtonLabel(label: s.recoveryRollback),
+                  ),
+                  OutlinedButton(
+                    key: const Key('recovery-abandon'),
+                    style: CardButtonStyles.secondary(context, compact: true),
+                    onPressed: busy ? null : () => widget.onAnswer(a, false, optionId: 'abandon'),
+                    child: CardButtonLabel(label: s.recoveryAbandon, color: c.danger),
+                  ),
+                ],
+              ),
             ],
             if (a.id != 'pending-plan') ...[
               if (_showFeedback) ...[

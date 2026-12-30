@@ -29,11 +29,15 @@ type convMetaInfo struct {
 	PermissionMode  string `json:"permissionMode"`
 	AccountID       string `json:"accountId"`
 	UpdatedAt       int64  `json:"updatedAt"`
+	PinnedAt        *int64 `json:"pinnedAt"`
 	ArchivedAt      *int64 `json:"archivedAt"`
 }
 
 // Archived：归档与否（视图的 ChatSession.archivedAt 为空 = 没归档）。
 func (c convMetaInfo) Archived() bool { return c.ArchivedAt != nil }
+
+// IsPinned：置顶与否。
+func (c convMetaInfo) IsPinned() bool { return c.PinnedAt != nil && *c.PinnedAt > 0 }
 
 func decodeMeta(raw json.RawMessage) convMetaInfo {
 	var out convMetaInfo

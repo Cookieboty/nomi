@@ -422,6 +422,7 @@ func (a *bootstrapApp) initHandlers() {
 		return a.ensureBotRT().CompleteForSpec(bot, a.b8.Complete)
 	})
 	sessions.SetVoice(voiceSvc)
+	sessions.SetIntelligence(a.b8.Mem, a.b8.KB, a.userData)
 	phoneCtl := mobilecp.New(mobilecp.Options{
 		UserData:     a.userData,
 		SettingsFile: filepath.Join(a.userData, "settings.json"),

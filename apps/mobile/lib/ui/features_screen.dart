@@ -1191,8 +1191,7 @@ class AboutScreen extends StatelessWidget {
                   ),
                   const SizedBox(height: Space.x6),
                   GroupedSection(
-                    footer: s.placeholderArt,
-                    children: [GroupedRow(title: s.version, value: '1.0.0')],
+                    children: [GroupedRow(title: s.version, value: '2.6.15')],
                   ),
                 ],
               ),

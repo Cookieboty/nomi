@@ -1785,6 +1785,7 @@ class _QuotaSheetState extends State<_QuotaSheet> {
   final Set<String> _refreshingTools = {};
   final Map<String, String> _notices = {};
   List<QuotaEntry> _entries = const [];
+  GatewayBalancesReport? _balances;
   String _error = '';
 
   @override
@@ -1801,9 +1802,16 @@ class _QuotaSheetState extends State<_QuotaSheet> {
     });
     try {
       final list = await widget.client.listQuotas();
+      GatewayBalancesReport? bal;
+      try {
+        bal = await widget.client.getGatewayBalances();
+      } on Object {
+        bal = null;
+      }
       if (!mounted) return;
       setState(() {
         _entries = _sortEntries(list);
+        _balances = bal;
         _loading = false;
       });
     } on RpcError catch (e) {
@@ -1994,6 +2002,45 @@ class _QuotaSheetState extends State<_QuotaSheet> {
                             },
                           ),
               ),
+              if (_balances != null && (_balances!.entries.isNotEmpty || _balances!.todayRequests > 0))
+                Container(
+                  key: const Key('quota-gateway-balances'),
+                  margin: const EdgeInsets.fromLTRB(Space.page, 0, Space.page, Space.x3),
+                  padding: const EdgeInsets.all(Space.x3),
+                  decoration: BoxDecoration(
+                    color: c.surfaceMuted,
+                    borderRadius: BorderRadius.circular(Radii.md),
+                    border: Border.all(color: c.cardBorder, width: 0.75),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Row(
+                        children: [
+                          Text(s.gatewayBalancesTitle, style: t.caption.copyWith(fontWeight: FontWeight.w700, color: c.text)),
+                          const Spacer(),
+                          Text(s.gatewayTodayRequests(_balances!.todayRequests), style: t.caption.copyWith(color: c.textSecondary)),
+                        ],
+                      ),
+                      for (final b in _balances!.entries.take(4)) ...[
+                        const SizedBox(height: Space.x1_5),
+                        Row(
+                          children: [
+                            Expanded(
+                              child: Text(b.name, maxLines: 1, overflow: TextOverflow.ellipsis, style: t.caption.copyWith(color: c.text)),
+                            ),
+                            Text(
+                              b.amount != null
+                                  ? '${b.currency.isNotEmpty ? '${b.currency} ' : ''}${b.amount!.toStringAsFixed(2)}'
+                                  : (b.usedPercent != null ? '${(100 - b.usedPercent!).clamp(0, 100).toStringAsFixed(0)}%' : b.status),
+                              style: t.caption.copyWith(color: c.accentText, fontWeight: FontWeight.w600),
+                            ),
+                          ],
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
             ],
           ),
         ),

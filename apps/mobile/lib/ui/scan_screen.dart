@@ -2,6 +2,8 @@ import 'package:material_ui/material_ui.dart';
 import 'package:mobile_scanner/mobile_scanner.dart';
 
 import '../core/log.dart';
+import '../platform/ohos_bridges.dart';
+import '../platform/platform_env.dart';
 import 'format.dart';
 import 'icons.dart';
 import 'strings.dart';
@@ -22,6 +24,27 @@ class _ScanScreenState extends State<ScanScreen> {
     autoZoom: true,
   );
   bool _done = false;
+  bool _ohosLaunching = false;
+
+  @override
+  void initState() {
+    super.initState();
+    if (isOhosPlatform) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => _launchOhosScan());
+    }
+  }
+
+  Future<void> _launchOhosScan() async {
+    if (_ohosLaunching || _done || !mounted) return;
+    setState(() => _ohosLaunching = true);
+    final raw = await scanQrWithOhosScanKit();
+    if (!mounted) return;
+    setState(() => _ohosLaunching = false);
+    if (raw != null && tryPairLink(raw) != null) {
+      _done = true;
+      Navigator.of(context).pop(raw);
+    }
+  }
 
   @override
   void dispose() {
@@ -49,6 +72,30 @@ class _ScanScreenState extends State<ScanScreen> {
     final s = S.of(context);
     final t = context.type;
     const fg = Colors.white;
+    if (isOhosPlatform) {
+      return Scaffold(
+        backgroundColor: Colors.black,
+        body: SafeArea(
+          child: Center(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(s.ohosScanStarting, style: t.callout.copyWith(color: fg)),
+                const SizedBox(height: Space.x4),
+                FilledButton(
+                  onPressed: _ohosLaunching ? null : _launchOhosScan,
+                  child: Text(s.ohosScanRetry),
+                ),
+                TextButton(
+                  onPressed: () => Navigator.of(context).pop(),
+                  child: Text(s.cancel, style: const TextStyle(color: fg)),
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+    }
     return Scaffold(
       backgroundColor: Colors.black,
       body: Stack(fit: StackFit.expand, children: [

@@ -2709,6 +2709,271 @@ class NomiClient {
     });
     return res['released'] == true;
   }
+
+  // ---- session lifecycle, recovery, rewind & rich send ----
+
+  Future<List<SessionSummary>> listSessionsWithOptions({
+    bool includeArchived = false,
+  }) async {
+    final res = await _call('sessions.list', {
+      if (includeArchived) 'includeArchived': true,
+    });
+    final list = (res['sessions'] as List? ?? const [])
+        .map(SessionSummary.fromJson)
+        .whereType<SessionSummary>()
+        .toList();
+    if (!includeArchived) {
+      sessions = list;
+      sessionsFromCache = false;
+      changed.notify();
+    }
+    return list;
+  }
+
+  Future<void> sendRichMessage(
+    String sessionId,
+    String text, {
+    List<String> fileRefs = const [],
+    List<SendTextAttachment> attachments = const [],
+  }) async {
+    await _call('sessions.send', {
+      'sessionId': sessionId,
+      'text': text,
+      if (fileRefs.isNotEmpty) 'fileRefs': fileRefs,
+      if (attachments.isNotEmpty)
+        'attachments': attachments.map((a) => a.toJson()).toList(),
+    });
+  }
+
+  Future<SessionSummary?> renameSession(String sessionId, String title) async {
+    final res = await _call('sessions.rename', {
+      'sessionId': sessionId,
+      'title': title,
+    });
+    final sum = SessionSummary.fromJson(res['session']);
+    if (sum != null) {
+      _upsertSessionLocal(sum);
+    }
+    return sum;
+  }
+
+  Future<SessionSummary?> pinSession(String sessionId, bool pinned) async {
+    final res = await _call('sessions.pin', {
+      'sessionId': sessionId,
+      'pinned': pinned,
+    });
+    final sum = SessionSummary.fromJson(res['session']);
+    if (sum != null) {
+      _upsertSessionLocal(sum);
+    }
+    return sum;
+  }
+
+  Future<SessionSummary?> archiveSession(
+    String sessionId,
+    bool archived,
+  ) async {
+    final res = await _call('sessions.archive', {
+      'sessionId': sessionId,
+      'archived': archived,
+    });
+    final sum = SessionSummary.fromJson(res['session']);
+    if (sum != null) {
+      if (archived) {
+        sessions = sessions.where((s) => s.id != sessionId).toList();
+      } else {
+        _upsertSessionLocal(sum);
+      }
+      changed.notify();
+    }
+    return sum;
+  }
+
+  Future<bool> deleteSession(String sessionId) async {
+    final res = await _call('sessions.delete', {'sessionId': sessionId});
+    if (res['deleted'] == true) {
+      sessions = sessions.where((s) => s.id != sessionId).toList();
+      changed.notify();
+      return true;
+    }
+    return false;
+  }
+
+  void _upsertSessionLocal(SessionSummary sum) {
+    final idx = sessions.indexWhere((s) => s.id == sum.id);
+    if (idx >= 0) {
+      final copy = List<SessionSummary>.from(sessions);
+      copy[idx] = sum;
+      sessions = copy;
+    } else {
+      sessions = [sum, ...sessions];
+    }
+    changed.notify();
+  }
+
+  Future<SessionSummary?> resolveSessionRecovery(
+    String sessionId,
+    String decision,
+  ) async {
+    final res = await _call('sessions.resolveRecovery', {
+      'sessionId': sessionId,
+      'decision': decision,
+    });
+    final sum = SessionSummary.fromJson(res['session']);
+    if (sum != null) _upsertSessionLocal(sum);
+    return sum;
+  }
+
+  Future<RewindResult> rewindSession({
+    required String sessionId,
+    String messageId = '',
+    String editText = '',
+    bool regenerate = false,
+  }) async {
+    final res = await _call('sessions.rewind', {
+      'sessionId': sessionId,
+      if (messageId.isNotEmpty) 'messageId': messageId,
+      if (editText.isNotEmpty) 'editText': editText,
+      if (regenerate) 'regenerate': true,
+    });
+    return RewindResult.fromJson(res);
+  }
+
+  // ---- workspace files ----
+
+  Future<WorkspaceFilesResult> listWorkspaceFiles({
+    String sessionId = '',
+    String projectId = '',
+    String subPath = '',
+    String query = '',
+  }) async {
+    final res = await _call('workspace.files', {
+      if (sessionId.isNotEmpty) 'sessionId': sessionId,
+      if (projectId.isNotEmpty) 'projectId': projectId,
+      if (subPath.isNotEmpty) 'subPath': subPath,
+      if (query.isNotEmpty) 'query': query,
+    });
+    return WorkspaceFilesResult.fromJson(res);
+  }
+
+  Future<WorkspaceFileContent> readWorkspaceFile({
+    String sessionId = '',
+    String projectId = '',
+    required String relPath,
+  }) async {
+    final res = await _call('workspace.readFile', {
+      if (sessionId.isNotEmpty) 'sessionId': sessionId,
+      if (projectId.isNotEmpty) 'projectId': projectId,
+      'relPath': relPath,
+    });
+    return WorkspaceFileContent.fromJson(res);
+  }
+
+  // ---- gateway balances, host metrics, memory, kb & bot meta ----
+
+  Future<GatewayBalancesReport> getGatewayBalances({
+    String providerId = '',
+    bool refresh = false,
+  }) async {
+    final res = await _call('gateway.balances', {
+      if (providerId.isNotEmpty) 'providerId': providerId,
+      if (refresh) 'refresh': true,
+    });
+    return GatewayBalancesReport.fromJson(res);
+  }
+
+  Future<HostMetrics> getHostMetrics() async {
+    final res = await _call('host.metrics', const {});
+    return HostMetrics.fromJson(res);
+  }
+
+  Future<MemoryListReport> listMemories({String filter = ''}) async {
+    final res = await _call('memory.list', {
+      if (filter.isNotEmpty) 'filter': filter,
+    });
+    return MemoryListReport.fromJson(res);
+  }
+
+  Future<MemoryFactItem?> upsertMemoryFact({
+    String id = '',
+    String kind = 'preference',
+    required String text,
+  }) async {
+    final res = await _call('memory.upsertFact', {
+      if (id.isNotEmpty) 'id': id,
+      if (kind.isNotEmpty) 'kind': kind,
+      'text': text,
+    });
+    return MemoryFactItem.fromJson(res['fact']);
+  }
+
+  Future<bool> removeMemory({required String kind, required String id}) async {
+    final res = await _call('memory.remove', {'kind': kind, 'id': id});
+    return res['removed'] == true;
+  }
+
+  Future<MemorySettings> setMemoryEnabled({
+    required bool enabled,
+    bool? recall,
+  }) async {
+    final res = await _call('memory.setEnabled', {
+      'enabled': enabled,
+      if (recall != null) 'recall': recall,
+    });
+    return MemorySettings.fromJson(res['settings']);
+  }
+
+  Future<KbStateReport> getKbState() async {
+    final res = await _call('kb.state', const {});
+    return KbStateReport.fromJson(res);
+  }
+
+  Future<KbSearchReport> searchKb(String query, {int topK = 8}) async {
+    final res = await _call('kb.search', {'query': query, 'topK': topK});
+    return KbSearchReport.fromJson(res);
+  }
+
+  Future<bool> toggleKbSource(String id, bool enabled) async {
+    final res = await _call('kb.toggleSource', {'id': id, 'enabled': enabled});
+    return res['ok'] == true;
+  }
+
+  Future<KbProgressInfo> reindexKb({bool force = false}) async {
+    final res = await _call('kb.reindex', {'force': force});
+    return KbProgressInfo.fromJson(res);
+  }
+
+  Future<BotSummary?> updateBotMeta({
+    required String botId,
+    String? name,
+    String? description,
+    String? systemPrompt,
+    String? modelRef,
+  }) async {
+    final res = await _call('bots.updateMeta', {
+      'botId': botId,
+      if (name != null) 'name': name,
+      if (description != null) 'description': description,
+      if (systemPrompt != null) 'systemPrompt': systemPrompt,
+      if (modelRef != null) 'modelRef': modelRef,
+    });
+    final updated = BotSummary.fromJson(res['bot']);
+    if (updated != null) {
+      unawaited(refreshBots());
+    }
+    return updated;
+  }
+
+  Future<bool> deleteBot(String botId) async {
+    final res = await _call('bots.delete', {'botId': botId});
+    if (res['deleted'] == true) {
+      bots = bots.where((b) => b.id != botId).toList();
+      _saveBotsIfChanged();
+      changed.notify();
+      return true;
+    }
+    return false;
+  }
 }
 
 class FetchedHistory {

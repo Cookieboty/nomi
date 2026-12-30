@@ -87,6 +87,9 @@ type SessionSummary struct {
 	LastMessageRole string `json:"lastMessageRole,omitempty"`
 	// PendingApprovals：还在等的批准卡数量
 	PendingApprovals int `json:"pendingApprovals,omitempty"`
+	// Pinned / Archived：会话置顶与归档状态
+	Pinned   bool `json:"pinned,omitempty"`
+	Archived bool `json:"archived,omitempty"`
 	// SwarmActive / SwarmWorkers / Joinable / UnreadSwarmNotes：蜂群协作与可被蜂群待命状态
 	SwarmActive      bool `json:"swarmActive,omitempty"`
 	SwarmWorkers     int  `json:"swarmWorkers,omitempty"`
