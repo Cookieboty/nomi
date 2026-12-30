@@ -185,11 +185,12 @@ pnpm test         # unit tests for the views and shared packages
 
 ## Plugin ecosystem & provider integration
 
-Nomi uses a lean, zero-character core. Desktop characters, extra themes/visual suites, and third-party model providers are distributed as standalone verified plugins under the [`nomi-agents`](https://github.com/nomi-agents) organization — install or import them in **Settings → Plugin Marketplace**:
+Nomi uses a lean, zero-character core. Desktop characters, extra themes/visual suites, workbench extensions, and third-party model providers are distributed as standalone verified plugins under the [`nomi-agents`](https://github.com/nomi-agents) organization — install or import them in **Settings → Plugin Marketplace**:
 
 - [`nomi-agents/nomi-characters`](https://github.com/nomi-agents/nomi-characters) — official desktop character (`Nomi·诺米`) and starter templates (`.nomiplugin`, `static` / `sprite` / `rive`)
 - [`nomi-agents/nomi-themes`](https://github.com/nomi-agents/nomi-themes) — workbench themes, dynamic visual suites, and starter templates (`.nomiplugin`)
 - [`nomi-agents/nomi-plugins`](https://github.com/nomi-agents/nomi-plugins) — declarative model-provider plugins (zero executable code) and starter template
+- [`nomi-agents/nomi-workbench`](https://github.com/nomi-agents/nomi-workbench) — workbench extensions (Spatial Canvas, Artifact Library, and more)
 
 Relays and model platforms can also put an "Add to Nomi" button on their own site so users add them in one click:
 
