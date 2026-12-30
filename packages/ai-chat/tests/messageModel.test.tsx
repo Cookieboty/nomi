@@ -62,7 +62,7 @@ describe('助手消息上的模型', () => {
     });
   });
 
-  it('元信息里显示模型，无障碍名保留完整模型名', () => {
+  it('元信息里显示模型，无障碍名保留完整模型名，且整行默认悬停显隐', () => {
     const { getByTestId, queryByTestId } = render(
       <ConversationView
         scopeId="s"
@@ -70,6 +70,8 @@ describe('助手消息上的模型', () => {
         phase="idle"
       />,
     );
+    const meta = getByTestId('conv-assistant-meta');
+    expect(meta.className).toContain('metaHover');
     const el = getByTestId('conv-msg-model');
     expect(el.textContent?.replace(/\s+/g, '')).toBe('amux/openai/gpt-6.1-sol');
     expect(el.getAttribute('title')).toBeNull();
@@ -536,54 +538,23 @@ describe('会话中途换模型的弱提示', () => {
     expect(derivedSwitchTip(withBgAndCompact, 'gw/other')).toBe('gw/other');
   });
 
-  it('视图：区分模型切换与底座切换文案，空闲时显示，运行中隐藏，空串显示为默认模型', () => {
+  it('视图：不再渲染会话中途切换模型/底座弱提示', () => {
     const base = { scopeId: 'x', messages: [assistant()], phase: 'idle' as const };
-    const { rerender, queryByTestId } = render(
-      <ConversationView {...base} modelSwitchTip="gw/other" />,
-    );
-    const tip = queryByTestId('conv-model-switch-tip');
-    expect(tip?.getAttribute('data-switch-kind')).toBe('model');
-    expect(tip?.textContent).toContain('gw/other');
-    expect(tip?.textContent).toContain('换模型');
-    expect(tip?.getAttribute('role')).toBe('note');
-    const modelText = tip?.textContent ?? '';
-
-    rerender(<ConversationView {...base} modelSwitchTip={{ kind: 'model', target: 'gw/next' }} />);
-    const structuredModelTip = queryByTestId('conv-model-switch-tip');
-    expect(structuredModelTip?.getAttribute('data-switch-kind')).toBe('model');
-    expect(structuredModelTip?.textContent).toContain('gw/next');
-    expect(structuredModelTip?.textContent).toContain('换模型');
-
-    rerender(
-      <ConversationView
-        {...base}
-        modelSwitchTip={{ kind: 'runtime', target: 'Antigravity · gemini-4-neon' }}
-      />,
-    );
-    const runtimeTip = queryByTestId('conv-model-switch-tip');
-    expect(runtimeTip?.getAttribute('data-switch-kind')).toBe('runtime');
-    expect(runtimeTip?.textContent).toContain('已切换底座到 Antigravity · gemini-4-neon');
-    expect(runtimeTip?.textContent).toContain('换底座');
-    expect(runtimeTip?.textContent).not.toBe(modelText);
-
-    rerender(<ConversationView {...base} modelSwitchTip="gw/other" phase="running" />);
-    expect(queryByTestId('conv-model-switch-tip')).toBeNull();
-    rerender(<ConversationView {...base} modelSwitchTip="" />);
-    expect(queryByTestId('conv-model-switch-tip')?.textContent).toContain('默认模型');
-    rerender(<ConversationView {...base} modelSwitchTip={null} />);
+    const { queryByTestId } = render(<ConversationView {...base} />);
     expect(queryByTestId('conv-model-switch-tip')).toBeNull();
   });
 });
 
 describe('回复来源图标', () => {
   it.each(Object.entries(ENDPOINT_NAME))(
-    '为 %s 的回复来源名称配上对应图标且不重复朗读',
+    '为 %s 的回复仅展示对应彩色图标，无可见名称文本且图标不重复朗读',
     (backend, label) => {
       const r = render(
         <ConversationView scopeId="s" messages={[assistant({ label })]} phase="idle" />,
       );
       const source = r.getByTestId('conv-agent-label');
-      expect(source.textContent).toBe(label);
+      expect(source.textContent).toBe('');
+      expect(source.getAttribute('aria-label')).toBe(label);
       expect(
         source.querySelector(`[data-endpoint="${backend}"]`)?.getAttribute('aria-hidden'),
       ).toBe('true');

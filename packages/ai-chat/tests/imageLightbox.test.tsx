@@ -25,25 +25,29 @@ describe('full-window image lightbox', () => {
     fireEvent.click(screen.getByTestId('image-lightbox-info'));
     expect(screen.getByTestId('image-lightbox-details').hidden).toBe(false);
   });
-  it('zooms with limits, resets to fit, and supports dragging a zoomed image', () => {
-    render(<ImageLightbox src={src} onClose={vi.fn()} />);
-    const dialog = screen.getByRole('dialog'),
-      image = dialog.querySelector('img')!;
-    const plus = screen.getByRole('button', { name: '放大' }),
-      minus = screen.getByRole('button', { name: '缩小' });
-    fireEvent.click(plus);
-    expect(screen.getByTestId('image-lightbox-reset').textContent).toBe('125%');
+  it('shows SVG title, dimensions meta, quote action, and supports wheel zoom reset and dragging', () => {
+    const onQuote = vi.fn();
+    const onClose = vi.fn();
+    const svgSrc =
+      'data:image/svg+xml;charset=utf-8,' +
+      encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1440 480"></svg>');
+    render(<ImageLightbox src={svgSrc} title="sunset.svg" onQuote={onQuote} onClose={onClose} />);
+    expect(screen.getByTestId('image-lightbox-title').textContent).toBe('sunset.svg');
+    expect(screen.getByTestId('image-lightbox-meta').textContent).toBe('SVG · 1440 × 480');
+    const image = screen.getByRole('dialog').querySelector('img')!;
+    const stage = screen.getByTestId('image-lightbox-stage');
+    expect(screen.queryByTestId('image-lightbox-reset')).toBeNull();
+    fireEvent.wheel(stage, { deltaY: -100, ctrlKey: true, clientX: 100, clientY: 100 });
+    expect(screen.getByTestId('image-lightbox-reset')).toBeTruthy();
     fireEvent.pointerDown(image, { button: 0, pointerId: 1, clientX: 100, clientY: 100 });
     fireEvent.pointerMove(image, { pointerId: 1, clientX: 150, clientY: 120 });
     expect(image.style.transform).toContain('translate(50px, 20px)');
     fireEvent.pointerUp(image, { pointerId: 1 });
-    for (let i = 0; i < 20; i++) fireEvent.click(plus);
-    expect(screen.getByTestId('image-lightbox-reset').textContent).toBe('400%');
-    expect((plus as HTMLButtonElement).disabled).toBe(true);
-    for (let i = 0; i < 20; i++) fireEvent.click(minus);
-    expect(screen.getByTestId('image-lightbox-reset').textContent).toBe('25%');
     fireEvent.click(screen.getByTestId('image-lightbox-reset'));
     expect(image.style.transform).toBe('translate(0px, 0px) scale(1)');
+    fireEvent.click(screen.getByTestId('image-lightbox-quote'));
+    expect(onQuote).toHaveBeenCalledTimes(1);
+    expect(onClose).toHaveBeenCalledTimes(1);
   });
   it('switches grouped images by buttons/arrow keys and resets zoom without moving the chat', () => {
     function Probe() {
@@ -59,10 +63,16 @@ describe('full-window image lightbox', () => {
       );
     }
     render(<Probe />);
-    fireEvent.click(screen.getByRole('button', { name: '放大' }));
+    fireEvent.wheel(screen.getByTestId('image-lightbox-stage'), {
+      deltaY: -100,
+      ctrlKey: true,
+      clientX: 100,
+      clientY: 100,
+    });
+    expect(screen.getByTestId('image-lightbox-reset')).toBeTruthy();
     fireEvent.click(screen.getByTestId('image-lightbox-next'));
     expect(screen.getByRole('dialog').querySelector('img')!.getAttribute('src')).toBe(`${src}1`);
-    expect(screen.getByTestId('image-lightbox-reset').textContent).toBe('100%');
+    expect(screen.queryByTestId('image-lightbox-reset')).toBeNull();
     fireEvent.keyDown(screen.getByRole('dialog'), { key: 'ArrowLeft' });
     expect(screen.getByRole('dialog').querySelector('img')!.getAttribute('src')).toBe(`${src}0`);
   });

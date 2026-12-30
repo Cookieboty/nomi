@@ -1295,7 +1295,7 @@ describe('并排会话：非焦点面板输入栏模型与运行时隔离', () =
     });
   });
 
-  it('非焦点面板保留重启轻提示、换底座提示及正常输入占位文案', async () => {
+  it('非焦点面板保留重启轻提示及正常输入占位文案', async () => {
     installManagedSplitApi();
     ipc.MESSAGES.a1 = [
       { id: 'u-interrupted', role: 'user', content: '解释一下船长', timestamp: 100 },
@@ -1312,10 +1312,8 @@ describe('并排会话：非焦点面板输入栏模型与运行时隔离', () =
       const note = screen.getByTestId('interrupted-note');
       expect(note.textContent).toContain('上一轮回复未完成');
       expect(screen.queryByTestId('conv-error-card')).toBeNull();
-      // 保留托管底座切换提示条（Antigravity · gemini-4-neon）
-      const tip = screen.getByTestId('conv-model-switch-tip');
-      expect(tip.getAttribute('data-switch-kind')).toBe('runtime');
-      expect(tip.textContent).toContain('gemini-4-neon');
+      // 不再显示会话中途换模型/底座弱提示条
+      expect(screen.queryByTestId('conv-model-switch-tip')).toBeNull();
       // 已有会话的非焦点输入框显示「输入消息...」，不再显示「发消息或从左侧打开一个会话」
       const input = screen.getByTestId('chat-input');
       const placeholder = input.getAttribute('placeholder') ?? '';

@@ -320,7 +320,6 @@
   "ui.usage-tools.weekly-window": "Weekly window",
   "ui.usage-tools.when-on-clicking-refresh-on-the-quota-card": "When on, clicking Refresh on the quota card with out-of-date local data briefly starts claude or codex (the official CLI, which fetches the quota with its own login; Codex sends one request to OpenAI). Never polls automatically; when off, Refresh only re-reads data already on this machine.",
   "ui.usage-tools.window-reset-updates-after-next-use": "Window reset; updates after next use",
-  "ui.usage-tools.worked-for-steps": "Worked for {0} · {1} steps",
   "ui.usage-tools.writing-reply": "Writing reply",
   "ui.usage-tools.yearly-heatmap": "Yearly heatmap",
   "ui.usage-tools.you-already-have-a-non-command-statusline-configured": "You already have a non-command statusLine configured; Nomi will not overwrite it.",

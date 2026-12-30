@@ -57,6 +57,17 @@ export function useSidebarResize(enabled: boolean, onCollapse?: () => void) {
     enabled,
     useCallback(() => setWidth(remembered.current), []),
   );
+  // 停靠面板退场动画（220ms）结束后再归位被压窄的 --sidebar-panel-w-user，
+  // 避免收起态期间根元素长期残留 < 200px 的宽度。
+  useEffect(() => {
+    if (enabled || width >= SIDEBAR_WIDTH_MIN) return;
+    const id = window.setTimeout(() => {
+      setWidth(clampSidebarWidth(remembered.current));
+    }, 240);
+    return () => window.clearTimeout(id);
+  }, [enabled, width]);
+
+  const preferredWidth = clampSidebarWidth(width >= SIDEBAR_WIDTH_MIN ? width : remembered.current);
 
   const commit = (next: number) => {
     stop.current?.();
@@ -68,6 +79,7 @@ export function useSidebarResize(enabled: boolean, onCollapse?: () => void) {
 
   return {
     width,
+    preferredWidth,
     splitter: enabled ? (
       <div
         className={`${styles.resizeHandle} ${dragging ? styles.resizing : ''}`}

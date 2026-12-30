@@ -6,7 +6,7 @@
  * 都不是 git 仓库（或读不到）时退回本会话变更树。
  * 文件：一个文件夹时就是它的目录树；多个时每个文件夹一个顶层节点（主文件夹默认展开）。中栏 Diff 见 CenterChangesHost。
  */
-import { t, useLocale, useTabIndicator } from '@nomi-ai/ui';
+import { Icon, t, useLocale, useTabIndicator } from '@nomi-ai/ui';
 import {
   IconArrowsMaximize as Expand,
   IconFolder as FolderTree,
@@ -614,7 +614,7 @@ export const SessionChangesPanel: React.FC<{
       <div className={pane.toolRow}>
         {showFilter ? (
           <label className={styles.wbFilter}>
-            <Search size={12} />
+            <Icon icon={Search} size={12} />
             <input
               value={filter}
               onChange={(e) => setFilter(e.target.value)}
@@ -638,7 +638,7 @@ export const SessionChangesPanel: React.FC<{
             aria-label={t('ui.knowledge-local.refresh')}
             data-testid="files-rail-refresh"
           >
-            <RefreshCw size={14} className={refreshing ? styles.spin : undefined} />
+            <Icon icon={RefreshCw} size={14} className={refreshing ? styles.spin : undefined} />
           </button>
         ) : null}
         {changesActive && source === 'git' && gitTotals.sessionInGit > 0 ? (
@@ -650,7 +650,7 @@ export const SessionChangesPanel: React.FC<{
             data-testid="changes-only-session"
             onClick={() => setOnlySession((v) => !v)}
           >
-            <Bot size={12} />
+            <Icon icon={Bot} size={12} />
             {t('ui.slash-commands.this-session')}
             <span className={styles.count}>{gitTotals.sessionInGit}</span>
           </button>
@@ -816,7 +816,7 @@ export const SessionChangesPanel: React.FC<{
               aria-label={t('ui.knowledge-local.refresh')}
               data-testid={workspaceActive ? 'files-rail-refresh' : 'git-refresh'}
             >
-              <RefreshCw size={14} className={refreshing ? styles.spin : undefined} />
+              <Icon icon={RefreshCw} size={14} className={refreshing ? styles.spin : undefined} />
             </button>
           ) : null}
           {rail && changes.length > 0 ? (
@@ -827,7 +827,7 @@ export const SessionChangesPanel: React.FC<{
               aria-label={t('ui.session-workspace.full-screen-review')}
               onClick={openFullscreen}
             >
-              <Expand size={14} />
+              <Icon icon={Expand} size={14} />
             </button>
           ) : null}
           {onClose ? (
@@ -838,7 +838,7 @@ export const SessionChangesPanel: React.FC<{
               data-testid="files-rail-close"
               onClick={onClose}
             >
-              <PanelRightClose size={14} />
+              <Icon icon={PanelRightClose} size={14} />
             </button>
           ) : null}
         </header>
@@ -881,7 +881,7 @@ export const SessionChangesPanel: React.FC<{
                         {cwd && !lockedView ? (
                           <div className={pane.emptyActions}>
                             <button type="button" className={pane.link} onClick={openWorkspace}>
-                              <FolderTree size={12} />
+                              <Icon icon={FolderTree} size={12} />
                               {t('ui.session-workspace.browse-workspace-files')}
                             </button>
                           </div>

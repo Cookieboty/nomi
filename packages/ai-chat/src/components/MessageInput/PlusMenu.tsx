@@ -73,7 +73,7 @@ export const PlusMenu: React.FC<{
         aria-label={tr('ui.knowledge-local.more')}
         data-testid="composer-more"
       >
-        <Icon icon={Plus} />
+        <Icon icon={Plus} size={18} />
       </button>
       {open && (
         <div className={styles.menu} role="menu" data-testid="composer-menu">

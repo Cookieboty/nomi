@@ -5,7 +5,7 @@
  * 不是 git 仓库 / 读不到时不画，只把状态报给右栏（全都不是 git 仓库时右栏退回本会话变更树）。
  */
 /* eslint-disable react-hooks/refs -- Git row callbacks execute after a user action */
-import { Select, t } from '@nomi-ai/ui';
+import { Icon, Select, t } from '@nomi-ai/ui';
 import {
   IconRobot as Bot,
   IconChevronDown as ChevronDown,
@@ -149,7 +149,7 @@ const GitRow: React.FC<{
             aria-label={t('ui.session-workspace.edited-by-the-assistant-in-this-session')}
             data-testid="git-row-session"
           >
-            <Bot size={12} />
+            <Icon icon={Bot} size={12} />
           </span>
         ) : null}
         {entry.untracked ? (
@@ -172,7 +172,7 @@ const GitRow: React.FC<{
           aria-label={t('ui.session-workspace.show-in-conversation')}
           onClick={() => locateChangeMessage(session.messageId)}
         >
-          <LocateFixed size={12} />
+          <Icon icon={LocateFixed} size={12} />
         </button>
       ) : null}
       {onDiscard ? (
@@ -184,7 +184,7 @@ const GitRow: React.FC<{
           aria-label={`${t('ui.session-workspace.discard-changes')} ${entry.path}`}
           onClick={onDiscard}
         >
-          <Undo2 size={12} />
+          <Icon icon={Undo2} size={12} />
         </button>
       ) : null}
       {onStage ? (
@@ -198,7 +198,7 @@ const GitRow: React.FC<{
           } ${entry.path}`}
           onClick={onStage}
         >
-          {area === 'staged' ? <Minus size={12} /> : <Plus size={12} />}
+          {area === 'staged' ? <Icon icon={Minus} size={12} /> : <Icon icon={Plus} size={12} />}
         </button>
       ) : null}
     </span>
@@ -594,8 +594,8 @@ export const RepoGitSection: React.FC<{
       data-testid="repo-section-toggle"
       onClick={() => setCollapsed((v) => !v)}
     >
-      {collapsed ? <ChevronRight size={12} /> : <ChevronDown size={12} />}
-      <FolderGit2 size={13} aria-hidden />
+      {collapsed ? <Icon icon={ChevronRight} size={12} /> : <Icon icon={ChevronDown} size={12} />}
+      <Icon icon={FolderGit2} size={13} />
       <span className={pane.repoName}>{label}</span>
       {primary ? (
         <span className={pane.repoPrimary}>{t('ui.cli-monitor.project-primary')}</span>
@@ -650,7 +650,7 @@ export const RepoGitSection: React.FC<{
           {/* 同一仓库有多个 worktree（委派任务、agent 的 --worktree、自己 git worktree add 的）：可以切过去看 */}
           {liveWorktrees.length > 1 && viewing ? (
             <div className={styles.branchBar} data-testid="rail-worktree">
-              <FolderGit2 size={13} aria-hidden />
+              <Icon icon={FolderGit2} size={13} />
               <Select
                 size="sm"
                 variant="ghost"
@@ -718,7 +718,7 @@ export const RepoGitSection: React.FC<{
                           aria-label={t('ui.session-workspace.discard-all-unstaged-changes')}
                           onClick={() => void ops.discard(stagePaths(list, area))}
                         >
-                          <Undo2 size={12} />
+                          <Icon icon={Undo2} size={12} />
                         </button>
                       ) : null}
                       <button
@@ -733,7 +733,11 @@ export const RepoGitSection: React.FC<{
                         }
                         onClick={() => void ops.stage(stagePaths(list, area), area !== 'staged')}
                       >
-                        {area === 'staged' ? <Minus size={12} /> : <Plus size={12} />}
+                        {area === 'staged' ? (
+                          <Icon icon={Minus} size={12} />
+                        ) : (
+                          <Icon icon={Plus} size={12} />
+                        )}
                       </button>
                     </div>
                     {list.map((r) => (

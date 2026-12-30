@@ -64,5 +64,6 @@
   "ui.media.source-assistant": "AI 助手",
   "ui.media.deliver-to-canvas": "空间画板",
   "ui.media.deliver-images-to-vault": "套图入产物库",
-  "ui.media.deliver-cancel": "取消交付目标「{0}」"
+  "ui.media.deliver-cancel": "取消交付目标「{0}」",
+  "ui.media.quote-to-chat": "引用到对话"
 }

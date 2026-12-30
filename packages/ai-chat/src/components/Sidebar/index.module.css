@@ -8,8 +8,8 @@
   /* 与应用底色连成一片：右边是对话卡片，不再画分割线 */
   background: transparent;
   position: relative;
-  /* 收起态下会话面板的浮层向右弹出，盖在对话区上面 */
-  z-index: 3;
+  /* 收起态下会话面板的浮层弹出，盖在对话区与窄窗抽屉上面（高于 80，低于顶栏 2000） */
+  z-index: 100;
   min-height: 0;
   /* 悬浮与选中共用导航浅底；按下时才加深。 */
   --sb-selected-bg: var(--cd-color-nav-bg);
@@ -89,11 +89,18 @@
   .panelFloating {
     animation: panelFloatIn 0.16s var(--cd-ease-out);
   }
+  :global(html[data-nomi-sidebar-pos='right']:not([data-nomi-safe-mode='true'])) .panelFloating {
+    animation: panelFloatInRight 0.16s var(--cd-ease-out);
+  }
   .panel:not(.panelFloating)[data-closing] {
     animation: panelOut 0.2s var(--cd-ease) forwards;
   }
   .panelFloating[data-closing] {
     animation: panelFloatOut 0.16s var(--cd-ease) forwards;
+  }
+  :global(html[data-nomi-sidebar-pos='right']:not([data-nomi-safe-mode='true']))
+    .panelFloating[data-closing] {
+    animation: panelFloatOutRight 0.16s var(--cd-ease) forwards;
   }
 }
 .panel[data-closing] {
@@ -117,6 +124,26 @@
   to {
     opacity: 0;
     transform: translate3d(-8px, 0, 0);
+  }
+}
+@keyframes panelFloatInRight {
+  from {
+    opacity: 0;
+    transform: translate3d(8px, 0, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+@keyframes panelFloatOutRight {
+  from {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+  to {
+    opacity: 0;
+    transform: translate3d(8px, 0, 0);
   }
 }
 @keyframes panelOut {
@@ -621,17 +648,40 @@
   white-space: nowrap;
 }
 
-/* 收起时悬停弹出的会话浮层：贴着窗口左侧盖在对话区上面（导航栏已移除，不再让 52px） */
-.panelFloating {
-  position: absolute;
-  top: var(--cd-space-2);
-  bottom: var(--cd-space-2);
+/* 收起态：窗口边缘透明感应热区，鼠标移入即浮现菜单栏（不遮挡顶栏与快捷导航） */
+.hoverEdge {
+  position: fixed;
   left: 0;
-  z-index: 5;
+  top: var(--cd-titlebar-h, 0px);
+  bottom: 0;
+  width: 12px;
+  z-index: 9;
+  background: transparent;
+}
+:global(html[data-nomi-sidebar-pos='right']:not([data-nomi-safe-mode='true'])) .hoverEdge {
+  left: auto;
+  right: 0;
+}
+
+/* 收起时悬停弹出的会话浮层：锁定合法宽度（与收起态/拖拽残留的 --sidebar-panel-w 解耦） */
+.panelFloating {
+  position: fixed;
+  top: calc(var(--cd-titlebar-h, 0px) + var(--cd-space-1));
+  bottom: var(--cd-space-2);
+  left: var(--cd-space-2);
+  width: min(
+    max(var(--sb-panel-min-w, 200px), var(--sb-float-w, 260px)),
+    calc(100vw - var(--cd-space-4))
+  );
+  z-index: 15;
   background: var(--cd-color-surface-raised);
   border: 1px solid var(--cd-panel-border);
-  border-radius: var(--cd-radius-xl);
-  box-shadow: var(--cd-shadow-popover);
+  border-radius: var(--cd-radius-lg);
+  box-shadow: var(--cd-shadow-lg);
+}
+:global(html[data-nomi-sidebar-pos='right']:not([data-nomi-safe-mode='true'])) .panelFloating {
+  left: auto;
+  right: var(--cd-space-2);
 }
 /* 图片主题：侧栏本体透明，底色全交给下面的 ::after 玻璃 */
 :global(html[data-chat-bg]) .sidebar {
@@ -722,9 +772,9 @@
   background: transparent;
   color: var(--cd-color-text-subtle);
   font: inherit;
-  font-size: 11.5px;
+  font-size: var(--cd-font-size-xs);
   font-weight: var(--cd-font-weight-bold);
-  letter-spacing: 0.03em;
+  letter-spacing: var(--cd-tracking-normal);
   cursor: pointer;
 }
 .secToggle:hover {

@@ -323,7 +323,7 @@ const SessionArtifactsToggle: React.FC<{
         data-testid="session-artifacts-toggle"
         onClick={() => pane?.openArtifacts()}
       >
-        <Icon icon={IconStack2} size={16} />
+        <Icon icon={IconStack2} size={18} />
         {count > 0 && <span className="app-titlebar-badge">{count}</span>}
       </button>
     </Tooltip>

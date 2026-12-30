@@ -73,6 +73,7 @@ function buildChat(m: ChatMessage): ConvMessage | null {
     ...(label ? { label } : {}),
     ...(m.role === 'assistant' && m.modelId ? { model: m.modelId } : {}),
     ...(m.role === 'assistant' && m.responseModel ? { responseModel: m.responseModel } : {}),
+    ...(m.role === 'assistant' && m.memories?.length ? { memories: m.memories } : {}),
     raw: m,
   };
 }
@@ -189,6 +190,7 @@ export function nomiLive(messages: readonly ChatMessage[], running: boolean): Co
     ...(last.trace ? { trace: last.trace } : {}),
     startedAt: lastUser?.timestamp ?? last.timestamp,
     ...(last.content || last.trace?.length ? { firstEventAt: last.timestamp } : {}),
+    ...(last.memories?.length ? { memories: last.memories } : {}),
     ...(compacting ? { status: { kind: 'compact' as const } } : {}),
   };
 }
@@ -203,6 +205,7 @@ export function sameLive(a: ConvLive | undefined, b: ConvLive | undefined): bool
     a.thinking === b.thinking &&
     a.startedAt === b.startedAt &&
     a.firstEventAt === b.firstEventAt &&
+    a.memories === b.memories &&
     a.status?.kind === b.status?.kind &&
     a.status?.text === b.status?.text
   );

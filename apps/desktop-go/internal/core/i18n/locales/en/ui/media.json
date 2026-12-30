@@ -64,5 +64,6 @@
   "ui.media.source-assistant": "AI assistant",
   "ui.media.deliver-to-canvas": "Spatial Canvas",
   "ui.media.deliver-images-to-vault": "Images to Vault",
-  "ui.media.deliver-cancel": "Clear delivery target “{0}”"
+  "ui.media.deliver-cancel": "Clear delivery target “{0}”",
+  "ui.media.quote-to-chat": "Quote to chat"
 }

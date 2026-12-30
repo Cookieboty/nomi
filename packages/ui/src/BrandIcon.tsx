@@ -119,8 +119,8 @@ export function BrandIcon({
     );
   }
   const uri = `url("data:image/svg+xml;utf8,${encodeURIComponent(icon.svg)}")`;
-  // 行内：与 Tabler 图标同样的留白（24 格里画 20 格），同尺寸时看起来一样大
-  const inner = Math.round(size * (inline ? 20 / 24 : 0.62));
+  // 行内：与文字同高满幅渲染，避免偶数容器内缩成奇数像素产生半像素偏移
+  const inner = inline ? size : Math.round(size * 0.62);
   const mono = icon.mono;
   return (
     <span

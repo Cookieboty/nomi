@@ -1,4 +1,4 @@
-/** 极简模式下的过程步骤折叠区：运行中与完成后均呈现圆角横条，展开后在限高区域内局部滚动查看步骤与过程 */
+/** 极简模式下的过程步骤折叠区：顶部无框内联触发器（[图标] 名称 已完成 N 个步骤 >），展开后在限高区域内局部滚动 */
 import { Icon, t, useLocale } from '@nomi-ai/ui';
 import { IconChevronRight as ChevronRight } from '@tabler/icons-react';
 import React, {
@@ -13,11 +13,16 @@ import React, {
   useSyncExternalStore,
 } from 'react';
 
+import type { ConvRecalledMemory } from '../../types/conversation';
 import type { StatusInfo } from '../../utils/convStatus';
-import { formatWorkedDuration, type MinimalCollapsedSegment } from '../../utils/minimalTurn';
+import type { EndpointKey } from '../../utils/endpointBadge';
+import { type MinimalCollapsedSegment } from '../../utils/minimalTurn';
 
-import styles from './index.module.css';
+import { AssistantIdentity } from './AssistantHeader';
+import headerStyles from './AssistantHeader.module.css';
+import convStyles from './index.module.css';
 import { Markdown } from './Markdown';
+import { MemoryStepRow } from './MemoryStepRow';
 import {
   type HandoffAction,
   HandoffTriggerButton,
@@ -78,7 +83,11 @@ export const MinimalSteps: React.FC<{
   liveStatus?: MinimalLiveStatus;
   focusTitle?: string;
   stateKey?: string;
-}> = ({ segments, stepCount, workedMs, liveStatus, focusTitle, stateKey }) => {
+  /** 若提供，则在步骤按钮左侧内联渲染 [彩色图标] [名称] */
+  identity?: { backend: EndpointKey; label?: string };
+  /** 合并进步骤折叠区顶部的参考记忆列表 */
+  memories?: ReadonlyArray<ConvRecalledMemory>;
+}> = ({ segments, stepCount, liveStatus, stateKey, identity, memories }) => {
   useLocale();
   const store = useContext(MinimalOpenContext);
   const [localOpen, setLocalOpen] = useState(false);
@@ -133,10 +142,7 @@ export const MinimalSteps: React.FC<{
     return () => ro.disconnect();
   }, [open, liveStatus]);
 
-  const label =
-    workedMs !== undefined
-      ? t('ui.usage-tools.worked-for-steps', formatWorkedDuration(workedMs), stepCount)
-      : t('ui.usage-tools.completed-steps', stepCount);
+  const label = t('ui.usage-tools.completed-steps', stepCount);
 
   let lastTextIdx = -1;
   segments.forEach((seg, i) => {
@@ -145,15 +151,16 @@ export const MinimalSteps: React.FC<{
 
   return (
     <div
-      className={styles.minimalSteps}
+      className={headerStyles.minimalWrap}
       data-testid="minimal-steps"
       data-open={open}
       data-no-selection-toolbar=""
     >
-      <div className={styles.minimalHeader}>
+      <div className={headerStyles.minimalHeader}>
+        {identity && <AssistantIdentity backend={identity.backend} label={identity.label} />}
         <button
           type="button"
-          className={styles.minimalToggle}
+          className={headerStyles.minimalToggle}
           aria-expanded={open}
           aria-controls={bodyId}
           data-testid="minimal-steps-toggle"
@@ -161,7 +168,7 @@ export const MinimalSteps: React.FC<{
         >
           {liveStatus ? (
             <span
-              className={`${styles.minimalLiveStatus} ${isWarnStatus(liveStatus.status.kind) ? styles.statusWarn : ''}`}
+              className={`${headerStyles.minimalLiveStatus} ${isWarnStatus(liveStatus.status.kind) ? convStyles.statusWarn : ''}`}
               data-testid="conv-status"
               data-kind={liveStatus.status.kind}
               role="status"
@@ -173,19 +180,10 @@ export const MinimalSteps: React.FC<{
                 minimal
               />
             </span>
-          ) : focusTitle ? (
-            <>
-              <span className={styles.minimalLabel} title={focusTitle}>
-                {focusTitle}
-              </span>
-              {workedMs !== undefined && (
-                <span className={styles.statusTime}>{formatWorkedDuration(workedMs)}</span>
-              )}
-            </>
           ) : (
-            <span className={styles.minimalLabel}>{label}</span>
+            <span className={headerStyles.minimalLabel}>{label}</span>
           )}
-          <Icon icon={ChevronRight} size={13} className={styles.minimalChevron} />
+          <Icon icon={ChevronRight} size={16} className={headerStyles.minimalChevron} />
         </button>
         {liveStatus?.handoff && (
           <HandoffTriggerButton
@@ -197,7 +195,7 @@ export const MinimalSteps: React.FC<{
           />
         )}
         {liveStatus?.trailing && (
-          <div className={styles.minimalTrailing}>{liveStatus.trailing}</div>
+          <div className={headerStyles.minimalTrailing}>{liveStatus.trailing}</div>
         )}
       </div>
       {open && (
@@ -206,7 +204,7 @@ export const MinimalSteps: React.FC<{
             id={bodyId}
             ref={bodyRef}
             tabIndex={0}
-            className={styles.minimalBody}
+            className={headerStyles.minimalBody}
             data-testid="minimal-steps-body"
             onScroll={(e) => {
               const el = e.currentTarget;
@@ -217,12 +215,13 @@ export const MinimalSteps: React.FC<{
               if (el.scrollHeight > el.clientHeight) e.stopPropagation();
             }}
           >
-            <div ref={innerRef} className={styles.minimalBodyInner}>
+            <div ref={innerRef} className={headerStyles.minimalBodyInner}>
+              {memories && memories.length > 0 && <MemoryStepRow memories={memories} />}
               {segments.map((seg, i) =>
                 seg.type === 'text' ? (
                   <div
                     key={`mt-${i}`}
-                    className={styles.minimalText}
+                    className={headerStyles.minimalText}
                     data-testid="minimal-step-text"
                   >
                     <Markdown

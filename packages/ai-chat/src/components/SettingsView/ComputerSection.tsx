@@ -8,6 +8,8 @@ import {
   Badge,
   Button,
   Disclosure,
+  ErrorState,
+  LoadingState,
   Notice,
   SettingRow,
   SettingsGroup,
@@ -98,6 +100,23 @@ function permLabel(state: string | undefined): string {
   }
 }
 
+function normalizeState(s: ComputerState): ComputerState {
+  return {
+    ...s,
+    permissions: s.permissions ?? {},
+    active: Array.isArray(s.active) ? s.active : [],
+    visionModels: Array.isArray(s.visionModels) ? s.visionModels : [],
+    blockedApps: Array.isArray(s.blockedApps) ? s.blockedApps : [],
+    sandboxes: Array.isArray(s.sandboxes) ? s.sandboxes : [],
+  };
+}
+
+function errorMessage(err: unknown): string {
+  if (err instanceof Error && err.message.trim()) return err.message;
+  if (typeof err === 'string' && err.trim()) return err;
+  return t('ui.mascot-theme.something-went-wrong');
+}
+
 export const ComputerSection: React.FC<{
   tab?: ComputerTab;
   onTab?: (tab: ComputerTab) => void;
@@ -107,6 +126,8 @@ export const ComputerSection: React.FC<{
   const cur = tab ?? ownTab;
   const setCur = onTab ?? setOwnTab;
   const [state, setState] = useState<ComputerState | null>(null);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [retryingLoad, setRetryingLoad] = useState(false);
   const [checking, setChecking] = useState(false);
   const [installing, setInstalling] = useState(false);
   const [result, setResult] = useState<InstallResult | null>(null);
@@ -117,8 +138,13 @@ export const ComputerSection: React.FC<{
     const input: { refresh?: boolean; fresh?: boolean } = {};
     if (refresh) input.refresh = true;
     if (fresh) input.fresh = true;
-    const s = (await api.computer.state(input)) as ComputerState;
-    setState(s);
+    try {
+      const s = (await api.computer.state(input)) as ComputerState;
+      setState(normalizeState(s));
+      setLoadError(null);
+    } catch (err) {
+      setLoadError(errorMessage(err));
+    }
   }, []);
 
   useEffect(() => {
@@ -138,7 +164,13 @@ export const ComputerSection: React.FC<{
       void api.computer
         .state({})
         .then((s) => {
-          if (alive) setState(s as ComputerState);
+          if (!alive) return;
+          setState(normalizeState(s as ComputerState));
+          setLoadError(null);
+        })
+        .catch((err) => {
+          if (!alive) return;
+          setLoadError(errorMessage(err));
         })
         .finally(() => {
           inflight = false;
@@ -199,7 +231,7 @@ export const ComputerSection: React.FC<{
   };
 
   const update = async (patch: ComputerSettingsPatch) => {
-    setState((await api.computer.updateSettings(patch)) as ComputerState);
+    setState(normalizeState((await api.computer.updateSettings(patch)) as ComputerState));
   };
 
   const stop = async () => {
@@ -225,7 +257,32 @@ export const ComputerSection: React.FC<{
   if (!hasTransport()) {
     return <p className={base.note}>{t('ui.chat-settings.computer-unavailable-here')}</p>;
   }
-  if (!state) return null;
+  if (!state) {
+    return (
+      <SectionPage
+        testId="settings-computer-page"
+        tabsLabel="ui.chat-settings.computer-section"
+        tabs={SECTION_TABS.computer}
+        value={cur}
+        onChange={setCur}
+      >
+        {loadError ? (
+          <ErrorState
+            detail={loadError}
+            retrying={retryingLoad}
+            data-testid="computer-load-error"
+            retryTestId="computer-load-retry"
+            onRetry={() => {
+              setRetryingLoad(true);
+              void load(false, true).finally(() => setRetryingLoad(false));
+            }}
+          />
+        ) : (
+          <LoadingState rows={4} data-testid="computer-loading" />
+        )}
+      </SectionPage>
+    );
+  }
 
   const busy = installing || state.installing;
   const mac = state.platform === 'darwin';

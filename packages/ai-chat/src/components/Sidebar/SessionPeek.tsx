@@ -238,7 +238,7 @@ export const SessionPeek: React.FC<{
           <span className={rail.peekTitle}>{name}</span>
         )}
         <span className={rail.peekIcon} role="img" aria-label={t(displayLabel)}>
-          <EndpointIcon backend={displayBackend} size={14} variant="color" decorative />
+          <EndpointIcon backend={displayBackend} size={16} variant="color" decorative />
         </span>
         <span className={rail.peekTime}>{rel(c.updatedAt)}</span>
       </span>

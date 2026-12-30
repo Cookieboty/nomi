@@ -129,7 +129,7 @@ const ComposerBarImpl: React.FC<ComposerBarProps> = ({
       />
       {kbMode && kbAvailable && (
         <button type="button" className={styles.chip} onClick={toggleKb} data-testid="kb-mode-chip">
-          <Icon icon={BookOpen} size={14} />
+          <Icon icon={BookOpen} size={16} />
           {tr('ui.foundation.knowledge-base')}
         </button>
       )}
@@ -145,9 +145,9 @@ const ComposerBarImpl: React.FC<ComposerBarProps> = ({
               aria-label={tr('ui.media.deliver-cancel', label)}
               data-testid={`delivery-target-chip-${deliveryTarget}`}
             >
-              <Icon icon={deliveryTarget === 'canvas' ? LayoutBoard : Photo} size={14} />
+              <Icon icon={deliveryTarget === 'canvas' ? LayoutBoard : Photo} size={16} />
               <span className={styles.chipText}>{label}</span>
-              <Icon icon={X} size={12} />
+              <Icon icon={X} size={14} />
             </button>
           );
         })()}
@@ -167,7 +167,7 @@ const ComposerBarImpl: React.FC<ComposerBarProps> = ({
               <span className={styles.chipText} title={delegateLabel}>
                 {tr('ui.session-workspace.to', delegateLabel)}
               </span>
-              <Icon icon={X} size={12} />
+              <Icon icon={X} size={14} />
             </button>
           );
         })()}
@@ -224,7 +224,7 @@ const ComposerBarImpl: React.FC<ComposerBarProps> = ({
               aria-label={tr('ui.usage-tools.insert-into-this-run')}
               data-testid="insert-button"
             >
-              <Icon icon={CornerDownRight} />
+              <Icon icon={CornerDownRight} size={18} />
             </button>
           )}
           <button
@@ -234,7 +234,7 @@ const ComposerBarImpl: React.FC<ComposerBarProps> = ({
             aria-label={tr('ui.usage-tools.stop-generating')}
             data-testid="stop-button"
           >
-            <Icon icon={Square} />
+            <Icon icon={Square} size={16} />
           </button>
         </>
       ) : (
@@ -246,11 +246,11 @@ const ComposerBarImpl: React.FC<ComposerBarProps> = ({
           data-testid={queueActive ? 'queue-button' : 'send-button'}
         >
           {queueActive ? (
-            <Icon icon={ListPlus} />
+            <Icon icon={ListPlus} size={18} />
           ) : busy ? (
             <div className={styles.loadingSpinner} />
           ) : (
-            <Icon icon={ArrowUp} />
+            <Icon icon={ArrowUp} size={18} />
           )}
         </button>
       )}

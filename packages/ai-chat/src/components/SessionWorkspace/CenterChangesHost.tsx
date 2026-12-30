@@ -5,7 +5,7 @@
  * 全屏审查仍走 ChangesWorkbenchHost（openDetail）。
  * 应用里每个文件的 Diff 是预览区的一个标签，中栏只给右栏预览留挂载点（mode="slot"）。
  */
-import { t } from '@nomi-ai/ui';
+import { Icon, t } from '@nomi-ai/ui';
 import { IconX as X } from '@tabler/icons-react';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 
@@ -150,7 +150,7 @@ export const CenterChangesHost: React.FC<{
           data-testid="center-changes-close"
           onClick={closeWorkbench}
         >
-          <X size={14} />
+          <Icon icon={X} size={14} />
         </button>
       </header>
       <div className={styles.centerChangesBody} ref={bodyRef}>

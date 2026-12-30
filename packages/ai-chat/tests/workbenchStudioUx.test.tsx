@@ -249,6 +249,7 @@ describe('Workbench Studio UX improvements', () => {
     render(<Harness />);
 
     expect(screen.queryByTestId('workbench-bg-live-preview')).toBeNull();
+    expect(screen.getAllByText(/为指定 Agent 或项目绑定独立背景图层组合/)).toHaveLength(1);
 
     // 添加渐变图层后顶部出现无文字干扰的实时合成预览窗
     fireEvent.click(screen.getByRole('button', { name: /渐变遮罩|Gradient Layer/ }));

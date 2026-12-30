@@ -28,6 +28,7 @@ import { TurnEditSummaryCard } from '../SessionWorkspace/TurnEditSummaryCard';
 
 import styles from './index.module.css';
 import type { ConvSlots } from './Messages';
+import { TurnImageArtifacts } from './TurnImageArtifacts';
 
 function rawOf(m: { raw?: unknown }): HarnessTabMessage | null {
   const r = m.raw;
@@ -237,6 +238,7 @@ export function buildCliSlots(
       return (
         <>
           {prev}
+          <TurnImageArtifacts entries={entries} cwd={cwd} roots={roots} messageText={m.text} />
           <TurnEditSummaryCard
             messageId={m.id}
             entries={entries}

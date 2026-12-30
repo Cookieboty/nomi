@@ -7,7 +7,6 @@
 import { Icon, t, useLocale } from '@nomi-ai/ui';
 import {
   IconArrowDown as ArrowDown,
-  IconArrowLeftRight as ArrowLeftRight,
   IconChevronsUp as ChevronsUp,
   IconStack2 as Layers,
   IconX as X,
@@ -29,13 +28,13 @@ import {
   subscribeConversationFontSize,
 } from '../../services/conversationFontSize';
 import { slimTraceForDisplay } from '../../services/conversationStore/displayBounds';
-import type { SwitchTip } from '../../services/modelSwitchTip';
 import type { TranscriptView } from '../../services/transcriptView';
 import type { SlashCard } from '../../slash/types';
 import type { ConvLive, ConvMessage, ConvPhase } from '../../types/conversation';
 import { hasFixedThoughtSummary } from '../../utils/cliCaps';
 import { deriveStatus } from '../../utils/convStatus';
 import { timeLabels } from '../../utils/convTime';
+import { ENDPOINT_NAME, type EndpointKey } from '../../utils/endpointBadge';
 import { activeFocusSliceStart, resolveStageFocusTitle } from '../../utils/focusSummary';
 import { activeStageStartedAt, countActiveLiveSteps } from '../../utils/minimalTurn';
 import { buildTimeline, reduceTraceCached } from '../../utils/toolTrace';
@@ -318,11 +317,6 @@ export interface ConversationViewProps {
   onDismissCard?: (id: string) => void;
   /** agent 进程因空闲被回收：显示提示，发送下一条消息会自动续接 */
   dormant?: boolean;
-  /**
-   * 会话中途换了模型或底座、还没发送下一条消息：切换目标或结构化 SwitchTip（空串 = 默认模型），显示一条弱提示。
-   * 由来源决定（agent 标签看切换记录，Nomi 主对话结合底座与最后一条助手消息判断）
-   */
-  modelSwitchTip?: string | SwitchTip | null;
   /** 仍在运行的后台子代理（跨轮次）与后台任务总数（docs/development/coding-agents.md） */
   backgroundAgents?: ReadonlyArray<{
     id: string;
@@ -361,7 +355,6 @@ const ConversationInner: React.FC<ConversationViewProps> = ({
   cards,
   onDismissCard,
   dormant,
-  modelSwitchTip,
   backgroundAgents,
   backgroundCount,
   onStopAgent,
@@ -383,12 +376,6 @@ const ConversationInner: React.FC<ConversationViewProps> = ({
   const innerRef = useRef<HTMLDivElement>(null);
   const [away, setAway] = useState(false);
   const running = phase === 'running';
-  const normalizedSwitchTip: SwitchTip | null =
-    modelSwitchTip == null
-      ? null
-      : typeof modelSwitchTip === 'string'
-        ? { kind: 'model', target: modelSwitchTip }
-        : modelSwitchTip;
   const minimal = transcriptView === 'minimal';
   const [extra, setExtra] = useState(0);
   const rawFullStart = useMemo(
@@ -655,9 +642,9 @@ const ConversationInner: React.FC<ConversationViewProps> = ({
   const liveStepCount = useMemo(
     () =>
       transcriptView === 'minimal' && running
-        ? countActiveLiveSteps(liveEntries, live?.thinking)
+        ? countActiveLiveSteps(liveEntries, live?.thinking, live?.memories?.length ? 1 : 0)
         : 0,
-    [transcriptView, running, liveEntries, live?.thinking],
+    [transcriptView, running, liveEntries, live?.thinking, live?.memories],
   );
   const activeStartedAt = useMemo(
     () => (running ? activeStageStartedAt(liveEntries, live?.startedAt) : undefined),
@@ -933,6 +920,11 @@ const ConversationInner: React.FC<ConversationViewProps> = ({
     : undefined;
   // 定稿消息已到、标签状态还没回到空闲的那一帧：不再画一个空的流式区（状态行会闪一下）
   const showLive = phase !== 'idle' && !(running && !live && last?.role === 'assistant');
+  const liveIdentity = useMemo(() => {
+    const key: EndpointKey =
+      backend && backend in ENDPOINT_NAME ? (backend as EndpointKey) : 'nomi';
+    return { backend: key, label: undefined };
+  }, [backend]);
   const liveNode = showLive ? (
     <div className={styles.assistant} data-testid="conv-live" aria-live="polite">
       {running && (
@@ -948,6 +940,8 @@ const ConversationInner: React.FC<ConversationViewProps> = ({
           }
           minimalStateKey={liveMinimalKey}
           backend={backend}
+          identity={liveIdentity}
+          memories={live?.memories}
           extra={<PermissionQueue live={live} onPermission={onPermission} />}
         />
       )}
@@ -1086,32 +1080,6 @@ const ConversationInner: React.FC<ConversationViewProps> = ({
             ))}
             <BackgroundBar agents={backgroundAgents} count={backgroundCount} onStop={onStopAgent} />
             {sandboxRequests}
-            {normalizedSwitchTip != null && !running && (
-              <div
-                className={styles.modelTip}
-                data-testid="conv-model-switch-tip"
-                data-switch-kind={normalizedSwitchTip.kind}
-                data-no-selection-toolbar=""
-                role="note"
-                aria-live="polite"
-              >
-                <Icon
-                  icon={normalizedSwitchTip.kind === 'runtime' ? Layers : ArrowLeftRight}
-                  size={12}
-                />
-                <span>
-                  {normalizedSwitchTip.kind === 'runtime'
-                    ? t(
-                        'ui.cli-monitor.switched-runtime-mid-conversation',
-                        normalizedSwitchTip.target || t('ui.providers-schedule.default-model'),
-                      )
-                    : t(
-                        'ui.cli-monitor.switched-to-changing-models-mid-conversation-means-the',
-                        normalizedSwitchTip.target || t('ui.providers-schedule.default-model'),
-                      )}
-                </span>
-              </div>
-            )}
             {dormant && !running && (
               <div
                 className={styles.dormant}

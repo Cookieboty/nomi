@@ -2,7 +2,7 @@
  * 多文件改动审查：Tab / 面包屑、切文件保留滚动与选区、←→ 切文件、
  * 磁盘内容可编辑保存（cwd 沙箱）、可选丢弃本轮 diff。
  */
-import { t, useLocale, useTabIndicator } from '@nomi-ai/ui';
+import { Icon, t, useLocale, useTabIndicator } from '@nomi-ai/ui';
 import {
   IconChevronLeft as ChevronLeft,
   IconChevronRight as ChevronRight,
@@ -585,7 +585,7 @@ export const FileReview: React.FC<{
             aria-label={t('ui.session-workspace.previous-file')}
             data-testid="preview-prev"
           >
-            <ChevronLeft size={14} />
+            <Icon icon={ChevronLeft} size={14} />
           </button>
           <button
             type="button"
@@ -594,7 +594,7 @@ export const FileReview: React.FC<{
             aria-label={t('ui.session-workspace.next-file')}
             data-testid="preview-next"
           >
-            <ChevronRight size={14} />
+            <Icon icon={ChevronRight} size={14} />
           </button>
           <span className={styles.previewCount}>
             {idx + 1}/{files.length}
@@ -655,7 +655,7 @@ export const FileReview: React.FC<{
               }}
               data-testid="preview-mode-file"
             >
-              <FileCode2 size={12} />
+              <Icon icon={FileCode2} size={12} />
               {t('ui.foundation.edit')}
             </button>
           </div>
@@ -668,7 +668,7 @@ export const FileReview: React.FC<{
               aria-label={t('ui.session-workspace.save-to-workspace')}
               data-testid="preview-save"
             >
-              <Save size={14} />
+              <Icon icon={Save} size={14} />
             </button>
           )}
           {active.change?.diff && !active.change.diff.summaryOnly && (
@@ -680,7 +680,7 @@ export const FileReview: React.FC<{
               aria-label={t('ui.session-workspace.discard-turn-changes')}
               data-testid="preview-discard"
             >
-              <Undo2 size={14} />
+              <Icon icon={Undo2} size={14} />
             </button>
           )}
           <button
@@ -690,7 +690,7 @@ export const FileReview: React.FC<{
             data-testid="preview-find-trigger"
             onClick={() => findControlRef.current?.open(false)}
           >
-            <Search size={14} />
+            <Icon icon={Search} size={14} />
           </button>
           <button
             type="button"
@@ -724,7 +724,7 @@ export const FileReview: React.FC<{
               void Promise.all([loadDisk(), refreshDiff()]);
             }}
           >
-            <RefreshCw size={14} className={refreshing ? styles.spin : undefined} />
+            <Icon icon={RefreshCw} size={14} className={refreshing ? styles.spin : undefined} />
           </button>
           {onToggleTree && (
             <button
@@ -740,7 +740,11 @@ export const FileReview: React.FC<{
               data-testid="preview-toggle-tree"
               onClick={onToggleTree}
             >
-              {treeOpen ? <SidebarCollapse size={14} /> : <SidebarExpand size={14} />}
+              {treeOpen ? (
+                <Icon icon={SidebarCollapse} size={14} />
+              ) : (
+                <Icon icon={SidebarExpand} size={14} />
+              )}
             </button>
           )}
           {!hideFileTabs && (
@@ -751,7 +755,7 @@ export const FileReview: React.FC<{
               aria-label={t('ui.session-workspace.close-preview')}
               data-testid="preview-close"
             >
-              <X size={14} />
+              <Icon icon={X} size={14} />
             </button>
           )}
         </div>

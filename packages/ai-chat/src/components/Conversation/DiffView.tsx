@@ -3,7 +3,7 @@
  * 独立面板（split="auto"）够宽时左右并排：左旧右新，删除 / 新增成对对齐。
  * 按文件扩展名做语法高亮（与对话代码块同一个按需加载的高亮器），加载完成前先显示纯文本。
  */
-import { t } from '@nomi-ai/ui';
+import { Icon, t } from '@nomi-ai/ui';
 import { IconColumns2 as Columns2, IconLayoutRows as Rows2 } from '@tabler/icons-react';
 import React, {
   createContext,
@@ -320,7 +320,7 @@ export const DiffView: React.FC<{
               }
               onClick={togglePref}
             >
-              {sideBySide ? <Rows2 size={14} /> : <Columns2 size={14} />}
+              {sideBySide ? <Icon icon={Rows2} size={14} /> : <Icon icon={Columns2} size={14} />}
             </button>
           ) : null}
         </div>

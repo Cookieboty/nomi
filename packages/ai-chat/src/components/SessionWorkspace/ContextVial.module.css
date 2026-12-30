@@ -134,11 +134,11 @@
 
 .pctCapsule {
   font-family: var(--cd-font-mono);
-  font-size: 11.5px;
+  font-size: var(--cd-font-size-xs);
   font-weight: var(--cd-font-weight-medium);
   font-variant-numeric: tabular-nums;
   letter-spacing: -0.02em;
-  line-height: 1;
+  line-height: var(--cd-line-height-xs);
   color: var(--cd-color-text-muted);
 }
 

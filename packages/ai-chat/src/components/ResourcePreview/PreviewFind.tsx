@@ -9,7 +9,7 @@ import {
   IconLetterCase as LetterCase,
   IconRegex as Regex,
   IconReplace as Replace,
-  IconReplaceFilled as ReplaceAll,
+  IconChecks as ReplaceAll,
   IconX as X,
 } from '@tabler/icons-react';
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';

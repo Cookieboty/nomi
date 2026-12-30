@@ -5,14 +5,20 @@ import type { ResourceEntry } from '../../contexts/ResourceContext';
 import { hostAssetUrl } from '../../services/api';
 import { resourcePreviewClient, type PreviewResult } from '../../services/resourcePreviewClient';
 import { resourceTarget, workspaceFileHref } from '../../utils/resourceLinks';
-import { GeneratedImageModal } from '../AssetLibrary/GeneratedImageModal';
 import { confirmDialog } from '../ConfirmDialog';
 
-import { ImageLightbox } from './ImageLightbox';
+import { ImageLightbox, type ImageQuoteTarget } from './ImageLightbox';
+import { parseImageMeta, parseSvgDimensions, svgTextToDataUrl } from './imageMeta';
 
 /** This viewer owns its URL whitelist independently of Markdown renderers. */
 const sanitizeImgSrc = (url: string) =>
   /^(https:\/\/|data:image\/|blob:|chat-asset:\/\/)/i.test(url.trim()) ? url.trim() : '';
+
+interface LoadedImageState {
+  result: PreviewResult;
+  resolvedCwd?: string;
+  resolvedPath?: string;
+}
 
 export function ResourceImageModal({
   entry,
@@ -23,13 +29,15 @@ export function ResourceImageModal({
   mismatch: boolean;
   onClose: () => void;
 }) {
-  const [loaded, setLoaded] = useState<PreviewResult | null>(null);
+  const [loadedState, setLoadedState] = useState<LoadedImageState | null>(null);
   useEffect(() => {
     let stale = false;
     let capability: string | undefined;
     const read = async () => {
       const target = resourceTarget(entry.href);
       let result: PreviewResult;
+      let resolvedCwd: string | undefined;
+      let resolvedPath: string | undefined;
       if (!target) result = { ok: false, code: 'invalid' };
       else if (!target.path && !target.web) {
         const src = sanitizeImgSrc(entry.href);
@@ -71,38 +79,58 @@ export function ResourceImageModal({
           });
           if (approved && !stale) result = await resourcePreviewClient.open(cwd, path, true);
         }
+        resolvedCwd = cwd;
+        resolvedPath = result.path ?? path;
       }
       if (result.url?.startsWith('/__nomi/preview/')) capability = result.url;
       if (stale) {
         if (capability) void resourcePreviewClient.close(capability).catch(() => undefined);
-      } else setLoaded(result);
+      } else setLoadedState({ result, resolvedCwd, resolvedPath });
     };
     void read().catch(() => {
-      if (!stale) setLoaded({ ok: false, code: 'read' });
+      if (!stale) setLoadedState({ result: { ok: false, code: 'read' } });
     });
     return () => {
       stale = true;
       if (capability) void resourcePreviewClient.close(capability).catch(() => undefined);
     };
   }, [entry]);
-  const src = loaded?.url ? hostAssetUrl(loaded.url) : '';
-  if (loaded?.ok && loaded.kind === 'image' && src && entry.image?.origin === 'assistant')
-    return (
-      <GeneratedImageModal
-        entry={entry}
-        src={src}
-        originMismatch={mismatch}
-        onCloseEntry={onClose}
-      />
-    );
+
+  const loaded = loadedState?.result ?? null;
+  const isSvgText = Boolean(
+    loaded?.ok &&
+    !loaded.url &&
+    loaded.content &&
+    /\.svg(?:[?#].*)?$/i.test(loaded.path ?? entry.href),
+  );
+  const src = loaded?.url
+    ? hostAssetUrl(loaded.url)
+    : isSvgText && loaded?.content
+      ? svgTextToDataUrl(loaded.content)
+      : '';
+  const meta = parseImageMeta(loaded?.path ?? entry.href);
+  const svgDimensions = isSvgText && loaded?.content ? parseSvgDimensions(loaded.content) : null;
+  const target = resourceTarget(entry.href);
+  const quoteTarget: ImageQuoteTarget | null =
+    target?.path && loadedState?.resolvedCwd && loadedState?.resolvedPath
+      ? { kind: 'file', cwd: loadedState.resolvedCwd, path: loadedState.resolvedPath }
+      : /^chat-asset:\/\/|^https:\/\//i.test(entry.href.trim())
+        ? { kind: 'url', url: entry.href.trim() }
+        : null;
+
   return (
     <ImageLightbox
       src={src}
-      alt={loaded?.path ?? ''}
+      alt={loaded?.path ?? meta.fileName}
+      title={meta.fileName || undefined}
+      format={meta.format || undefined}
+      dimensions={svgDimensions ?? meta.dimensions}
+      quoteTarget={quoteTarget}
+      quoteDisabled={mismatch}
       onClose={onClose}
       pending={!loaded}
       error={
-        loaded && (!loaded.ok || loaded.kind !== 'image' || !src)
+        loaded && (!loaded.ok || (loaded.kind !== 'image' && !isSvgText) || !src)
           ? t('ui.usage-tools.image-failed-to-load')
           : undefined
       }

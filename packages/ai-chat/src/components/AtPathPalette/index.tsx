@@ -2,7 +2,7 @@
  * Workspace path & peer chat picker for composer `@` mentions.
  * Keyboard (↑↓ Enter Tab Esc) is handled by MessageInput and search input; supports inline search, scope filtering, and aligned workspace folder badges.
  */
-import { t } from '@nomi-ai/ui';
+import { Icon, t } from '@nomi-ai/ui';
 import {
   IconBinaryTree2 as SwarmIcon,
   IconFileText as FileIcon,
@@ -77,7 +77,7 @@ export const AtPathPalette: React.FC<AtPathPaletteProps> = ({
     <div className={styles.header}>
       <div className={styles.searchRow}>
         <span className={styles.iconSlot} aria-hidden="true">
-          <SearchIcon size={14} />
+          <Icon icon={SearchIcon} size={14} />
         </span>
         <input
           type="text"
@@ -98,7 +98,7 @@ export const AtPathPalette: React.FC<AtPathPaletteProps> = ({
             aria-label={t(AT_PEER_CLEAR_SEARCH_KEY)}
             data-testid="at-path-search-clear"
           >
-            <ClearIcon size={12} />
+            <Icon icon={ClearIcon} size={12} />
           </button>
         )}
       </div>
@@ -182,14 +182,14 @@ export const AtPathPalette: React.FC<AtPathPaletteProps> = ({
                 >
                   {o.kind === 'nomi' ? (
                     o.joinable ? (
-                      <SwarmIcon size={14} />
+                      <Icon icon={SwarmIcon} size={14} />
                     ) : (
-                      <ChatIcon size={14} />
+                      <Icon icon={ChatIcon} size={14} />
                     )
                   ) : o.kind === 'dir' ? (
-                    <FolderIcon size={14} />
+                    <Icon icon={FolderIcon} size={14} />
                   ) : (
-                    <FileIcon size={14} />
+                    <Icon icon={FileIcon} size={14} />
                   )}
                 </span>
                 {o.kind === 'nomi' ? (
@@ -212,11 +212,7 @@ export const AtPathPalette: React.FC<AtPathPaletteProps> = ({
                       >
                         {o.folderName ? (
                           <>
-                            <FolderIcon
-                              size={11}
-                              className={styles.folderIcon}
-                              aria-hidden="true"
-                            />
+                            <Icon icon={FolderIcon} size={11} className={styles.folderIcon} />
                             <span
                               className={styles.folderText}
                               title={o.folderPath ?? o.folderName}

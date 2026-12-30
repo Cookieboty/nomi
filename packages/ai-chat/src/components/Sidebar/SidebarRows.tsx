@@ -95,7 +95,7 @@ const LeadBackendIcon: React.FC<{ backend: ConversationBackend | undefined }> = 
       role="img"
       aria-label={t('ui.cli-monitor.active-backend', endpointDisplayName(backend))}
     >
-      <EndpointIcon backend={endpointKeyOf(backend)} size={14} variant="color" decorative />
+      <EndpointIcon backend={endpointKeyOf(backend)} size={16} variant="color" decorative />
     </span>
   );
 };

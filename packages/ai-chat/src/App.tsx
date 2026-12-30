@@ -1,5 +1,4 @@
 import { Icon, t, usePresence } from '@nomi-ai/ui';
-import { IconSmartHome as House } from '@tabler/icons-react';
 import React, {
   useCallback,
   useEffect,
@@ -77,10 +76,10 @@ import {
   useSideWorkspaceKeys,
 } from './components/SideWorkspace';
 import { useSubagentPane, type SubagentPaneActions } from './components/SubagentPane';
-import { sidebarToggleLabels } from './components/TitleBar';
 import { AppTitleBar, hasAppTitleBar } from './components/TitleBar';
 import { TitlebarPanelsProvider } from './components/TitleBar/panels';
 import { SessionTools, TitleBarTitle } from './components/TitleBar/SessionTitle';
+import { SidebarToggleButton } from './components/TitleBar/SidebarToggleButton';
 import { UserMenu } from './components/UserMenu';
 import { WorkbenchRuntime } from './components/WorkbenchRuntime';
 import { AiChatContextProvider } from './contexts/AiChatContext';
@@ -604,21 +603,14 @@ const AiChatContent: React.FC = () => {
   const sidebarLead = (
     <>
       {(!sidebarHiddenByPreset || Boolean(panels.settings) || mainHidden) && (
-        <button
-          type="button"
-          className="app-titlebar-toggle"
-          // 在整页（任务 / 素材库）里回到对话；设置弹窗打开时先关闭弹窗
+        <SidebarToggleButton
+          sidebarCollapsed={panels.sidebarCollapsed}
           onClick={() => {
             if (panels.settings) closeSettings();
             else if (mainHidden) leavePage();
             else panels.toggleSidebar();
           }}
-          aria-label={sidebarToggleLabels(panels.sidebarCollapsed).label}
-          aria-pressed={!panels.sidebarCollapsed}
-          data-testid="pill-sidebar-toggle"
-        >
-          <Icon icon={House} size={16} />
-        </button>
+        />
       )}
       {sidebarUnavailable && (
         <>
@@ -643,7 +635,7 @@ const AiChatContent: React.FC = () => {
             data-testid="titlebar-settings"
             onClick={() => panels.openSettings('general')}
           >
-            <Icon icon={SIDEBAR_ICONS.settings} size={16} />
+            <Icon icon={SIDEBAR_ICONS.settings} size={18} />
           </button>
         </>
       )}

@@ -31,8 +31,6 @@ import {
   CONVERSATION_NAV_DEMO_EVENT,
   conversationNavDemoMessages,
 } from '../services/conversationNavDemo';
-import { resolveMainChatSwitchTip } from '../services/modelSwitchTip';
-import { nomiMainRef, nomiModelLabel, refLabel, useGatewayState } from '../services/nomiModel';
 import type { TranscriptView } from '../services/transcriptView';
 import type { SlashHook } from '../slash/useSlashCommands';
 import type { ConvMessage } from '../types/conversation';
@@ -41,39 +39,6 @@ import { nomiLive, sameLive } from '../utils/convAdapters';
 // 回复中只看当前展示的会话：切到别的会话时，那个会话的最后一条回复不能被当成「进行中」
 const selectNomiLive = (s: AiChatState) => nomiLive(s.messages, selectBusyHere(s));
 const selectHasEarlier = (s: AiChatState) => Boolean(s.displayTruncated || s.hasEarlier);
-
-/** 结合面板托管运行时与网关状态，计算「中途换底座 / 换模型」弱提示 */
-export function useNomiModelSwitchTip(messages: readonly ConvMessage[]) {
-  const managed = useManagedRuntime();
-  // 换了 Nomi 的模型、还没发送：和最后一条助手消息的模型比（网关状态变化时重算）
-  const gateway = useGatewayState();
-  const gatewayModel = nomiModelLabel();
-  return useMemo(
-    () =>
-      resolveMainChatSwitchTip({
-        messages,
-        isCliBackend: Boolean(managed?.isCliBackend),
-        currentBackend: managed?.view?.backend,
-        managedModel: managed?.view?.model,
-        managedSource: managed?.view?.source,
-        managedEffort: managed?.view?.effort,
-        gatewayModelLabel: gatewayModel,
-        gatewayModelRef: nomiMainRef(gateway),
-        normalizeModel: (m) => refLabel(gateway, m),
-        defaultModelLabel: t('ui.providers-schedule.default-model'),
-      }),
-    [
-      messages,
-      gateway,
-      gatewayModel,
-      managed?.isCliBackend,
-      managed?.view?.backend,
-      managed?.view?.source,
-      managed?.view?.model,
-      managed?.view?.effort,
-    ],
-  );
-}
 
 /** The Nomi conversation: the only part that rerenders per streamed frame (its live turn). */
 export const NomiConversation: React.FC<
@@ -85,11 +50,8 @@ export const NomiConversation: React.FC<
     useAiChatSelector(selectNomiLive, sameLive),
     managed?.isCliBackend && managed.view?.phase === 'running' ? managed.view.status : undefined,
   );
-  const modelSwitchTip = useNomiModelSwitchTip(props.messages);
   const backend = props.backend ?? (managed?.isCliBackend ? managed.view?.backend : 'nomi');
-  return (
-    <ConversationView {...props} backend={backend} live={live} modelSwitchTip={modelSwitchTip} />
-  );
+  return <ConversationView {...props} backend={backend} live={live} />;
 };
 
 /** 重新生成 / 重试：找到这条助手消息之前的用户消息，从那里重发 */

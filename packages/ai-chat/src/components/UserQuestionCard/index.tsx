@@ -268,7 +268,7 @@ export const UserQuestionCard: React.FC<{
             <span className={styles.pager}>
               <IconButton
                 label={t('ui.chat-settings.question-prev')}
-                icon={<ChevronUp size={14} />}
+                icon={<Icon icon={ChevronUp} size={14} />}
                 size="sm"
                 disabled={safePage === 0}
                 onClick={() => go(safePage - 1)}
@@ -283,7 +283,7 @@ export const UserQuestionCard: React.FC<{
               </span>
               <IconButton
                 label={t('ui.chat-settings.question-next')}
-                icon={<ChevronDown size={14} />}
+                icon={<Icon icon={ChevronDown} size={14} />}
                 size="sm"
                 disabled={safePage >= questions.length - 1}
                 onClick={() => go(safePage + 1)}

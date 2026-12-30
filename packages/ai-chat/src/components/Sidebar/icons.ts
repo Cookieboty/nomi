@@ -1,9 +1,10 @@
 import {
-  IconClockHour8,
   IconDots as Ellipsis,
-  IconPhotoSquareRounded,
+  IconLayoutKanban,
+  IconLayoutSidebar,
+  IconListCheck,
+  IconPhoto,
   IconRobot,
-  IconSubtask,
   IconSmartHome,
   IconEdit as PenLine,
   IconSettings,
@@ -12,10 +13,11 @@ import {
 /** 工作台侧栏：简洁轮廓、导航尺寸，独立于内容区的功能图标选型。 */
 export const SIDEBAR_ICONS = {
   chats: IconSmartHome,
-  tasks: IconClockHour8,
+  sidebar: IconLayoutSidebar,
+  tasks: IconListCheck,
   bots: IconRobot,
-  agents: IconSubtask,
-  assets: IconPhotoSquareRounded,
+  agents: IconLayoutKanban,
+  assets: IconPhoto,
   settings: IconSettings,
   visibility: Ellipsis,
   newChat: PenLine,

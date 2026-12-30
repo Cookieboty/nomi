@@ -8,7 +8,7 @@
 import { t, useLocale } from '@nomi-ai/ui';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 
-import { CliBody, NomiWelcome, useNomiModelSwitchTip } from '../../app/ChatBody';
+import { CliBody, NomiWelcome } from '../../app/ChatBody';
 import { usePaneDraftKey } from '../../app/usePaneComposerDrafts';
 import { railRootsOf } from '../../app/useRail';
 import { resolveTabId, tabOfSessionKey } from '../../app/useSessionPanes';
@@ -211,14 +211,13 @@ const PANE_READONLY_SLASH = {
 /** 非焦点面板保留「重试」按钮外形与交互，真实点击会先由 SessionPane 切为焦点 */
 const NOOP_RETRY = () => undefined;
 
-/** 必须在 `<ManagedRuntimeProvider>` 内读取该面板自己的底座与模型切换提示，避免切焦点后提示条消失 */
+/** 必须在 `<ManagedRuntimeProvider>` 内读取该面板自己的消息与运行态 */
 const PaneNomiConversation: React.FC<{
   view: PaneSessionViewValue;
   transcriptView: ReturnType<typeof useTranscriptView>['view'];
 }> = ({ view, transcriptView }) => {
   // Nomi 会话的链路追踪入口：装了 agent 就有（与在哪个模式无关）
   const { hasAgents } = useChatMode();
-  const modelSwitchTip = useNomiModelSwitchTip(view.nomiMessages);
   return (
     <ConversationView
       scopeId={view.sessionKey}
@@ -226,7 +225,6 @@ const PaneNomiConversation: React.FC<{
       live={view.nomiLive}
       transcriptView={transcriptView}
       phase={view.running ? 'running' : 'idle'}
-      modelSwitchTip={modelSwitchTip}
       onRetry={NOOP_RETRY}
       slots={hasAgents ? nomiTraceSlots : nomiSlots}
     />

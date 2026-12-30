@@ -34,7 +34,16 @@ export const EndpointIcon: React.FC<{
         className={className}
         data-testid={`endpoint-icon-${backend}`}
         data-endpoint={backend}
-        style={{ display: 'inline-flex', width: size, height: size, flexShrink: 0 }}
+        style={{
+          display: 'inline-flex',
+          alignItems: 'center',
+          justifyContent: 'center',
+          width: size,
+          height: size,
+          flexShrink: 0,
+          lineHeight: 0,
+          verticalAlign: 'middle',
+        }}
         {...(decorative ? { 'aria-hidden': true } : { role: 'img', 'aria-label': name })}
       >
         <BrandIcon brand={glyph.colorBrand ?? glyph.brand} name={name} size={size} inline={mark} />
@@ -53,10 +62,10 @@ export const EndpointIcon: React.FC<{
       className={className}
       width={size}
       height={size}
-      viewBox={mark ? '2 2 12 12' : '0 0 16 16'}
+      viewBox={mark ? (backend === 'nomi' ? '2.8 2.8 10.4 10.4' : '2.5 2.5 11 11') : '0 0 16 16'}
       data-testid={`endpoint-icon-${backend}`}
       data-endpoint={backend}
-      style={{ flexShrink: 0 }}
+      style={{ display: 'block', flexShrink: 0 }}
       {...(decorative ? { 'aria-hidden': true } : { role: 'img', 'aria-label': name })}
     >
       {!decorative && <title>{name}</title>}

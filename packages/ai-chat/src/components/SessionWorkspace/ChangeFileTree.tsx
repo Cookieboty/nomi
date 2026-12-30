@@ -1,4 +1,5 @@
 /** 工作区 / 变更文件树（右栏横排「文件」侧；详情页共用） */
+import { Icon } from '@nomi-ai/ui';
 import {
   IconChevronDown as ChevronDown,
   IconChevronRight as ChevronRight,
@@ -103,7 +104,11 @@ export const ChangeFileTree: React.FC<{
                     : undefined
                 }
               >
-                {isOpen ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
+                {isOpen ? (
+                  <Icon icon={ChevronDown} size={14} />
+                ) : (
+                  <Icon icon={ChevronRight} size={14} />
+                )}
                 <span className={treeStyles.wbFileName} title={n.title ?? n.path}>
                   {n.name || '/'}
                 </span>
@@ -241,7 +246,7 @@ export const ChangeFileTree: React.FC<{
                * fileMenuFromEvent 会 stopPropagation，外层行收不到），删除项就丢了。
                */
             >
-              <FileCode2 size={14} className={treeStyles.wbFileIcon} />
+              <Icon icon={FileCode2} size={14} className={treeStyles.wbFileIcon} />
               <span className={treeStyles.wbFileName} title={n.path}>
                 {n.name}
               </span>
@@ -261,7 +266,7 @@ export const ChangeFileTree: React.FC<{
                 aria-label="locate"
                 onClick={() => onLocate(id, messageIdByFile?.[id] ?? e.messageId)}
               >
-                <LocateFixed size={12} />
+                <Icon icon={LocateFixed} size={12} />
               </button>
             ) : null}
           </div>

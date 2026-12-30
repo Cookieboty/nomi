@@ -816,7 +816,7 @@ export function useCliModelEffortSource({
           }
         : null,
     modelIcon: chipBrand ? (
-      <BrandIcon brand={chipBrand} name={modelLabel} size={15} inline />
+      <BrandIcon brand={chipBrand} name={modelLabel} size={16} inline />
     ) : null,
     modelLabel,
     modelProviderBadge,

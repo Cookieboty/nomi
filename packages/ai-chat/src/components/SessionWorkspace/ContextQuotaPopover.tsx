@@ -6,7 +6,7 @@
  * - 右栏上半：当前会话上下文构成明细、内联缓存命中率胶囊与扩容操作；
  * - 右栏下半：仅当当前底座支持订阅额度且未走第三方 API 时，紧凑展示当前底座的分模型池进度条与重置倒计时。
  */
-import { Badge, formatContext, IconButton, t } from '@nomi-ai/ui';
+import { Badge, formatContext, Icon, IconButton, t } from '@nomi-ai/ui';
 import { IconRefresh as RefreshCw } from '@tabler/icons-react';
 import React, { useEffect, useId, useMemo, useRef } from 'react';
 
@@ -810,7 +810,13 @@ export const ContextQuotaPopover: React.FC<ContextQuotaPopoverProps> = ({
                 label={t('ui.usage-tools.refresh-quota', backendName)}
                 data-testid="vial-quota-refresh"
                 onClick={() => void refreshTool(activeBackend)}
-                icon={<RefreshCw size={12} className={refreshingOne ? styles.spin : undefined} />}
+                icon={
+                  <Icon
+                    icon={RefreshCw}
+                    size={12}
+                    className={refreshingOne ? styles.spin : undefined}
+                  />
+                }
               />
             </div>
           </div>

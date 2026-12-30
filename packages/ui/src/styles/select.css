@@ -80,13 +80,13 @@
   background: var(--cd-control-hover-bg);
 }
 .cd-dropdown--bare .cd-dropdown__chevron {
-  width: 12px;
-  height: 12px;
+  width: 14px;
+  height: 14px;
 }
 /* 与同一行模型 / 权限按钮的小箭头同大 */
 .cd-dropdown--chip .cd-dropdown__chevron {
-  width: 12px;
-  height: 12px;
+  width: 14px;
+  height: 14px;
 }
 .cd-dropdown__trigger:focus-visible,
 .cd-dropdown[data-open] .cd-dropdown__trigger {

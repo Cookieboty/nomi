@@ -351,7 +351,7 @@ export const ModelEffortChip: React.FC<ModelEffortChipProps> = ({
             {t('ui.models.long-context-short')}
           </span>
         )}
-        <Icon icon={ChevronDown} size={12} />
+        <Icon icon={ChevronDown} size={14} className={styles.chevron} />
       </button>
       {source.note && (
         <span className={styles.note} role="status" data-testid={`${prefix}-chip-note`}>
@@ -466,7 +466,7 @@ export const ModelEffortChip: React.FC<ModelEffortChipProps> = ({
                       </span>
                     )}
                   </span>
-                  <Icon icon={ChevronRight} size={14} />
+                  <Icon icon={ChevronRight} size={16} />
                 </button>
               )}
               {account && (
@@ -523,7 +523,7 @@ export const ModelEffortChip: React.FC<ModelEffortChipProps> = ({
                     data-testid={`${prefix}-back`}
                     onClick={toEffort}
                   >
-                    <Icon icon={ChevronLeft} size={14} />
+                    <Icon icon={ChevronLeft} size={16} />
                     {t('ui.foundation.model')}
                   </button>
                   {model.backEnd}

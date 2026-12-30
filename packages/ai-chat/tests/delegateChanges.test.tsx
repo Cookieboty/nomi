@@ -362,17 +362,16 @@ describe('delegate changes back in the source chat', () => {
     );
     expect(msg.content).toContain('- `.changeset/split-tabs.md` (+3 −0)');
 
-    // 卡片复用预取的 Git 回退映射展示真实 +X −Y，而不是 +0 −0
+    // 单行变更摘要条展示真实汇总增删行（3+2+3 = +8, 2+1+0 = -3）
     const conv = fromChatMessage(msg)!;
     render(<ChangesUiProvider>{nomiSlots.after!(conv)}</ChangesUiProvider>);
     const card = await screen.findByTestId('turn-edit-summary');
-    expect(card.textContent).toContain('+2');
-    expect(card.textContent).toContain('−1');
-    expect(card.textContent).toContain('+3');
-    expect(card.textContent).not.toContain('+0−0');
+    expect(card.textContent).toContain('3 个文件');
+    expect(card.textContent).toContain('+8');
+    expect(card.textContent).toContain('-3');
   });
 
-  it('hides +0 −0 when stats cannot be determined from either session trace or gitDiff', async () => {
+  it('hides +0 -0 when stats cannot be determined from either session trace or gitDiff', async () => {
     tabMessages.mockResolvedValue([]);
     gitDiff.mockResolvedValue({ ok: false, status: '', stat: '', diff: '', truncated: false });
     const changes: DelegateChanges = {
@@ -383,8 +382,8 @@ describe('delegate changes back in the source chat', () => {
     const conv = fromChatMessage(msg)!;
     render(<ChangesUiProvider>{nomiSlots.after!(conv)}</ChangesUiProvider>);
     const card = await screen.findByTestId('turn-edit-summary');
-    expect(card.textContent).toContain('binary.dat');
+    expect(card.textContent).toContain('1 个文件');
     expect(card.textContent).not.toContain('+0');
-    expect(card.textContent).not.toContain('−0');
+    expect(card.textContent).not.toContain('-0');
   });
 });

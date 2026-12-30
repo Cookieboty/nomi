@@ -29,12 +29,47 @@ type RegisterOptions struct {
 	SetAutoApprove func(bool)
 }
 
+// normalizeComputerStateMap 确保返回给契约客户端的集合字段均序列化为 [] / {} 而非 null
+func normalizeComputerStateMap(m map[string]any) map[string]any {
+	if m == nil {
+		m = map[string]any{}
+	}
+	if perms, ok := m["permissions"].(map[string]string); !ok || perms == nil {
+		if permsAny, ok2 := m["permissions"].(map[string]any); !ok2 || permsAny == nil {
+			m["permissions"] = map[string]string{}
+		}
+	}
+	for _, key := range []string{"active", "blockedApps"} {
+		switch v := m[key].(type) {
+		case []string:
+			m[key] = contract.NonNilSlice(v)
+		case []any:
+			m[key] = contract.NonNilSlice(v)
+		default:
+			if v == nil {
+				m[key] = []string{}
+			}
+		}
+	}
+	if v, ok := m["visionModels"].([]VisionOption); ok {
+		m["visionModels"] = contract.NonNilSlice(v)
+	} else if m["visionModels"] == nil {
+		m["visionModels"] = []VisionOption{}
+	}
+	if v, ok := m["sandboxes"].([]SandboxInfo); ok {
+		m["sandboxes"] = contract.NonNilSlice(v)
+	} else if m["sandboxes"] == nil {
+		m["sandboxes"] = []SandboxInfo{}
+	}
+	return m
+}
+
 // Register：契约 media 域 computer.* 过程（设置 → Computer Use），并把「谁在操作桌面」推给对话窗口
 func Register(r *contract.Router, s *Service, o RegisterOptions) {
 	contract.CallTyped(r, gen.ProcComputerState, func(ctx context.Context, _ contract.Caller, in gen.ComputerStateInputT) (gen.ComputerStateOutputT, error) {
 		refresh := in.Refresh != nil && *in.Refresh
 		fresh := in.Fresh != nil && *in.Fresh
-		return contract.Transcode[gen.ComputerStateOutputT](s.State(ctx, refresh, fresh, o))
+		return contract.Transcode[gen.ComputerStateOutputT](normalizeComputerStateMap(s.State(ctx, refresh, fresh, o)))
 	})
 	contract.CallTyped(r, gen.ProcComputerInstall, func(ctx context.Context, _ contract.Caller, in gen.ComputerInstallInputT) (gen.ComputerInstallOutputT, error) {
 		scope := ""
@@ -71,7 +106,7 @@ func Register(r *contract.Router, s *Service, o RegisterOptions) {
 		if _, err := s.UpdateSettings(p); err != nil {
 			return gen.ComputerUpdateSettingsOutput{}, err
 		}
-		return contract.Transcode[gen.ComputerUpdateSettingsOutputT](s.State(ctx, false, false, o))
+		return contract.Transcode[gen.ComputerUpdateSettingsOutputT](normalizeComputerStateMap(s.State(ctx, false, false, o)))
 	})
 	contract.CallTyped(r, gen.ProcComputerActive, func(context.Context, contract.Caller, gen.ComputerActiveInputT) (gen.ComputerActiveOutputT, error) {
 		return gen.ComputerActiveOutput{Active: contract.NonNilSlice(s.Active())}, nil
@@ -90,7 +125,7 @@ func Register(r *contract.Router, s *Service, o RegisterOptions) {
 		}
 		return gen.ComputerSandboxActionOutput{Ok: true, Message: ""}, nil
 	})
-	s.OnActivity(func() { r.Emit("computer.activity", map[string]any{"active": s.Active()}) })
+	s.OnActivity(func() { r.Emit("computer.activity", map[string]any{"active": contract.NonNilSlice(s.Active())}) })
 	s.OnStateChange(func() { r.Emit("computer.changed", map[string]any{}) })
 }
 

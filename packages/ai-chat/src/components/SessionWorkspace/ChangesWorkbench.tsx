@@ -2,7 +2,7 @@
  * 全屏审查（次要详情页）：头部一行 + 左侧全部文件 Diff 依次排开 | 右侧相对路径文件树。
  * 默认「查看变更」走中栏 Diff，不走此 portal。
  */
-import { t } from '@nomi-ai/ui';
+import { Icon, t } from '@nomi-ai/ui';
 import { IconSearch as Search, IconX as X } from '@tabler/icons-react';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
@@ -154,7 +154,7 @@ export const ChangesWorkbenchHost: React.FC<{
             data-testid="wb-close"
             onClick={closeWorkbench}
           >
-            <X size={16} />
+            <Icon icon={X} size={16} />
           </button>
         </header>
 
@@ -182,7 +182,7 @@ export const ChangesWorkbenchHost: React.FC<{
 
           <aside className={pane.wbTreePane}>
             <label className={styles.wbFilter}>
-              <Search size={14} />
+              <Icon icon={Search} size={14} />
               <input
                 value={filter}
                 onChange={(e) => setFilter(e.target.value)}

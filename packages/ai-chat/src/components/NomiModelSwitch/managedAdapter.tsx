@@ -158,7 +158,7 @@ export function buildRuntimePageSource(args: {
     title: t('ui.chat-settings.managed-runtime-label'),
     rowLabel: t('ui.chat-settings.managed-runtime-label'),
     rowValue: activeLabel,
-    rowIcon: <EndpointIcon backend={endpointKeyOf(activeId)} size={15} decorative />,
+    rowIcon: <EndpointIcon backend={endpointKeyOf(activeId)} size={16} decorative />,
     rowAriaLabel: isInteractiveLocked
       ? t('ui.chat-settings.managed-runtime-locked', activeLabel)
       : t('ui.chat-settings.managed-runtime-switch', activeLabel),
@@ -593,7 +593,7 @@ export function useCliManagedSource({
       model: modelPage,
       account: null,
       modelIcon: modelBrand ? (
-        <BrandIcon brand={modelBrand} name={modelDisplay} size={15} inline />
+        <BrandIcon brand={modelBrand} name={modelDisplay} size={16} inline />
       ) : null,
       modelLabel: modelDisplay,
       modelProviderBadge:
@@ -933,7 +933,7 @@ export function useCliManagedSource({
       : modelPage,
     account: accountSource,
     modelIcon: modelBrand ? (
-      <BrandIcon brand={modelBrand} name={modelDisplay} size={15} inline />
+      <BrandIcon brand={modelBrand} name={modelDisplay} size={16} inline />
     ) : null,
     modelLabel: modelDisplay,
     modelRowAria: t('ui.chat-settings.switch-model', modelDisplay),
