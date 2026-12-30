@@ -1,25 +1,25 @@
 import { common, wantAgent } from '@kit.AbilityKit';
 import { backgroundTaskManager } from '@kit.BackgroundTasksKit';
 import { notificationManager } from '@kit.NotificationKit';
-import { liveViewManager } from '@kit.LiveViewKit';
 import { BinaryMessenger, MethodCall, MethodChannel, MethodResult } from '@ohos/flutter_ohos';
+import { CallbackMethodHandler } from './NomiOhosPlugin';
 
 /**
- * Coordinates HarmonyOS NEXT background keep-alive (`nomi/background`), local approval notices,
- * and Live View capsule updates (`nomi/live_activity`, falling back gracefully to notifications
- * when the developer account does not yet hold Live View entitlement).
+ * Coordinates HarmonyOS NEXT background keep-alive (`nomi/background`) and local notifications
+ * (`nomi/live_activity` fallback using `@kit.NotificationKit` so builds require no HMS LiveView
+ * entitlement or closed-source headers).
  */
 export class KeepAliveAndLiveViewBridge {
   private context?: common.UIAbilityContext;
   private bgChannel?: MethodChannel;
   private delayId: number = -1;
-  private continuousActive = false;
+  private continuousActive: boolean = false;
 
   attach(context: common.UIAbilityContext, messenger: BinaryMessenger): void {
     this.context = context;
     this.bgChannel = new MethodChannel(messenger, 'nomi/background');
-    this.bgChannel.setMethodCallHandler({
-      onMethodCall: async (call: MethodCall, result: MethodResult): Promise<void> => {
+    this.bgChannel.setMethodCallHandler(
+      new CallbackMethodHandler(async (call: MethodCall, result: MethodResult): Promise<void> => {
         switch (call.method) {
           case 'beginBackgroundTask':
             result.success(this.beginSuspendDelay());
@@ -40,48 +40,62 @@ export class KeepAliveAndLiveViewBridge {
             result.success(this.continuousActive);
             return;
           case 'notifyReminder':
-            result.success(await this.publishNotice(
-              String(call.argument('title') ?? 'Nomi'),
-              String(call.argument('body') ?? ''),
-              String(call.argument('sessionId') ?? '')
-            ));
+            result.success(
+              await this.publishNotice(
+                4202,
+                String(call.argument('title') ?? 'Nomi'),
+                String(call.argument('body') ?? ''),
+                String(call.argument('sessionId') ?? '')
+              )
+            );
             return;
           default:
             result.notImplemented();
         }
-      }
-    });
+      })
+    );
 
     const liveCh = new MethodChannel(messenger, 'nomi/live_activity');
-    liveCh.setMethodCallHandler({
-      onMethodCall: async (call: MethodCall, result: MethodResult): Promise<void> => {
+    liveCh.setMethodCallHandler(
+      new CallbackMethodHandler(async (call: MethodCall, result: MethodResult): Promise<void> => {
         switch (call.method) {
           case 'isSupported':
-            result.success(await this.isLiveViewEnabled());
+            result.success(false);
             return;
-          case 'getCapabilities':
-            result.success({
-              notificationGranted: true,
-              canPostPromoted: await this.isLiveViewEnabled(),
-              nativeLiveUpdatesSupported: await this.isLiveViewEnabled(),
-              ignoringBatteryOptimizations: this.continuousActive,
-              oemFamily: 'harmonyos',
-              manufacturer: 'HUAWEI',
-              brand: 'HUAWEI',
-              sdkInt: 12
-            });
+          case 'getCapabilities': {
+            const caps = new Map<string, Object>();
+            caps.set('notificationGranted', true);
+            caps.set('canPostPromoted', false);
+            caps.set('nativeLiveUpdates', false);
+            caps.set('ignoringBatteryOptimizations', this.continuousActive);
+            caps.set('oemFamily', 'harmonyos');
+            caps.set('manufacturer', 'HUAWEI');
+            caps.set('brand', 'HUAWEI');
+            caps.set('sdkInt', 12);
+            result.success(caps);
             return;
+          }
           case 'start':
-          case 'update':
-            result.success(await this.updateLiveView(call));
+          case 'update': {
+            const title = String(call.argument('sessionTitle') ?? 'Nomi Agent');
+            const step = String(call.argument('stepSummary') ?? '');
+            const sessionId = String(call.argument('sessionId') ?? '');
+            result.success(
+              await this.publishNotice(4201, title, step.length > 0 ? step : 'Task active', sessionId)
+            );
             return;
+          }
           case 'end':
-            result.success(await this.stopLiveView());
+            result.success(await this.cancelNotice(4201));
             return;
           case 'requestPermission':
             try {
-              await notificationManager.requestEnableNotification(this.context);
-              result.success(true);
+              if (this.context) {
+                await notificationManager.requestEnableNotification(this.context);
+                result.success(true);
+              } else {
+                result.success(false);
+              }
             } catch (_) {
               result.success(false);
             }
@@ -89,8 +103,8 @@ export class KeepAliveAndLiveViewBridge {
           default:
             result.success(false);
         }
-      }
-    });
+      })
+    );
   }
 
   detach(): void {
@@ -127,11 +141,12 @@ export class KeepAliveAndLiveViewBridge {
     const ctx = this.context;
     if (!ctx || this.continuousActive) return this.continuousActive;
     try {
-      const agent = await wantAgent.getWantAgent({
+      const info: wantAgent.WantAgentInfo = {
         wants: [{ bundleName: ctx.abilityInfo.bundleName, abilityName: 'EntryAbility' }],
         operationType: wantAgent.OperationType.START_ABILITY,
-        requestCode: 0
-      });
+        requestCode: 0,
+      };
+      const agent = await wantAgent.getWantAgent(info);
       await backgroundTaskManager.startBackgroundRunning(
         ctx,
         backgroundTaskManager.BackgroundMode.DATA_TRANSFER,
@@ -155,75 +170,38 @@ export class KeepAliveAndLiveViewBridge {
     this.continuousActive = false;
   }
 
-  private async isLiveViewEnabled(): Promise<boolean> {
+  private async cancelNotice(id: number): Promise<boolean> {
     try {
-      return await liveViewManager.isLiveViewEnabled();
-    } catch (_) {
-      return false;
-    }
-  }
-
-  private async updateLiveView(call: MethodCall): Promise<boolean> {
-    const title = String(call.argument('sessionTitle') ?? 'Nomi Agent');
-    const step = String(call.argument('stepSummary') ?? '');
-    const sessionId = String(call.argument('sessionId') ?? '');
-    const enabled = await this.isLiveViewEnabled();
-    if (!enabled) {
-      // Graceful fallback to normal notification when Live View entitlement is absent.
-      return this.publishNotice(title, step.length > 0 ? step : 'Task active', sessionId);
-    }
-    try {
-      await liveViewManager.startLiveView({
-        id: 4201,
-        event: 'WORK_PROGRESS',
-        liveViewData: {
-          primary: {
-            title,
-            content: [{ text: step.length > 0 ? step : 'Running' }],
-            keepTime: 15
-          },
-          capsule: {
-            type: liveViewManager.CapsuleType.CAPSULE_TYPE_TEXT,
-            status: 1,
-            backgroundColor: '#9D3F29',
-            title: 'Nomi',
-            content: String(call.argument('badgeText') ?? 'Active')
-          }
-        }
-      });
-      return true;
-    } catch (_) {
-      return this.publishNotice(title, step.length > 0 ? step : 'Task active', sessionId);
-    }
-  }
-
-  private async stopLiveView(): Promise<boolean> {
-    try {
-      await liveViewManager.stopLiveView({ id: 4201, event: 'WORK_PROGRESS', liveViewData: { primary: { title: 'Nomi', content: [{ text: 'Done' }], keepTime: 0 } } });
+      await notificationManager.cancel(id);
       return true;
     } catch (_) {
       return false;
     }
   }
 
-  private async publishNotice(title: string, body: string, sessionId: string): Promise<boolean> {
+  private async publishNotice(id: number, title: string, body: string, sessionId: string): Promise<boolean> {
     const ctx = this.context;
     if (!ctx || body.length === 0) return false;
     try {
-      const uri = sessionId.length > 0 ? `nomi-phone://session?sessionId=${encodeURIComponent(sessionId)}` : 'nomi-phone://open';
-      const agent = await wantAgent.getWantAgent({
+      const uri =
+        sessionId.length > 0
+          ? `nomi-phone://session?sessionId=${encodeURIComponent(sessionId)}`
+          : 'nomi-phone://open';
+      const agentInfo: wantAgent.WantAgentInfo = {
         wants: [{ bundleName: ctx.abilityInfo.bundleName, abilityName: 'EntryAbility', uri }],
         operationType: wantAgent.OperationType.START_ABILITY,
-        requestCode: 4202
-      });
-      await notificationManager.publish({
-        id: 4202,
+        requestCode: id,
+      };
+      const agent = await wantAgent.getWantAgent(agentInfo);
+      const req: notificationManager.NotificationRequest = {
+        id,
         content: {
           notificationContentType: notificationManager.ContentType.NOTIFICATION_CONTENT_BASIC_TEXT,
-          normal: { title, text: body }
+          normal: { title, text: body },
         },
-        wantAgent: agent
-      });
+        wantAgent: agent,
+      };
+      await notificationManager.publish(req);
       return true;
     } catch (_) {
       return false;

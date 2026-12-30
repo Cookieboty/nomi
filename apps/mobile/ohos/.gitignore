@@ -2,6 +2,12 @@ build/
 .hvigor/
 oh_modules/
 har/
+node_modules/
+package.json
+package-lock.json
+oh-package-lock.json5
+entry/src/main/ets/plugins/GeneratedPluginRegistrant.ets
+entry/src/main/resources/rawfile/
 *.hap
 *.app
 *.p7b

@@ -12,6 +12,7 @@
     ],
     "buildModeSet": [
       { "name": "debug" },
+      { "name": "profile" },
       { "name": "release" }
     ]
   },

@@ -22,7 +22,10 @@ String defaultDeviceName() {
 
 Future<NomiClient> createClient() async {
   final secrets = isOhosPlatform ? OhosAssetSecretStore() : KeychainSecretStore();
-  await wipeIfFreshInstall(secrets, await getApplicationSupportDirectory());
+  final supportDir = isOhosPlatform
+      ? await ohosSupportDirectory()
+      : await getApplicationSupportDirectory();
+  await wipeIfFreshInstall(secrets, supportDir);
   return NomiClient(
     secrets: secrets,
     cache: await FileCache.open(),

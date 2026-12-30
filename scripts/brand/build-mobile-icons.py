@@ -386,6 +386,10 @@ def ohos(bg, fg):
     if dark_mark.exists():
         (res_dir / 'dark' / 'media').mkdir(parents=True, exist_ok=True)
         shutil.copy2(dark_mark, res_dir / 'dark' / 'media' / 'splash_mark.png')
+    entry_icon = MOBILE / 'android' / 'app' / 'src' / 'main' / 'res' / 'mipmap-xxxhdpi' / 'ic_launcher.png'
+    if entry_icon.exists():
+        (res_dir / 'base' / 'media').mkdir(parents=True, exist_ok=True)
+        shutil.copy2(entry_icon, res_dir / 'base' / 'media' / 'icon.png')
 
 
 def main():

@@ -7,6 +7,8 @@ import 'package:markdown/markdown.dart' as md;
 import 'package:material_ui/material_ui.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import '../platform/ohos_bridges.dart';
+import '../platform/platform_env.dart';
 import 'icons.dart';
 import 'md/highlight.dart';
 import 'md/math.dart';
@@ -24,6 +26,10 @@ import 'theme.dart';
 
 /// Opens an allowed link outside the app. Tests replace it.
 Future<void> Function(Uri uri) openExternalLink = (uri) async {
+  if (isOhosPlatform) {
+    await ohosLaunchExternalUrl(uri);
+    return;
+  }
   await launchUrl(uri, mode: LaunchMode.externalApplication);
 };
 

@@ -1,6 +1,7 @@
 import { abilityAccessCtrl, common } from '@kit.AbilityKit';
 import { audio } from '@kit.AudioKit';
 import { BinaryMessenger, MethodCall, MethodChannel, MethodResult } from '@ohos/flutter_ohos';
+import { CallbackMethodHandler } from './NomiOhosPlugin';
 
 /**
  * Records 16 kHz mono 16-bit PCM via `@kit.AudioKit` and wraps it into a standard WAV buffer
@@ -16,8 +17,8 @@ export class SpeechAudioBridge {
   attach(context: common.UIAbilityContext, messenger: BinaryMessenger): void {
     this.context = context;
     this.channel = new MethodChannel(messenger, 'nomi/speech');
-    this.channel.setMethodCallHandler({
-      onMethodCall: async (call: MethodCall, result: MethodResult): Promise<void> => {
+    this.channel.setMethodCallHandler(
+      new CallbackMethodHandler(async (call: MethodCall, result: MethodResult): Promise<void> => {
         switch (call.method) {
           case 'isAvailable':
             result.success(true);
@@ -36,8 +37,8 @@ export class SpeechAudioBridge {
           default:
             result.notImplemented();
         }
-      }
-    });
+      })
+    );
   }
 
   detach(): void {

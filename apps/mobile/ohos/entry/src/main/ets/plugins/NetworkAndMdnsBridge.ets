@@ -1,12 +1,7 @@
 import { common } from '@kit.AbilityKit';
 import { connection, mdns } from '@kit.NetworkKit';
 import { BinaryMessenger, MethodCall, MethodChannel, MethodResult } from '@ohos/flutter_ohos';
-
-interface MdnsEntry {
-  host: string;
-  port: number;
-  txt: Record<string, string>;
-}
+import { CallbackMethodHandler } from './NomiOhosPlugin';
 
 /**
  * Monitors connectivity transitions via `@kit.NetworkKit` (`nomi/network`) and provides native
@@ -23,16 +18,16 @@ export class NetworkAndMdnsBridge {
     this.startNetworkMonitor();
 
     const mdnsCh = new MethodChannel(messenger, 'nomi/mdns');
-    mdnsCh.setMethodCallHandler({
-      onMethodCall: async (call: MethodCall, result: MethodResult): Promise<void> => {
+    mdnsCh.setMethodCallHandler(
+      new CallbackMethodHandler(async (call: MethodCall, result: MethodResult): Promise<void> => {
         if (call.method !== 'discover') {
           result.notImplemented();
           return;
         }
         const serviceType = String(call.argument('serviceType') ?? '_nomimobilecp._tcp');
         result.success(await this.discover(serviceType));
-      }
-    });
+      })
+    );
   }
 
   detach(): void {
@@ -55,17 +50,17 @@ export class NetworkAndMdnsBridge {
           } else if (caps && caps.bearerTypes.includes(connection.NetBearType.BEARER_CELLULAR)) {
             transport = 'cellular';
           }
-          this.netChannel?.invokeMethod('onNetworkChanged', {
-            hasNetwork: true,
-            transport
-          });
+          const payload = new Map<string, Object>();
+          payload.set('hasNetwork', true);
+          payload.set('transport', transport);
+          this.netChannel?.invokeMethod('onNetworkChanged', payload);
         });
       });
       nc.on('netLost', () => {
-        this.netChannel?.invokeMethod('onNetworkChanged', {
-          hasNetwork: false,
-          transport: 'none'
-        });
+        const payload = new Map<string, Object>();
+        payload.set('hasNetwork', false);
+        payload.set('transport', 'none');
+        this.netChannel?.invokeMethod('onNetworkChanged', payload);
       });
       nc.register(() => {});
       this.netConn = nc;
@@ -74,29 +69,29 @@ export class NetworkAndMdnsBridge {
     }
   }
 
-  private async discover(serviceType: string): Promise<MdnsEntry[]> {
+  private async discover(serviceType: string): Promise<Array<Map<string, Object>>> {
     const ctx = this.context;
     if (!ctx) {
       return [];
     }
-    const found: MdnsEntry[] = [];
+    const found: Array<Map<string, Object>> = [];
     const ds = mdns.createDiscoveryService(ctx, serviceType);
-    return new Promise<MdnsEntry[]>((resolve) => {
+    return new Promise<Array<Map<string, Object>>>((resolve) => {
       ds.on('serviceFound', (info: mdns.LocalServiceInfo) => {
         mdns.resolveLocalService(ctx, info, (err, resolved) => {
           if (err || !resolved || !resolved.host || !resolved.port) {
             return;
           }
-          const txt: Record<string, string> = {};
+          const txt = new Map<string, string>();
           const attrs = resolved.serviceAttribute ?? [];
           for (const a of attrs) {
-            txt[a.key] = String(a.value);
+            txt.set(a.key, String(a.value));
           }
-          found.push({
-            host: resolved.host.address,
-            port: resolved.port,
-            txt
-          });
+          const entry = new Map<string, Object>();
+          entry.set('host', resolved.host.address);
+          entry.set('port', resolved.port);
+          entry.set('txt', txt);
+          found.push(entry);
         });
       });
       try {

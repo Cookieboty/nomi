@@ -1,9 +1,7 @@
 {
-  "modelVersion": "5.0.0",
+  "modelVersion": "5.1.0",
   "name": "entry",
   "version": "1.0.0",
   "description": "Nomi HarmonyOS NEXT entry module",
-  "dependencies": {
-    "@ohos/flutter_ohos": "file:../har/flutter.har"
-  }
+  "dependencies": {}
 }

@@ -6,6 +6,8 @@ import 'package:path_provider/path_provider.dart';
 
 import '../core/errors.dart';
 import '../core/files.dart';
+import 'ohos_bridges.dart';
+import 'platform_env.dart';
 
 class PickedLocalFile {
   PickedLocalFile({required this.name, required this.size, required this.read, this.mime, this.path});
@@ -60,7 +62,9 @@ Future<Uint8List> _readBounded(PlatformFile f) async {
 }
 
 Future<Directory> defaultReceiveDir() async {
-  final docs = await getApplicationDocumentsDirectory();
+  final docs = isOhosPlatform
+      ? await ohosDocumentsDirectory()
+      : await getApplicationDocumentsDirectory();
   final dir = Directory('${docs.path}/Nomi/From Computer');
   await dir.create(recursive: true);
   return dir;

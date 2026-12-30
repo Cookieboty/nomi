@@ -3,13 +3,7 @@ import { fileIo as fs, picker } from '@kit.CoreFileKit';
 import { photoAccessHelper } from '@kit.MediaLibraryKit';
 import { scanBarcode, scanCore } from '@kit.ScanKit';
 import { BinaryMessenger, MethodCall, MethodChannel, MethodResult } from '@ohos/flutter_ohos';
-
-interface PickedMeta {
-  name: string;
-  uri: string;
-  size: number;
-  mime: string;
-}
+import { CallbackMethodHandler } from './NomiOhosPlugin';
 
 const DEFAULT_MAX_BYTES = 25 * 1024 * 1024;
 
@@ -24,8 +18,8 @@ export class ScanAndPickerBridge {
     this.context = context;
 
     const scanCh = new MethodChannel(messenger, 'nomi/scanner');
-    scanCh.setMethodCallHandler({
-      onMethodCall: async (call: MethodCall, result: MethodResult): Promise<void> => {
+    scanCh.setMethodCallHandler(
+      new CallbackMethodHandler(async (call: MethodCall, result: MethodResult): Promise<void> => {
         if (call.method !== 'scanQr') {
           result.notImplemented();
           return;
@@ -39,19 +33,19 @@ export class ScanAndPickerBridge {
           const options: scanBarcode.ScanOptions = {
             scanTypes: [scanCore.ScanType.QR_CODE],
             enableMultiMode: false,
-            enableAlbum: true
+            enableAlbum: true,
           };
           const res = await scanBarcode.startScanForResult(ctx, options);
           result.success(res.originalValue ?? null);
         } catch (err) {
           result.error('SCAN_ERROR', String(err), null);
         }
-      }
-    });
+      })
+    );
 
     const pickCh = new MethodChannel(messenger, 'nomi/picker');
-    pickCh.setMethodCallHandler({
-      onMethodCall: async (call: MethodCall, result: MethodResult): Promise<void> => {
+    pickCh.setMethodCallHandler(
+      new CallbackMethodHandler(async (call: MethodCall, result: MethodResult): Promise<void> => {
         try {
           const maxBytes = Number(call.argument('maxBytes') ?? DEFAULT_MAX_BYTES);
           if (call.method === 'pickImages') {
@@ -71,11 +65,11 @@ export class ScanAndPickerBridge {
         } catch (err) {
           result.error('PICK_ERROR', String(err), null);
         }
-      }
-    });
+      })
+    );
   }
 
-  private async pickImages(): Promise<PickedMeta[]> {
+  private async pickImages(): Promise<Array<Map<string, Object>>> {
     const viewPicker = new photoAccessHelper.PhotoViewPicker();
     const opts = new photoAccessHelper.PhotoSelectOptions();
     opts.MIMEType = photoAccessHelper.PhotoViewMIMETypes.IMAGE_TYPE;
@@ -84,7 +78,7 @@ export class ScanAndPickerBridge {
     return this.describeUris(res.photoUris, 'image/*');
   }
 
-  private async pickFiles(): Promise<PickedMeta[]> {
+  private async pickFiles(): Promise<Array<Map<string, Object>>> {
     const ctx = this.context;
     const docPicker = ctx ? new picker.DocumentViewPicker(ctx) : new picker.DocumentViewPicker();
     const opts = new picker.DocumentSelectOptions();
@@ -93,15 +87,20 @@ export class ScanAndPickerBridge {
     return this.describeUris(uris, 'application/octet-stream');
   }
 
-  private describeUris(uris: string[], defaultMime: string): PickedMeta[] {
-    const out: PickedMeta[] = [];
+  private describeUris(uris: string[], defaultMime: string): Array<Map<string, Object>> {
+    const out: Array<Map<string, Object>> = [];
     for (const uri of uris) {
       try {
         const file = fs.openSync(uri, fs.OpenMode.READ_ONLY);
         const stat = fs.statSync(file.fd);
         fs.closeSync(file);
         const rawName = decodeURIComponent(uri.split('/').pop() ?? 'file');
-        out.push({ name: rawName, uri, size: stat.size, mime: defaultMime });
+        const entry = new Map<string, Object>();
+        entry.set('name', rawName);
+        entry.set('uri', uri);
+        entry.set('size', stat.size);
+        entry.set('mime', defaultMime);
+        out.push(entry);
       } catch (_) {
         // Skip unreadable URI.
       }

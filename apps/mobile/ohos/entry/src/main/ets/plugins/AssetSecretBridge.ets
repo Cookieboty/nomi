@@ -1,6 +1,7 @@
 import { asset } from '@kit.AssetStoreKit';
 import { util } from '@kit.ArkTS';
 import { BinaryMessenger, MethodCall, MethodChannel, MethodResult } from '@ohos/flutter_ohos';
+import { CallbackMethodHandler } from './NomiOhosPlugin';
 
 /**
  * Hardware-backed credential storage via HarmonyOS `@kit.AssetStoreKit`.
@@ -12,8 +13,8 @@ export class AssetSecretBridge {
 
   attach(messenger: BinaryMessenger): void {
     const ch = new MethodChannel(messenger, 'nomi/secure_store');
-    ch.setMethodCallHandler({
-      onMethodCall: async (call: MethodCall, result: MethodResult): Promise<void> => {
+    ch.setMethodCallHandler(
+      new CallbackMethodHandler(async (call: MethodCall, result: MethodResult): Promise<void> => {
         const key = String(call.argument('key') ?? '');
         const service = String(call.argument('service') ?? 'agents.nomi.nomi_mobile');
         const alias = `${service}:${key}`;
@@ -45,8 +46,8 @@ export class AssetSecretBridge {
         } catch (err) {
           result.error('ASSET_ERROR', String(err), null);
         }
-      }
-    });
+      })
+    );
   }
 
   private async read(alias: string): Promise<string | null> {

@@ -18,4 +18,5 @@ fi
 cd apps/mobile
 flutter pub get
 flutter build hap --release "$@"
-echo "OHOS HAP built under apps/mobile/ohos/entry/build/default/outputs/default/"
+echo "OHOS HAP artifacts:"
+find build/ohos ohos/entry/build/default/outputs/default -name '*.hap' -type f 2>/dev/null || true

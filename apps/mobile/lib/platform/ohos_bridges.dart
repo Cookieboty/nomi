@@ -1,6 +1,7 @@
 // HarmonyOS NEXT (API 12+) native MethodChannel bridges.
 // Every bridge degrades gracefully when the native ArkTS plugin is not registered (e.g. unit tests).
 import 'dart:async';
+import 'dart:io';
 
 import 'package:flutter/services.dart';
 
@@ -11,6 +12,65 @@ import '../core/models.dart';
 import '../core/store.dart';
 import 'secure_store.dart';
 import 'transfer_picker.dart';
+
+/// System directories & external URL launcher backed by `nomi/ohos_system` on HarmonyOS NEXT.
+const _ohosSystemChannel = MethodChannel('nomi/ohos_system');
+
+Future<Map<String, String>> _readOhosDirs() async {
+  try {
+    final raw = await _ohosSystemChannel.invokeMethod<Object>('getDirs');
+    if (raw is Map) {
+      return {
+        for (final entry in raw.entries)
+          if (entry.value != null) '${entry.key}': '${entry.value}',
+      };
+    }
+  } on Object {
+    // Fallback to temp directory when native channel is absent (e.g. unit tests).
+  }
+  return const {};
+}
+
+Future<Directory> ohosSupportDirectory() async {
+  final dirs = await _readOhosDirs();
+  final base = dirs['filesDir'];
+  final dir = (base != null && base.isNotEmpty)
+      ? Directory('$base/support')
+      : Directory('${Directory.systemTemp.path}/nomi_ohos_support');
+  await dir.create(recursive: true);
+  return dir;
+}
+
+Future<Directory> ohosCacheDirectory() async {
+  final dirs = await _readOhosDirs();
+  final base = dirs['cacheDir'];
+  final dir = (base != null && base.isNotEmpty)
+      ? Directory(base)
+      : Directory('${Directory.systemTemp.path}/nomi_ohos_cache');
+  await dir.create(recursive: true);
+  return dir;
+}
+
+Future<Directory> ohosDocumentsDirectory() async {
+  final dirs = await _readOhosDirs();
+  final base = dirs['filesDir'];
+  final dir = (base != null && base.isNotEmpty)
+      ? Directory('$base/documents')
+      : Directory('${Directory.systemTemp.path}/nomi_ohos_documents');
+  await dir.create(recursive: true);
+  return dir;
+}
+
+Future<bool> ohosLaunchExternalUrl(Uri uri) async {
+  try {
+    return (await _ohosSystemChannel.invokeMethod<bool>('openUrl', {
+          'url': uri.toString(),
+        })) ??
+        false;
+  } on Object {
+    return false;
+  }
+}
 
 /// SecretStore backed by HarmonyOS `@kit.AssetStoreKit` (local-only, first unlock, no cloud sync).
 class OhosAssetSecretStore implements SecretStore {

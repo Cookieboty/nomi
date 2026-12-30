@@ -31,7 +31,9 @@ Future<void> main() async {
     multicastLockRelease = () async => ch.invokeMethod<void>('release');
   }
   final client = await createClient();
-  final support = await getApplicationSupportDirectory();
+  final support = isOhosPlatform
+      ? await ohosSupportDirectory()
+      : await getApplicationSupportDirectory();
   final prefs = Prefs(
     FilePrefsStore(File('${support.path}${Platform.pathSeparator}prefs.json')),
   );
