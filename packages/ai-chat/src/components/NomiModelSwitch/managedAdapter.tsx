@@ -593,7 +593,7 @@ export function useCliManagedSource({
       model: modelPage,
       account: null,
       modelIcon: modelBrand ? (
-        <BrandIcon brand={modelBrand} name={modelDisplay} size={14} inline />
+        <BrandIcon brand={modelBrand} name={modelDisplay} size={13} inline />
       ) : null,
       modelLabel: modelDisplay,
       modelProviderBadge:
@@ -742,7 +742,7 @@ export function useCliManagedSource({
         ...(defaultBrand
           ? {
               icon: (
-                <BrandIcon brand={defaultBrand} name={defaultLabel ?? cliTitle} size={14} inline />
+                <BrandIcon brand={defaultBrand} name={defaultLabel ?? cliTitle} size={13} inline />
               ),
             }
           : {}),
@@ -807,7 +807,7 @@ export function useCliManagedSource({
         return {
           value: m.id,
           label: m.id === 'cli-default' ? t('ui.providers-schedule.default-model') : m.label,
-          ...(b ? { icon: <BrandIcon brand={b} name={m.label} size={14} inline /> } : {}),
+          ...(b ? { icon: <BrandIcon brand={b} name={m.label} size={13} inline /> } : {}),
           testId: `managed-model-${m.id}`,
         };
       }),
@@ -933,7 +933,7 @@ export function useCliManagedSource({
       : modelPage,
     account: accountSource,
     modelIcon: modelBrand ? (
-      <BrandIcon brand={modelBrand} name={modelDisplay} size={14} inline />
+      <BrandIcon brand={modelBrand} name={modelDisplay} size={13} inline />
     ) : null,
     modelLabel: modelDisplay,
     modelRowAria: t('ui.chat-settings.switch-model', modelDisplay),

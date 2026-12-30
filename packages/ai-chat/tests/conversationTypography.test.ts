@@ -57,5 +57,11 @@ describe('conversation typography boundaries', () => {
     const toolCss = read('packages/ai-chat/src/components/Conversation/Tool.module.css');
     const toolLabel = ruleBodies(toolCss, '.label').join('\n');
     expect(toolLabel).toContain('align-items: center;');
+
+    const modelCss = read('packages/ai-chat/src/components/ModelControls/index.module.css');
+    const modelBrandIcon = ruleBodies(modelCss, '.brandIcon').join('\n');
+    const modelLabel = ruleBodies(modelCss, '.label').join('\n');
+    expect(modelBrandIcon).toContain('top: 0.5px;');
+    expect(modelLabel).toContain('top: -1px;');
   });
 });

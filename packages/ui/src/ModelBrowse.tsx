@@ -133,7 +133,7 @@ export const ModelVendorFilter: React.FC<{
             <BrandIcon
               brand={v.brand}
               name={v.name}
-              size={14}
+              size={12}
               inline
               fallbackIcon={v.id === OTHER_VENDOR ? Ellipsis : Sparkles}
             />

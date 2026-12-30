@@ -36,6 +36,10 @@
 .chip > svg {
   flex: none;
 }
+.brandIcon {
+  position: relative;
+  top: 0.5px;
+}
 .chevron {
   flex: none;
   color: var(--cd-color-text-muted);
@@ -71,7 +75,7 @@
   text-overflow: ellipsis;
   line-height: var(--cd-line-height-xs);
   position: relative;
-  top: -0.5px;
+  top: -1px;
 }
 @container composer (max-width: 440px) {
   .label {
@@ -541,6 +545,14 @@
   justify-content: flex-end;
   gap: var(--cd-space-1-5);
 }
+.modelIconWrap {
+  display: inline-flex;
+  align-items: center;
+  line-height: 0;
+  flex: none;
+  position: relative;
+  top: 0.5px;
+}
 .modelLinkText {
   min-width: 0;
   overflow: hidden;
@@ -549,7 +561,7 @@
   color: var(--cd-color-text);
   line-height: var(--cd-line-height-xs);
   position: relative;
-  top: -0.5px;
+  top: -1px;
 }
 .modelProviderBadge {
   flex: none;

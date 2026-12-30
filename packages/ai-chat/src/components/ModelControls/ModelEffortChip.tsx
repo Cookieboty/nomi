@@ -344,7 +344,15 @@ export const ModelEffortChip: React.FC<ModelEffortChipProps> = ({
         {source.runtimeIcon && source.brand && (
           <span className={styles.chipSep} aria-hidden="true" data-testid={`${prefix}-chip-sep`} />
         )}
-        {source.brand && <BrandIcon brand={source.brand} name={source.label} size={14} inline />}
+        {source.brand && (
+          <BrandIcon
+            brand={source.brand}
+            name={source.label}
+            size={13}
+            inline
+            className={styles.brandIcon}
+          />
+        )}
         <span className={styles.label}>{source.label}</span>
         {source.longBadge && (
           <span className={styles.longBadge} data-testid={`${prefix}-chip-long`}>
@@ -455,7 +463,9 @@ export const ModelEffortChip: React.FC<ModelEffortChipProps> = ({
                 >
                   <span className={styles.modelRowLabel}>{t('ui.foundation.model')}</span>
                   <span className={styles.modelRowValue}>
-                    {source.modelIcon}
+                    {source.modelIcon ? (
+                      <span className={styles.modelIconWrap}>{source.modelIcon}</span>
+                    ) : null}
                     <span className={styles.modelLinkText}>{source.modelLabel}</span>
                     {source.modelProviderBadge && (
                       <span

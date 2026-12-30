@@ -386,7 +386,7 @@ export const NomiModelSwitch: React.FC<{ binding?: NomiModelBinding }> = ({ bind
     },
     modelIcon:
       !fallbackCliOnly && brand ? (
-        <BrandIcon brand={brand} name={modelLabel} size={14} inline />
+        <BrandIcon brand={brand} name={modelLabel} size={13} inline />
       ) : null,
     modelLabel,
     modelRowAria: t('ui.chat-settings.switch-model', modelLabel),

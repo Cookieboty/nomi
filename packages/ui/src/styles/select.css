@@ -244,7 +244,7 @@
   min-width: 0;
   line-height: var(--cd-line-height-sm);
   position: relative;
-  top: -0.5px;
+  top: -1px;
 }
 /* 说明再长也不撑出横向滚动条：最多占一行的一半多一点，超出省略（完整内容在悬停提示里） */
 .cd-dropdown__desc {
@@ -265,6 +265,8 @@
   justify-content: center;
   line-height: 0;
   flex: none;
+  position: relative;
+  top: 0.5px;
 }
 .cd-dropdown__checkslot {
   display: inline-flex;
@@ -567,6 +569,8 @@ html[data-chat-bg] .cd-modal-overlay--drawer {
 }
 .cd-model-picker__vendor-label {
   line-height: 1;
+  position: relative;
+  top: -0.5px;
 }
 .cd-model-picker__vendor:hover {
   background: var(--cd-prism-row-bg);
