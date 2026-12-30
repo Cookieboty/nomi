@@ -119,7 +119,7 @@
         "Android",
         "iOS"
       ],
-      "softwareVersion": "2.6.13",
+      "softwareVersion": "2.6.14",
       "fileSize": "30MB",
       "isAccessibleForFree": true,
       "license": "https://opensource.org/license/mit",
@@ -213,7 +213,7 @@
           "name": "必须开启桌面角色吗？",
           "acceptedAnswer": {
             "@type": "Answer",
-            "text": "新安装默认关闭。开启后可以在桌面收到任务提醒。"
+            "text": "默认关闭，需从插件市场安装角色。开启后可以在桌面收到任务提醒。"
           }
         },
         {
@@ -238,6 +238,14 @@
           "acceptedAnswer": {
             "@type": "Answer",
             "text": "在同一个桌面应用里并行运行多个编程工具，查看任务、审查改动，也能用手机审批。"
+          }
+        },
+        {
+          "@type": "Question",
+          "name": "桌面角色和主题从哪里安装？",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "默认不内置。打开「设置 → 插件市场」，从 nomi-characters、nomi-themes、nomi-plugins、nomi-workbench 安装角色、主题、供应商插件和工作台扩展。"
           }
         }
       ]
@@ -591,7 +599,7 @@
                 <td data-i18n="cmp.r2.k">多 CLI 与模型</td>
                 <td data-i18n="cmp.r2.bot">多半绑定单一后端或托管配置</td>
                 <td data-i18n="cmp.r2.a">各自改写 ~/.claude / ~/.codex 全局配置互相覆盖</td>
-                <td data-i18n="cmp.r2.b">8 个内置 CLI 共用本地 4 协议网关，零污染全局配置文件</td>
+                <td data-i18n="cmp.r2.b">9 个内置 CLI 共用本地 4 协议网关，零污染全局配置文件</td>
               </tr>
               <tr>
                 <td data-i18n="cmp.r3.k">移动端控制</td>
@@ -684,7 +692,7 @@
         </details>
         <details class="faq-item">
           <summary data-i18n="faq.8.q">必须开启桌面角色吗？</summary>
-          <p data-i18n="faq.8.a">新安装默认关闭。开启后可以在桌面收到任务提醒。</p>
+          <p data-i18n="faq.8.a">默认关闭，需从插件市场安装角色。开启后可以在桌面收到任务提醒。</p>
         </details>
         <details class="faq-item">
           <summary data-i18n="faq.9.q">蜂群怎样分工？</summary>
@@ -697,6 +705,10 @@
         <details class="faq-item">
           <summary data-i18n="faq.11.q">什么是 Nomi Agent 工作台？</summary>
           <p data-i18n="faq.11.a">在同一个桌面应用里并行运行多个编程工具，查看任务、审查改动，也能用手机审批。</p>
+        </details>
+        <details class="faq-item">
+          <summary data-i18n="faq.12.q">桌面角色和主题从哪里安装？</summary>
+          <p data-i18n="faq.12.a">默认不内置。打开「设置 → 插件市场」，从 nomi-characters、nomi-themes、nomi-plugins、nomi-workbench 安装角色、主题、供应商插件和工作台扩展。</p>
         </details>
       </div>
     </section>

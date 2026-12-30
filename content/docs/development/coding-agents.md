@@ -1,6 +1,6 @@
 # Agents 接入
 
-Nomi 把 Claude Code、Codex、Gemini CLI、Grok、dsh 当作子进程驱动，在对话窗口里以「标签」呈现。用户的功能说明见
+Nomi 把 Claude Code、Codex、dsh、Grok、Gemini CLI、Kimi Code、MiniMax Code、Antigravity CLI 和 Cursor Agent 等内置 CLI 当作子进程驱动，在对话窗口里以「标签」呈现，同时支持通过 `internal/core/intelligence/customagents` 接入自定义外部 ACP Agent。用户的功能说明见
 [features/coding-agents.md](../features/coding-agents.md)；本页讲实现。
 
 ```
@@ -43,10 +43,11 @@ Nomi 把 Claude Code、Codex、Gemini CLI、Grok、dsh 当作子进程驱动，�
 | Kimi Code       | `acp`                    | —      |
 | MiniMax         | `acp`                    | —      |
 | Antigravity CLI | `acp`                    | —      |
+| Cursor Agent    | `acp`                    | —      |
 
 传输写在 `packages/cli-catalog/src/<cli>/manifest.ts` 的 `transport` / `fallbackTransport`。
 
-不再支持用户添加的「外部 CLI」（设置里的入口、`cli.pluginAdd / pluginRemove / pluginTest` 与 `backend: 'external'` 标签都已移除）。
+旧版本的「外部 CLI」机制（`cli.pluginAdd / pluginRemove / pluginTest` 与 `backend: 'external'` 标签）已移除，现在自定义外部 Agent 统一由 `internal/core/intelligence/customagents` 以 ACP 协议接入（「设置 → 模型与 Agents → 自定义 Agents 与驱动」）。
 旧版本留下的数据启动时处理：`userData/cli-plugins/external/` 里的清单删掉；`backend: 'external'` 的标签不再恢复（连同它的消息与续接文件）；
 侧栏里绑着这些标签的会话随标签关掉一起移除；视图里存的「外部 CLI」选中项回到第一个助手，其余残留的 `backend: 'external'`
 记录按非法后端回退成 Nomi。

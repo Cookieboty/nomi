@@ -2,6 +2,8 @@
 
 ![Nomi](../screenshots/mascot.webp)
 
+Since the Zero-Character Core change, the default installer **ships with no desktop character**. Install **Nomi·诺米** or other characters from **Settings → Plugin Marketplace → Characters** ([nomi-agents/nomi-characters](https://github.com/nomi-agents/nomi-characters)), or import a local `.nomiplugin`, then hot-swap or disable under Settings → General.
+
 Nomi lives in a small transparent always-on-top window where only the character itself is clickable; clicks on the rest of the window pass straight through to windows underneath.
 
 ## What She Does
@@ -73,7 +75,7 @@ Nomi has **43 named actions** (`packages/avatar-runtime/src/rig/actions.ts`), wi
 
 Shows a static illustration by default. Turning on "Nomi animation (Rive)" under "Settings → General → Startup & Window" switches to the Rive animation (uses slightly more RAM and GPU). Animation assets download on first enable; the static illustration remains visible until the download finishes or if it fails.
 
-Nomi is the only built-in character; character switching and custom model imports are not supported. "More → Credits" on the toolbar lists the authors and licenses of the character and icons. See [Brand Guidelines](../BRAND.md#9-brand-lock) for brand rules.
+The default installer ships with no desktop character. Install official or community characters from Settings → Plugin Marketplace (see [nomi-agents/nomi-characters](https://github.com/nomi-agents/nomi-characters)), then switch or turn them off under Settings → General. "More → Credits" on the toolbar lists authors and licenses. See [Brand Guidelines](../BRAND.md#9-brand-lock) for brand rules.
 
 ## Toolbar
 
@@ -118,3 +120,4 @@ Tray → "Interaction settings (click-through / gravity / stroll)…":
 - Avatar engine: `packages/avatar-runtime` (actions in `src/rig/actions.ts`, layered rig in `src/layeredRig.ts` for `sprite`-mode character packs); Nomi window: `packages/renderer`.
 - Window, drag physics, and sizing: `apps/desktop-go/internal/core/mascot` (`controller.go`, `physics.go`, `mascot_size.go`).
 - Click-through on Linux uses window shape masks; Wayland does not expose global cursor coordinates.
+

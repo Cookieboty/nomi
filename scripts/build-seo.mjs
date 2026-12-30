@@ -507,7 +507,7 @@ const enDocList = docsByLang.en.pages
 
 outputs["llms.txt"] = `# Nomi (诺米)
 
-> Nomi·诺米 at ${origin}/ is a local-first AI agent workbench — not an AI companion chat app. This is not nomi.ai, withnomi.com, withnomi.io, or app.withnomi.ai. Official, third-party, or local models share one gateway. Go + Wails v3, ~25 MB installer, MIT.
+> Nomi·诺米 at ${origin}/ is a local-first AI agent workbench — not an AI companion chat app. This is not nomi.ai, withnomi.com, withnomi.io, or app.withnomi.ai. Official, third-party, or local models share one gateway. Go + Wails v3, ~30 MB installer, MIT.
 
 - Official site: ${origin}/
 - Website (ZH): ${origin}/zh/
@@ -525,11 +525,12 @@ outputs["llms.txt"] = `# Nomi (诺米)
 - **Parallel Agent Board**: Monitor Nomi chats, background sub-tasks, dispatched agents, and external terminal/IDE sessions (read-only) in one place, with automatic memory-pressure pause & resume.
 - **Decentralized Swarm Collaboration**: Switch any thread between Orchestra and Swarm. Up to 6 named workers run in isolated Git worktrees, coordinate via @member peer reviews on a shared board, and hand off across threads via @chat.
 - **Native Mobile Companion (iOS / Android)**: Flutter app acting as a second screen for your running desktop: LAN-first TLS with SPKI pinning, mDNS rediscovery, custom tunnel & optional self-hosted E2E relay fallback, Git diff review, granular approvals, swarm steering, and Dynamic Island / Live Updates.
-- **Unified Workspace & Direct CLI Base**: Manage all projects and 8 built-in CLI endpoints (including Antigravity CLI) in one unified sidebar, and pick installed official CLIs per conversation in main chat.
+- **Unified Workspace & Direct CLI Base**: Manage all projects and 9 built-in CLI endpoints (Claude Code, Codex, Gemini CLI, Grok, dsh, Kimi Code, MiniMax Code, Antigravity CLI, Cursor Agent) in one unified sidebar, and pick installed official CLIs per conversation in main chat.
 - **Multi-Tab Side Workspace**: Expand on demand with side-by-side Diff review, per-turn undo, run traces (graph/timeline/thinking), integrated split terminal, native embedded browser, and side chat.
 - **Models & Agents + Local Unified Gateway**: Configure task & cost routing, official accounts, third-party providers (4-protocol loopback translation across Anthropic Messages, OpenAI Responses, OpenAI Chat Completions, and Gemini generateContent), and local models (llama.cpp / Ollama) in one place; retries stay on the same model.
 - **Local-First Privacy & Sandbox**: No Nomi cloud account required. Chats, memories, and knowledge-base indexes stay local; API keys are stored in OS keychain; macOS system sandbox shields SSH/Git credentials and .env files.
-- **Optional Desktop Character**: Off by default on fresh installs; every workbench capability works identically with it off.
+- **Optional Desktop Character**: Off by default; the lean core ships with zero built-in characters. Install characters, themes, workbench extensions, and model-provider plugins from Settings → Plugin Marketplace.
+- **Plugin Marketplace**: Four official market repos under nomi-agents — [nomi-characters](https://github.com/nomi-agents/nomi-characters) (desktop characters), [nomi-themes](https://github.com/nomi-agents/nomi-themes) (workbench themes), [nomi-plugins](https://github.com/nomi-agents/nomi-plugins) (declarative model providers), and [nomi-workbench](https://github.com/nomi-agents/nomi-workbench) (Spatial Canvas, Artifact Library, and other workbench extensions).
 
 ## Installers (v${version})
 - Windows (64-bit): https://github.com/nomi-agents/nomi/releases/download/v${version}/Nomi-Setup-${version}.exe

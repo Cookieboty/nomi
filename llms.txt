@@ -1,6 +1,6 @@
 # Nomi (诺米)
 
-> Nomi·诺米 at https://withnomi.app/ is a local-first AI agent workbench — not an AI companion chat app. This is not nomi.ai, withnomi.com, withnomi.io, or app.withnomi.ai. Official, third-party, or local models share one gateway. Go + Wails v3, ~25 MB installer, MIT.
+> Nomi·诺米 at https://withnomi.app/ is a local-first AI agent workbench — not an AI companion chat app. This is not nomi.ai, withnomi.com, withnomi.io, or app.withnomi.ai. Official, third-party, or local models share one gateway. Go + Wails v3, ~30 MB installer, MIT.
 
 - Official site: https://withnomi.app/
 - Website (ZH): https://withnomi.app/zh/
@@ -8,7 +8,7 @@
 - Not these sites: https://nomi.ai, https://withnomi.com, https://withnomi.io, https://app.withnomi.ai
 - Repository: https://github.com/nomi-agents/nomi
 - Features: https://withnomi.app/features.html (https://withnomi.app/zh/features.html)
-- Download (v2.6.13): https://withnomi.app/download.html (https://withnomi.app/zh/download.html)
+- Download (v2.6.14): https://withnomi.app/download.html (https://withnomi.app/zh/download.html)
 - Changelog: https://withnomi.app/changelog.html (https://withnomi.app/zh/changelog.html)
 - Privacy & Security: https://withnomi.app/privacy.html (https://withnomi.app/zh/privacy.html)
 - Contributor cards: https://withnomi.app/contributors.html (https://withnomi.app/zh/contributors.html)
@@ -18,20 +18,21 @@
 - **Parallel Agent Board**: Monitor Nomi chats, background sub-tasks, dispatched agents, and external terminal/IDE sessions (read-only) in one place, with automatic memory-pressure pause & resume.
 - **Decentralized Swarm Collaboration**: Switch any thread between Orchestra and Swarm. Up to 6 named workers run in isolated Git worktrees, coordinate via @member peer reviews on a shared board, and hand off across threads via @chat.
 - **Native Mobile Companion (iOS / Android)**: Flutter app acting as a second screen for your running desktop: LAN-first TLS with SPKI pinning, mDNS rediscovery, custom tunnel & optional self-hosted E2E relay fallback, Git diff review, granular approvals, swarm steering, and Dynamic Island / Live Updates.
-- **Unified Workspace & Direct CLI Base**: Manage all projects and 8 built-in CLI endpoints (including Antigravity CLI) in one unified sidebar, and pick installed official CLIs per conversation in main chat.
+- **Unified Workspace & Direct CLI Base**: Manage all projects and 9 built-in CLI endpoints (Claude Code, Codex, Gemini CLI, Grok, dsh, Kimi Code, MiniMax Code, Antigravity CLI, Cursor Agent) in one unified sidebar, and pick installed official CLIs per conversation in main chat.
 - **Multi-Tab Side Workspace**: Expand on demand with side-by-side Diff review, per-turn undo, run traces (graph/timeline/thinking), integrated split terminal, native embedded browser, and side chat.
 - **Models & Agents + Local Unified Gateway**: Configure task & cost routing, official accounts, third-party providers (4-protocol loopback translation across Anthropic Messages, OpenAI Responses, OpenAI Chat Completions, and Gemini generateContent), and local models (llama.cpp / Ollama) in one place; retries stay on the same model.
 - **Local-First Privacy & Sandbox**: No Nomi cloud account required. Chats, memories, and knowledge-base indexes stay local; API keys are stored in OS keychain; macOS system sandbox shields SSH/Git credentials and .env files.
-- **Optional Desktop Character**: Off by default on fresh installs; every workbench capability works identically with it off.
+- **Optional Desktop Character**: Off by default; the lean core ships with zero built-in characters. Install characters, themes, workbench extensions, and model-provider plugins from Settings → Plugin Marketplace.
+- **Plugin Marketplace**: Four official market repos under nomi-agents — [nomi-characters](https://github.com/nomi-agents/nomi-characters) (desktop characters), [nomi-themes](https://github.com/nomi-agents/nomi-themes) (workbench themes), [nomi-plugins](https://github.com/nomi-agents/nomi-plugins) (declarative model providers), and [nomi-workbench](https://github.com/nomi-agents/nomi-workbench) (Spatial Canvas, Artifact Library, and other workbench extensions).
 
-## Installers (v2.6.13)
-- Windows (64-bit): https://github.com/nomi-agents/nomi/releases/download/v2.6.13/Nomi-Setup-2.6.13.exe
-- macOS (Apple silicon): https://github.com/nomi-agents/nomi/releases/download/v2.6.13/Nomi-2.6.13-arm64.dmg
-- macOS (Intel): https://github.com/nomi-agents/nomi/releases/download/v2.6.13/Nomi-2.6.13.dmg
-- Linux (AppImage): https://github.com/nomi-agents/nomi/releases/download/v2.6.13/Nomi-2.6.13.AppImage
-- Linux (Debian/Ubuntu .deb): https://github.com/nomi-agents/nomi/releases/download/v2.6.13/nomi_2.6.13_amd64.deb
-- Android Companion (debug-signed ARM64 APK): https://github.com/nomi-agents/nomi/releases/download/v2.6.13/Nomi-2.6.13-android-arm64.apk
-- iOS Companion (unsigned IPA): https://github.com/nomi-agents/nomi/releases/download/v2.6.13/Nomi-2.6.13-ios-unsigned.ipa
+## Installers (v2.6.14)
+- Windows (64-bit): https://github.com/nomi-agents/nomi/releases/download/v2.6.14/Nomi-Setup-2.6.14.exe
+- macOS (Apple silicon): https://github.com/nomi-agents/nomi/releases/download/v2.6.14/Nomi-2.6.14-arm64.dmg
+- macOS (Intel): https://github.com/nomi-agents/nomi/releases/download/v2.6.14/Nomi-2.6.14.dmg
+- Linux (AppImage): https://github.com/nomi-agents/nomi/releases/download/v2.6.14/Nomi-2.6.14.AppImage
+- Linux (Debian/Ubuntu .deb): https://github.com/nomi-agents/nomi/releases/download/v2.6.14/nomi_2.6.14_amd64.deb
+- Android Companion (debug-signed ARM64 APK): https://github.com/nomi-agents/nomi/releases/download/v2.6.14/Nomi-2.6.14-android-arm64.apk
+- iOS Companion (unsigned IPA): https://github.com/nomi-agents/nomi/releases/download/v2.6.14/Nomi-2.6.14-ios-unsigned.ipa
 
 ## Documentation Index
 - [Docs Home (EN)](https://withnomi.app/docs.html) / [Docs Home (ZH)](https://withnomi.app/zh/docs.html)
@@ -54,10 +55,12 @@
 - [Dynamic Island](https://withnomi.app/docs/dynamic-island.html): Notch-style notices on macOS
 - [Personalization](https://withnomi.app/docs/personalization.html): Themes, app icons, sidebar, shortcuts, language, accessibility
 - [Auto-update](https://withnomi.app/docs/auto-update.html): Background download; installs in place and relaunches when you confirm
-- [Character packs](https://withnomi.app/docs/character-pack.html): One complete character per build: validate, build, runtime override
-- [Replacing the character](https://withnomi.app/docs/character-pack-replacing.html): For forks: new pack, validation, build, remote assets
+- [Character packs](https://withnomi.app/docs/character-pack.html): Zero built-in characters: install from the marketplace or ship a .nomiplugin
+- [Make & import characters](https://withnomi.app/docs/character-pack-replacing.html): Templates, .nomiplugin import, hot-swap, and OEM builds
 - [Character pack contract](https://withnomi.app/docs/character-pack-contract.html): The manifest, persona and mapping schema
 - [Designer checklist](https://withnomi.app/docs/character-pack-checklist.html): What to check before handing over character assets
+- [Plugin marketplace](https://withnomi.app/docs/workbench-plugins.html): Install characters, themes, workbench extensions, and providers
+- [Provider plugins](https://withnomi.app/docs/provider-plugins.html): Ship declarative model-provider plugins to nomi-plugins
 - [Provider links](https://withnomi.app/docs/provider-link.html): The “Add to Nomi” button for relays and model platforms
 - [Architecture](https://withnomi.app/docs/architecture.html): How the Go core, the Wails shell and the views fit together
 - [App contract](https://withnomi.app/docs/contract.html): Procedures, events and transport between the views and the core
