@@ -6,6 +6,7 @@ import {
 import React, {
   forwardRef,
   useCallback,
+  useContext,
   useEffect,
   useId,
   useImperativeHandle,
@@ -19,6 +20,7 @@ import { createPortal } from 'react-dom';
 import { cx } from './cx';
 import { getLocale, t as tr } from './i18n';
 import { Icon } from './icons';
+import { ModalLayerContext } from './Modal';
 import { FloatingTip } from './Tooltip';
 
 export interface SelectOption {
@@ -219,6 +221,7 @@ export const Select = forwardRef<HTMLSelectElement, SelectProps>(function Select
   },
   ref,
 ) {
+  const modalLayer = useContext(ModalLayerContext);
   const all = useMemo(
     () => [...(options ?? []), ...optionsFromChildren(children)],
     [options, children],
@@ -649,6 +652,7 @@ export const Select = forwardRef<HTMLSelectElement, SelectProps>(function Select
               'cd-dropdown__menu',
               `cd-dropdown__menu--${pos.placement}`,
               framed && 'cd-dropdown__menu--framed',
+              modalLayer === 'top' && 'cd-dropdown__menu--top-layer',
             )}
             style={{
               left: pos.left,

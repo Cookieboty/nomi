@@ -2,7 +2,7 @@ import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import React, { useState } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { BrandIcon, Select } from '../src';
+import { BrandIcon, Modal, Select } from '../src';
 
 afterEach(cleanup);
 
@@ -109,6 +109,33 @@ describe('Select (custom dropdown)', () => {
     );
     fireEvent.change(screen.getByTestId('legacy'), { target: { value: 'y' } });
     expect(spy).toHaveBeenCalledWith('y');
+  });
+
+  it('adds cd-dropdown__menu--top-layer only when rendered inside a top-layer Modal', () => {
+    const topRender = render(
+      <Modal open layer="top" onClose={() => {}} title="Top">
+        <Harness />
+      </Modal>,
+    );
+    fireEvent.click(screen.getByRole('combobox'));
+    expect(
+      document
+        .querySelector('.cd-dropdown__menu')
+        ?.classList.contains('cd-dropdown__menu--top-layer'),
+    ).toBe(true);
+    topRender.unmount();
+
+    render(
+      <Modal open onClose={() => {}} title="Default">
+        <Harness />
+      </Modal>,
+    );
+    fireEvent.click(screen.getByRole('combobox'));
+    expect(
+      document
+        .querySelector('.cd-dropdown__menu')
+        ?.classList.contains('cd-dropdown__menu--top-layer'),
+    ).toBe(false);
   });
 });
 

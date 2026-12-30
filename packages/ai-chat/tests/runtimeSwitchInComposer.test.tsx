@@ -17,6 +17,7 @@ import {
 } from '../src/services/chatPrefs';
 import { CONVERSATIONS_CHANGED_EVENT } from '../src/services/conversationStore';
 import { clearModelCatalogCache } from '../src/services/harnessClient';
+import { __resetProjectsForTest } from '../src/services/projects';
 import type { ChatMessage } from '../src/types/chat';
 
 import { installFakeApi, resetFakeApi } from './helpers/fakeApi';
@@ -138,6 +139,7 @@ function setupBackendApi(opts?: {
     source?: string;
     refresh?: boolean;
   }) => Record<string, unknown> | undefined;
+  recentCwds?: string[];
 }) {
   let managed = opts?.initialManaged ?? false;
   type Cfg = { source?: string; model: string; accountId?: string; effort: string };
@@ -266,6 +268,9 @@ function setupBackendApi(opts?: {
     }
     return modes[0] ?? 'ask';
   };
+  const projects: Array<Record<string, unknown>> = [
+    { id: 'p1', name: 'nomi-ai', primary: '/w', folders: ['/w'], createdAt: 1, updatedAt: 1 },
+  ];
   const fake = installFakeApi((name, input) => {
     if (name === 'gateway.state') return opts?.gateway ?? gatewayWithProviders;
     if (name === 'providers.state') return { overrideId: null, effectiveModel: '' };
@@ -291,10 +296,23 @@ function setupBackendApi(opts?: {
     if (name === 'harness.state') {
       return { backend: 'nomi', cwd: '/w', permissionMode: 'auto', bins: {} };
     }
+    if (name === 'harness.recentCwds') {
+      return opts?.recentCwds ?? [];
+    }
     if (name === 'project.list') {
-      return [
-        { id: 'p1', name: 'nomi-ai', primary: '/w', folders: ['/w'], createdAt: 1, updatedAt: 1 },
-      ];
+      return projects;
+    }
+    if (name === 'project.create') {
+      const created = {
+        id: 'p_created',
+        name: input?.name ?? 'created',
+        primary: input?.primary ?? '/recent/new',
+        folders: input?.folders ?? [],
+        createdAt: 2,
+        updatedAt: 2,
+      };
+      projects.push(created);
+      return created;
     }
     if (name === 'conversations.state') {
       return { conversations: [], managed: managed ? ['c1'] : [] };
@@ -445,6 +463,7 @@ beforeEach(() => {
 afterEach(() => {
   cleanup();
   resetConfirmDialogForTest();
+  __resetProjectsForTest();
   resetFakeApi();
 });
 
@@ -667,6 +686,72 @@ describe('Composer runtime switching (scheme 1)', () => {
     const projectItem = await waitFor(() => screen.getByTestId('project-picker-item'));
     fireEvent.click(projectItem);
 
+    await waitFor(() => {
+      expect(fake.inputs('conversations.runtimeAdopt')).toContainEqual({
+        id: 'c1',
+        backend: 'claude',
+        confirm: true,
+      });
+    });
+    await waitFor(() => {
+      expect(screen.getByTestId('nomi-effort-view')).toBeTruthy();
+      expect(screen.getByTestId('nomi-model-chip').textContent).toContain('Claude Code');
+    });
+  });
+
+  it('keeps ProjectDialog above ChipMenu and does not close it when clicking overlay or AddFolderMenu', async () => {
+    harness.convo.projectId = undefined;
+    const fake = setupBackendApi({
+      gateway: gatewayWithoutProviders,
+      recentCwds: ['/recent/demo'],
+      choices: [
+        {
+          id: 'api',
+          available: true,
+          status: 'requires-provider',
+          detail: '',
+          login: 'not-applicable',
+          requiresProject: false,
+          degraded: [],
+        },
+        {
+          id: 'claude',
+          available: false,
+          status: 'no-project',
+          detail: '',
+          login: 'not-advertised',
+          requiresProject: true,
+          degraded: [],
+        },
+      ],
+    });
+    mountComposer();
+
+    const chip = await waitFor(() => screen.getByTestId('nomi-model-chip') as HTMLButtonElement);
+    fireEvent.click(chip);
+    fireEvent.click(await waitFor(() => screen.getByTestId('runtime-option-claude')));
+    await waitFor(() => expect(screen.getByTestId('runtime-project-prompt')).toBeTruthy());
+
+    // 打开内联 ProjectPicker -> 新建项目…
+    fireEvent.click(screen.getByTestId('runtime-project-picker-button'));
+    fireEvent.click(await waitFor(() => screen.getByTestId('runtime-project-picker-new')));
+
+    const overlay = await waitFor(() => screen.getByTestId('project-dialog-overlay'));
+    expect(overlay.classList.contains('cd-modal-overlay--top')).toBe(true);
+
+    // 点 AddFolderMenu 最近目录项：不应误关闭外层 ChipMenu 从而卸载 ProjectDialog
+    fireEvent.click(screen.getByTestId('project-add-recent-toggle'));
+    const recentItem = await waitFor(() => screen.getByTestId('project-add-recent'));
+    fireEvent.mouseDown(recentItem);
+    fireEvent.click(recentItem);
+    expect(screen.getByTestId('project-dialog')).toBeTruthy();
+
+    // 在弹窗遮罩上触发 mousedown（不触发 click）也不应误关闭底座浮层和弹窗
+    fireEvent.mouseDown(overlay);
+    expect(screen.getByTestId('project-dialog')).toBeTruthy();
+
+    // 提交新建项目后应自动绑定项目并切到 Claude Code 档位页
+    fireEvent.click(screen.getByTestId('project-submit'));
     await waitFor(() => {
       expect(fake.inputs('conversations.runtimeAdopt')).toContainEqual({
         id: 'c1',

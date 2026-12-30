@@ -33,16 +33,24 @@ export const ChipMenu: React.FC<{
     const close = (e: Event) => {
       if (e instanceof KeyboardEvent) {
         if (e.key !== 'Escape') return;
-        if (document.querySelector('[data-nested-popover], [role="alertdialog"]')) return;
+        if (
+          document.querySelector(
+            '[data-nested-popover], [role="alertdialog"], .cd-modal-overlay--top',
+          )
+        )
+          return;
         onClose();
         btnRef.current?.focus();
         return;
       }
       const target = e.target as Node;
       if (menuRef.current?.contains(target) || btnRef.current?.contains(target)) return;
+      if (document.querySelector('.cd-modal-overlay--top')) return;
       if (
         target instanceof Element &&
-        target.closest('[data-nested-popover], [role="dialog"], [role="alertdialog"]')
+        target.closest(
+          '[data-nested-popover], [role="dialog"], [role="alertdialog"], .cd-dropdown__menu',
+        )
       ) {
         return;
       }

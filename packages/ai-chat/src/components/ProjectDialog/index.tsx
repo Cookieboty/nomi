@@ -161,6 +161,7 @@ const AddFolderMenu: React.FC<{
         className={styles.menu}
         role="menu"
         data-testid="project-add-menu"
+        data-nested-popover="true"
         data-placement={box?.bottom != null ? 'above' : 'below'}
         style={box ?? { position: 'fixed', visibility: 'hidden' }}
       >
@@ -444,6 +445,7 @@ export const ProjectDialog: React.FC<ProjectDialogProps> = ({
     <Modal
       open
       size={editing && tab !== 'basic' ? 'lg' : 'md'}
+      layer="top"
       onClose={() => void requestClose()}
       title={
         editing ? t('ui.cli-monitor.project-edit-title') : t('ui.cli-monitor.project-create-title')

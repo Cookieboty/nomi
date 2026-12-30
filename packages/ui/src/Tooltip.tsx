@@ -1,7 +1,8 @@
-import React, { useId, useLayoutEffect, useRef, useState } from 'react';
+import React, { useContext, useId, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 
 import { cx } from './cx';
+import { ModalLayerContext } from './Modal';
 import { tipPosition } from './tipPosition';
 
 export interface TooltipProps {
@@ -78,6 +79,7 @@ export const FloatingTip: React.FC<FloatingTipProps> = ({
   children,
 }) => {
   const ref = useRef<HTMLDivElement>(null);
+  const modalLayer = useContext(ModalLayerContext);
   const [pos, setPos] = useState<{ left: number; top: number } | null>(null);
 
   useLayoutEffect(() => {
@@ -100,7 +102,11 @@ export const FloatingTip: React.FC<FloatingTipProps> = ({
       ref={ref}
       id={id}
       role="tooltip"
-      className={cx('cd-floating-tip', className)}
+      className={cx(
+        'cd-floating-tip',
+        modalLayer === 'top' && 'cd-floating-tip--top-layer',
+        className,
+      )}
       style={
         pos
           ? {

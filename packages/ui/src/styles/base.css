@@ -742,6 +742,9 @@
   /* 原生 title 里的换行照样换行 */
   white-space: pre-line;
 }
+.cd-floating-tip--top-layer {
+  z-index: calc(var(--cd-z-modal-top) + 10);
+}
 .cd-floating-tip__meta {
   display: block;
   color: var(--cd-color-text-subtle);

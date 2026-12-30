@@ -243,8 +243,9 @@
   outline-offset: -2px;
 }
 
-/* 最近用过的目录：挂到 body，位置由 placeAddFolderMenu 算（翻到上方 / 贴边） */
+/* 最近用过的目录：挂到 body，需高于顶层项目弹窗（--cd-z-modal-top）且低于 toast（--cd-z-toast），位置由 placeAddFolderMenu 算 */
 .menu {
+  z-index: calc(var(--cd-z-modal-top) + 10);
   display: flex;
   flex-direction: column;
   box-sizing: border-box;
