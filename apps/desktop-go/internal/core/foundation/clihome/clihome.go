@@ -167,6 +167,9 @@ func EnsureAccountHome(kind, accountDir, userDir, platform string) ([]HomeProble
 		}
 	}
 	if kind == "codex" {
+		if err := syncCodexConfig(accountDir, userDir); err != nil {
+			return nil, err
+		}
 		problems = append(problems, LinkCodexConfigRefs(accountDir, userDir, platform)...)
 	}
 	if problems == nil {
@@ -244,7 +247,7 @@ var (
 	codexPathKey      = regexp.MustCompile(`(?:_file|_json|_path|_dir|_toml|_md)$`)
 	codexAssignRe     = regexp.MustCompile(`^\s*([A-Za-z0-9_.-]+)\s*=\s*(?:"([^"\\]*)"|'([^']*)')\s*(?:#.*)?$`)
 	schemeOrTildeRe   = regexp.MustCompile(`^~|^[A-Za-z][A-Za-z0-9+.-]*:`)
-	codexPrivateFiles = map[string]bool{"auth.json": true, ".credentials.json": true, "log": true, "tmp": true, ".tmp": true}
+	codexPrivateFiles = map[string]bool{"auth.json": true, ".credentials.json": true, "config.toml": true, "log": true, "tmp": true, ".tmp": true}
 )
 
 // LinkCodexConfigRefs links relative paths referenced inside Codex config.toml into accountDir.
@@ -253,13 +256,14 @@ func LinkCodexConfigRefs(accountDir, userDir, platform string) []HomeProblem {
 	if err != nil {
 		return nil
 	}
+	sanitized := SanitizeCodexConfig(string(b))
 	shared := map[string]bool{}
 	for _, e := range codex.Accounts.Shared {
 		shared[e.Name] = true
 	}
 	seen := map[string]bool{}
 	var problems []HomeProblem
-	for _, line := range strings.Split(strings.ReplaceAll(string(b), "\r\n", "\n"), "\n") {
+	for _, line := range strings.Split(sanitized, "\n") {
 		m := codexAssignRe.FindStringSubmatch(line)
 		if m == nil || !codexPathKey.MatchString(m[1]) {
 			continue

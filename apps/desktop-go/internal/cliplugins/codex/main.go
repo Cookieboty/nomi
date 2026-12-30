@@ -45,7 +45,7 @@ var Accounts = &clisdk.AccountCapability{
 	Strip:   []string{"OPENAI_API_KEY", "OPENAI_BASE_URL", "CODEX_API_KEY", "CODEX_HOME"},
 	Shared: []clisdk.SharedEntry{
 		{Name: "sessions", Dir: true, CreateIfMissing: true}, {Name: "archived_sessions", Dir: true},
-		{Name: "config.toml"}, {Name: "skills", Dir: true}, {Name: "prompts", Dir: true}, {Name: "AGENTS.md"},
+		{Name: "skills", Dir: true}, {Name: "prompts", Dir: true}, {Name: "AGENTS.md"},
 	},
 	LoginArgs:   append([]string{"login", "--device-auth"}, fileStore...),
 	LogoutArgs:  []string{"logout"},
