@@ -91,6 +91,11 @@ func installPlugins(
 		if err != nil {
 			return gen.PluginsSetEnabledOutputT{}, pluginError(err)
 		}
+		if !in.Enabled && in.ClearData != nil && *in.ClearData {
+			if cerr := svc.ClearPluginData(in.Id); cerr != nil {
+				return gen.PluginsSetEnabledOutputT{}, pluginError(cerr)
+			}
+		}
 		return contract.Transcode[gen.PluginsSetEnabledOutputT](p)
 	})
 

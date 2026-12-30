@@ -4,7 +4,7 @@ import path from 'node:path';
 import type { PluginManifest, PluginTrustTier, ValidationIssue, ValidationReport } from './types';
 
 const ID_RE = /^[a-z0-9][a-z0-9._-]{1,63}$/;
-const PERMISSION_RE = /^[a-z0-9][a-z0-9:*._-]{1,95}$/;
+const PERMISSION_RE = /^[a-z0-9][a-zA-Z0-9:*._-]{1,95}$/;
 const STUDIO_CAPABILITIES = new Set([
   'multiPage',
   'pinComment',
@@ -153,10 +153,48 @@ export function validateManifest(manifest: PluginManifest, pluginDir?: string): 
     checkFile('hooks', h.entry);
   }
   for (const u of c.uiSlots ?? []) {
-    if (!u.slot || !u.id) {
+    if (!u.slot?.trim() || !u.id?.trim()) {
       issues.push({ level: 'error', message: 'UI slot contribution requires slot and id' });
     }
-    checkFile('uiSlots', u.entry);
+    const hasTitle =
+      typeof u.title === 'string'
+        ? u.title.trim().length > 0
+        : Object.values(u.title ?? {}).some((v) => String(v ?? '').trim().length > 0);
+    const hasTitlesMap = Object.values(u.titles ?? {}).some((v) => v.trim().length > 0);
+    if (!hasTitle && !hasTitlesMap) {
+      issues.push({ level: 'error', message: `UI slot "${u.id}" requires a non-empty title` });
+    }
+    const entry = u.entry?.trim();
+    const popoverEntry = u.popoverEntry?.trim();
+    const modalEntry = u.modalEntry?.trim();
+    if (!entry && !popoverEntry && !modalEntry) {
+      issues.push({
+        level: 'error',
+        message: `UI slot "${u.id}" requires at least one of entry, popoverEntry, or modalEntry`,
+      });
+    }
+    if (entry) checkFile(`uiSlots[${u.id}].entry`, entry);
+    if (popoverEntry) checkFile(`uiSlots[${u.id}].popoverEntry`, popoverEntry);
+    if (modalEntry) checkFile(`uiSlots[${u.id}].modalEntry`, modalEntry);
+    if (u.icon?.trim()) {
+      const iconPath = u.icon.trim();
+      if (!iconPath.toLowerCase().endsWith('.svg')) {
+        issues.push({ level: 'error', message: `UI slot "${u.id}" icon must be an .svg file` });
+      }
+      checkFile(`uiSlots[${u.id}].icon`, iconPath);
+    }
+    if (u.defaultSize) {
+      const { width, height } = u.defaultSize;
+      if (
+        (width !== undefined && (width < 0 || width > 4096)) ||
+        (height !== undefined && (height < 0 || height > 4096))
+      ) {
+        issues.push({
+          level: 'error',
+          message: `UI slot "${u.id}" defaultSize out of range (0..4096)`,
+        });
+      }
+    }
   }
   for (const s of c.studios ?? []) {
     if (!ID_RE.test((s.studioType ?? '').trim()) || !ID_RE.test((s.id ?? '').trim())) {

@@ -17,6 +17,9 @@ import React, { useEffect, useSyncExternalStore } from 'react';
 import {
   ensurePluginCliSharing,
   getCachedPluginCliSharing,
+  hasOptionalWritePermissions,
+  isPluginReadOnlyGrant,
+  pluginHasCredentialOrData,
   setPluginCliSharing,
   setPluginSettings,
   subscribePluginCliSharing,
@@ -54,6 +57,8 @@ interface InstalledPluginCardProps {
   name: string;
   tierText: string;
   onToggleEnabled: (p: InstalledPlugin, enabled: boolean) => void;
+  onToggleReadOnly?: (p: InstalledPlugin) => void;
+  onSignOutAndClear?: (p: InstalledPlugin) => void;
   onReload: (id: string) => void;
   onUninstall: (p: InstalledPlugin) => void;
 }
@@ -63,6 +68,8 @@ export const InstalledPluginCard: React.FC<InstalledPluginCardProps> = ({
   name,
   tierText,
   onToggleEnabled,
+  onToggleReadOnly,
+  onSignOutAndClear,
   onUninstall,
   onReload,
 }) => {
@@ -99,6 +106,9 @@ export const InstalledPluginCard: React.FC<InstalledPluginCardProps> = ({
                 </Badge>
               </Tooltip>
             )}
+            {isPluginReadOnlyGrant(p) && (
+              <Badge tone="success">{t('ui.workbench.plugin-readonly-badge')}</Badge>
+            )}
             {p.requiresMarketplaceInstall && (
               <Badge tone="warning">{t('ui.chat-settings.plugin-market-required')}</Badge>
             )}
@@ -113,6 +123,28 @@ export const InstalledPluginCard: React.FC<InstalledPluginCardProps> = ({
         <div className={styles.rowGroup}>
           {!p.requiresMarketplaceInstall && (
             <>
+              {onToggleReadOnly && hasOptionalWritePermissions(p) && Boolean(p.grantedAt) && (
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  data-testid={`plugin-readonly-toggle-${p.id}`}
+                  onClick={() => onToggleReadOnly(p)}
+                >
+                  {isPluginReadOnlyGrant(p)
+                    ? t('ui.foundation.sandbox-allow-write')
+                    : t('ui.workbench.plugin-set-readonly')}
+                </Button>
+              )}
+              {onSignOutAndClear && !p.builtin && pluginHasCredentialOrData(p) && (
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  data-testid={`plugin-signout-clear-${p.id}`}
+                  onClick={() => onSignOutAndClear(p)}
+                >
+                  {t('ui.workbench.plugin-signout-clear')}
+                </Button>
+              )}
               <Switch
                 checked={p.enabled}
                 onChange={(en) => onToggleEnabled(p, en)}

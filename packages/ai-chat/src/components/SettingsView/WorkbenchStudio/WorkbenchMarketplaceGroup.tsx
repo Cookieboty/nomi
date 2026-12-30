@@ -29,14 +29,17 @@ import React, { useEffect, useMemo, useState, useSyncExternalStore } from 'react
 import { hostAssetUrl } from '../../../services/api';
 import { activatePluginTheme } from '../../../services/customThemes';
 import {
+  OPTIONAL_WRITE_PERMISSIONS,
   deleteMarketplaceSource,
   ensureMarketplaceCatalog,
   getMarketplaceCatalog,
   grantPlugin,
+  hasOptionalWritePermissions,
   installFromMarketplace,
   isMarketplaceCatalogLoaded,
   isMarketplaceCatalogLoading,
   listMarketplaceSources,
+  needsPluginPermissionGrant,
   refreshMarketplaceCatalog,
   saveMarketplaceSource,
   setPluginEnabled,
@@ -147,10 +150,7 @@ function tierDisplayLabel(tier: InstalledPlugin['tier']): string {
 }
 
 function needsPermissionGrant(p: InstalledPlugin): boolean {
-  if (p.tier === 'safe') return false;
-  if (!p.grantedAt || p.grantedAt <= 0) return true;
-  const granted = new Set(p.grantedPermissions ?? []);
-  return (p.manifest.permissions ?? []).some((perm) => !granted.has(perm));
+  return needsPluginPermissionGrant(p);
 }
 
 async function ensurePluginEnabled(p: InstalledPlugin, locale: string): Promise<InstalledPlugin> {
@@ -163,18 +163,53 @@ async function ensurePluginEnabled(p: InstalledPlugin, locale: string): Promise<
       declared.length > 0
         ? declared.join(', ')
         : t('ui.chat-settings.plugin-no-declared-permissions');
+    const readOnlyChoice = { checked: false };
+    const hasOptWrite = hasOptionalWritePermissions(p);
     const confirmed = await confirmDialog({
       title: t('ui.chat-settings.plugin-grant-confirm-title'),
-      message: t(
-        'ui.chat-settings.plugin-grant-confirm-body',
-        name,
-        tierDisplayLabel(p.tier),
-        permsSummary,
+      message: hasOptWrite ? (
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--cd-space-2)' }}>
+          <div style={{ whiteSpace: 'pre-wrap' }}>
+            {t(
+              'ui.chat-settings.plugin-grant-confirm-body',
+              name,
+              tierDisplayLabel(p.tier),
+              permsSummary,
+            )}
+          </div>
+          <label
+            style={{
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: 'var(--cd-space-2)',
+              cursor: 'pointer',
+            }}
+          >
+            <input
+              type="checkbox"
+              onChange={(e) => {
+                readOnlyChoice.checked = e.target.checked;
+              }}
+            />
+            <span>{t('ui.workbench.plugin-readonly-option')}</span>
+          </label>
+        </div>
+      ) : (
+        t(
+          'ui.chat-settings.plugin-grant-confirm-body',
+          name,
+          tierDisplayLabel(p.tier),
+          permsSummary,
+        )
       ),
       danger: p.tier === 'native',
     });
     if (!confirmed) return p;
-    await grantPlugin(p.id, declared);
+    const toGrant =
+      hasOptWrite && readOnlyChoice.checked
+        ? declared.filter((perm) => !OPTIONAL_WRITE_PERMISSIONS.has(perm))
+        : declared;
+    await grantPlugin(p.id, toGrant);
   }
   await setPluginEnabled(p.id, true);
   return { ...p, enabled: true };

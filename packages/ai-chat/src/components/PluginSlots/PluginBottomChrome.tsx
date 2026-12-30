@@ -10,6 +10,7 @@ import React, { useMemo, useState, useSyncExternalStore } from 'react';
 import { getInstalledPlugins, getPluginSlots, subscribePlugins } from '../../services/plugins';
 import { getWorkbenchState, subscribeWorkbench } from '../../services/workbench';
 
+import { PluginChromePillHost } from './PluginChromePillHost';
 import { PluginSlotFrame } from './PluginSlotFrame';
 import styles from './PluginSlots.module.css';
 
@@ -73,8 +74,12 @@ export const PluginStatusBarHost: React.FC = () => {
     void plugins;
     return getPluginSlots('statusbar.item');
   }, [plugins]);
+  const pills = useMemo(() => {
+    void plugins;
+    return getPluginSlots('statusbar.pill');
+  }, [plugins]);
 
-  if (wb.safeMode || items.length === 0) return null;
+  if (wb.safeMode || (items.length === 0 && pills.length === 0)) return null;
 
   return (
     <div
@@ -85,6 +90,7 @@ export const PluginStatusBarHost: React.FC = () => {
       {items.map((item) => (
         <PluginSlotFrame key={`${item.pluginId}:${item.id}`} slotItem={item} compact />
       ))}
+      <PluginChromePillHost slot="statusbar.pill" />
     </div>
   );
 };

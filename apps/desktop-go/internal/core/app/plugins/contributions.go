@@ -6,13 +6,45 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"regexp"
 	"sort"
 	"strings"
 
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/foundation/pluginport"
 )
 
-const maxContribAssetBytes = 512 << 10
+const (
+	maxContribAssetBytes = 512 << 10
+	maxSlotIconBytes     = 64 << 10
+)
+
+var (
+	slotSvgTagRe    = regexp.MustCompile(`(?i)<svg[\s>]`)
+	slotSvgBadTagRe = regexp.MustCompile(`(?i)<(?:script|foreignObject|iframe)\b`)
+	slotSvgOnAttrRe = regexp.MustCompile(`(?i)\bon[a-z]+\s*=`)
+	slotSvgProtoRe  = regexp.MustCompile(`(?i)(?:javascript|data):`)
+	slotSvgHTTPRe   = regexp.MustCompile(`(?i)https?://`)
+)
+
+func isSafeStaticSVG(data []byte) bool {
+	if len(data) == 0 || len(data) > maxSlotIconBytes {
+		return false
+	}
+	s := string(data)
+	if !slotSvgTagRe.MatchString(s) ||
+		slotSvgBadTagRe.MatchString(s) ||
+		slotSvgOnAttrRe.MatchString(s) ||
+		slotSvgProtoRe.MatchString(s) {
+		return false
+	}
+	for _, idx := range slotSvgHTTPRe.FindAllStringIndex(s, -1) {
+		rest := s[idx[0]:]
+		if !strings.HasPrefix(strings.ToLower(rest), "http://www.w3.org/2000/svg") {
+			return false
+		}
+	}
+	return true
+}
 
 type PluginUISlotAsset = pluginport.PluginUISlotAsset
 type PluginStudioAsset = pluginport.PluginStudioAsset
@@ -91,17 +123,64 @@ func resolveUISlots(pluginID, dir string, contribs []UISlotContrib) []PluginUISl
 	}
 	out := make([]PluginUISlotAsset, 0, len(contribs))
 	for _, c := range contribs {
-		cleanEntry, ok := resolveSafeFileCleanEntry(dir, c.Entry)
-		if !ok {
+		asset := PluginUISlotAsset{
+			Slot:     strings.TrimSpace(c.Slot),
+			ID:       strings.TrimSpace(c.ID),
+			Title:    strings.TrimSpace(c.Title),
+			Order:    c.Order,
+			Category: strings.TrimSpace(c.Category),
+			Pinned:   c.Pinned,
+		}
+		if len(c.Titles) > 0 {
+			cp := make(map[string]string, len(c.Titles))
+			for k, v := range c.Titles {
+				cp[k] = v
+			}
+			asset.Titles = cp
+		}
+		if c.DefaultSize != nil {
+			sz := *c.DefaultSize
+			asset.DefaultSize = &sz
+		}
+		hasAny := false
+		if strings.TrimSpace(c.Entry) != "" {
+			cleanEntry, ok := resolveSafeFileCleanEntry(dir, c.Entry)
+			if !ok {
+				continue
+			}
+			asset.Entry = cleanEntry
+			asset.URL = "plugin://" + pluginID + "/" + cleanEntry
+			hasAny = true
+		}
+		if strings.TrimSpace(c.PopoverEntry) != "" {
+			cleanPop, ok := resolveSafeFileCleanEntry(dir, c.PopoverEntry)
+			if !ok {
+				continue
+			}
+			asset.PopoverEntry = cleanPop
+			asset.PopoverURL = "plugin://" + pluginID + "/" + cleanPop
+			hasAny = true
+		}
+		if strings.TrimSpace(c.ModalEntry) != "" {
+			cleanModal, ok := resolveSafeFileCleanEntry(dir, c.ModalEntry)
+			if !ok {
+				continue
+			}
+			asset.ModalEntry = cleanModal
+			asset.ModalURL = "plugin://" + pluginID + "/" + cleanModal
+			hasAny = true
+		}
+		if !hasAny {
 			continue
 		}
-		out = append(out, PluginUISlotAsset{
-			Slot:  strings.TrimSpace(c.Slot),
-			ID:    strings.TrimSpace(c.ID),
-			Title: strings.TrimSpace(c.Title),
-			Entry: cleanEntry,
-			URL:   "plugin://" + pluginID + "/" + cleanEntry,
-		})
+		if strings.TrimSpace(c.Icon) != "" && strings.HasSuffix(strings.ToLower(strings.TrimSpace(c.Icon)), ".svg") {
+			if cleanIcon, ok := resolveSafeFileCleanEntry(dir, c.Icon); ok {
+				if _, svgBytes, okRead := resolveSafeAssetFile(dir, cleanIcon); okRead && isSafeStaticSVG(svgBytes) {
+					asset.IconURL = "plugin://" + pluginID + "/" + cleanIcon
+				}
+			}
+		}
+		out = append(out, asset)
 	}
 	if len(out) == 0 {
 		return nil

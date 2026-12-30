@@ -68,6 +68,8 @@ type MarketplaceCatalogEntry struct {
 	Capabilities   []string          `json:"capabilities,omitempty"`
 	License        string            `json:"license,omitempty"`
 	TemplateFormat string            `json:"templateFormat,omitempty"`
+	VendorID       string            `json:"vendorId,omitempty"`
+	PresetID       string            `json:"presetId,omitempty"`
 }
 
 // MarketplaceSourceStatus captures per-source catalog fetch outcomes.

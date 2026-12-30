@@ -152,6 +152,23 @@ export function withPluginRevision(url: string, runtimeRevision?: string): strin
   return `${base}${sep}rev=${encodeURIComponent(rev)}${hash}`;
 }
 
+export function resolvePluginSlotTitle(
+  slot: Pick<PluginResolvedUISlot, 'id' | 'title' | 'titles'>,
+  locale: string,
+): string {
+  const lang = locale.toLowerCase().startsWith('zh') ? 'zh' : 'en';
+  const map = slot.titles;
+  if (map) {
+    const exact = map[lang]?.trim();
+    if (exact) return exact;
+    const alt = map[lang === 'zh' ? 'en' : 'zh']?.trim();
+    if (alt) return alt;
+    const first = Object.values(map).find((v) => v?.trim());
+    if (first?.trim()) return first.trim();
+  }
+  return slot.title?.trim() || slot.id;
+}
+
 export function getPluginSlots(slotName: string): ActivePluginUISlot[] {
   const out: ActivePluginUISlot[] = [];
   for (const p of plugins) {
@@ -167,6 +184,15 @@ export function getPluginSlots(slotName: string): ActivePluginUISlot[] {
       }
     }
   }
+  out.sort((a, b) => {
+    const pa = a.pinned ? 0 : 1;
+    const pb = b.pinned ? 0 : 1;
+    if (pa !== pb) return pa - pb;
+    const oa = a.order ?? 100;
+    const ob = b.order ?? 100;
+    if (oa !== ob) return oa - ob;
+    return `${a.pluginId}:${a.id}`.localeCompare(`${b.pluginId}:${b.id}`);
+  });
   return out;
 }
 
@@ -254,6 +280,53 @@ export async function reloadPlugin(id: string): Promise<InstalledPlugin | null> 
   const p = await api.plugins.reload({ id });
   await refreshPlugins();
   return p;
+}
+
+export const OPTIONAL_WRITE_PERMISSIONS = new Set([
+  'bridge:artifacts.write',
+  'bridge:studio.write',
+]);
+
+export const CREDENTIAL_OR_DATA_PERMISSIONS = new Set([
+  'bridge:auth.oauth',
+  'bridge:providers.connect',
+  'bridge:net.fetch',
+  'bridge:kv',
+]);
+
+export function hasOptionalWritePermissions(p: InstalledPlugin): boolean {
+  return (p.manifest.permissions ?? []).some((perm) => OPTIONAL_WRITE_PERMISSIONS.has(perm));
+}
+
+export function isPluginReadOnlyGrant(p: InstalledPlugin): boolean {
+  if (!p.grantedAt || p.grantedAt <= 0) return false;
+  const declaredWrite = (p.manifest.permissions ?? []).filter((perm) =>
+    OPTIONAL_WRITE_PERMISSIONS.has(perm),
+  );
+  if (declaredWrite.length === 0) return false;
+  const granted = new Set(p.grantedPermissions ?? []);
+  return declaredWrite.every((perm) => !granted.has(perm));
+}
+
+export function needsPluginPermissionGrant(p: InstalledPlugin): boolean {
+  if (p.tier === 'safe') return false;
+  if (!p.grantedAt || p.grantedAt <= 0) return true;
+  const granted = new Set(p.grantedPermissions ?? []);
+  return (p.manifest.permissions ?? []).some(
+    (perm) => !granted.has(perm) && !OPTIONAL_WRITE_PERMISSIONS.has(perm),
+  );
+}
+
+export function pluginHasCredentialOrData(p: InstalledPlugin): boolean {
+  return (p.manifest.permissions ?? []).some((perm) => CREDENTIAL_OR_DATA_PERMISSIONS.has(perm));
+}
+
+export async function clearPluginData(id: string): Promise<InstalledPlugin | null> {
+  if (!hasTransport()) return null;
+  const res = await api.plugins.setEnabled({ id, enabled: false, clearData: true });
+  teardownPluginBridges(id);
+  await refreshPlugins();
+  return res;
 }
 
 export async function setPluginEnabled(id: string, enabled: boolean): Promise<void> {

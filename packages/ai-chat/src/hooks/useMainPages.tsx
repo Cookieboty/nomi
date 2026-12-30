@@ -61,6 +61,13 @@ export function useMainPages(
       onOpenMarket?.();
     }
   }, [onNavigate, librarySlotKey, onOpenMarket]);
+  const openPluginPage = useCallback(
+    (slotKey: string) => {
+      onNavigate?.();
+      setActivePage(`plugin:${slotKey}`);
+    },
+    [onNavigate],
+  );
 
   const openAsset = useCallback((file: string) => {
     setLightboxFile(file);
@@ -224,5 +231,6 @@ export function useMainPages(
     openTask: tasks.openTask,
     openAsset,
     openLibrary,
+    openPluginPage,
   };
 }

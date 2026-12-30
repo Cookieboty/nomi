@@ -1,5 +1,13 @@
 # @nomi-ai/ui
 
+## 0.3.19
+
+### Patch Changes
+
+- 4b7f3d2: fix(plugins,gateway): harden plugin secret capture, balance host guard, and conversation export redaction
+- Updated dependencies [4b7f3d2]
+  - @nomi-ai/i18n@0.5.19
+
 ## 0.3.18
 
 ### Patch Changes

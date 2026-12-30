@@ -91,6 +91,14 @@ type Service struct {
 	onCatalogChange  func(MarketplaceCatalogResult)
 	cliSharingLoaded bool
 	cliSharing       CliSharingConfig
+	secrets          *PluginSecretStore
+	pkce             *pkceManager
+	managed          *managedProviderLedger
+	managedGW        ManagedGatewayPort
+	openExternal     func(url string) error
+	allowLoopbackNet bool
+	presignMu        sync.Mutex
+	presignTickets   map[string]map[string]int64
 }
 
 func New(root string, onChange func([]InstalledPlugin)) *Service {
@@ -117,8 +125,46 @@ func newService(root string, onChange func([]InstalledPlugin), marketplaceOnly b
 	}
 	s.bridge = NewBridgeRouter(s)
 	s.bridge.SetRequireRegisteredMount(marketplaceOnly)
+	s.ensureVendorBridgeInit()
 	s.load()
 	return s
+}
+
+// SetOpenExternal injects the system browser launcher used by auth.* bridge calls.
+func (s *Service) SetOpenExternal(fn func(url string) error) {
+	if s == nil {
+		return
+	}
+	s.mu.Lock()
+	s.openExternal = fn
+	s.mu.Unlock()
+}
+
+// SetAllowLoopbackNet enables http://localhost and http://127.0.0.1 targets
+// in plugin auth/net/provider bridges. Must only be enabled in nomi_dev builds
+// or unit tests.
+func (s *Service) SetAllowLoopbackNet(allow bool) {
+	if s == nil {
+		return
+	}
+	s.mu.Lock()
+	s.allowLoopbackNet = allow
+	s.mu.Unlock()
+}
+
+func (s *Service) loopbackAllowed() bool {
+	if s == nil {
+		return false
+	}
+	s.mu.Lock()
+	allow := s.allowLoopbackNet
+	s.mu.Unlock()
+	return allow
+}
+
+// Secrets returns the plugin-isolated secret store (for tests and kernel wiring).
+func (s *Service) Secrets() *PluginSecretStore {
+	return s.secrets
 }
 
 func (s *Service) lockPluginInstall(id string) func() {

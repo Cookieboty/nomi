@@ -5,8 +5,10 @@ package pluginport
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"sort"
+	"strings"
 	"sync"
 )
 
@@ -27,11 +29,101 @@ type HookContrib struct {
 	Entry   string `json:"entry"`
 }
 
+type UISlotSize struct {
+	Width  int `json:"width,omitempty"`
+	Height int `json:"height,omitempty"`
+}
+
 type UISlotContrib struct {
-	Slot  string `json:"slot"`
-	ID    string `json:"id"`
-	Title string `json:"title"`
-	Entry string `json:"entry"`
+	Slot         string            `json:"slot"`
+	ID           string            `json:"id"`
+	Title        string            `json:"title"`
+	Titles       map[string]string `json:"titles,omitempty"`
+	Entry        string            `json:"entry,omitempty"`
+	Icon         string            `json:"icon,omitempty"`
+	Order        *int              `json:"order,omitempty"`
+	Category     string            `json:"category,omitempty"`
+	PopoverEntry string            `json:"popoverEntry,omitempty"`
+	ModalEntry   string            `json:"modalEntry,omitempty"`
+	DefaultSize  *UISlotSize       `json:"defaultSize,omitempty"`
+	Pinned       bool              `json:"pinned,omitempty"`
+}
+
+// UnmarshalJSON 兼容旧版 string 形式与新版多语言 map 形式的 title 字段。
+func (u *UISlotContrib) UnmarshalJSON(data []byte) error {
+	type rawSlot struct {
+		Slot         string            `json:"slot"`
+		ID           string            `json:"id"`
+		Title        json.RawMessage   `json:"title"`
+		Titles       map[string]string `json:"titles,omitempty"`
+		Entry        string            `json:"entry,omitempty"`
+		Icon         string            `json:"icon,omitempty"`
+		Order        *int              `json:"order,omitempty"`
+		Category     string            `json:"category,omitempty"`
+		PopoverEntry string            `json:"popoverEntry,omitempty"`
+		ModalEntry   string            `json:"modalEntry,omitempty"`
+		DefaultSize  *UISlotSize       `json:"defaultSize,omitempty"`
+		Pinned       bool              `json:"pinned,omitempty"`
+	}
+	var raw rawSlot
+	if err := json.Unmarshal(data, &raw); err != nil {
+		return err
+	}
+	u.Slot = raw.Slot
+	u.ID = raw.ID
+	u.Entry = raw.Entry
+	u.Icon = raw.Icon
+	u.Order = raw.Order
+	u.Category = raw.Category
+	u.PopoverEntry = raw.PopoverEntry
+	u.ModalEntry = raw.ModalEntry
+	u.DefaultSize = raw.DefaultSize
+	u.Pinned = raw.Pinned
+
+	merged := make(map[string]string)
+	for k, v := range raw.Titles {
+		if t := trimSpace(v); t != "" {
+			merged[k] = t
+		}
+	}
+	if len(raw.Title) > 0 {
+		var s string
+		if err := json.Unmarshal(raw.Title, &s); err == nil {
+			u.Title = trimSpace(s)
+		} else {
+			var m map[string]string
+			if err := json.Unmarshal(raw.Title, &m); err != nil {
+				return fmt.Errorf("uiSlot.title must be string or locale map: %w", err)
+			}
+			for k, v := range m {
+				if t := trimSpace(v); t != "" {
+					merged[k] = t
+				}
+			}
+		}
+	}
+	if len(merged) > 0 {
+		u.Titles = merged
+		if u.Title == "" {
+			if en := merged["en"]; en != "" {
+				u.Title = en
+			} else if zh := merged["zh"]; zh != "" {
+				u.Title = zh
+			} else {
+				keys := make([]string, 0, len(merged))
+				for k := range merged {
+					keys = append(keys, k)
+				}
+				sort.Strings(keys)
+				u.Title = merged[keys[0]]
+			}
+		}
+	}
+	return nil
+}
+
+func trimSpace(s string) string {
+	return strings.TrimSpace(s)
 }
 
 type StudioContrib struct {
@@ -104,11 +196,21 @@ type PluginStyleAsset struct {
 }
 
 type PluginUISlotAsset struct {
-	Slot  string `json:"slot"`
-	ID    string `json:"id"`
-	Title string `json:"title"`
-	Entry string `json:"entry"`
-	URL   string `json:"url"`
+	Slot         string            `json:"slot"`
+	ID           string            `json:"id"`
+	Title        string            `json:"title"`
+	Titles       map[string]string `json:"titles,omitempty"`
+	Entry        string            `json:"entry,omitempty"`
+	URL          string            `json:"url,omitempty"`
+	IconURL      string            `json:"iconUrl,omitempty"`
+	PopoverEntry string            `json:"popoverEntry,omitempty"`
+	PopoverURL   string            `json:"popoverUrl,omitempty"`
+	ModalEntry   string            `json:"modalEntry,omitempty"`
+	ModalURL     string            `json:"modalUrl,omitempty"`
+	Order        *int              `json:"order,omitempty"`
+	Category     string            `json:"category,omitempty"`
+	DefaultSize  *UISlotSize       `json:"defaultSize,omitempty"`
+	Pinned       bool              `json:"pinned,omitempty"`
 }
 
 type PluginStudioAsset struct {

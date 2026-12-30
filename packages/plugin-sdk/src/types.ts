@@ -17,7 +17,20 @@ export type PluginBridgePermission =
   | 'bridge:chat.attach'
   | 'bridge:chat.send'
   | 'bridge:ui.dialog'
+  | 'bridge:ui.openExternal'
+  | 'bridge:auth.oauth'
+  | 'bridge:net.fetch'
+  | 'bridge:providers.connect'
+  | 'bridge:conversations.read'
   | 'bridge:bots.trigger';
+
+export type PluginSurfaceMode = 'page' | 'side-tab' | 'modal' | 'popover' | 'settings';
+export type PluginChromeTone = 'neutral' | 'accent' | 'warning' | 'danger';
+
+export interface PluginUISlotSize {
+  width?: number;
+  height?: number;
+}
 
 export interface PluginAgentContrib {
   type: PluginAgentContribType;
@@ -33,8 +46,16 @@ export interface PluginHookContrib {
 export interface PluginUISlotContrib {
   slot: string;
   id: string;
-  title: string;
-  entry: string;
+  title: string | Record<string, string>;
+  titles?: Record<string, string>;
+  entry?: string;
+  icon?: string;
+  order?: number;
+  category?: string;
+  popoverEntry?: string;
+  modalEntry?: string;
+  defaultSize?: PluginUISlotSize;
+  pinned?: boolean;
 }
 
 export interface PluginStudioContrib {
@@ -114,6 +135,8 @@ export interface PluginBridgeInitMessage {
 export interface PluginBridgeHandshakePayload {
   /** Last view state saved by this frame before hot reload. */
   viewState?: Record<string, unknown>;
+  /** Warm key-value snapshot cached in host memory for instant 0ms first-paint hydration. */
+  kvSnapshot?: Record<string, unknown>;
   slot: string;
   id: string;
   pluginId: string;

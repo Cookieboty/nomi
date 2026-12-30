@@ -1,5 +1,5 @@
 import { getLocale, t } from '@nomi-ai/ui';
-import { useEffect, useRef } from 'react';
+import React, { useEffect, useRef } from 'react';
 
 import { confirmDialog } from '../components/ConfirmDialog';
 import type { SelectionActions } from '../contexts/SelectionActionsContext';
@@ -168,17 +168,57 @@ export function useStudioHostBridge(opts: {
         (isZh
           ? plugin?.manifest.name?.zh || plugin?.manifest.name?.en
           : plugin?.manifest.name?.en || plugin?.manifest.name?.zh) || ctx.pluginId;
+      const { source, text } = buildStudioContextMarkdown(params);
+      const combined = text && text !== prompt ? `${text}\n\n${prompt}` : prompt;
       const preview = prompt.length > 240 ? `${prompt.slice(0, 240)}…` : prompt;
+      const needsFullPreview = combined.length > 240 || combined !== prompt;
+      const confirmBody: React.ReactNode = needsFullPreview
+        ? React.createElement(
+            'div',
+            { style: { display: 'flex', flexDirection: 'column', gap: 'var(--cd-space-2)' } },
+            React.createElement(
+              'div',
+              { style: { whiteSpace: 'pre-wrap' } },
+              t('ui.session-workspace.studio-confirm-send-body', pluginName, preview),
+            ),
+            React.createElement(
+              'details',
+              { style: { fontSize: 'var(--cd-font-size-xs)' } },
+              React.createElement(
+                'summary',
+                { style: { cursor: 'pointer', color: 'var(--cd-color-text-muted)' } },
+                t('ui.workbench.plugin-send-prompt-expand', String(combined.length)),
+              ),
+              React.createElement(
+                'pre',
+                {
+                  style: {
+                    marginTop: 'var(--cd-space-2)',
+                    padding: 'var(--cd-space-2)',
+                    maxHeight: 240,
+                    overflow: 'auto',
+                    whiteSpace: 'pre-wrap',
+                    wordBreak: 'break-word',
+                    fontFamily: 'var(--cd-font-mono)',
+                    fontSize: 'var(--cd-font-size-xs)',
+                    background: 'var(--cd-color-surface-sunken)',
+                    border: '1px solid var(--cd-color-border)',
+                    borderRadius: 'var(--cd-radius-sm)',
+                  },
+                },
+                combined,
+              ),
+            ),
+          )
+        : t('ui.session-workspace.studio-confirm-send-body', pluginName, preview);
       const confirmed = await confirmDialog({
         title: t('ui.session-workspace.studio-confirm-send-title'),
-        message: t('ui.session-workspace.studio-confirm-send-body', pluginName, preview),
+        message: confirmBody,
       });
       if (!confirmed) {
         return { accepted: false, cancelled: true };
       }
 
-      const { source, text } = buildStudioContextMarkdown(params);
-      const combined = text && text !== prompt ? `${text}\n\n${prompt}` : prompt;
       const target = params.target === 'side' ? 'side' : 'main';
       if (target === 'side') {
         actionsRef.current.askInSideChat({ source, text: combined });

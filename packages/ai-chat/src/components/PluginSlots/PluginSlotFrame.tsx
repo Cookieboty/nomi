@@ -7,7 +7,11 @@ import {
   collectThemeTokens,
   type AttachedPluginBridge,
 } from '../../services/pluginBridge';
-import { withPluginRevision, type ActivePluginUISlot } from '../../services/plugins';
+import {
+  resolvePluginSlotTitle,
+  withPluginRevision,
+  type ActivePluginUISlot,
+} from '../../services/plugins';
 import { getWorkbenchState, subscribeWorkbench } from '../../services/workbench';
 
 import styles from './PluginSlots.module.css';
@@ -18,20 +22,39 @@ interface Props {
   fill?: boolean;
   height?: number;
   visible?: boolean;
+  entryMode?: 'default' | 'popover' | 'modal';
   context?: Record<string, unknown>;
+  onIntrinsicHeight?: (height: number) => void;
+  onRequestClose?: () => void;
+}
+
+function resolveSlotUrl(slotItem: ActivePluginUISlot, mode: Props['entryMode']): string {
+  if (mode === 'popover') return slotItem.popoverUrl || slotItem.url || '';
+  if (mode === 'modal') return slotItem.modalUrl || slotItem.url || '';
+  return slotItem.url || slotItem.popoverUrl || slotItem.modalUrl || '';
 }
 
 // View state belongs to this tab and document, never a global plugin cache.
 export const PluginSlotFrame: React.FC<Props> = (props) => {
   const { pluginId, slot, id } = props.slotItem;
   const { docId, projectId, sessionId, studioType } = props.context ?? {};
-  const scope = JSON.stringify([pluginId, slot, id, docId, projectId, sessionId, studioType]);
+  const scope = JSON.stringify([
+    pluginId,
+    slot,
+    id,
+    props.entryMode ?? 'default',
+    docId,
+    projectId,
+    sessionId,
+    studioType,
+  ]);
   return <FrameSession key={scope} {...props} />;
 };
 
 const FrameSession: React.FC<Props> = (props) => {
   const viewState = useRef<Record<string, unknown> | undefined>(undefined);
-  const { url, runtimeRevision } = props.slotItem;
+  const url = resolveSlotUrl(props.slotItem, props.entryMode);
+  const { runtimeRevision } = props.slotItem;
   // Reset the iframe, navigation guard and bridge together, including same-URL reloads.
   return (
     <MountedFrame key={JSON.stringify([url, runtimeRevision])} viewState={viewState} {...props} />
@@ -40,7 +63,18 @@ const FrameSession: React.FC<Props> = (props) => {
 
 const MountedFrame: React.FC<
   Props & { viewState: React.RefObject<Record<string, unknown> | undefined> }
-> = ({ viewState, slotItem, compact = false, fill = false, height, visible = true, context }) => {
+> = ({
+  viewState,
+  slotItem,
+  compact = false,
+  fill = false,
+  height,
+  visible = true,
+  entryMode = 'default',
+  context,
+  onIntrinsicHeight,
+  onRequestClose,
+}) => {
   const ref = useRef<HTMLIFrameElement | null>(null);
   const bridgeRef = useRef<AttachedPluginBridge | null>(null);
   const handshakedRef = useRef(false);
@@ -78,6 +112,8 @@ const MountedFrame: React.FC<
       themeVars: collectThemeTokens(),
       settings: slotItem.settings ?? {},
       context,
+      onIntrinsicHeight,
+      onRequestClose,
     });
   };
 
@@ -99,13 +135,29 @@ const MountedFrame: React.FC<
   }, [visible]);
 
   useEffect(() => {
-    return subscribeWorkbench(() => {
+    const unsub = subscribeWorkbench(() => {
       if (getWorkbenchState().safeMode) {
         teardownBridge();
       } else {
         bridgeRef.current?.postEvent('theme.changed', collectThemeTokens());
       }
     });
+    if (typeof MutationObserver === 'undefined' || typeof document === 'undefined') {
+      return unsub;
+    }
+    const observer = new MutationObserver(() => {
+      if (!getWorkbenchState().safeMode) {
+        bridgeRef.current?.postEvent('theme.changed', collectThemeTokens());
+      }
+    });
+    observer.observe(document.documentElement, {
+      attributes: true,
+      attributeFilter: ['data-theme', 'data-theme-custom', 'style', 'class'],
+    });
+    return () => {
+      observer.disconnect();
+      unsub();
+    };
   }, []);
 
   useEffect(() => () => teardownBridge(), []);
@@ -122,7 +174,12 @@ const MountedFrame: React.FC<
     );
   }
 
-  const resolvedUrl = hostAssetUrl(withPluginRevision(slotItem.url, slotItem.runtimeRevision));
+  const rawUrl = resolveSlotUrl(slotItem, entryMode);
+  const resolvedUrl = rawUrl
+    ? hostAssetUrl(withPluginRevision(rawUrl, slotItem.runtimeRevision))
+    : '';
+
+  if (!resolvedUrl) return null;
 
   return (
     <iframe
@@ -130,7 +187,7 @@ const MountedFrame: React.FC<
       className={compact ? styles.compactFrame : fill ? styles.fillFrame : styles.slotFrame}
       style={height ? { height: `${height}px` } : undefined}
       src={resolvedUrl}
-      title={slotItem.title || slotItem.id}
+      aria-label={resolvePluginSlotTitle(slotItem, locale)}
       sandbox="allow-scripts"
       loading={fill ? 'eager' : 'lazy'}
       referrerPolicy="no-referrer"

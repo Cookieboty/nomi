@@ -41,7 +41,7 @@ import { isSessionPaneDragging } from '../../utils/sessionPaneDrag';
 import { parseSessionKey, type SessionPaneSide } from '../../utils/sessionPanes';
 import type { SidebarBotItem } from '../Bots/botDefaults';
 import { GettingStarted } from '../GettingStarted';
-import { PluginSlotHost } from '../PluginSlots';
+import { PluginSidebarSections, PluginSlotHost } from '../PluginSlots';
 import type { SettingsSectionInput, SettingsTab } from '../SettingsView/sections';
 
 import { AgentFilterRail } from './AgentFilterRail';
@@ -990,6 +990,7 @@ const SidebarImpl: React.FC<SidebarProps> = ({
                 onLoadMore={histLoadMore}
                 onRefreshHistory={history.refresh}
               />
+              <PluginSidebarSections context={{ projectId: ws.chosen ?? undefined }} />
             </nav>
           </div>
           {(footerLeading || footerTrailing || onOpenSettings) && (

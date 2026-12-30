@@ -281,4 +281,24 @@ func (r *BridgeRouter) registerBuiltinMethods() {
 			return map[string]any{"keys": keys}, nil
 		},
 	})
+
+	r.Register(BridgeMethodSpec{
+		Method:             "kv.clear",
+		RequiredPermission: "bridge:kv",
+		Handler: func(_ context.Context, call BridgeCallContext, params map[string]any) (any, error) {
+			scope, _ := params["scope"].(string)
+			var keepKeys []string
+			if raw, ok := params["keepKeys"].([]any); ok {
+				for _, item := range raw {
+					if s, okS := item.(string); okS && strings.TrimSpace(s) != "" {
+						keepKeys = append(keepKeys, strings.TrimSpace(s))
+					}
+				}
+			}
+			if err := r.svc.KV().ClearScope(call.Plugin.ID, scope, keepKeys); err != nil {
+				return nil, err
+			}
+			return map[string]any{"ok": true}, nil
+		},
+	})
 }

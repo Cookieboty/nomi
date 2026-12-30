@@ -79,6 +79,8 @@ import {
   openSideChatPage,
   openTerminalTab,
   openPluginStudioTab,
+  openPluginPanelTab,
+  type PluginPanelTarget,
   openTraceTab,
   type PluginStudioTarget,
   pageKey,
@@ -203,6 +205,8 @@ interface SubagentPaneValue {
   ) => string;
   /** 打开（或聚焦已打开的）插件化 Studio 产物工作台标签 */
   openPluginStudio: (target: PluginStudioTarget, opts?: { replace?: string }) => void;
+  /** 打开（或聚焦已打开的）通用插件自定义面板标签 */
+  openPluginPanel: (target: PluginPanelTarget, opts?: { replace?: string }) => void;
 }
 
 const Ctx = createContext<SubagentPaneValue | null>(null);
@@ -739,6 +743,13 @@ export const SubagentPaneProvider: React.FC<{
     },
     [update, revealPane],
   );
+  const addPluginPanel = useCallback(
+    (target: PluginPanelTarget, opts?: { replace?: string }) => {
+      revealPane();
+      update((s) => openPluginPanelTab(s, target, opts));
+    },
+    [update, revealPane],
+  );
   const focusTerminal = useCallback(
     (pageId: string) => {
       if (!pageId) return;
@@ -995,6 +1006,7 @@ export const SubagentPaneProvider: React.FC<{
       setHostSuspended,
       openTrace,
       openPluginStudio: addPluginStudio,
+      openPluginPanel: addPluginPanel,
     }),
     [
       openSideChat,
@@ -1015,6 +1027,7 @@ export const SubagentPaneProvider: React.FC<{
       setHostSuspended,
       openTrace,
       addPluginStudio,
+      addPluginPanel,
       paneVisible,
       panePref,
       showPane,

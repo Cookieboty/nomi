@@ -15,10 +15,18 @@ import React, {
 
 import { selectFirstMessageId, useAiChatSelector } from '../../contexts/aiChatStore';
 import { useHarnessTabsCore } from '../../contexts/HarnessTabsContext';
+import { hostAssetUrl } from '../../services/api';
+import {
+  getPluginChromeState,
+  getPluginChromeStateVersion,
+  subscribePluginChromeState,
+} from '../../services/pluginBridge';
 import {
   getInstalledPlugins,
   getPluginSlots,
+  resolvePluginSlotTitle,
   subscribePlugins,
+  withPluginRevision,
   type ActivePluginUISlot,
 } from '../../services/plugins';
 import { getWorkbenchState, subscribeWorkbench } from '../../services/workbench';
@@ -49,6 +57,9 @@ const ExtensionsTileSection: React.FC<{
   onOpenMarket?: () => void;
 }> = ({ items, collapsed, navActive, openKey, onShow, onOpenMarket }) => {
   const [expanded, setExpanded] = useState(false);
+  const locale = useLocale();
+  const chromeVer = useSyncExternalStore(subscribePluginChromeState, getPluginChromeStateVersion);
+  void chromeVer;
   const canCollapse = items.length > MAX_VISIBLE_EXT_TILES;
   const shown = canCollapse && !expanded ? items.slice(0, MAX_VISIBLE_EXT_TILES) : items;
 
@@ -72,13 +83,29 @@ const ExtensionsTileSection: React.FC<{
       <div className={styles.extGrid}>
         {shown.map((item) => {
           const key = slotKey(item);
-          const label = item.title || item.id;
+          const st = getPluginChromeState(item.pluginId, item.id);
+          const label = st?.label?.trim() || resolvePluginSlotTitle(item, locale);
+          const badge = typeof st?.badge === 'number' && st.badge > 0 ? st.badge : undefined;
+          const iconSrc = item.iconUrl
+            ? hostAssetUrl(withPluginRevision(item.iconUrl, item.runtimeRevision))
+            : '';
+          const CustomIcon = iconSrc
+            ? ((({ size = 16 }: { size?: number }) => (
+                <img
+                  src={iconSrc}
+                  alt=""
+                  aria-hidden="true"
+                  style={{ width: size, height: size, objectFit: 'contain' }}
+                />
+              )) as unknown as typeof IconPuzzle)
+            : IconPuzzle;
           return (
             <SideNavItem
               key={key}
-              icon={IconPuzzle}
+              icon={CustomIcon}
               label={label}
               title={label}
+              badge={badge}
               collapsed={collapsed}
               active={navActive && openKey === key}
               onOpen={() => onShow(key)}
@@ -226,7 +253,7 @@ export function usePluginPagesHost(
             >
               <div className={styles.page}>
                 <div className={styles.head}>
-                  <span className={styles.title}>{item.title || item.id}</span>
+                  <span className={styles.title}>{resolvePluginSlotTitle(item, locale)}</span>
                   <span className={styles.pluginId}>{item.pluginId}</span>
                 </div>
                 <div className={styles.frameWrap}>

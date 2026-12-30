@@ -130,7 +130,12 @@ func (s *Service) ImportLocalData(zipBytes []byte) (InstalledPlugin, error) {
 		InstalledAt:     time.Now().UnixMilli(),
 	}
 	if existed && !prevPlug.RequiresMarketplaceInstall && prev.effectiveOrigin() == InstallOriginLocalImport {
-		if hasPrivilegeEscalation(prevPlug.Manifest, manifest, prevPlug.Tier, newTier) {
+		if newTier != TierSafe && (prev.TreeSHA256 == "" || prev.TreeSHA256 != treeSHA) {
+			// 本地导入包无法独立验证同一发布者身份，内容变更时强制重新授权
+			entry.Enabled = false
+			entry.GrantedPermissions = nil
+			entry.GrantedAt = 0
+		} else if hasPrivilegeEscalation(prevPlug.Manifest, manifest, prevPlug.Tier, newTier) {
 			entry.Enabled = false
 			entry.GrantedPermissions = nil
 			entry.GrantedAt = 0

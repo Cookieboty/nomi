@@ -344,4 +344,74 @@ describe('Manifest v1.1 validation and browser bridge client', () => {
     client.dispose();
     channel.port1.close();
   });
+
+  it('sends dedicated secrets and independent setDefaultModel RPC methods', async () => {
+    const listeners = new Set<(ev: MessageEvent) => void>();
+    const targetWindow = {
+      addEventListener: (_: 'message', fn: (ev: MessageEvent) => void) => listeners.add(fn),
+      removeEventListener: (_: 'message', fn: (ev: MessageEvent) => void) => listeners.delete(fn),
+    };
+    const seenMethods: Array<{ method: string; params?: Record<string, unknown> }> = [];
+    const clientPromise = connectNomiHost({ targetWindow, handshakeTimeoutMs: 2000 });
+    const channel = new MessageChannel();
+    channel.port1.onmessage = (ev) => {
+      const msg = ev.data as { id: string; method: string; params?: Record<string, unknown> };
+      seenMethods.push({ method: msg.method, params: msg.params });
+      channel.port1.postMessage({
+        jsonrpc: '2.0',
+        id: msg.id,
+        result: { ok: true, captured: true, deleted: true, assigned: true },
+      });
+    };
+    for (const fn of [...listeners]) {
+      fn({
+        data: {
+          type: 'nomi:bridge-handshake',
+          apiVersion: '1.0',
+          mountId: 'mnt-sec',
+          nonce: 'n-sec',
+          init: {
+            slot: 'workbench.page',
+            id: 'main',
+            pluginId: 'vendor.test',
+            locale: 'zh',
+            themeVars: {},
+            settings: {},
+          },
+        },
+        ports: [channel.port2],
+      } as unknown as MessageEvent);
+    }
+
+    const client = await clientPromise;
+    await client.secrets.captureFromEndpoint({
+      method: 'POST',
+      url: 'https://routerone.ai/api/keys/k1/reveal',
+      authSlot: 'session',
+      jsonPath: 'plaintext',
+      targetSlot: 'ro_key_k1',
+      boundHost: 'gateway.routerone.ai',
+    });
+    await client.secrets.deleteSlot('ro_key_k1');
+    await client.providers.setDefaultModel({
+      managedKey: 'routerone-team',
+      modelId: 'openai/gpt-4o',
+    });
+
+    expect(seenMethods.some((m) => m.method === 'secrets.captureFromEndpoint')).toBe(true);
+    expect(
+      seenMethods.some((m) => m.method === 'secrets.deleteSlot' && m.params?.slot === 'ro_key_k1'),
+    ).toBe(true);
+    expect(
+      seenMethods.some(
+        (m) =>
+          m.method === 'providers.setDefaultModel' &&
+          m.params?.managedKey === 'routerone-team' &&
+          m.params?.modelId === 'openai/gpt-4o',
+      ),
+    ).toBe(true);
+
+    client.dispose();
+    channel.port1.close();
+  });
 });

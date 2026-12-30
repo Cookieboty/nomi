@@ -72,6 +72,9 @@ const LazyBrowserTab = React.lazy(() =>
 const LazyPluginStudioTab = React.lazy(() =>
   import('./PluginStudioTab').then((m) => ({ default: m.PluginStudioTab })),
 );
+const LazyPluginPanelTab = React.lazy(() =>
+  import('./PluginPanelTab').then((m) => ({ default: m.PluginPanelTab })),
+);
 const LazyTerminalTab = React.lazy(() => import('./TerminalTab'));
 const LazyTraceTab = React.lazy(() => import('./TraceTab'));
 
@@ -579,7 +582,9 @@ export const SideWorkspace: React.FC<{
                         ? 'trace'
                         : model.active?.startsWith('studio:')
                           ? 'plugin-studio'
-                          : 'agent';
+                          : model.active?.startsWith('plugin-panel:')
+                            ? 'plugin-panel'
+                            : 'agent';
   return (
     <section
       className={styles.workspace}
@@ -775,6 +780,23 @@ export const SideWorkspace: React.FC<{
                     title={page.title}
                     sessionId={model.scope || null}
                     projectId={projectId}
+                    hidden={hidden}
+                  />
+                </React.Suspense>
+              );
+            if (page.kind === 'plugin-panel')
+              return (
+                <React.Suspense
+                  key={scopedPageKey}
+                  fallback={<div className={styles.terminalLoading} hidden={hidden} />}
+                >
+                  <LazyPluginPanelTab
+                    pluginId={page.pluginId}
+                    slotId={page.slotId}
+                    title={page.title}
+                    sessionId={model.scope || null}
+                    projectId={projectId}
+                    extraContext={page.context}
                     hidden={hidden}
                   />
                 </React.Suspense>

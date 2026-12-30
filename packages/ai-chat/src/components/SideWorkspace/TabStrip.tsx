@@ -79,6 +79,7 @@ const TabIcon: React.FC<{
   if (item.kind === 'browser') return <Icon icon={Globe} size={14} />;
   if (item.kind === 'trace') return <Icon icon={RouteIcon} size={14} />;
   if (item.kind === 'plugin-studio') return <Icon icon={LayoutBoard} size={14} />;
+  if (item.kind === 'plugin-panel') return <Icon icon={LayoutBoard} size={14} />;
   if (item.kind === 'terminal') return <Icon icon={TerminalIcon} size={14} />;
   if (item.target?.kind === 'side-chat') return <Icon icon={MessageCirclePlus} size={14} />;
   if (item.kind === 'file')
@@ -269,6 +270,10 @@ export const SideTabStrip: React.FC<{
     if (item.kind === 'plugin-studio') {
       const page = item.page && item.page.kind === 'plugin-studio' ? item.page : undefined;
       return page?.title || t('ui.session-workspace.studio-untitled');
+    }
+    if (item.kind === 'plugin-panel') {
+      const page = item.page && item.page.kind === 'plugin-panel' ? item.page : undefined;
+      return page?.title || page?.slotId || t('ui.session-workspace.studio-untitled');
     }
     if (item.kind === 'terminal') {
       const page = item.page && item.page.kind === 'terminal' ? item.page : undefined;

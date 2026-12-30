@@ -1,6 +1,7 @@
 package plugins
 
 import (
+	"errors"
 	"fmt"
 	"os"
 	"time"
@@ -89,6 +90,11 @@ func (s *Service) SetEnabled(id string, enabled bool) (InstalledPlugin, error) {
 		s.bridge.ClosePluginMounts(id)
 	}
 	s.mu.Unlock()
+	if !enabled {
+		s.cancelPluginPkce(id)
+		s.clearPluginPresignTickets(id)
+		_ = s.cleanupPluginManagedProviders(id, false)
+	}
 	s.emitList()
 	return cloneInstalled(p), nil
 }
@@ -118,6 +124,31 @@ func (s *Service) SetSettings(id string, settings map[string]any) (InstalledPlug
 	return cloneInstalled(p), nil
 }
 
+// ClearPluginData clears all credentials, managed gateway providers, and KV data for a plugin.
+// Errors are aggregated and returned so callers can surface failures and allow retry.
+func (s *Service) ClearPluginData(id string) error {
+	if s == nil {
+		return nil
+	}
+	s.cancelPluginPkce(id)
+	s.clearPluginPresignTickets(id)
+	var errs []error
+	if err := s.cleanupPluginManagedProviders(id, true); err != nil {
+		errs = append(errs, err)
+	}
+	if s.secrets != nil {
+		if err := s.secrets.ClearPlugin(id); err != nil {
+			errs = append(errs, fmt.Errorf("clear secrets: %w", err))
+		}
+	}
+	if s.kv != nil {
+		if err := s.kv.ClearPlugin(id); err != nil {
+			errs = append(errs, fmt.Errorf("clear kv: %w", err))
+		}
+	}
+	return errors.Join(errs...)
+}
+
 func (s *Service) Uninstall(id string) error {
 	s.mu.Lock()
 	entry, ok := s.entries[id]
@@ -128,6 +159,31 @@ func (s *Service) Uninstall(id string) error {
 	if entry.Builtin {
 		s.mu.Unlock()
 		return fmt.Errorf("%w: builtin plugin cannot be uninstalled", ErrInvalid)
+	}
+	// 先停用并关闭挂载，避免卸载清理期间继续发起调用
+	if entry.Enabled {
+		entry.Enabled = false
+		s.entries[id] = entry
+		if p, exists := s.plugins[id]; exists {
+			p.Enabled = false
+			p.RuntimeRevision = uuid.NewString()
+			s.plugins[id] = p
+		}
+		_ = s.persistLocked()
+	}
+	s.bridge.ClosePluginMounts(id)
+	s.mu.Unlock()
+
+	if err := s.ClearPluginData(id); err != nil {
+		s.emitList()
+		return err
+	}
+
+	s.mu.Lock()
+	entry, ok = s.entries[id]
+	if !ok {
+		s.mu.Unlock()
+		return nil
 	}
 	delete(s.entries, id)
 	if err := s.persistLocked(); err != nil {
@@ -141,10 +197,6 @@ func (s *Service) Uninstall(id string) error {
 	if entry.DevPath == "" {
 		oldDir = s.dirForEntry(entry)
 	}
-	if s.kv != nil {
-		_ = s.kv.ClearPlugin(id)
-	}
-	s.bridge.ClosePluginMounts(id)
 	s.mu.Unlock()
 	s.emitList()
 	if oldDir != "" {

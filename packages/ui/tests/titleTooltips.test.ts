@@ -84,4 +84,18 @@ describe('installTitleTooltips', () => {
     out(btn);
     expect(btn.getAttribute('title')).toBe('已复制');
   });
+
+  it('ignores iframe elements so embedded frames never show floating title pills', () => {
+    document.body.innerHTML = '<iframe title="RouterOne Account"></iframe>';
+    const frame = document.querySelector('iframe')!;
+    over(frame);
+    vi.advanceTimersByTime(500);
+    expect(tip()).toBeNull();
+    expect(frame.getAttribute('title')).toBe('RouterOne Account');
+
+    frame.dispatchEvent(new FocusEvent('focusin', { bubbles: true }));
+    vi.advanceTimersByTime(500);
+    expect(tip()).toBeNull();
+    expect(frame.getAttribute('title')).toBe('RouterOne Account');
+  });
 });
