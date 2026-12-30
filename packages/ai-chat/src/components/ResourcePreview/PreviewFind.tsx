@@ -16,6 +16,7 @@ import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 're
 import { isMac, matchShortcut } from '../../services/shortcuts';
 import { isEditableTarget, isImeComposing } from '../../utils/keyboard';
 
+import type * as CodeViewModelNS from './codeViewModel';
 import type { MarkdownReplaceHandle } from './EditableMarkdown';
 import {
   MAX_FIND_MATCHES,
@@ -31,7 +32,7 @@ import {
 } from './fileFindIndex';
 import styles from './PreviewFind.module.css';
 
-type CodeViewModule = typeof import('./codeViewModel');
+type CodeViewModule = typeof CodeViewModelNS;
 let cachedCodeView: CodeViewModule | null = null;
 let loadingCodeView: Promise<CodeViewModule> | null = null;
 function loadCodeViewModel(): Promise<CodeViewModule> {

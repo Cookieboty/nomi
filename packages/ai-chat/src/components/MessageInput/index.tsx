@@ -55,11 +55,7 @@ import type { ModelArgOption, SlashCommand } from '../../slash/types';
 import { useAtPathOptions } from '../../slash/useAtPathOptions';
 import { useAtPeerOptions } from '../../slash/useAtPeerOptions';
 import { resolveCliGhostCompletion } from '../../utils/cliTaskCompletion';
-import {
-  isInsideWorkspace,
-  resolveDragPath,
-  type FilePathDragPayload,
-} from '../../utils/filePathDrag';
+import { resolveDragPath, type FilePathDragPayload } from '../../utils/filePathDrag';
 import {
   CHAT_REFERENCE_FILE_EVENT,
   fileReferenceMarkdown,
@@ -78,13 +74,14 @@ import { VoiceSettingsModal, VoiceStatusRow, useChatVoice } from '../VoiceInput'
 import { AttachRow } from './AttachRow';
 import { ComposerBar } from './ComposerBar';
 import { ComposerPalettes } from './ComposerPalettes';
-import { recallComposerMessage } from './composerRecall';
+import { recallComposerMessage, toRecallableMessages } from './composerRecall';
 import { ComposerReferenceLinks } from './ComposerReferenceLinks';
 import {
   processImageFiles,
   processOtherFiles,
   addImagesToList,
   addFilesToList,
+  partitionHostDroppedFiles,
   processHostDroppedFiles,
 } from './fileHandlers';
 import { ImageLightbox } from './ImageLightbox';
@@ -110,6 +107,8 @@ import { useUncontrolledValue } from './useUncontrolledValue';
 /** 发文框随内容长高（Codex 式）：空着时两行高（14px × 1.6 行高，一行字 + 留白），超过 COMPOSER_MAX 后框内滚动。 */
 export const COMPOSER_MIN_HEIGHT_PX = 44;
 export const COMPOSER_MAX_HEIGHT_PX = 240;
+
+const EMPTY_AT_OPTIONS: AtPathOption[] = [];
 
 const MessageInputImpl: React.FC<MessageInputProps> = ({
   onBeforeSend,
@@ -485,14 +484,7 @@ const MessageInputImpl: React.FC<MessageInputProps> = ({
   async function takeHostFiles(list: Parameters<typeof processHostDroppedFiles>[0]) {
     if (isDisabled || containerRef.current?.closest('[hidden]')) return;
     // 目录和工作区文件引用原路径，工作区外的普通文件仍作为附件。
-    const references: string[] = [];
-    const outside: typeof list = [];
-    for (const f of list) {
-      const abs = resolveDragPath(f.path, cwd);
-      if (abs && (f.isDir || isInsideWorkspace(abs, cwd))) {
-        references.push(fileReferenceMarkdown(abs, f.isDir ? 'dir' : 'file'));
-      } else if (!f.isDir) outside.push(f);
-    }
+    const { references, outside } = partitionHostDroppedFiles(list, cwd);
     if (references.length) {
       appendRef(references.join('\n'));
       requestAnimationFrame(() => textareaRef.current?.focus());
@@ -722,18 +714,14 @@ const MessageInputImpl: React.FC<MessageInputProps> = ({
   const visibleAtPanelQuery = atOpen ? atPanelQuery : '';
   const visibleAtScope = atOpen ? atScope : 'all';
   const effectiveAtQuery = [atToken?.query ?? '', visibleAtPanelQuery].filter(Boolean).join(' ');
-  const atOptions = useMemo(
-    () =>
-      atToken
-        ? filterAtPathOptions(
-            [...peerAtOptions, ...atPaths.options],
-            effectiveAtQuery,
-            50,
-            visibleAtScope,
-          )
-        : [],
-    [atToken, peerAtOptions, atPaths.options, effectiveAtQuery, visibleAtScope],
-  );
+  const atOptions = atToken
+    ? filterAtPathOptions(
+        [...peerAtOptions, ...atPaths.options],
+        effectiveAtQuery,
+        50,
+        visibleAtScope,
+      )
+    : EMPTY_AT_OPTIONS;
   const atHasPeers = peerAtOptions.length > 0;
   const atHasSameDirPeers = peerAtOptions.some((o) => o.sameWorkspace);
   const atHasFiles = Boolean(cwd && atPaths.options.length > 0);
@@ -915,15 +903,7 @@ const MessageInputImpl: React.FC<MessageInputProps> = ({
     busy,
     handleSend,
     getChatMessages: () =>
-      onSend && contextMessages
-        ? contextMessages.map((m) => ({
-            role: m.role,
-            content:
-              (m as { content?: string; text?: string }).content ??
-              (m as { text?: string }).text ??
-              '',
-          }))
-        : chatStore.get().messages,
+      onSend && contextMessages ? toRecallableMessages(contextMessages) : chatStore.get().messages,
     recallLastMessage,
     ghostCompletion,
     acceptGhostCompletion: ghostCompletion

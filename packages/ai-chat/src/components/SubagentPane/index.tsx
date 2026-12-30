@@ -59,7 +59,7 @@ import { ConversationView } from '../Conversation/index';
 import { TabSandboxRequests } from '../Conversation/SandboxRequests';
 import { MessageInput } from '../MessageInput';
 import { PendingDock } from '../PendingDock';
-import { CenterChangesHost, ChangesUiProvider, type ComposerFill } from '../SessionWorkspace';
+import { CenterChangesHost, type ComposerFill } from '../SessionWorkspace';
 import { SideChatPane } from '../SideChat';
 import { TaskModelSwitch } from '../Tasks/TaskModelSwitch';
 import { UserQuestionDock } from '../UserQuestionCard/dock';

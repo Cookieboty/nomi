@@ -4,6 +4,8 @@
  */
 import { createLogger } from '@nomi-ai/ui';
 
+import { getSharedAudioContext, scheduleSharedAudioSuspend } from '../sharedAudioContext';
+
 import { SYNTH } from './synth';
 import type { SfxId, SfxSettings } from './types';
 
@@ -30,8 +32,6 @@ function saveLocal(s: SfxSettings): void {
     /* private mode */
   }
 }
-
-import { getSharedAudioContext, scheduleSharedAudioSuspend } from '../sharedAudioContext';
 
 export class SfxService {
   private settings: SfxSettings = { ...DEFAULT_SFX, ...loadLocal() };

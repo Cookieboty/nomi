@@ -2,11 +2,13 @@
  * 输入框 @ 路径补全的候选：面板打开时读一次各文件夹的目录树（cwd 在前；文件夹变了重读）。
  * 工作目录里的插相对路径；项目其余文件夹里的插绝对路径，显示成「文件夹名/相对路径」。
  */
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 
 import { harnessClient } from '../services/harnessClient';
 
 import { flattenWorkspacePaths, type AtPathOption } from './atPathComplete';
+
+const EMPTY_AT_OPTIONS: AtPathOption[] = [];
 
 const baseName = (p: string) =>
   p
@@ -48,5 +50,6 @@ export function useAtPathOptions(
     };
   }, [open, key, loaded]);
 
-  return { options: key && loaded === key ? nodes : [], reload: () => setLoaded(null) };
+  const reload = useCallback(() => setLoaded(null), []);
+  return { options: key && loaded === key ? nodes : EMPTY_AT_OPTIONS, reload };
 }

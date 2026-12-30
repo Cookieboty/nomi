@@ -6,7 +6,7 @@ import { useAIEvents } from '@nomi-ai/ai-sdk-client/react';
 import { gestureTarget } from '@nomi-ai/avatar-runtime';
 import type { DesktopBubble, DesktopReminderEvent } from '@nomi-ai/types';
 import { createLogger, t as tr } from '@nomi-ai/ui';
-import { useEffect, useRef } from 'react';
+import { useEffect } from 'react';
 import type { FC } from 'react';
 
 import { CLIP_HINTS } from '@/mascot/voice/promptClips';
