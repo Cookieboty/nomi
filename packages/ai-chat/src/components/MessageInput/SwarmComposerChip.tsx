@@ -176,7 +176,7 @@ export const SwarmComposerChip: React.FC<SwarmComposerChipProps> = ({
         data-joinable={joinable ? 'true' : 'false'}
         data-testid="composer-topology-chip"
       >
-        <Icon icon={active ? SwarmIcon : OrchestraIcon} size={15} />
+        <Icon icon={active ? SwarmIcon : OrchestraIcon} size={14} />
         <span className={styles.label}>{label}</span>
         {joinable && (
           <span
@@ -220,7 +220,7 @@ export const SwarmComposerChip: React.FC<SwarmComposerChipProps> = ({
               onClick={() => selectMode(false)}
             >
               <span className={styles.itemIcon}>
-                <Icon icon={OrchestraIcon} size={15} />
+                <Icon icon={OrchestraIcon} size={16} />
               </span>
               <span className={styles.itemText}>
                 <span className={styles.itemLabel}>
@@ -232,7 +232,7 @@ export const SwarmComposerChip: React.FC<SwarmComposerChipProps> = ({
               </span>
               {!active && (
                 <span className={styles.itemCheck}>
-                  <Icon icon={CheckIcon} size={14} />
+                  <Icon icon={CheckIcon} size={16} />
                 </span>
               )}
             </button>
@@ -245,7 +245,7 @@ export const SwarmComposerChip: React.FC<SwarmComposerChipProps> = ({
               onClick={() => selectMode(true)}
             >
               <span className={styles.itemIcon}>
-                <Icon icon={SwarmIcon} size={15} />
+                <Icon icon={SwarmIcon} size={16} />
               </span>
               <span className={styles.itemText}>
                 <span className={styles.itemLabel}>
@@ -257,7 +257,7 @@ export const SwarmComposerChip: React.FC<SwarmComposerChipProps> = ({
               </span>
               {active && (
                 <span className={styles.itemCheck}>
-                  <Icon icon={CheckIcon} size={14} />
+                  <Icon icon={CheckIcon} size={16} />
                 </span>
               )}
             </button>
@@ -298,7 +298,7 @@ export const SwarmComposerChip: React.FC<SwarmComposerChipProps> = ({
                       onEditJoinableRole();
                     }}
                   >
-                    <Icon icon={PencilIcon} size={13} />
+                    <Icon icon={PencilIcon} size={14} />
                     <span
                       className={
                         trimmedRole

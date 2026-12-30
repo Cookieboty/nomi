@@ -34,13 +34,18 @@ afterEach(() => {
 });
 
 describe('对话里的图片查看', () => {
-  it('生成的图片：查看器带提示词与模型', async () => {
+  it('对话内图片：展示图片卡片并打开居中卡片弹窗（含文件名、格式与引用按钮）', async () => {
     render(<MarkdownImage src="chat-asset://images/nomi-b.png" alt="cat" />);
+    expect(screen.getByTestId('md-img-card')).toBeTruthy();
+    expect(screen.getByTestId('md-img-footer').textContent).toContain('nomi-b.png');
+    expect(screen.getByTestId('md-img-expand')).toBeTruthy();
     fireEvent.click(screen.getByTestId('md-img'));
     await act(() => fake.settle());
-    expect(screen.getByTestId('image-viewer')).toBeTruthy();
-    expect(screen.getByTestId('viewer-prompt').textContent).toBe('a red fox');
-    expect(screen.queryByTestId('md-img-preview')).toBeNull();
+    expect(screen.getByTestId('md-img-preview')).toBeTruthy();
+    expect(screen.getByTestId('image-lightbox-title').textContent).toBe('nomi-b.png');
+    expect(screen.getByTestId('image-lightbox-meta').textContent).toContain('PNG');
+    expect(screen.getByTestId('image-lightbox-quote')).toBeTruthy();
+    expect(screen.queryByTestId('image-viewer')).toBeNull();
   });
 
   it('本机图片：内核读成 data URL 后显示；读不了时显示路径兜底', async () => {

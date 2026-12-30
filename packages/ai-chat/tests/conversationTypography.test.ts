@@ -36,4 +36,32 @@ describe('conversation typography boundaries', () => {
     expect(css).toMatch(/html\[data-platform='win32'\][\s\S]*?--cd-font-size-md:\s*15px/);
     expect(css).toMatch(/html\[data-platform='linux'\][\s\S]*?--cd-font-size-md:\s*14\.5px/);
   });
+
+  it('uses compact xs typography for composer toolbar chips and keeps icons aligned with text', () => {
+    const chipFiles = [
+      'packages/ai-chat/src/components/ModelControls/index.module.css',
+      'packages/ai-chat/src/components/PermissionModeChip/index.module.css',
+      'packages/ai-chat/src/components/MessageInput/SwarmComposerChip.module.css',
+      'packages/ai-chat/src/components/MessageInput/index.module.css',
+    ];
+    for (const file of chipFiles) {
+      const chip = ruleBodies(read(file), '.chip').join('\n');
+      expect(chip, file).toContain('font-size: var(--cd-font-size-xs);');
+      expect(chip, file).toContain('line-height: var(--cd-line-height-xs);');
+    }
+
+    const sidebarCss = read('packages/ai-chat/src/components/Sidebar/index.module.css');
+    expect(sidebarCss).toContain('grid-template-columns: 16px minmax(0, 1fr) auto;');
+    expect(sidebarCss).not.toContain('grid-template-columns: 14px minmax(0, 1fr) auto;');
+
+    const toolCss = read('packages/ai-chat/src/components/Conversation/Tool.module.css');
+    const toolLabel = ruleBodies(toolCss, '.label').join('\n');
+    expect(toolLabel).toContain('align-items: center;');
+
+    const modelCss = read('packages/ai-chat/src/components/ModelControls/index.module.css');
+    const modelBrandIcon = ruleBodies(modelCss, '.brandIcon').join('\n');
+    const modelLabel = ruleBodies(modelCss, '.label').join('\n');
+    expect(modelBrandIcon).toContain('top: 0.5px;');
+    expect(modelLabel).toContain('top: -1px;');
+  });
 });

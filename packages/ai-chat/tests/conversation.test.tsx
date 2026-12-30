@@ -117,7 +117,7 @@ describe('CliConversation 历史消息', () => {
     expect(queryByTestId('tool-activity')).toBeNull();
     expect(queryByTestId('tool-row')).toBeNull();
     expect(getByTestId('markdown').querySelector('h3')?.textContent).toBe('结论');
-    expect(getByTestId('minimal-steps-toggle').textContent).toContain('8 步');
+    expect(getByTestId('minimal-steps-toggle').textContent).toContain('已完成 8 个步骤');
     fireEvent.click(getByTestId('minimal-steps-toggle'));
     expect(getByTestId('tool-thinking')).toBeTruthy();
     expect(getByTestId('tool-subagent')).toBeTruthy();

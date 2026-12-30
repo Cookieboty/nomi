@@ -234,8 +234,21 @@ export const SessionTitle: React.FC<{
           <span
             style={
               projectColorVar(s.place.color)
-                ? { color: projectColorVar(s.place.color), display: 'inline-flex', flex: 'none' }
-                : { display: 'inline-flex', flex: 'none' }
+                ? {
+                    color: projectColorVar(s.place.color),
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    lineHeight: 0,
+                    flex: 'none',
+                  }
+                : {
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    lineHeight: 0,
+                    flex: 'none',
+                  }
             }
             aria-hidden
           >
@@ -323,7 +336,7 @@ const SessionArtifactsToggle: React.FC<{
         data-testid="session-artifacts-toggle"
         onClick={() => pane?.openArtifacts()}
       >
-        <Icon icon={IconStack2} size={16} />
+        <Icon icon={IconStack2} size={18} />
         {count > 0 && <span className="app-titlebar-badge">{count}</span>}
       </button>
     </Tooltip>

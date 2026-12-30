@@ -72,6 +72,12 @@ import { SidebarBots } from './SidebarBots';
 import { SidebarOverlays } from './SidebarOverlays';
 import { SidebarThreads } from './SidebarThreads';
 import type { Meta } from './types';
+import {
+  isPointerEnteringFloatingPortal,
+  SidebarFloatContext,
+  useFloatingPanel,
+  useLinkedFloatPeek,
+} from './useFloatingPanel';
 import { useRowBackends } from './useRowBackends';
 import { useSessionActions } from './useSessionActions';
 import { useModeRedirect } from './useSidebarEndpoints';
@@ -292,7 +298,6 @@ const SidebarImpl: React.FC<SidebarProps> = ({
   const [renamingId, setRenamingId] = useState<string | null>(null);
   const [histMenu, setHistMenu] = useState<(MenuAt & { h: HistorySession }) | null>(null);
   // 菜单收起时先放完淡出动画再卸载
-  const newMenuP = usePresence(newMenu && !collapsed);
   const ctxP = usePresence(ctx);
   const histMenuP = usePresence(histMenu);
   const ws = useNewProject();
@@ -433,8 +438,26 @@ const SidebarImpl: React.FC<SidebarProps> = ({
   const store = ipc?.conversationStore?.();
   // 会话面板左边缘拖到底（比最小宽度还窄）直接收起：与小房子 / 顶栏开关同一个状态
   const resize = useSidebarResize(!collapsed, onToggle);
+  // 侧栏收起时鼠标移到左边缘自动浮现菜单栏
+  const canFloat = collapsed && !panelHidden;
+  const float = useFloatingPanel(canFloat);
+  const panelMode = panelHidden
+    ? null
+    : collapsed
+      ? float.floating
+        ? 'floating'
+        : null
+      : 'docked';
   // 会话面板收起时先放完收回动画再卸载
-  const panelP = usePresence(collapsed ? null : 'docked', 220);
+  const panelP = usePresence(panelMode, panelMode === 'floating' ? 160 : 220);
+  const isFloating = panelP.value === 'floating';
+  const sidebarActive = !collapsed || isFloating;
+  if (!sidebarActive && newMenu) setNewMenu(false);
+  const newMenuP = usePresence(newMenu && sidebarActive);
+  const floatHoldValue = useMemo(
+    () => ({ hold: float.cancelHide, release: float.scheduleHide }),
+    [float.cancelHide, float.scheduleHide],
+  );
   // 普通模式：侧栏只列 Nomi 会话（CLI 标签仍在后台运行，切回开发模式即可看到）
   const navList = useMemo(() => {
     // 归档的对话不在侧栏显示（设置 → Nomi → 已归档的对话 里找回）
@@ -645,6 +668,23 @@ const SidebarImpl: React.FC<SidebarProps> = ({
     hideSessionPeekRef.current = hideSessionPeek;
   }, [hideSessionPeek]);
   const { onPeek: onProjectPeek, hide: hideProjectPeek } = projectPeek;
+  useEffect(() => {
+    if (sidebarActive) return;
+    hideSessionPeek();
+    hideProjectPeek();
+  }, [sidebarActive, hideSessionPeek, hideProjectPeek]);
+  const linkedListPeek = useLinkedFloatPeek(
+    listPeek,
+    isFloating,
+    float.cancelHide,
+    float.scheduleHide,
+  );
+  const linkedProjectPeek = useLinkedFloatPeek(
+    projectPeek,
+    isFloating,
+    float.cancelHide,
+    float.scheduleHide,
+  );
   const handleSessionPeek = useCallback(
     (id: string, el: HTMLElement | null) => {
       if (el && isSessionPaneDragging()) {
@@ -668,9 +708,18 @@ const SidebarImpl: React.FC<SidebarProps> = ({
     [hideProjectPeek, hideSessionPeek, onProjectPeek],
   );
 
+  const openWithFloatClose = useCallback(
+    (id: string) => {
+      if (isFloating) float.hide();
+      return open(id);
+    },
+    [isFloating, float, open],
+  );
+
   const handleNewClick = () => {
     hideProjectPeek();
     if (isNormal) {
+      if (isFloating) float.hide();
       void createFor('nomi');
       return;
     }
@@ -755,16 +804,25 @@ const SidebarImpl: React.FC<SidebarProps> = ({
       label={newLabel}
       onClick={handleNewClick}
       hasMenu={isDev}
-      menuOpen={newMenu}
+      menuOpen={newMenu && sidebarActive}
       menuP={newMenuP}
       menuRef={menuRef}
       newBtnRef={newBtnRef}
       newPopRef={newPopRef}
       bins={bins}
       project={ws}
-      onPick={(b) => void createFor(b)}
-      onPickPreset={(p) => void createFor(p.cli, undefined, p)}
-      onImportArchive={(projectId) => void handleImportArchive(projectId)}
+      onPick={(b) => {
+        if (isFloating) float.hide();
+        void createFor(b);
+      }}
+      onPickPreset={(p) => {
+        if (isFloating) float.hide();
+        void createFor(p.cli, undefined, p);
+      }}
+      onImportArchive={(projectId) => {
+        if (isFloating) float.hide();
+        void handleImportArchive(projectId);
+      }}
     />
   );
 
@@ -798,7 +856,7 @@ const SidebarImpl: React.FC<SidebarProps> = ({
       runningIds,
       doneIds: rowDoneIds,
       outcomes: rowOutcomes,
-      open,
+      open: openWithFloatClose,
       onCtx,
       renamingId,
       onRename: commitRename,
@@ -820,7 +878,7 @@ const SidebarImpl: React.FC<SidebarProps> = ({
       runningIds,
       rowDoneIds,
       rowOutcomes,
-      open,
+      openWithFloatClose,
       onCtx,
       renamingId,
       commitRename,
@@ -836,253 +894,283 @@ const SidebarImpl: React.FC<SidebarProps> = ({
       projectColors,
     ],
   );
+  const hasFloatingOverlayOpen =
+    newMenu || Boolean(ctx) || Boolean(histMenu) || searchOpen || projectDialog !== null;
   // 收起退场动画（panelP.closing）期间，停靠面板保持宽位放推拉退场；浮层保持收起宽度。
-  // 52px 导航栏已整条移除：任务 / Agent 看板 / 素材库 / 设置收进顶栏的用户菜单，
-  // 会话栏开合改由顶栏的小房子控制，所以这里只剩「有没有会话面板」两态。
-  const collapsedOnly = !panelP.value || panelHidden;
+  const collapsedOnly = collapsed || !panelP.value || panelHidden;
   // 打开设置时整页占满内容区、会话面板隐藏；但顶部胶囊必须留着（它是返回对话的唯一入口）
   if (panelHidden && !pill) return null;
   return (
-    <aside
-      className={`${styles.sidebar} ${collapsedOnly ? styles.collapsed : ''}`}
-      data-testid="chat-sidebar"
-      data-nomi-part="sidebar"
-      // 有胶囊才给会话列表让出顶部那一行（桌面端胶囊在顶栏里，这里就不让了）
-      data-pill={pill ? '' : undefined}
-      data-panel={collapsed || panelHidden ? undefined : 'open'} // 展开：与右边对话卡片拼成一张（App.css）
-    >
-      <PluginSlotHost slot="sidebar.railItem" />
-      <PluginSlotHost slot="sidebar.panel" />
+    <SidebarFloatContext.Provider value={floatHoldValue}>
+      <aside
+        className={`${styles.sidebar} ${collapsedOnly ? styles.collapsed : ''}`}
+        data-testid="chat-sidebar"
+        data-nomi-part="sidebar"
+        // 有胶囊才给会话列表让出顶部那一行（桌面端胶囊在顶栏里，这里就不让了）
+        data-pill={pill ? '' : undefined}
+        data-panel={collapsed || panelHidden ? undefined : 'open'} // 展开：与右边对话卡片拼成一张（App.css）
+      >
+        <PluginSlotHost slot="sidebar.railItem" />
+        <PluginSlotHost slot="sidebar.panel" />
 
-      {/* 顶部胶囊：展开时与会话栏同宽、跟着拖动；收起时悬浮在左上角固定位置 */}
-      {pill && (
-        <div
-          className={rowsStyles.topPill}
-          data-testid="sidebar-top-pill"
-          data-collapsed={collapsedOnly || undefined}
-        >
-          {pill}
-        </div>
-      )}
-      {!panelHidden && resize.splitter}
-      {!panelHidden && panelP.value && (
-        <div
-          className={styles.panel}
-          data-testid="sidebar-panel"
-          hidden={panelHidden}
-          data-closing={panelP.closing || undefined}
-          aria-hidden={panelP.closing || undefined}
-        >
-          <ConversationCleanupNotice />
-          <div className={styles.top}>
-            <button
-              type="button"
-              className={styles.searchTrigger}
-              onClick={() => setSearchOpen(true)}
-              aria-label={searchLabel}
-              data-testid="sidebar-search-toggle"
-            >
-              <SearchIcon />
-              <span>{searchLabel}</span>
-            </button>
+        {canFloat && (
+          <div
+            className={styles.hoverEdge}
+            data-testid="sidebar-hover-edge"
+            aria-hidden="true"
+            onMouseEnter={float.show}
+            onMouseLeave={float.scheduleHide}
+          />
+        )}
+
+        {/* 顶部胶囊：展开时与会话栏同宽、跟着拖动；收起时悬浮在左上角固定位置 */}
+        {pill && (
+          <div
+            className={rowsStyles.topPill}
+            data-testid="sidebar-top-pill"
+            data-collapsed={collapsedOnly || undefined}
+          >
+            {pill}
           </div>
+        )}
+        {!panelHidden && !collapsed && resize.splitter}
+        {!panelHidden && panelP.value && (
+          <div
+            className={`${styles.panel} ${isFloating ? styles.panelFloating : ''}`}
+            data-testid="sidebar-panel"
+            data-floating={isFloating ? 'true' : undefined}
+            style={
+              isFloating
+                ? ({ '--sb-float-w': `${resize.preferredWidth}px` } as React.CSSProperties)
+                : undefined
+            }
+            hidden={panelHidden}
+            data-closing={panelP.closing || undefined}
+            aria-hidden={panelP.closing || undefined}
+            onMouseEnter={isFloating ? float.cancelHide : undefined}
+            onMouseLeave={
+              isFloating && !hasFloatingOverlayOpen
+                ? (e) => {
+                    if (!isPointerEnteringFloatingPortal(e.relatedTarget)) float.scheduleHide();
+                  }
+                : undefined
+            }
+          >
+            <ConversationCleanupNotice />
+            <div className={styles.top}>
+              <button
+                type="button"
+                className={styles.searchTrigger}
+                onClick={() => setSearchOpen(true)}
+                aria-label={searchLabel}
+                data-testid="sidebar-search-toggle"
+              >
+                <SearchIcon />
+                <span>{searchLabel}</span>
+              </button>
+            </div>
 
-          {/* CLI 模式：agent 竖排 rail 固定在会话列表左侧（不做 52px 那条独立左侧边） */}
-          <div className={styles.listBody}>
-            {isDev && (
-              <AgentFilterRail
-                visible={agentStrip}
-                menuOrder={agentMenu}
-                active={activeAgent}
-                counts={agentCounts}
-                lives={agentLives}
-                customOrder={!!agentOrder}
-                onPick={agentFilterOn}
-                onReorder={setAgentOrder}
-                onToggle={(b, show) =>
-                  setAgentOrder(toggleAgentInStrip(stripAgents, agentStrip, b, show))
-                }
-              />
-            )}
-
-            <nav
-              className={styles.threads}
-              aria-label={t('ui.chat-settings.history')}
-              data-testid="conversation-list"
-              onScroll={() => {
-                hideSessionPeek();
-                hideProjectPeek();
-              }}
-            >
-              {onOpenSettings && (
-                <GettingStarted
-                  mode={isDev ? 'workbench' : 'assistant'}
-                  hasChats={list.length > 0 || histItems.length > 0}
-                  onOpenSettings={onOpenSettings}
-                  onStart={handleNewClick}
+            {/* CLI 模式：agent 竖排 rail 固定在会话列表左侧（不做 52px 那条独立左侧边） */}
+            <div className={styles.listBody}>
+              {isDev && (
+                <AgentFilterRail
+                  visible={agentStrip}
+                  menuOrder={agentMenu}
+                  active={activeAgent}
+                  counts={agentCounts}
+                  lives={agentLives}
+                  customOrder={!!agentOrder}
+                  onPick={agentFilterOn}
+                  onReorder={setAgentOrder}
+                  onToggle={(b, show) =>
+                    setAgentOrder(toggleAgentInStrip(stripAgents, agentStrip, b, show))
+                  }
                 />
               )}
-              <SidebarThreads
-                grouped={wsGroups.grouped}
-                wsGroups={wsGroups}
-                collapsedWorkspaces={collapsedWorkspaces}
-                onToggleCollapsed={setWorkspaceCollapsed}
-                onNewIn={(g, b, p) =>
-                  void createFor(
-                    // 组内新建沿用本视图的 agent（组内指定了端时以它为准）
-                    b ?? activeAgent,
-                    g.project.id,
-                    p,
-                  )
-                }
-                onEdit={(g) => {
-                  hideProjectPeek();
-                  setProjectDialog(g.project);
-                }}
-                activeId={rowActiveId}
-                rows={rowProps}
-                headerActions={listActions}
-                newChatAction={newBtn}
-                botsSection={
-                  quickNav?.onCreateBot && (
-                    <SidebarBots
-                      items={quickNav.botsList ?? []}
-                      activeId={quickNav.openPage === 'bots' ? quickNav.activeBotId : undefined}
-                      onOpenChat={quickNav.onOpenBotChat}
-                      onOpenWorkflow={quickNav.onOpenBotWorkflow}
-                      onOpenSettings={quickNav.onOpenBotSettings}
-                      onOpenRuns={quickNav.onOpenBotRuns}
-                      onStopRun={quickNav.onStopBotRun}
-                      onCreate={quickNav.onCreateBot}
-                    />
-                  )
-                }
-                isDev={isDev}
-                bins={bins}
-                onProjectPeek={handleProjectPeek}
-                onHideProjectPeek={hideProjectPeek}
-                onImportArchive={(projectId) => void handleImportArchive(projectId)}
-                importing={importing}
-                listLabel={t('ui.chat-settings.chats')}
-                listOpen={listOpen}
-                onToggleList={() => setWorkspaceCollapsed(SECTION_WORKSPACES, listOpen)}
-                ordered={ordered}
-                tabById={tabById}
-                runningIds={runningIds}
-                doneIds={doneIds}
-                outcomes={outcomes}
-                renamingId={renamingId}
-                histVisible={histVisible}
-                histItems={histItems}
-                histScanning={histScanning}
-                openingKey={openingKey}
-                onOpenHistory={(h) => void openHistory(h)}
-                onHistMenu={(h, x, y, anchor) => {
-                  setNewMenu(false);
-                  setCtx(null);
-                  // 再点同一个「更多」按钮：关掉菜单
-                  setHistMenu((cur) =>
-                    anchor && cur?.anchor === anchor ? null : { h, x, y, anchor },
-                  );
-                }}
-                hasMore={histHasMore()}
-                historyLoading={history.loading}
-                onLoadMore={histLoadMore}
-                onRefreshHistory={history.refresh}
-              />
-              <PluginSidebarSections context={{ projectId: ws.chosen ?? undefined }} />
-            </nav>
-          </div>
-          {(footerLeading || footerTrailing || onOpenSettings) && (
-            <div className={styles.footer} data-testid="sidebar-footer">
-              <div className={styles.footerLeft}>{footerLeading}</div>
-              <div className={styles.footerRight}>
-                {footerTrailing}
-                {onOpenSettings && (
-                  <button
-                    type="button"
-                    className={styles.settingsIconBtn}
-                    onClick={() => onOpenSettings('general')}
-                    aria-label={t('ui.foundation.settings')}
-                    aria-current={settingsActive ? 'page' : undefined}
-                    data-testid="sidebar-settings"
-                  >
-                    <Icon icon={SIDEBAR_ICONS.settings} size={18} />
-                    {hasUpdateBadge && (
-                      <span
-                        className={styles.settingsUpdateDot}
-                        data-testid="sidebar-settings-update-dot"
-                        aria-hidden="true"
-                      />
-                    )}
-                  </button>
-                )}
-              </div>
-            </div>
-          )}
-        </div>
-      )}
 
-      <SidebarOverlays
-        list={list}
-        visible={visible}
-        tabById={tabById}
-        runningIds={runningIds}
-        doneIds={doneIds}
-        outcomes={outcomes}
-        onForkRequest={onForkRequest}
-        onExportRequest={onExportRequest}
-        startRename={startRename}
-        togglePin={togglePin}
-        setUnread={(id, u) => void setUnread(id, u)}
-        isUnread={isUnread}
-        closeItem={(m) => void closeItem(m)}
-        archiveItem={(id) => void archiveItem(id)}
-        removeItem={(id) => void removeItem(id)}
-        onCtx={onCtx}
-        openToSide={openToSide}
-        canOpenToSide={canOpenToSide}
-        ctxP={ctxP}
-        setCtx={setCtx}
-        listPeek={listPeek}
-        projectPeek={projectPeek}
-        projectGroups={wsGroups.groups}
-        onToggleProjectPin={toggleProjectPin}
-        onEditProject={(g) => {
-          hideProjectPeek();
-          setProjectDialog(g.project);
-        }}
-        commitRename={commitRename}
-        projectDialog={projectDialog}
-        setProjectDialog={setProjectDialog}
-        onProjectSaved={(p) =>
-          void createFor(isNormal || cliMissing(activeAgent) ? 'nomi' : activeAgent, p.id)
-        }
-        searchOpen={searchOpen}
-        query={query}
-        setQuery={setQuery}
-        inputRef={inputRef}
-        closeSearch={closeSearch}
-        searching={searching}
-        shown={shown}
-        results={results}
-        searchIndex={searchIndex}
-        canSearchMore={canSearchMore}
-        openingKey={openingKey}
-        open={(id) => void open(id)}
-        openHistory={(h) => void openHistory(h)}
-        newLabel={newLabel}
-        newHint={formatCombo(bindings.newChat)}
-        onNew={handleNewClick}
-        onOpenTask={onOpenTask}
-        onOpenAsset={onOpenAsset}
-        bots={quickNav?.botsList}
-        onOpenBot={quickNav?.onOpenBotChat}
-        histMenuP={histMenuP}
-        setHistMenu={setHistMenu}
-        deleteHistory={(h) => void deleteHistory(h)}
-      />
-    </aside>
+              <nav
+                className={styles.threads}
+                aria-label={t('ui.chat-settings.history')}
+                data-testid="conversation-list"
+                onScroll={() => {
+                  hideSessionPeek();
+                  hideProjectPeek();
+                }}
+              >
+                {onOpenSettings && (
+                  <GettingStarted
+                    mode={isDev ? 'workbench' : 'assistant'}
+                    hasChats={list.length > 0 || histItems.length > 0}
+                    onOpenSettings={onOpenSettings}
+                    onStart={handleNewClick}
+                  />
+                )}
+                <SidebarThreads
+                  grouped={wsGroups.grouped}
+                  wsGroups={wsGroups}
+                  collapsedWorkspaces={collapsedWorkspaces}
+                  onToggleCollapsed={setWorkspaceCollapsed}
+                  onNewIn={(g, b, p) =>
+                    void createFor(
+                      // 组内新建沿用本视图的 agent（组内指定了端时以它为准）
+                      b ?? activeAgent,
+                      g.project.id,
+                      p,
+                    )
+                  }
+                  onEdit={(g) => {
+                    hideProjectPeek();
+                    setProjectDialog(g.project);
+                  }}
+                  activeId={rowActiveId}
+                  rows={rowProps}
+                  headerActions={listActions}
+                  newChatAction={newBtn}
+                  botsSection={
+                    quickNav?.onCreateBot && (
+                      <SidebarBots
+                        items={quickNav.botsList ?? []}
+                        activeId={quickNav.openPage === 'bots' ? quickNav.activeBotId : undefined}
+                        onOpenChat={quickNav.onOpenBotChat}
+                        onOpenWorkflow={quickNav.onOpenBotWorkflow}
+                        onOpenSettings={quickNav.onOpenBotSettings}
+                        onOpenRuns={quickNav.onOpenBotRuns}
+                        onStopRun={quickNav.onStopBotRun}
+                        onCreate={quickNav.onCreateBot}
+                      />
+                    )
+                  }
+                  isDev={isDev}
+                  bins={bins}
+                  onProjectPeek={handleProjectPeek}
+                  onHideProjectPeek={hideProjectPeek}
+                  onImportArchive={(projectId) => void handleImportArchive(projectId)}
+                  importing={importing}
+                  listLabel={t('ui.chat-settings.chats')}
+                  listOpen={listOpen}
+                  onToggleList={() => setWorkspaceCollapsed(SECTION_WORKSPACES, listOpen)}
+                  ordered={ordered}
+                  tabById={tabById}
+                  runningIds={runningIds}
+                  doneIds={doneIds}
+                  outcomes={outcomes}
+                  renamingId={renamingId}
+                  histVisible={histVisible}
+                  histItems={histItems}
+                  histScanning={histScanning}
+                  openingKey={openingKey}
+                  onOpenHistory={(h) => void openHistory(h)}
+                  onHistMenu={(h, x, y, anchor) => {
+                    setNewMenu(false);
+                    setCtx(null);
+                    // 再点同一个「更多」按钮：关掉菜单
+                    setHistMenu((cur) =>
+                      anchor && cur?.anchor === anchor ? null : { h, x, y, anchor },
+                    );
+                  }}
+                  hasMore={histHasMore()}
+                  historyLoading={history.loading}
+                  onLoadMore={histLoadMore}
+                  onRefreshHistory={history.refresh}
+                />
+                <PluginSidebarSections context={{ projectId: ws.chosen ?? undefined }} />
+              </nav>
+            </div>
+            {(!isFloating || footerLeading || footerTrailing) &&
+              (footerLeading || footerTrailing || onOpenSettings) && (
+                <div className={styles.footer} data-testid="sidebar-footer">
+                  <div className={styles.footerLeft}>{footerLeading}</div>
+                  <div className={styles.footerRight}>
+                    {footerTrailing}
+                    {onOpenSettings && (
+                      <button
+                        type="button"
+                        className={styles.settingsIconBtn}
+                        onClick={() => onOpenSettings('general')}
+                        aria-label={t('ui.foundation.settings')}
+                        aria-current={settingsActive ? 'page' : undefined}
+                        data-testid="sidebar-settings"
+                      >
+                        <Icon icon={SIDEBAR_ICONS.settings} size={18} />
+                        {hasUpdateBadge && (
+                          <span
+                            className={styles.settingsUpdateDot}
+                            data-testid="sidebar-settings-update-dot"
+                            aria-hidden="true"
+                          />
+                        )}
+                      </button>
+                    )}
+                  </div>
+                </div>
+              )}
+          </div>
+        )}
+
+        <SidebarOverlays
+          list={list}
+          visible={visible}
+          tabById={tabById}
+          runningIds={runningIds}
+          doneIds={doneIds}
+          outcomes={outcomes}
+          onForkRequest={onForkRequest}
+          onExportRequest={onExportRequest}
+          startRename={startRename}
+          togglePin={togglePin}
+          setUnread={(id, u) => void setUnread(id, u)}
+          isUnread={isUnread}
+          closeItem={(m) => void closeItem(m)}
+          archiveItem={(id) => void archiveItem(id)}
+          removeItem={(id) => void removeItem(id)}
+          onCtx={onCtx}
+          openToSide={openToSide}
+          canOpenToSide={canOpenToSide}
+          ctxP={ctxP}
+          setCtx={setCtx}
+          listPeek={linkedListPeek}
+          projectPeek={linkedProjectPeek}
+          projectGroups={wsGroups.groups}
+          onToggleProjectPin={toggleProjectPin}
+          onEditProject={(g) => {
+            hideProjectPeek();
+            setProjectDialog(g.project);
+          }}
+          commitRename={commitRename}
+          projectDialog={projectDialog}
+          setProjectDialog={setProjectDialog}
+          onProjectSaved={(p) =>
+            void createFor(isNormal || cliMissing(activeAgent) ? 'nomi' : activeAgent, p.id)
+          }
+          searchOpen={searchOpen}
+          query={query}
+          setQuery={setQuery}
+          inputRef={inputRef}
+          closeSearch={closeSearch}
+          searching={searching}
+          shown={shown}
+          results={results}
+          searchIndex={searchIndex}
+          canSearchMore={canSearchMore}
+          openingKey={openingKey}
+          open={(id) => void openWithFloatClose(id)}
+          openHistory={(h) => {
+            if (isFloating) float.hide();
+            void openHistory(h);
+          }}
+          newLabel={newLabel}
+          newHint={formatCombo(bindings.newChat)}
+          onNew={handleNewClick}
+          onOpenTask={onOpenTask}
+          onOpenAsset={onOpenAsset}
+          bots={quickNav?.botsList}
+          onOpenBot={quickNav?.onOpenBotChat}
+          histMenuP={histMenuP}
+          setHistMenu={setHistMenu}
+          deleteHistory={(h) => void deleteHistory(h)}
+        />
+      </aside>
+    </SidebarFloatContext.Provider>
   );
 };
 

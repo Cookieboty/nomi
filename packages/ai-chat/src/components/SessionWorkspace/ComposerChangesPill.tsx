@@ -3,7 +3,7 @@
  * 也跳不出卡片的层叠上下文（卡片 z-index: 1，低于左侧会话栏的 3）。
  * 指针与焦点分开记录，两者都离开才收起；指针离开留一段可取消的延迟，
  * 才能跨过 pill 与弹层之间的间距去查看、滚动清单。 */
-import { t } from '@nomi-ai/ui';
+import { Icon, t } from '@nomi-ai/ui';
 import { IconFileDiff as FileDiff } from '@tabler/icons-react';
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
@@ -170,7 +170,7 @@ export const ComposerChangesPill: React.FC<{
         data-testid="composer-changes-pill"
         onClick={() => handleSelectFile(changes[0]?.file)}
       >
-        <FileDiff size={12} aria-hidden />
+        <Icon icon={FileDiff} size={12} />
         <span>
           {t('ui.session-workspace.files-changed-count', summary.files)}{' '}
           <span className={styles.add}>+{summary.added}</span>{' '}

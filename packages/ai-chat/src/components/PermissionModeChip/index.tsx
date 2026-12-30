@@ -364,9 +364,9 @@ export const PermissionModeChip: React.FC<{
         data-mode={mode}
         onClick={() => setOpen((o) => !o)}
       >
-        <Icon icon={ICON[mode]} />
+        <Icon icon={ICON[mode]} size={14} />
         <span className={styles.label}>{modeLabel(mode, hintBackend)}</span>
-        <Icon icon={ChevronDown} size={12} />
+        <Icon icon={ChevronDown} size={12} className={styles.chevron} />
       </button>
       {noteText && (
         <span className={styles.note} role="status" data-testid="permission-mode-note">
@@ -400,7 +400,7 @@ export const PermissionModeChip: React.FC<{
                   onClick={() => pick(m)}
                 >
                   <span className={styles.itemIcon}>
-                    <Icon icon={ICON[m]} size={15} />
+                    <Icon icon={ICON[m]} size={16} />
                   </span>
                   <span className={styles.itemText}>
                     <span className={styles.itemLabel}>{modeLabel(m, hintBackend)}</span>
@@ -408,7 +408,7 @@ export const PermissionModeChip: React.FC<{
                   </span>
                   {mode === m && (
                     <span className={styles.itemCheck}>
-                      <Icon icon={Check} size={14} />
+                      <Icon icon={Check} size={16} />
                     </span>
                   )}
                 </button>
@@ -475,7 +475,7 @@ export const BypassTip: React.FC<{ tab: HarnessTabMeta; exitMode: PermissionMode
   const name = tab.backend === 'nomi' ? '' : ENDPOINT_NAME[tab.backend];
   return (
     <div className={styles.tip} role="status" data-testid="permission-bypass-tip">
-      <Icon icon={ShieldAlert} size={14} />
+      <Icon icon={ShieldAlert} size={16} />
       <span className={styles.tipText}>
         {err ?? t('ui.chat-settings.full-access-won-t-ask-and-can-change', name)}
       </span>
@@ -499,7 +499,7 @@ export const BypassTip: React.FC<{ tab: HarnessTabMeta; exitMode: PermissionMode
         data-testid="permission-bypass-tip-close"
         onClick={() => setDismissed((d) => new Set(d).add(tab.id))}
       >
-        <Icon icon={X} size={12} />
+        <Icon icon={X} size={14} />
       </button>
     </div>
   );

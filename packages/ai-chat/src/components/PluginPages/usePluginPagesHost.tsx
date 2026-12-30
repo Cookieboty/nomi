@@ -2,7 +2,7 @@
  * Plugin workbench.page contributions as main views (peer of tasks / assets / fleet).
  * Sandboxed iframes via PluginSlotFrame; Safe Mode and empty contributions add no nav.
  */
-import { t, useLocale } from '@nomi-ai/ui';
+import { Icon, t, useLocale } from '@nomi-ai/ui';
 import { IconChevronDown, IconChevronUp, IconPuzzle } from '@tabler/icons-react';
 import React, {
   useCallback,
@@ -130,7 +130,11 @@ const ExtensionsTileSection: React.FC<{
               ? t('ui.knowledge-local.collapse')
               : t('ui.usage-tools.extensions-show-all', items.length)}
           </span>
-          {expanded ? <IconChevronUp size={13} /> : <IconChevronDown size={13} />}
+          {expanded ? (
+            <Icon icon={IconChevronUp} size={13} />
+          ) : (
+            <Icon icon={IconChevronDown} size={13} />
+          )}
         </button>
       )}
     </div>

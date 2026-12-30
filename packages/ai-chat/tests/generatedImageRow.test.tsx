@@ -25,15 +25,13 @@ const call = (o: Partial<ToolCall> = {}): ToolCall => ({
 afterEach(cleanup);
 
 describe('生图结果', () => {
-  it('完成后在这一步下面显示图片，alt 是提示词', () => {
+  it('完成后在这一步下面显示图片卡片，alt 是提示词，不再堆砌生成模型文案', () => {
     const r = render(<ToolCallRow call={call()} />);
     const img = r.getByTestId('tool-generated-image').querySelector('img')!;
     expect(img.getAttribute('src')).toContain('images/nomi-abc-123.png');
     expect(img.getAttribute('alt')).toBe('a red fox');
-    // 图片下面写明由哪个模型生成，自动匹配的标出来，悬停看完整的「供应商/模型」
-    const cap = r.getByTestId('tool-generated-model');
-    expect(cap.textContent).toContain('由 gpt-image-2 生成');
-    expect(cap.textContent).toContain('自动匹配');
+    expect(r.getByTestId('md-img-footer').textContent).toContain('nomi-abc-123.png');
+    expect(r.queryByTestId('tool-generated-model')).toBeNull();
   });
 
   it('运行中 / 失败 / 别的工具：不显示', () => {

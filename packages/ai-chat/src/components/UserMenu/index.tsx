@@ -6,13 +6,12 @@
  *   支持自适应分类筛选胶囊、单卡/全局刷新、低余量预警与超量折叠原地展开；
  * - 菜单挂在 body 上（fixed）：避免被侧栏/顶栏 overflow 裁切。
  */
-import { Icon, t } from '@nomi-ai/ui';
+import { t } from '@nomi-ai/ui';
 import {
   IconChevronRight as ChevronRight,
   IconLoader2 as LoaderCircle,
   IconLogout as LeaveIcon,
   IconRefresh as RefreshCw,
-  IconUser as UserIcon,
 } from '@tabler/icons-react';
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
@@ -50,6 +49,17 @@ const FILTER_LABEL: Record<SubscriptionFilter, string> = {
   'coding-plan': 'ui.usage-tools.coding-plan-badge',
   balance: 'ui.usage-tools.filter-balance',
 };
+
+/** 从显示名中提取圆形头像首字符（支持英文大写、数字与汉字，空值或纯符号兜底 'U'）。 */
+export function userAvatarInitial(name: string): string {
+  const trimmed = name.trim();
+  for (const ch of trimmed) {
+    if (/\p{L}|\p{N}/u.test(ch)) {
+      return ch.toUpperCase();
+    }
+  }
+  return 'U';
+}
 
 export interface UserMenuProps {
   /** 任务 / Agents / Bots / 工作台扩展的磁贴入口（由 useMainPages 生成） */
@@ -217,6 +227,7 @@ export const UserMenu: React.FC<UserMenuProps> = ({
   // 取不到时（旧内核 / 内核还没起来）回退到原来的「本地」
   const computerName = useComputerName();
   const footerDisplayText = triggerText ?? (computerName || t('ui.providers-schedule.local'));
+  const avatarInitial = userAvatarInitial(footerDisplayText);
   const baseLabel = variant === 'footer' ? footerDisplayText : t('ui.foundation.app-menu');
   const label = lowQuotaLevel
     ? `${baseLabel} · ${t('ui.usage-tools.quota-low-warning')}`
@@ -271,7 +282,9 @@ export const UserMenu: React.FC<UserMenuProps> = ({
         {variant === 'footer' ? (
           <>
             <span className={styles.avatarCircle} aria-hidden="true">
-              <Icon icon={UserIcon} size={15} />
+              <span className={styles.avatarInitial} data-testid="user-avatar-initial">
+                {avatarInitial}
+              </span>
               {lowQuotaLevel && (
                 <span
                   className={styles.warnDot}
@@ -285,7 +298,14 @@ export const UserMenu: React.FC<UserMenuProps> = ({
           </>
         ) : (
           <>
-            <Icon icon={UserIcon} size={16} />
+            <span
+              className={`${styles.avatarCircle} ${styles.avatarCircleCompact}`}
+              aria-hidden="true"
+            >
+              <span className={styles.avatarInitial} data-testid="user-avatar-initial">
+                {avatarInitial}
+              </span>
+            </span>
             {lowQuotaLevel && (
               <span
                 className={styles.warnDot}

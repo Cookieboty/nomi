@@ -153,7 +153,7 @@ export const MobileAppButton: React.FC<MobileAppButtonProps> = ({
         data-open={open || undefined}
         data-active={active || undefined}
       >
-        <Icon icon={IconDeviceMobile} size={16} />
+        <Icon icon={IconDeviceMobile} size={18} />
       </button>
       {open &&
         createPortal(

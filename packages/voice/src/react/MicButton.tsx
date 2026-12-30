@@ -2,8 +2,7 @@
  * 按住说话按钮：按下开始录音，松开识别；按住时把指针移出按钮 → 松开即取消。
  * 键盘：聚焦后按住 空格 / 回车 说话，Esc 取消。光环随音量起伏。
  */
-import { t } from '@nomi-ai/ui';
-import { Tooltip, cx } from '@nomi-ai/ui';
+import { Icon, IconMicrophone, t, Tooltip, cx } from '@nomi-ai/ui';
 import React, { useRef, useState } from 'react';
 
 import type { VoiceState } from '../controller';
@@ -26,21 +25,7 @@ export interface MicButtonProps {
 }
 
 export const MicIcon: React.FC<{ size?: number }> = ({ size = 18 }) => (
-  <svg
-    width={size}
-    height={size}
-    viewBox="0 0 24 24"
-    fill="none"
-    stroke="currentColor"
-    strokeWidth="2"
-    strokeLinecap="round"
-    strokeLinejoin="round"
-    aria-hidden
-  >
-    <rect x="9" y="2" width="6" height="12" rx="3" />
-    <path d="M5 10a7 7 0 0 0 14 0" />
-    <path d="M12 17v4" />
-  </svg>
+  <Icon icon={IconMicrophone} size={size} />
 );
 
 export const MicButton: React.FC<MicButtonProps> = ({

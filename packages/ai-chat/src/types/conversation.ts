@@ -9,6 +9,12 @@ import type {
 } from '../services/harnessClient';
 import type { LiveAgent } from '../utils/liveState';
 
+export interface ConvRecalledMemory {
+  id: string;
+  kind: 'episode' | 'fact';
+  title: string;
+}
+
 export interface ConvMessage {
   id: string;
   role: 'user' | 'assistant';
@@ -40,6 +46,8 @@ export interface ConvMessage {
   model?: string;
   /** 上游实际返回的模型（和 model 不是同一个时才有） */
   responseModel?: string;
+  /** 回答时参考的长期记忆（合并进步骤折叠流展示） */
+  memories?: ReadonlyArray<ConvRecalledMemory>;
   /** 原始消息（来源特有的扩展内容由 slots 渲染） */
   raw?: unknown;
 }
@@ -77,6 +85,8 @@ export interface ConvLive {
     attempt?: number;
     max?: number;
   };
+  /** 本轮召回的长期记忆（流式期间合并进步骤折叠流） */
+  memories?: ReadonlyArray<ConvRecalledMemory>;
   notice?: { tag: string; text: string; at: number };
 }
 

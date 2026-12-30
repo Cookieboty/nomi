@@ -1,4 +1,4 @@
-import { Button, FormField, IconButton, Input, Modal, Select, t } from '@nomi-ai/ui';
+import { Button, FormField, Icon, IconButton, Input, Modal, Select, t } from '@nomi-ai/ui';
 import { IconRefresh } from '@tabler/icons-react';
 import React, { useState } from 'react';
 
@@ -203,7 +203,7 @@ export const ConnectorCreateForm: React.FC<ConnectorCreateFormProps> = ({
               <IconButton
                 type="button"
                 size="sm"
-                icon={<IconRefresh size={16} />}
+                icon={<Icon icon={IconRefresh} size={16} />}
                 label={t('ui.models.detect-again')}
                 disabled={busy || auth.loading}
                 onClick={auth.refresh}

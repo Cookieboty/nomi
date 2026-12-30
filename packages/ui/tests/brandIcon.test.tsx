@@ -10,13 +10,17 @@ afterEach(cleanup);
 const glyph = (c: HTMLElement) => c.querySelector<HTMLElement>('.cd-brand__glyph')!;
 
 describe('BrandIcon inline：和文字排在一行的小图标', () => {
-  it('不画方块底，图形占满大部分边长（默认方块里只占 6 成）', () => {
+  it('不画方块底，图形占满容器边长（默认方块里只占 6 成）', () => {
     const { container: tile } = render(<BrandIcon brand="openai" name="OpenAI" size={14} />);
     expect(glyph(tile).style.width).toBe('9px');
     cleanup();
     const { container } = render(<BrandIcon brand="openai" name="OpenAI" size={14} inline />);
     expect(container.querySelector('.cd-brand--inline')).toBeTruthy();
-    expect(glyph(container).style.width).toBe('12px');
+    expect(glyph(container).style.width).toBe('14px');
+    cleanup();
+    const { container: c16 } = render(<BrandIcon brand="openai" name="OpenAI" size={16} inline />);
+    expect(c16.querySelector('.cd-brand--inline')).toBeTruthy();
+    expect(glyph(c16).style.width).toBe('16px');
   });
 
   it('Kimi 的 K 跟随主题文字色，蓝色圆点保留原色', () => {

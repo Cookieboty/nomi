@@ -5,7 +5,7 @@
  * 它们改动后会广播到这里，滑块同步。
  */
 import type { MascotScaleState } from '@nomi-ai/types';
-import { Button, IconButton, SettingRow, Slider, t, tName } from '@nomi-ai/ui';
+import { Button, Icon, IconButton, SettingRow, Slider, t, tName } from '@nomi-ai/ui';
 import { IconMinus as Minus, IconPlus as Plus } from '@tabler/icons-react';
 import React, { useEffect, useRef, useState } from 'react';
 
@@ -83,7 +83,7 @@ export const MascotSizeSettings: React.FC<{ disabled?: boolean }> = ({ disabled 
           label={t('ui.usage-tools.zoom-out')}
           data-testid="mascot-size-minus"
           disabled={off || shown <= s.min + 1e-6}
-          icon={<Minus size={14} strokeWidth={1.75} aria-hidden />}
+          icon={<Icon icon={Minus} size={14} />}
           onClick={() => s && set(Math.max(s.min, Math.round((shown - s.step) * 100) / 100))}
         />
         <Slider
@@ -109,7 +109,7 @@ export const MascotSizeSettings: React.FC<{ disabled?: boolean }> = ({ disabled 
           label={t('ui.usage-tools.zoom-in')}
           data-testid="mascot-size-plus"
           disabled={off || shown >= s.max - 1e-6}
-          icon={<Plus size={14} strokeWidth={1.75} aria-hidden />}
+          icon={<Icon icon={Plus} size={14} />}
           onClick={() => s && set(Math.min(s.max, Math.round((shown + s.step) * 100) / 100))}
         />
         <span className={styles.sizeValue} data-testid="mascot-size-value">

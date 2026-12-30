@@ -13,13 +13,13 @@ import {
   IconBell as Bell,
   IconLink as Link2,
   IconBook2 as BookOpen,
-  IconRobot as Bot,
   IconPackages as Boxes,
   IconBrain as Brain,
   IconCoins as Coins,
   IconCpu as Cpu,
   IconFlask as Flask,
   IconInfoCircle as Info,
+  IconLayoutKanban as Kanban,
   IconPalette as Palette,
   IconPuzzle as Puzzle,
   IconBuildingStore as Store,
@@ -112,7 +112,7 @@ export const FEATURE_ICONS = {
   local: Cpu,
   notify: Bell,
   /** Agents 看板：派出去的 agent */
-  agents: Bot,
+  agents: Kanban,
   /** 任务（对话窗口侧栏、桌面角色工具栏的任务看板） */
   tasks: ListChecks,
   /** 长期记忆 */

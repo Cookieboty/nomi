@@ -58,4 +58,4 @@ export function useDebounced<T>(value: T, ms: number): T {
   return v;
 }
 
-export const SearchIcon = () => <Icon icon={Search} size={15} />;
+export const SearchIcon = () => <Icon icon={Search} size={16} />;

@@ -74,6 +74,7 @@ Nomi·诺米的官网是 https://withnomi.app。让每一种 AI 能力，都为�
 - [多语言](development/i18n.md) · [前端工程规范](development/frontend-standards.md) · [Git LFS](development/git-lfs.md)
 - [发布](RELEASE.md)：打包、签名、更新清单与 Release
 - [品牌规范](BRAND.md)：素材在 [`brand/`](brand/)（Rive 场景见 [rive-complete](brand/rive-complete.md)），截图在 [`screenshots/`](screenshots/)
+- [Desktop 视觉规范](design/desktop-visual/README.md)
 - 各版本更新说明：[`releases/`](releases/)
 
 ---
@@ -142,3 +143,4 @@ Desktop app (Go on Wails, `apps/desktop-go`). Nomi is an agent too, and the desk
 - [Building](development/building.md) · [Testing](development/testing.md) · [CI](development/ci.md)
 - [i18n](development/i18n.md) · [Frontend standards](development/frontend-standards.md) · [Git LFS](development/git-lfs.md)
 - [Release](RELEASE.md) · [Brand](BRAND.md) · [Release notes](releases/)
+- [Desktop visual specification (Chinese)](design/desktop-visual/README.md)

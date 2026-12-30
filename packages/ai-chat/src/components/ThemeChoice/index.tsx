@@ -1,4 +1,5 @@
 /** 引导与设置共用的主题卡片：微缩工作台（紧凑胶囊 / 展示画廊）、指针微光和选中反馈。 */
+import { Icon } from '@nomi-ai/ui';
 import { IconCheck } from '@tabler/icons-react';
 import React, { type CSSProperties } from 'react';
 
@@ -271,7 +272,7 @@ export const ThemeChoice: React.FC<{
           </span>
         </span>
         <span className={styles.tileCheck} aria-hidden="true">
-          <IconCheck size={12} strokeWidth={3} />
+          <Icon icon={IconCheck} size={12} />
         </span>
       </button>
     );
@@ -295,7 +296,7 @@ export const ThemeChoice: React.FC<{
           {preview}
           {selected ? (
             <span className={styles.showcaseCheck} aria-hidden="true">
-              <IconCheck size={12} strokeWidth={3} />
+              <Icon icon={IconCheck} size={12} />
             </span>
           ) : badge ? (
             <span className={styles.showcaseBadge}>{badge}</span>
@@ -352,7 +353,7 @@ export const ThemeChoice: React.FC<{
         </span>
       </span>
       <span className={styles.check} aria-hidden="true">
-        <IconCheck size={13} strokeWidth={2.75} />
+        <Icon icon={IconCheck} size={13} />
       </span>
     </button>
   );

@@ -344,14 +344,22 @@ export const ModelEffortChip: React.FC<ModelEffortChipProps> = ({
         {source.runtimeIcon && source.brand && (
           <span className={styles.chipSep} aria-hidden="true" data-testid={`${prefix}-chip-sep`} />
         )}
-        {source.brand && <BrandIcon brand={source.brand} name={source.label} size={16} inline />}
+        {source.brand && (
+          <BrandIcon
+            brand={source.brand}
+            name={source.label}
+            size={13}
+            inline
+            className={styles.brandIcon}
+          />
+        )}
         <span className={styles.label}>{source.label}</span>
         {source.longBadge && (
           <span className={styles.longBadge} data-testid={`${prefix}-chip-long`}>
             {t('ui.models.long-context-short')}
           </span>
         )}
-        <Icon icon={ChevronDown} size={12} />
+        <Icon icon={ChevronDown} size={12} className={styles.chevron} />
       </button>
       {source.note && (
         <span className={styles.note} role="status" data-testid={`${prefix}-chip-note`}>
@@ -466,7 +474,7 @@ export const ModelEffortChip: React.FC<ModelEffortChipProps> = ({
                       </span>
                     )}
                   </span>
-                  <Icon icon={ChevronRight} size={14} />
+                  <Icon icon={ChevronRight} size={16} />
                 </button>
               )}
               {account && (
@@ -523,7 +531,7 @@ export const ModelEffortChip: React.FC<ModelEffortChipProps> = ({
                     data-testid={`${prefix}-back`}
                     onClick={toEffort}
                   >
-                    <Icon icon={ChevronLeft} size={14} />
+                    <Icon icon={ChevronLeft} size={16} />
                     {t('ui.foundation.model')}
                   </button>
                   {model.backEnd}

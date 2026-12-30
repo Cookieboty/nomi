@@ -68,7 +68,7 @@ export const MascotVoiceBridge: React.FC = () => {
     (text: string, via: string) => {
       // 唤醒词 + 指令一句说完：直接点头回应
       if (via === 'wake') avatarEvents.emit({ type: 'cue', cue: { kind: 'voice:wake' } });
-      showMessage(`🎙「${text.length > 40 ? `${text.slice(0, 40)}…` : text}」`, 3000, 8);
+      showMessage(`「${text.length > 40 ? `${text.slice(0, 40)}…` : text}」`, 3000, 8);
       void apiRef.current?.sendToChat(text);
     },
     [showMessage],

@@ -3,8 +3,10 @@
  * 按钮在会话列表这个滚动容器里，菜单放在里面会被裁掉、还会把列表横向撑出滚动条，所以不放在原地。
  * 右边放不下时改到按钮左侧，上下不超出窗口。
  */
-import React, { useLayoutEffect, useRef, useState } from 'react';
+import React, { useContext, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
+
+import { SidebarFloatContext } from './useFloatingPanel';
 
 const GAP = 8;
 const EDGE = 8;
@@ -16,6 +18,7 @@ export const AnchoredPopover: React.FC<{
   popRef: React.RefObject<HTMLDivElement | null>;
   children: React.ReactNode;
 }> = ({ anchor, popRef, children }) => {
+  const floatCtx = useContext(SidebarFloatContext);
   const [pos, setPos] = useState<React.CSSProperties>({ visibility: 'hidden' });
   const local = useRef<HTMLDivElement | null>(null);
   useLayoutEffect(() => {
@@ -37,6 +40,8 @@ export const AnchoredPopover: React.FC<{
       }}
       style={{ position: 'fixed', zIndex: 2400, ...pos }}
       data-testid="sidebar-popover"
+      onMouseEnter={floatCtx ? () => floatCtx.hold() : undefined}
+      onMouseLeave={floatCtx ? () => floatCtx.release() : undefined}
     >
       {children}
     </div>,

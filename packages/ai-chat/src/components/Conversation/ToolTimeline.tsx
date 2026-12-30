@@ -409,7 +409,6 @@ export const GeneratedImageBlock: React.FC<{ call: ToolCall }> = ({ call }) => {
   return (
     <div className={styles.generatedImage} data-testid="tool-generated-image">
       <MarkdownImage src={image} alt={generatedImageAlt(call)} />
-      <GeneratedImageCaption call={call} />
     </div>
   );
 };

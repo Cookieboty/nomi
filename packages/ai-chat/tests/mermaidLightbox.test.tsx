@@ -59,8 +59,14 @@ describe.each([
     expect(exported.querySelector('style')?.textContent).toContain('#diagram text');
     expect(exported.textContent).toContain('开始 → 结束');
     expect(renderDiagram).toHaveBeenCalledTimes(1);
-    fireEvent.click(screen.getByRole('button', { name: /^(放大|Zoom in)$/i }));
-    expect(screen.getByTestId('image-lightbox-reset').textContent).toBe('125%');
+    expect(screen.getByTestId('image-lightbox-meta').textContent).toContain('SVG · 1800 × 900');
+    fireEvent.wheel(screen.getByTestId('image-lightbox-stage'), {
+      deltaY: -100,
+      ctrlKey: true,
+      clientX: 100,
+      clientY: 100,
+    });
+    expect(screen.getByTestId('image-lightbox-reset')).toBeTruthy();
     fireEvent.click(screen.getByTestId('image-lightbox-close'));
     expect(screen.queryByRole('dialog')).toBeNull();
     expect(screen.getByTestId('mermaid-canvas')).toBe(canvas);

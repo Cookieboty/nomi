@@ -86,7 +86,7 @@ export function useChatVoice(opts: {
 
 export type ChatVoice = ReturnType<typeof useChatVoice>;
 
-const HeadsetIcon = () => <Icon icon={Headphones} size={16} />;
+const HeadsetIcon = () => <Icon icon={Headphones} size={18} />;
 
 export const VoiceButtons: React.FC<{ cv: ChatVoice; disabled?: boolean }> = ({ cv, disabled }) => {
   const { v, ready, handsFree, toggleHandsFree } = cv;

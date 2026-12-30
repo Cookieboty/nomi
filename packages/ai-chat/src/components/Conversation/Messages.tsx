@@ -27,7 +27,7 @@ import {
 } from '../../services/deliveryTarget';
 import { joinFileAttachments, splitFileAttachments } from '../../services/fileAttachments';
 import { refLabel, useGatewayState } from '../../services/nomiModel';
-import type { ConvMessage } from '../../types/conversation';
+import type { ConvMessage, ConvRecalledMemory } from '../../types/conversation';
 import { hasFixedThoughtSummary } from '../../utils/cliCaps';
 import {
   layoutBody,
@@ -36,7 +36,7 @@ import {
   sliceBody,
   type BodySegment,
 } from '../../utils/convSegments';
-import { formatFullTime, turnSummary } from '../../utils/convTime';
+import { formatClock, formatFullTime, turnSummary } from '../../utils/convTime';
 import { ENDPOINT_NAME, type EndpointKey } from '../../utils/endpointBadge';
 import { isImeComposing } from '../../utils/keyboard';
 import {
@@ -51,14 +51,15 @@ import {
   reduceTraceCached,
   settleTrace,
 } from '../../utils/toolTrace';
-import { EndpointIcon } from '../EndpointIcon';
 import { FileChipRow } from '../FileAttachment';
 import { PluginSlotHost } from '../PluginSlots';
 
+import { AssistantIdentity } from './AssistantHeader';
 import { ForkFromMessageContext } from './forkContext';
 import { ForkRight } from './forkIcon';
 import styles from './index.module.css';
 import { Markdown } from './Markdown';
+import { MemoryStepRow } from './MemoryStepRow';
 import { MessageResourceBoundary } from './MessageResourceBoundary';
 import { MinimalSteps, type MinimalLiveStatus } from './MinimalSteps';
 import { StudioQuoteThumbs } from './StudioQuoteThumbs';
@@ -229,6 +230,8 @@ export const AssistantBody: React.FC<{
   liveStatus?: MinimalLiveStatus;
   minimalStateKey?: string;
   backend?: string;
+  identity?: { backend: EndpointKey; label?: string };
+  memories?: ReadonlyArray<ConvRecalledMemory>;
   extra?: React.ReactNode;
 }> = ({
   text,
@@ -243,8 +246,11 @@ export const AssistantBody: React.FC<{
   liveStatus,
   minimalStateKey,
   backend,
+  identity,
+  memories,
   extra,
 }) => {
+  const memoryStep = memories?.length ? 1 : 0;
   const transcriptView = useTranscriptViewMode();
   const fixedThought = hasFixedThoughtSummary(backend);
   const entries = useMemo(() => {
@@ -285,13 +291,23 @@ export const AssistantBody: React.FC<{
             thinking,
             startedAt: liveStatus?.startedAt,
             fixedThoughtSummary: fixedThought,
+            extraInitialSteps: memoryStep,
           }
-        : { durationMs, fixedThoughtSummary: fixedThought },
+        : { durationMs, fixedThoughtSummary: fixedThought, extraInitialSteps: memoryStep },
     );
-  }, [transcriptView, segments, live, thinking, liveStatus?.startedAt, durationMs, fixedThought]);
+  }, [
+    transcriptView,
+    segments,
+    live,
+    thinking,
+    liveStatus?.startedAt,
+    durationMs,
+    fixedThought,
+    memoryStep,
+  ]);
 
   if (transcriptView === 'minimal' && minimalSections) {
-    const activeLiveSteps = live ? countActiveLiveSteps(entries, thinking) : 0;
+    const activeLiveSteps = live ? countActiveLiveSteps(entries, thinking, memoryStep) : 0;
     const hasInterject = minimalSections.length > 1;
     const hasAnyMinimalSteps = live
       ? hasInterject || activeLiveSteps > 0
@@ -299,6 +315,7 @@ export const AssistantBody: React.FC<{
         ? minimalSections.some((s) => s.split.stepCount > 0)
         : minimalSections[0]!.split.stepCount > 0;
     if (hasAnyMinimalSteps) {
+      let identityUsed = false;
       return (
         <FixedThoughtContext.Provider value={fixedThought}>
           {minimalSections.map((sec, idx) => {
@@ -309,8 +326,19 @@ export const AssistantBody: React.FC<{
               : undefined;
             const fragKey = sec.interject ? `ij-${sec.interject.id}-${idx}` : `sec-${idx}`;
             const showSteps = sec.live ? activeLiveSteps > 0 : sec.split.stepCount > 0;
+            const sectionIdentity = identity && showSteps && !identityUsed ? identity : undefined;
+            if (sectionIdentity) identityUsed = true;
+            const fallbackIdentity =
+              identity && idx === 0 && !showSteps && !identityUsed ? identity : undefined;
+            if (fallbackIdentity) identityUsed = true;
             return (
               <React.Fragment key={fragKey}>
+                {fallbackIdentity && (
+                  <AssistantIdentity
+                    backend={fallbackIdentity.backend}
+                    label={fallbackIdentity.label}
+                  />
+                )}
                 {sec.interject && <ToolTimeline items={[sec.interject]} rawOrder />}
                 {showSteps ? (
                   <>
@@ -321,6 +349,8 @@ export const AssistantBody: React.FC<{
                       liveStatus={sec.live ? liveStatus : undefined}
                       focusTitle={sec.focusTitle}
                       stateKey={secKey}
+                      identity={sectionIdentity}
+                      memories={idx === 0 ? memories : undefined}
                     />
                     {sec.split.passthrough.length > 0 && (
                       <ToolTimeline items={sec.split.passthrough} rawOrder />
@@ -354,7 +384,7 @@ export const AssistantBody: React.FC<{
     }
   }
 
-  if (!segments.length && !extra) return null;
+  if (!segments.length && !extra && !identity && !memories?.length) return null;
   let lastText = -1;
   let runningAt = -1;
   segments.forEach((s, i) => {
@@ -363,6 +393,8 @@ export const AssistantBody: React.FC<{
   });
   return (
     <FixedThoughtContext.Provider value={fixedThought}>
+      {identity && <AssistantIdentity backend={identity.backend} label={identity.label} />}
+      {memories && memories.length > 0 && <MemoryStepRow memories={memories} />}
       {segments.map((seg, i) =>
         seg.type === 'text' ? (
           <div key={`t-${i}`} className={styles.segment} data-testid="conv-segment">
@@ -571,10 +603,11 @@ export const AssistantMessage = memo(function AssistantMessage({
   // 语言切换时重渲染：memo 挡住了根组件的更新，这里自己订阅（#140）
   useLocale();
   const full = formatFullTime(message.at);
-  const backend =
-    (Object.keys(ENDPOINT_NAME) as EndpointKey[]).find(
-      (key) => ENDPOINT_NAME[key] === message.label,
-    ) ?? 'other';
+  const backend: EndpointKey = !message.label
+    ? 'nomi'
+    : ((Object.keys(ENDPOINT_NAME) as EndpointKey[]).find(
+        (key) => ENDPOINT_NAME[key] === message.label,
+      ) ?? 'other');
   const body = slots?.body?.(message);
   const library = useLibrary();
   const retry = canRetry && onRetry ? () => onRetry(message.id) : undefined;
@@ -639,6 +672,8 @@ export const AssistantMessage = memo(function AssistantMessage({
           durationMs={message.durationMs ?? message.usage?.durationMs}
           minimalStateKey={minimalStateKey ?? `msg:${message.id}`}
           backend={backend}
+          identity={{ backend, label: message.label }}
+          memories={message.memories}
         />
         {body}
         {message.error && (
@@ -655,27 +690,26 @@ export const AssistantMessage = memo(function AssistantMessage({
           </div>
         )}
         {slots?.after?.(message)}
-        <div className={styles.meta} data-no-selection-toolbar="">
-          {message.label && (
-            <span className={styles.label} data-testid="conv-agent-label">
-              <span className={styles.agentIcon} aria-hidden>
-                <EndpointIcon backend={backend} size={14} decorative />
-              </span>
-              {message.label}
-            </span>
-          )}
+        <div
+          className={`${styles.meta} ${styles.metaHover}`}
+          data-testid="conv-assistant-meta"
+          data-no-selection-toolbar=""
+        >
           {message.model && (
             <ModelTag model={message.model} responseModel={message.responseModel} />
           )}
-          {timeLabel && (
+          {timeLabel ? (
             <time dateTime={new Date(message.at).toISOString()} title={full}>
               {timeLabel}
             </time>
-          )}
+          ) : message.at > 0 ? (
+            <span title={full} data-testid="conv-msg-clock">
+              {formatClock(message.at)}
+            </span>
+          ) : null}
           <TurnSummary message={message} />
           <span className={styles.spacer} />
           <div className={styles.actions} role="toolbar">
-            <span className={styles.fullTime}>{full}</span>
             <CopyAction text={copyText} />
             {artifactSession &&
               library &&

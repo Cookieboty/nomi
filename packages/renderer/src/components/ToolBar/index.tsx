@@ -1,7 +1,6 @@
 import { layoutStore } from '@nomi-ai/avatar-runtime';
 import { brand } from '@nomi-ai/types';
-import { createLogger, t as tr, tName } from '@nomi-ai/ui';
-import { Switch, Tooltip } from '@nomi-ai/ui';
+import { createLogger, Icon, Switch, t as tr, tName, Tooltip } from '@nomi-ai/ui';
 import {
   IconWaveSine as AudioLines,
   IconChevronDown as ChevronDown,
@@ -727,7 +726,7 @@ export const ToolBar: React.FC = () => {
           tipBubbleClassName={styles.tooltipBubble}
         />
       );
-    const Icon = toolIcon(toolId);
+    const Glyph = toolIcon(toolId);
     const label = toolLabel(toolId);
     const handler = getToolHandler(toolId);
     return (
@@ -747,7 +746,7 @@ export const ToolBar: React.FC = () => {
           onClick={() => handler()}
           onContextMenu={onContext(toolId)}
         >
-          <Icon size={18} strokeWidth={1.75} aria-hidden />
+          <Icon icon={Glyph} size={18} />
         </button>
       </Tooltip>
     );
@@ -755,7 +754,7 @@ export const ToolBar: React.FC = () => {
 
   // 「更多」里的其余工具：一行一个（图标 + 名称）
   const menuItem = (toolId: string) => {
-    const Icon = toolIcon(toolId);
+    const Glyph = toolIcon(toolId);
     const label = toolLabel(toolId);
     const handler = getToolHandler(toolId);
     return (
@@ -773,7 +772,7 @@ export const ToolBar: React.FC = () => {
         }}
         onContextMenu={onContext(toolId)}
       >
-        <Icon size={15} strokeWidth={1.75} aria-hidden />
+        <Icon icon={Glyph} size={15} />
         <span>{label.split('\n')[0].replace(/（[^）]*）$/, '')}</span>
       </button>
     );
@@ -794,7 +793,7 @@ export const ToolBar: React.FC = () => {
   };
   const panelRows = PRIMARY_TOOLS.filter((id) => availableTools.includes(id));
   const panelRow = (toolId: string) => {
-    const Icon = toolIcon(toolId);
+    const Glyph = toolIcon(toolId);
     const meta = TOOL_META[toolId]!;
     return (
       <button
@@ -809,13 +808,13 @@ export const ToolBar: React.FC = () => {
         }}
       >
         <span className={`${styles.rowIcon} ${toolId === 'ai-chat' ? styles.rowIconPrimary : ''}`}>
-          <Icon size={16} strokeWidth={1.75} aria-hidden />
+          <Icon icon={Glyph} size={16} />
         </span>
         <span className={styles.rowText}>
           <span className={styles.rowTitle}>{meta.title()}</span>
           <span className={styles.rowDesc}>{meta.desc()}</span>
         </span>
-        <ChevronRight size={14} strokeWidth={1.75} className={styles.rowChevron} aria-hidden />
+        <Icon icon={ChevronRight} size={14} className={styles.rowChevron} />
       </button>
     );
   };
@@ -838,7 +837,7 @@ export const ToolBar: React.FC = () => {
         setMenuOpen((v) => !v);
       }}
     >
-      <Ellipsis size={18} strokeWidth={1.75} aria-hidden />
+      <Icon icon={Ellipsis} size={18} />
     </button>
   );
 
@@ -899,7 +898,7 @@ export const ToolBar: React.FC = () => {
             <div className={styles.panelHead}>
               <span className={styles.brand}>
                 {brand.appName}
-                <Sparkle size={11} strokeWidth={2.2} className={styles.brandMark} aria-hidden />
+                <Icon icon={Sparkle} size={11} className={styles.brandMark} />
               </span>
               <button
                 type="button"
@@ -908,7 +907,7 @@ export const ToolBar: React.FC = () => {
                 data-testid="toolbar-menu-close"
                 onClick={() => setMenuOpen(false)}
               >
-                <X size={14} strokeWidth={1.75} aria-hidden />
+                <Icon icon={X} size={14} />
               </button>
             </div>
             {panelRows.map(panelRow)}
@@ -921,26 +920,16 @@ export const ToolBar: React.FC = () => {
               onClick={() => setMoreOpen((v) => !v)}
             >
               <span className={styles.rowIcon}>
-                <Ellipsis size={16} strokeWidth={1.75} aria-hidden />
+                <Icon icon={Ellipsis} size={16} />
               </span>
               <span className={styles.rowText}>
                 <span className={styles.rowTitle}>{TOOL_META.more!.title()}</span>
                 <span className={styles.rowDesc}>{TOOL_META.more!.desc()}</span>
               </span>
               {moreOpen ? (
-                <ChevronDown
-                  size={14}
-                  strokeWidth={1.75}
-                  className={styles.rowChevron}
-                  aria-hidden
-                />
+                <Icon icon={ChevronDown} size={14} className={styles.rowChevron} />
               ) : (
-                <ChevronRight
-                  size={14}
-                  strokeWidth={1.75}
-                  className={styles.rowChevron}
-                  aria-hidden
-                />
+                <Icon icon={ChevronRight} size={14} className={styles.rowChevron} />
               )}
             </button>
             {moreOpen && (
@@ -972,7 +961,7 @@ export const ToolBar: React.FC = () => {
                         disabled={size.scale <= size.min + 1e-6}
                         onClick={() => scaleStore.step(-1)}
                       >
-                        <ZoomOut size={14} strokeWidth={1.75} aria-hidden />
+                        <Icon icon={ZoomOut} size={14} />
                       </button>
                       <span className={styles.sizeValue} data-testid="toolbar-scale-value">
                         {scalePercent(size.scale)}%
@@ -985,7 +974,7 @@ export const ToolBar: React.FC = () => {
                         disabled={size.scale >= size.max - 1e-6}
                         onClick={() => scaleStore.step(1)}
                       >
-                        <ZoomIn size={14} strokeWidth={1.75} aria-hidden />
+                        <Icon icon={ZoomIn} size={14} />
                       </button>
                       <button
                         type="button"
@@ -995,7 +984,7 @@ export const ToolBar: React.FC = () => {
                         disabled={Math.abs(size.scale - size.default) < 1e-6}
                         onClick={() => scaleStore.reset()}
                       >
-                        <RotateCcw size={14} strokeWidth={1.75} aria-hidden />
+                        <Icon icon={RotateCcw} size={14} />
                       </button>
                     </div>
                   </div>

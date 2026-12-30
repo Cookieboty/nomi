@@ -40,7 +40,7 @@ export const ModelChoiceRow: React.FC<{
       {source.rowIcon}
       <span className={styles.modelLinkText}>{source.rowValue}</span>
     </span>
-    <Icon icon={ChevronRight} size={14} />
+    <Icon icon={ChevronRight} size={16} />
   </button>
 );
 
@@ -54,7 +54,7 @@ export const ModelChoicePage: React.FC<{
   <>
     <div className={styles.modelHead}>
       <button type="button" className={styles.back} data-testid={`${prefix}-back`} onClick={onBack}>
-        <Icon icon={ChevronLeft} size={14} />
+        <Icon icon={ChevronLeft} size={16} />
         {source.title}
       </button>
     </div>

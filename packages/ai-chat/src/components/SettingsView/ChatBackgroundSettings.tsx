@@ -1,5 +1,5 @@
 /** 图片主题的图片选择、全局蒙版毛玻璃模糊与不透明度。 */
-import { Button, SettingRow, Slider, t } from '@nomi-ai/ui';
+import { Button, Icon, SettingRow, Slider, t } from '@nomi-ai/ui';
 import { IconPhotoPlus as ImagePlus, IconRotate as RotateCcw } from '@tabler/icons-react';
 import React, { useState, useSyncExternalStore } from 'react';
 
@@ -74,7 +74,7 @@ export const ChatBackgroundSettings: React.FC = () => {
           data-testid="chat-bg-pick"
           onClick={pick}
         >
-          <ImagePlus size={14} strokeWidth={1.75} aria-hidden />
+          <Icon icon={ImagePlus} size={14} />
           {t('ui.chat-settings.choose-image')}
         </Button>
         {!pristine && (
@@ -85,7 +85,7 @@ export const ChatBackgroundSettings: React.FC = () => {
             data-testid="chat-bg-reset"
             onClick={() => void resetChatBackground()}
           >
-            <RotateCcw size={14} strokeWidth={1.75} aria-hidden />
+            <Icon icon={RotateCcw} size={14} />
             {t('ui.providers-schedule.restore-defaults')}
           </Button>
         )}

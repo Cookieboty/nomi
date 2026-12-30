@@ -58,7 +58,7 @@ func (s *Service) Sandboxes(ctx context.Context) (list []SandboxInfo, supported 
 	}
 	s.sbMu.Lock()
 	if !s.sbAt.IsZero() && time.Since(s.sbAt) < sandboxCacheTTL {
-		cached := append([]SandboxInfo(nil), s.sbList...)
+		cached := append([]SandboxInfo{}, s.sbList...)
 		sup := s.sbSupported
 		s.sbMu.Unlock()
 		return cached, sup
@@ -77,7 +77,7 @@ func (s *Service) Sandboxes(ctx context.Context) (list []SandboxInfo, supported 
 	list = parseSandboxes(data)
 	s.sbMu.Lock()
 	s.sbAt = time.Now()
-	s.sbList = append([]SandboxInfo(nil), list...)
+	s.sbList = append([]SandboxInfo{}, list...)
 	s.sbSupported = true
 	s.sbMu.Unlock()
 	return list, true

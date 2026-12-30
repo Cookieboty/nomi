@@ -110,16 +110,20 @@ describe('每条消息的时间 / 每轮摘要', () => {
     expect(getAllByTestId('msg-user')).toHaveLength(2);
   });
 
-  it('有 usage / 耗时就显示摘要，没有就不显示', () => {
+  it('有 usage / 耗时就显示摘要，没有就不显示；底部整行悬停显隐并兜底显示时间', () => {
+    const t0 = new Date(2026, 9, 16, 11, 33, 5).getTime();
     const { queryAllByTestId, rerender, getByTestId } = render(
-      view({ messages: [user('u', 'q'), asst('a', 'r')] }),
+      view({ messages: [user('u', 'q', t0), asst('a', 'r', { at: t0 + 20_000 })] }),
     );
     expect(queryAllByTestId('conv-turn-summary')).toHaveLength(0);
+    expect(getByTestId('conv-assistant-meta').className).toContain('metaHover');
+    expect(getByTestId('conv-msg-clock').textContent).toMatch(/11:33$/);
     rerender(
       view({
         messages: [
-          user('u', 'q'),
+          user('u', 'q', t0),
           asst('a', 'r', {
+            at: t0 + 20_000,
             durationMs: 72_000,
             usage: { inputTokens: 12_000, outputTokens: 800, costUsd: 0.05 },
           }),
@@ -127,8 +131,8 @@ describe('每条消息的时间 / 每轮摘要', () => {
       }),
     );
     const s = getByTestId('conv-turn-summary');
-    expect(s.textContent).toContain('1m 12s');
-    expect(s.textContent).toContain('12k');
+    expect(s.textContent).toContain('用时 1m 12s');
+    expect(s.textContent).toContain('输入 12k · 输出 800');
     expect(s.textContent).toContain('$0.05');
     expect(queryAllByTestId('conv-redacted')).toHaveLength(0);
   });

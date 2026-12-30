@@ -158,157 +158,169 @@ export const ScopedBackgroundSection: React.FC<ScopedBackgroundSectionProps> = (
         </Button>
       }
     >
-      {bg.scoped.length === 0 ? (
-        <p className={styles.cardSub}>{t('ui.chat-settings.workbench-bg-scoped-desc')}</p>
-      ) : null}
-      {bg.scoped.map((sc) => {
-        const opts = targetOptionsFor(sc.scope);
-        const matchesKnown = opts.some((o) => o.value === sc.targetId);
-        const showCustomInput = Boolean(customInputIds[sc.id]) || !matchesKnown;
-        const expanded = Boolean(expandedIds[sc.id]);
+      {bg.scoped.length > 0
+        ? bg.scoped.map((sc) => {
+            const opts = targetOptionsFor(sc.scope);
+            const matchesKnown = opts.some((o) => o.value === sc.targetId);
+            const showCustomInput = Boolean(customInputIds[sc.id]) || !matchesKnown;
+            const expanded = Boolean(expandedIds[sc.id]);
 
-        return (
-          <div key={sc.id} className={styles.scopedCard} data-testid={`workbench-scoped-${sc.id}`}>
-            <div className={styles.cardHeader}>
-              <div>
-                <div className={styles.cardTitle}>
-                  <span>{`${sc.scope}: ${sc.targetId}`}</span>
-                </div>
-                <div className={styles.cardSub}>
-                  {t('ui.chat-settings.workbench-bg-scoped-layers', String(sc.layers.length))}
-                </div>
-              </div>
-              <div className={styles.rowGroup}>
-                <Select
-                  size="sm"
-                  className={styles.compactSelect}
-                  aria-label={t('ui.chat-settings.workbench-bg-scope-type')}
-                  value={sc.scope}
-                  options={[
-                    { value: 'agent', label: t('ui.chat-settings.workbench-scope-agent') },
-                    { value: 'project', label: t('ui.chat-settings.workbench-scope-project') },
-                    { value: 'character', label: t('ui.chat-settings.workbench-scope-character') },
-                  ]}
-                  onChange={(e) => {
-                    const nextScope = e.target.value as 'project' | 'agent' | 'character';
-                    const nextOpts = targetOptionsFor(nextScope);
-                    const nextTarget = nextOpts[0]?.value ?? sc.targetId;
-                    setCustomInputIds((prev) => ({ ...prev, [sc.id]: nextOpts.length === 0 }));
-                    updateScoped(sc.id, { scope: nextScope, targetId: nextTarget });
-                  }}
-                />
-                {opts.length > 0 && (
-                  <Select
-                    size="sm"
-                    className={styles.compactSelect}
-                    aria-label={t('ui.chat-settings.workbench-bg-scope-target')}
-                    value={showCustomInput && !matchesKnown ? CUSTOM_TARGET : sc.targetId}
-                    options={[
-                      ...opts,
-                      { value: CUSTOM_TARGET, label: t('ui.workbench.scoped-custom-target') },
-                    ]}
-                    onChange={(e) => {
-                      if (e.target.value === CUSTOM_TARGET) {
-                        setCustomInputIds((prev) => ({ ...prev, [sc.id]: true }));
-                      } else {
-                        setCustomInputIds((prev) => ({ ...prev, [sc.id]: false }));
-                        updateScoped(sc.id, { targetId: e.target.value });
-                      }
-                    }}
-                  />
-                )}
-                {showCustomInput && (
-                  <Input
-                    size="sm"
-                    className={styles.compactNameInput}
-                    value={sc.targetId}
-                    placeholder={t('ui.workbench.scoped-target-placeholder')}
-                    aria-label={t('ui.chat-settings.workbench-bg-scope-target')}
-                    onChange={(e) => updateScoped(sc.id, { targetId: e.target.value }, true)}
-                  />
-                )}
-                <Button
-                  size="sm"
-                  variant="ghost"
-                  onClick={() => toggleExpand(sc.id)}
-                  data-testid={`workbench-scoped-toggle-${sc.id}`}
-                >
-                  <Icon icon={expanded ? IconChevronUp : IconChevronDown} size={14} />
-                  {expanded
-                    ? t('ui.workbench.scoped-collapse-layers')
-                    : t('ui.workbench.scoped-expand-layers', String(sc.layers.length))}
-                </Button>
-                <IconButton
-                  icon={<Icon icon={IconTrash} size={14} />}
-                  label={t('ui.foundation.delete')}
-                  size="sm"
-                  onClick={() =>
-                    void setWorkbenchBackground({
-                      ...bg,
-                      scoped: bg.scoped.filter((item) => item.id !== sc.id),
-                    })
-                  }
-                />
-              </div>
-            </div>
-
-            {expanded && (
+            return (
               <div
-                className={styles.scopedLayersBox}
-                data-testid={`workbench-scoped-layers-${sc.id}`}
+                key={sc.id}
+                className={styles.scopedCard}
+                data-testid={`workbench-scoped-${sc.id}`}
               >
-                <div className={styles.toolbar}>
+                <div className={styles.cardHeader}>
+                  <div>
+                    <div className={styles.cardTitle}>
+                      <span>{`${sc.scope}: ${sc.targetId}`}</span>
+                    </div>
+                    <div className={styles.cardSub}>
+                      {t('ui.chat-settings.workbench-bg-scoped-layers', String(sc.layers.length))}
+                    </div>
+                  </div>
                   <div className={styles.rowGroup}>
-                    {(
-                      ['image', 'video', 'shader', 'gradient', 'html'] as WorkbenchBackgroundKind[]
-                    ).map((kind) => (
-                      <Button
-                        key={kind}
+                    <Select
+                      size="sm"
+                      className={styles.compactSelect}
+                      aria-label={t('ui.chat-settings.workbench-bg-scope-type')}
+                      value={sc.scope}
+                      options={[
+                        { value: 'agent', label: t('ui.chat-settings.workbench-scope-agent') },
+                        { value: 'project', label: t('ui.chat-settings.workbench-scope-project') },
+                        {
+                          value: 'character',
+                          label: t('ui.chat-settings.workbench-scope-character'),
+                        },
+                      ]}
+                      onChange={(e) => {
+                        const nextScope = e.target.value as 'project' | 'agent' | 'character';
+                        const nextOpts = targetOptionsFor(nextScope);
+                        const nextTarget = nextOpts[0]?.value ?? sc.targetId;
+                        setCustomInputIds((prev) => ({ ...prev, [sc.id]: nextOpts.length === 0 }));
+                        updateScoped(sc.id, { scope: nextScope, targetId: nextTarget });
+                      }}
+                    />
+                    {opts.length > 0 && (
+                      <Select
                         size="sm"
-                        variant="secondary"
-                        onClick={() => addScopedLayer(sc, kind)}
-                        data-testid={`workbench-scoped-add-${sc.id}-${kind}`}
+                        className={styles.compactSelect}
+                        aria-label={t('ui.chat-settings.workbench-bg-scope-target')}
+                        value={showCustomInput && !matchesKnown ? CUSTOM_TARGET : sc.targetId}
+                        options={[
+                          ...opts,
+                          { value: CUSTOM_TARGET, label: t('ui.workbench.scoped-custom-target') },
+                        ]}
+                        onChange={(e) => {
+                          if (e.target.value === CUSTOM_TARGET) {
+                            setCustomInputIds((prev) => ({ ...prev, [sc.id]: true }));
+                          } else {
+                            setCustomInputIds((prev) => ({ ...prev, [sc.id]: false }));
+                            updateScoped(sc.id, { targetId: e.target.value });
+                          }
+                        }}
+                      />
+                    )}
+                    {showCustomInput && (
+                      <Input
+                        size="sm"
+                        className={styles.compactNameInput}
+                        value={sc.targetId}
+                        placeholder={t('ui.workbench.scoped-target-placeholder')}
+                        aria-label={t('ui.chat-settings.workbench-bg-scope-target')}
+                        onChange={(e) => updateScoped(sc.id, { targetId: e.target.value }, true)}
+                      />
+                    )}
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      onClick={() => toggleExpand(sc.id)}
+                      data-testid={`workbench-scoped-toggle-${sc.id}`}
+                    >
+                      <Icon icon={expanded ? IconChevronUp : IconChevronDown} size={14} />
+                      {expanded
+                        ? t('ui.workbench.scoped-collapse-layers')
+                        : t('ui.workbench.scoped-expand-layers', String(sc.layers.length))}
+                    </Button>
+                    <IconButton
+                      icon={<Icon icon={IconTrash} size={14} />}
+                      label={t('ui.foundation.delete')}
+                      size="sm"
+                      onClick={() =>
+                        void setWorkbenchBackground({
+                          ...bg,
+                          scoped: bg.scoped.filter((item) => item.id !== sc.id),
+                        })
+                      }
+                    />
+                  </div>
+                </div>
+
+                {expanded && (
+                  <div
+                    className={styles.scopedLayersBox}
+                    data-testid={`workbench-scoped-layers-${sc.id}`}
+                  >
+                    <div className={styles.toolbar}>
+                      <div className={styles.rowGroup}>
+                        {(
+                          [
+                            'image',
+                            'video',
+                            'shader',
+                            'gradient',
+                            'html',
+                          ] as WorkbenchBackgroundKind[]
+                        ).map((kind) => (
+                          <Button
+                            key={kind}
+                            size="sm"
+                            variant="secondary"
+                            onClick={() => addScopedLayer(sc, kind)}
+                            data-testid={`workbench-scoped-add-${sc.id}-${kind}`}
+                          >
+                            <Icon icon={IconPlus} size={14} />
+                            {t(ADD_BG_LABELS[kind])}
+                          </Button>
+                        ))}
+                      </div>
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        onClick={() =>
+                          updateScoped(sc.id, {
+                            layers: bg.layers.map((l) => ({ ...l, id: nextId('sbg') })),
+                          })
+                        }
+                        data-testid={`workbench-scoped-copy-global-${sc.id}`}
                       >
-                        <Icon icon={IconPlus} size={14} />
-                        {t(ADD_BG_LABELS[kind])}
+                        <Icon icon={IconCopy} size={14} />
+                        {t('ui.workbench.scoped-copy-global')}
                       </Button>
+                    </div>
+
+                    {sc.layers.map((layer, idx) => (
+                      <BackgroundLayerCard
+                        key={layer.id}
+                        layer={layer}
+                        idx={idx}
+                        total={sc.layers.length}
+                        onPatch={(layerId, patch) => patchScopedLayer(sc, layerId, patch, true)}
+                        onPatchImmediate={(layerId, patch) =>
+                          patchScopedLayer(sc, layerId, patch, false)
+                        }
+                        onMove={(i, delta) => moveScopedLayer(sc, i, delta)}
+                        onRemove={(layerId) => removeScopedLayer(sc, layerId)}
+                        onPickMedia={(l) => void handlePickScopedMedia(sc, l)}
+                      />
                     ))}
                   </div>
-                  <Button
-                    size="sm"
-                    variant="ghost"
-                    onClick={() =>
-                      updateScoped(sc.id, {
-                        layers: bg.layers.map((l) => ({ ...l, id: nextId('sbg') })),
-                      })
-                    }
-                    data-testid={`workbench-scoped-copy-global-${sc.id}`}
-                  >
-                    <Icon icon={IconCopy} size={14} />
-                    {t('ui.workbench.scoped-copy-global')}
-                  </Button>
-                </div>
-
-                {sc.layers.map((layer, idx) => (
-                  <BackgroundLayerCard
-                    key={layer.id}
-                    layer={layer}
-                    idx={idx}
-                    total={sc.layers.length}
-                    onPatch={(layerId, patch) => patchScopedLayer(sc, layerId, patch, true)}
-                    onPatchImmediate={(layerId, patch) =>
-                      patchScopedLayer(sc, layerId, patch, false)
-                    }
-                    onMove={(i, delta) => moveScopedLayer(sc, i, delta)}
-                    onRemove={(layerId) => removeScopedLayer(sc, layerId)}
-                    onPickMedia={(l) => void handlePickScopedMedia(sc, l)}
-                  />
-                ))}
+                )}
               </div>
-            )}
-          </div>
-        );
-      })}
+            );
+          })
+        : null}
     </SettingsGroup>
   );
 };

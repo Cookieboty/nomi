@@ -178,12 +178,16 @@ export interface SplitMinimalTurnOptions {
   startedAt?: number;
   /** 是否在缺失 update_focus 时回退锁定该阶段首条思考的首句为焦点标题 */
   fixedThoughtSummary?: boolean;
+  /** 仅计入第 0 阶段的额外步骤数（例如参考记忆合并为 1 个前置步骤） */
+  extraInitialSteps?: number;
 }
 
 interface BuildMinimalSplitOptions extends SplitMinimalTurnOptions {
   includeInterjectInPassthrough: boolean;
   /** 中间被插话截断的阶段：只把最后一个内部步骤之后的文字段当作阶段外显总结 */
   summaryAfterLastStep: boolean;
+  /** 当前阶段额外合并的步骤数 */
+  extraSteps?: number;
 }
 
 function buildMinimalSplit(
@@ -216,6 +220,7 @@ function buildMinimalSplit(
         }
       : null;
   if (liveThinkingItem) stepCount = 1;
+  stepCount += opts.extraSteps ?? 0;
 
   if (stepCount === 0) {
     return {
@@ -324,6 +329,7 @@ export function splitMinimalTurn(
     ...opts,
     includeInterjectInPassthrough: true,
     summaryAfterLastStep: false,
+    extraSteps: opts?.extraInitialSteps,
   });
 }
 
@@ -418,6 +424,7 @@ export function splitMinimalTurnSections(
       durationMs: total === 1 ? opts?.durationMs : undefined,
       includeInterjectInPassthrough: false,
       summaryAfterLastStep: !isLast,
+      extraSteps: idx === 0 ? opts?.extraInitialSteps : 0,
     });
     if (sectionLive && raw.focusTitle && split.stepCount === 0) {
       split = { ...split, stepCount: 1 };
@@ -518,9 +525,13 @@ export function countLiveSteps(entries: readonly TraceEntry[], thinking?: boolea
 }
 
 /** 运行中统计当前活跃阶段（最后一个 interject 及后续新 update_focus 之后）的内部步骤数 */
-export function countActiveLiveSteps(entries: readonly TraceEntry[], thinking?: boolean): number {
+export function countActiveLiveSteps(
+  entries: readonly TraceEntry[],
+  thinking?: boolean,
+  extraInitialSteps = 0,
+): number {
   const from = activeFocusSliceStart(entries);
-  if (from === 0) return countLiveSteps(entries, thinking);
+  if (from === 0) return countLiveSteps(entries, thinking) + extraInitialSteps;
   const subIds = collectSubagentIds(entries);
   return countStepsInSlice(entries.slice(from), subIds, thinking);
 }

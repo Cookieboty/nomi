@@ -64,7 +64,7 @@ const LoadingChip: React.FC<{ tab: HarnessTabMeta }> = ({ tab }) => {
       >
         <span className={styles.label}>{label}</span>
         <span className={styles.spin}>
-          <Icon icon={RefreshCw} size={12} />
+          <Icon icon={RefreshCw} size={14} />
         </span>
       </button>
     </div>

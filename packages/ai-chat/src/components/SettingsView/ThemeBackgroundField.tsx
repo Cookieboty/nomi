@@ -1,7 +1,7 @@
 /**
  * 自定义主题编辑器 · 背景图：选图（内核暂存）、移除、毛玻璃与蒙版不透明度（与图片主题同一套图层）。
  */
-import { Button, DEFAULT_THEME_BG, Slider, t as tr, type ThemeBackground } from '@nomi-ai/ui';
+import { Button, DEFAULT_THEME_BG, Icon, Slider, t as tr, type ThemeBackground } from '@nomi-ai/ui';
 import { IconPhotoPlus as ImagePlus, IconTrash as Trash2 } from '@tabler/icons-react';
 import React, { useState } from 'react';
 
@@ -37,7 +37,7 @@ export const ThemeBackgroundField: React.FC<ThemeBackgroundFieldProps> = ({ valu
           />
         )}
         <Button size="sm" onClick={pick} data-testid="custom-theme-bg-pick">
-          <ImagePlus size={14} strokeWidth={1.75} aria-hidden />
+          <Icon icon={ImagePlus} size={14} />
           {tr(value ? 'ui.chat-settings.theme-background-change' : 'ui.chat-settings.choose-image')}
         </Button>
         {value && (
@@ -47,7 +47,7 @@ export const ThemeBackgroundField: React.FC<ThemeBackgroundFieldProps> = ({ valu
             onClick={() => onChange(null)}
             data-testid="custom-theme-bg-remove"
           >
-            <Trash2 size={14} strokeWidth={1.75} aria-hidden />
+            <Icon icon={Trash2} size={14} />
             {tr('ui.knowledge-local.remove-image')}
           </Button>
         )}

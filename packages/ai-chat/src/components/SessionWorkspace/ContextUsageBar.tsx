@@ -115,6 +115,7 @@ export const ContextUsageBar: React.FC<{
   const [pinned, setPinned] = useState(false);
   const wrapRef = useRef<HTMLDivElement>(null);
   const btnRef = useRef<HTMLButtonElement>(null);
+  const popoverRef = useRef<HTMLDivElement>(null);
 
   const tabs = useHarnessTabsCore();
   const tab = forcedTab === undefined ? (tabs.isCliTab ? tabs.activeTab : null) : forcedTab;
@@ -375,7 +376,12 @@ export const ContextUsageBar: React.FC<{
   useEffect(() => {
     if (!pinned) return;
     const onPointerDown = (e: PointerEvent) => {
-      if (wrapRef.current && !wrapRef.current.contains(e.target as Node)) {
+      const target = e.target as Node;
+      if (
+        wrapRef.current &&
+        !wrapRef.current.contains(target) &&
+        !popoverRef.current?.contains(target)
+      ) {
         setPinned(false);
         setHover(false);
       }
@@ -411,7 +417,12 @@ export const ContextUsageBar: React.FC<{
       data-long-offer={offerLong || undefined}
       data-pinned={pinned || undefined}
       onMouseEnter={() => setHover(true)}
-      onMouseLeave={() => setHover(false)}
+      onMouseLeave={(e) => {
+        if (e.relatedTarget instanceof Node && popoverRef.current?.contains(e.relatedTarget)) {
+          return;
+        }
+        setHover(false);
+      }}
     >
       <button
         ref={btnRef}
@@ -517,6 +528,19 @@ export const ContextUsageBar: React.FC<{
           onEnableLong={enableLong}
           activeBackend={activeBackend}
           showQuotaSection={showQuotaSection}
+          anchorRef={btnRef}
+          popoverRef={popoverRef}
+          onPopoverMouseEnter={() => setHover(true)}
+          onPopoverMouseLeave={(e) => {
+            if (
+              wrapRef.current &&
+              e.relatedTarget instanceof Node &&
+              wrapRef.current.contains(e.relatedTarget)
+            ) {
+              return;
+            }
+            setHover(false);
+          }}
         />
       ) : null}
     </div>

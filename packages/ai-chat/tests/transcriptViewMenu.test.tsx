@@ -107,7 +107,7 @@ describe('Transcript view 的四种显示模式', () => {
 
     const steps = r.getByTestId('minimal-steps');
     expect(steps.getAttribute('data-open')).toBe('false');
-    expect(r.getByTestId('minimal-steps-toggle').textContent).toContain('已处理 12s · 2 步');
+    expect(r.getByTestId('minimal-steps-toggle').textContent).toContain('已完成 2 个步骤');
 
     fireEvent.click(r.getByTestId('minimal-steps-toggle'));
     expect(steps.getAttribute('data-open')).toBe('true');
@@ -304,7 +304,7 @@ describe('Transcript view 的四种显示模式', () => {
     const stepsAfterInterject = r.getAllByTestId('minimal-steps');
     expect(stepsAfterInterject).toHaveLength(1);
     expect(stepsAfterInterject[0]!.getAttribute('data-open')).toBe('false');
-    expect(stepsAfterInterject[0]!.textContent).toContain('1 步');
+    expect(stepsAfterInterject[0]!.textContent).toContain('已完成 1 个步骤');
     expect(stepsAfterInterject[0]!.querySelector('[data-testid="conv-status"]')).toBeNull();
 
     const interjectEl = r.getByTestId('trace-interject');
@@ -394,9 +394,9 @@ describe('Transcript view 的四种显示模式', () => {
     const doneSteps = r.getAllByTestId('minimal-steps');
     expect(doneSteps).toHaveLength(2);
     expect(doneSteps[0]!.getAttribute('data-open')).toBe('false');
-    expect(doneSteps[0]!.textContent).toContain('3s · 1 步');
+    expect(doneSteps[0]!.textContent).toContain('已完成 1 个步骤');
     expect(doneSteps[1]!.getAttribute('data-open')).toBe('true');
-    expect(doneSteps[1]!.textContent).toContain('1 步');
+    expect(doneSteps[1]!.textContent).toContain('已完成 1 个步骤');
     const segs = r.getAllByTestId('conv-segment');
     expect(segs).toHaveLength(1);
     expect(segs[0]!.textContent).toContain(finalSummary);

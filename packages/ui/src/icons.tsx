@@ -5,8 +5,10 @@
  * - 线宽统一 1.75；颜色一律 currentColor（跟随主题 token，激活项由容器切换为强调色）；
  * - 不再使用 emoji、字符图形（✕ ⚠ ✓ ▸ …）和手绘 SVG 充当图标。
  */
-import type { TablerIcon as IconGlyph } from '@tabler/icons-react';
+import { IconMicrophone, IconX, type TablerIcon as IconGlyph } from '@tabler/icons-react';
 import React from 'react';
+
+export { IconMicrophone, IconX };
 
 export const ICON_SIZE = { nav: 18, inline: 16, empty: 22 } as const;
 export const ICON_STROKE = 1.75;

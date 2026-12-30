@@ -2,7 +2,7 @@
  * 右栏「改动」的提交区（固定在底部）与分支栏的同步按钮（docs/development/coding-agents.md）。
  * git 由主进程执行（cli/gitOps.ts）：钩子照常跑，拉取只快进，推送从不强推。
  */
-import { Button, Disclosure, FloatingTip, IconButton, t } from '@nomi-ai/ui';
+import { Button, Disclosure, FloatingTip, Icon, IconButton, t } from '@nomi-ai/ui';
 import {
   IconDownload as ArrowDownToLine,
   IconUpload as ArrowUpFromLine,
@@ -10,6 +10,7 @@ import {
   IconMessageSpark as MessageSpark,
   IconArrowBackUp as Undo2,
   IconWand as Wand,
+  IconX as X,
 } from '@tabler/icons-react';
 import React, { useCallback, useLayoutEffect, useRef, useState } from 'react';
 
@@ -263,7 +264,7 @@ export const GitSyncButtons: React.FC<{ sync: GitSyncStatus | null; ops: GitOps 
           aria-label={t('ui.session-workspace.check-the-remote-for-new-commits')}
           onClick={() => void ops.fetchRemote()}
         >
-          <CloudDownload size={13} />
+          <Icon icon={CloudDownload} size={13} />
         </button>
       ) : null}
       {sync.upstream && sync.behind > 0 ? (
@@ -279,7 +280,7 @@ export const GitSyncButtons: React.FC<{ sync: GitSyncStatus | null; ops: GitOps 
           )}
           onClick={() => void ops.pull()}
         >
-          <ArrowDownToLine size={13} />
+          <Icon icon={ArrowDownToLine} size={13} />
           {sync.behind}
         </button>
       ) : null}
@@ -298,7 +299,7 @@ export const GitSyncButtons: React.FC<{ sync: GitSyncStatus | null; ops: GitOps 
             )}
             onClick={() => void ops.push(sync)}
           >
-            <ArrowUpFromLine size={13} />
+            <Icon icon={ArrowUpFromLine} size={13} />
             {sync.ahead}
           </button>
         ) : null
@@ -312,7 +313,7 @@ export const GitSyncButtons: React.FC<{ sync: GitSyncStatus | null; ops: GitOps 
           aria-label={t('ui.session-workspace.publish-branch-to', sync.pushRemote)}
           onClick={() => void ops.push(sync)}
         >
-          <ArrowUpFromLine size={13} />
+          <Icon icon={ArrowUpFromLine} size={13} />
           {t('ui.session-workspace.publish')}
         </button>
       ) : null}
@@ -341,7 +342,7 @@ const NoticeLine: React.FC<{ ops: GitOps }> = ({ ops }) => {
             data-testid="git-undo-commit"
             onClick={() => void ops.undo()}
           >
-            <Undo2 size={12} />
+            <Icon icon={Undo2} size={12} />
             {n.undo.kind === 'commit'
               ? t('ui.session-workspace.undo-commit')
               : t('ui.session-workspace.undo-discard')}
@@ -353,7 +354,7 @@ const NoticeLine: React.FC<{ ops: GitOps }> = ({ ops }) => {
           aria-label={t('ui.mascot-theme.dismiss')}
           onClick={ops.dismiss}
         >
-          ×
+          <Icon icon={X} size={14} />
         </button>
       </div>
       {n.output ? (
@@ -453,7 +454,7 @@ export const GitCommitBox: React.FC<{
                 disabled={busy}
                 data-testid="rail-ask-commit"
                 onClick={onAskAssistant}
-                icon={<MessageSpark size={15} />}
+                icon={<Icon icon={MessageSpark} size={15} />}
               />
             </CommitActionTip>
             <span className={pane.commitSpacer} />
@@ -469,7 +470,13 @@ export const GitCommitBox: React.FC<{
                 data-busy={ops.op === 'suggest' || undefined}
                 data-testid="rail-commit-suggest"
                 onClick={() => void ops.suggest(stagedCount > 0 ? undefined : paths)}
-                icon={<Wand size={15} className={ops.op === 'suggest' ? pane.pulse : undefined} />}
+                icon={
+                  <Icon
+                    icon={Wand}
+                    size={15}
+                    className={ops.op === 'suggest' ? pane.pulse : undefined}
+                  />
+                }
               />
             </CommitActionTip>
             <Button

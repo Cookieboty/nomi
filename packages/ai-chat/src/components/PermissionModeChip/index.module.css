@@ -10,7 +10,7 @@
 .chip {
   display: inline-flex;
   align-items: center;
-  gap: var(--cd-space-1);
+  gap: var(--cd-space-1-5);
   height: var(--cd-control-h-ms);
   padding: 0 var(--cd-space-2);
   /* 无边框（Codex 式输入栏工具行）：hover 才出底色 */
@@ -19,8 +19,10 @@
   /* 透明底：与旁边的端点切换一致，不在输入栏里铺一块灰底 */
   background: transparent;
   color: var(--cd-color-text);
-  font: inherit;
-  font-size: var(--cd-font-size-sm);
+  font-family: inherit;
+  font-size: var(--cd-font-size-xs);
+  line-height: var(--cd-line-height-xs);
+  font-weight: var(--cd-font-weight-medium);
   cursor: pointer;
   white-space: nowrap;
   /* 输入栏变窄时按钮跟着收缩（文字省略号），不能越过右侧的语音 / 发送按钮 */
@@ -36,16 +38,29 @@
 .chip > svg {
   flex: none;
 }
-.chip > svg:last-child {
-  transition: transform var(--cd-duration-fast) var(--cd-ease-spring);
+.chevron {
+  flex: none;
+  color: var(--cd-color-text-muted);
+  transition:
+    transform var(--cd-duration-fast) var(--cd-ease-spring),
+    color var(--cd-duration-fast) var(--cd-ease);
 }
-.chip[aria-expanded='true'] > svg:last-child {
+.chip:hover .chevron,
+.chip[aria-expanded='true'] .chevron,
+.danger .chevron {
+  color: currentColor;
+}
+.chip[aria-expanded='true'] .chevron {
   transform: rotate(180deg);
 }
 .label {
+  display: block;
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
+  line-height: var(--cd-line-height-xs);
+  position: relative;
+  top: -0.5px;
 }
 /* 极窄输入栏（与 MessageInput 的 composer 容器同一档）：只留图标 + 箭头，模式名在 aria-label / title 里 */
 @container composer (max-width: 440px) {
@@ -238,6 +253,7 @@
 .itemCheck {
   flex: none;
   display: inline-flex;
+  align-items: center;
   color: var(--cd-color-accent-strong);
 }
 .divider {

@@ -343,6 +343,8 @@
   align-items: center;
   justify-content: center;
   justify-items: center;
+  line-height: 0;
+  vertical-align: middle;
   border-radius: var(--cd-radius-md);
   background: rgba(255, 255, 255, 0.92);
   color: #0f172a;
@@ -373,4 +375,10 @@
   color: var(--cd-color-accent-strong);
   font-weight: var(--cd-font-weight-bold);
   letter-spacing: 0;
+  line-height: 1;
+}
+
+.tabler-icon {
+  flex-shrink: 0;
+  vertical-align: middle;
 }

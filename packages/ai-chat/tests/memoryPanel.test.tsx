@@ -150,9 +150,10 @@ describe('memory panel', () => {
     );
   });
 
-  it('shows recalled memory tag on assistant bubble', () => {
+  it('shows recalled memory merged into minimal steps and reveals memory-tag when expanded', () => {
     const r = render(
       <NomiConversation
+        transcriptView="minimal"
         messages={[
           {
             id: 'a',
@@ -164,6 +165,55 @@ describe('memory panel', () => {
         ]}
       />,
     );
+    expect(r.queryByTestId('memory-tag')).toBeNull();
+    expect(r.getByTestId('minimal-steps-toggle').textContent).toContain('已完成 1 个步骤');
+    expect(r.getByText('hi')).toBeTruthy();
+    expect(r.getByTestId('conv-agent-label').textContent).toBe('');
+    fireEvent.click(r.getByTestId('minimal-steps-toggle'));
+    const memTag = r.getByTestId('memory-tag');
+    expect(memTag.textContent).toContain('1 条记忆');
+    expect(memTag.textContent).toContain('杭州搬家');
+  });
+
+  it('merges recalled memory with thinking step into a single completed-steps toggle', () => {
+    const r = render(
+      <NomiConversation
+        transcriptView="minimal"
+        messages={[
+          {
+            id: 'a2',
+            role: 'assistant',
+            content: '言哥，你在哪个城市？',
+            timestamp: 1000,
+            memories: [{ id: 'e1', kind: 'episode', title: '杭州搬家' }],
+            trace: [{ type: 'thinking', text: '先确认用户所在城市', at: 100, textAt: 0 }],
+          },
+        ]}
+      />,
+    );
+    expect(r.queryByTestId('memory-tag')).toBeNull();
+    expect(r.getByTestId('minimal-steps-toggle').textContent).toContain('已完成 2 个步骤');
+    expect(r.getByTestId('conv-agent-label').textContent).toBe('');
+    fireEvent.click(r.getByTestId('minimal-steps-toggle'));
+    expect(r.getByTestId('memory-tag').textContent).toContain('1 条记忆');
+    expect(r.getByTestId('minimal-steps-body').textContent).toContain('先确认用户所在城市');
+  });
+
+  it('shows recalled memory as timeline step row in normal view', () => {
+    const r = render(
+      <NomiConversation
+        messages={[
+          {
+            id: 'a3',
+            role: 'assistant',
+            content: 'hi',
+            timestamp: 0,
+            memories: [{ id: 'e1', kind: 'episode', title: '杭州搬家' }],
+          },
+        ]}
+      />,
+    );
+    expect(r.getByTestId('conv-agent-label').textContent).toBe('');
     expect(r.getByTestId('memory-tag').textContent).toContain('1 条记忆');
   });
 });

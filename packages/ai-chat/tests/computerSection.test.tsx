@@ -190,4 +190,37 @@ describe('设置 → Computer Use', () => {
     await waitFor(() => expect(fake.calls.some(([n]) => n === 'computer.stop')).toBe(true));
     await waitFor(() => expect(r.queryByTestId('computer-active')).toBeNull());
   });
+
+  it('状态加载中展示骨架态；请求失败展示错误与重试按钮且重试可恢复', async () => {
+    let fail = true;
+    installFakeApi({
+      'computer.state': () => {
+        if (fail) return Promise.reject(new Error('Invalid output of computer.state'));
+        return { ...base, installed: true, version: '1.2.0', path: '/bin/agent-desktop' };
+      },
+    });
+    const r = render(<ComputerSection />);
+    const err = await r.findByTestId('computer-load-error');
+    expect(err.textContent).toContain('Invalid output of computer.state');
+
+    fail = false;
+    fireEvent.click(r.getByTestId('computer-load-retry'));
+    await waitFor(() => expect(r.getByTestId('computer-status').textContent).toContain('1.2.0'));
+  });
+
+  it('首次请求尚未返回时展示加载骨架而不是空白页', async () => {
+    let resolveState: ((v: typeof base) => void) | undefined;
+    installFakeApi({
+      'computer.state': () =>
+        new Promise<typeof base>((resolve) => {
+          resolveState = resolve;
+        }),
+    });
+    const r = render(<ComputerSection />);
+    expect(r.getByTestId('computer-loading')).toBeTruthy();
+    await waitFor(() => expect(resolveState).toBeDefined());
+    resolveState?.({ ...base, installed: false });
+    await r.findByTestId('computer-status');
+    expect(r.queryByTestId('computer-loading')).toBeNull();
+  });
 });

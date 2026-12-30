@@ -1,5 +1,13 @@
 # @nomi-ai/ui
 
+## 0.3.20
+
+### Patch Changes
+
+- 2652803: feat(desktop): streamline AI reply layout, card image lightbox, edge-hover sidebar, compact composer chips, and context vial popover
+- Updated dependencies [2652803]
+  - @nomi-ai/i18n@0.5.20
+
 ## 0.3.19
 
 ### Patch Changes

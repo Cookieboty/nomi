@@ -1,6 +1,5 @@
 /** 语音状态条：聆听 / 识别中 / 等待唤醒…；出错时给出可操作的提示。麦克风打开时始终可见（隐私指示）。 */
-import { t } from '@nomi-ai/ui';
-import { cx } from '@nomi-ai/ui';
+import { Icon, IconX, t, cx } from '@nomi-ai/ui';
 import React, { useEffect, useRef } from 'react';
 
 import type { VoiceState } from '../controller';
@@ -76,7 +75,7 @@ export const VoiceStatus: React.FC<VoiceStatusProps> = ({
             aria-label={t('ui.mascot-theme.dismiss')}
             onClick={onDismissError}
           >
-            ✕
+            <Icon icon={IconX} size={14} />
           </button>
         )}
       </div>

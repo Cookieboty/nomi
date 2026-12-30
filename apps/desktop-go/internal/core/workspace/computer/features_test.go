@@ -13,6 +13,8 @@ import (
 	"time"
 
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/ai/bundleigbase/tools"
+	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/contract"
+	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/contract/gen"
 )
 
 func TestSettingsSanitizeAndPersist(t *testing.T) {
@@ -262,4 +264,64 @@ func TestStopAllBlocksTurnWaitingForConfirm(t *testing.T) {
 	if rep := s.StopAll(); len(rep.Conversations) != 0 {
 		t.Fatalf("stale pending %+v", rep)
 	}
+}
+
+func TestComputerStateOutputNeverMarshalsNullCollections(t *testing.T) {
+	check := func(name string, execFn ExecFn) {
+		t.Helper()
+		s := New(Options{
+			Resolve: func() string { return "/usr/bin/true" },
+			Getenv:  func(string) string { return "" },
+			Exec:    execFn,
+		})
+		for i := 0; i < 2; i++ {
+			raw := normalizeComputerStateMap(s.State(context.Background(), false, false, RegisterOptions{}))
+			out, err := contract.Transcode[gen.ComputerStateOutputT](raw)
+			if err != nil {
+				t.Fatalf("%s call %d transcode: %v", name, i, err)
+			}
+			b, err := json.Marshal(out)
+			if err != nil {
+				t.Fatalf("%s call %d marshal: %v", name, i, err)
+			}
+			var m map[string]any
+			if err := json.Unmarshal(b, &m); err != nil {
+				t.Fatalf("%s call %d unmarshal: %v", name, i, err)
+			}
+			for _, key := range []string{"sandboxes", "active", "visionModels", "blockedApps"} {
+				if v, ok := m[key].([]any); !ok || v == nil {
+					t.Fatalf("%s call %d expected %s to be non-null array, got %#v (json=%s)", name, i, key, m[key], string(b))
+				}
+			}
+			if v, ok := m["permissions"].(map[string]any); !ok || v == nil {
+				t.Fatalf("%s call %d expected permissions to be non-null object, got %#v", name, i, m["permissions"])
+			}
+		}
+	}
+
+	check("empty sandbox list", func(_ context.Context, _ string, args []string, _ string) ([]byte, error) {
+		switch args[0] {
+		case "version":
+			return []byte(`{"version":"2.6","ok":true,"command":"version","data":{"version":"1.2.0"}}`), nil
+		case "permissions":
+			return []byte(`{"version":"2.6","ok":true,"command":"permissions","data":{}}`), nil
+		case "sandbox":
+			return []byte(`{"version":"2.6","ok":true,"command":"sandbox","data":[]}`), nil
+		default:
+			return []byte(`{"version":"2.6","ok":true,"command":"x","data":{}}`), nil
+		}
+	})
+
+	check("sandbox unsupported", func(_ context.Context, _ string, args []string, _ string) ([]byte, error) {
+		switch args[0] {
+		case "version":
+			return []byte(`{"version":"2.6","ok":true,"command":"version","data":{"version":"1.2.0"}}`), nil
+		case "permissions":
+			return []byte(`{"version":"2.6","ok":true,"command":"permissions","data":{}}`), nil
+		case "sandbox":
+			return []byte(`{"version":"2.6","ok":false,"command":"sandbox","error":{"code":"INVALID_ARGS","message":"unrecognized subcommand"}}`), nil
+		default:
+			return []byte(`{"version":"2.6","ok":true,"command":"x","data":{}}`), nil
+		}
+	})
 }

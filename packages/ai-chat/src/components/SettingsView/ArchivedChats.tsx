@@ -1,7 +1,7 @@
 /**
  * 设置 → Nomi → 已归档的对话：侧栏里归档的 Nomi 对话都在这里，可以取消归档（回到侧栏）或永久删除。
  */
-import { Badge, Button, SettingsGroup, t, useLocale } from '@nomi-ai/ui';
+import { Badge, Button, Icon, SettingsGroup, t, useLocale } from '@nomi-ai/ui';
 import { IconArchive as ArchiveIcon, IconFolder as Folder } from '@tabler/icons-react';
 import React, { useCallback, useEffect, useState } from 'react';
 
@@ -76,7 +76,7 @@ export const ArchivedChats: React.FC = () => {
       {items.length === 0 ? (
         <div className={styles.empty} data-testid="archived-chats-empty">
           <span className={styles.emptyIcon} aria-hidden="true">
-            <ArchiveIcon size={16} />
+            <Icon icon={ArchiveIcon} size={16} />
           </span>
           <span>{t('ui.chat-settings.no-archived-chats')}</span>
         </div>
@@ -94,7 +94,7 @@ export const ArchivedChats: React.FC = () => {
                 <span className={styles.meta}>
                   {sessionPlace(c, undefined).label && (
                     <span className={styles.cwd} title={sessionPlace(c, undefined).title}>
-                      <Folder size={12} aria-hidden />
+                      <Icon icon={Folder} size={12} />
                       {sessionPlace(c, undefined).label}
                     </span>
                   )}

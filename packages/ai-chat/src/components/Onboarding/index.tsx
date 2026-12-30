@@ -210,7 +210,7 @@ const OptionCard: React.FC<{
     </span>
     {!hideCheck && (
       <span className={styles.optionCheck} aria-hidden>
-        <Check size={13} strokeWidth={2.75} />
+        <Icon icon={Check} size={13} />
       </span>
     )}
   </button>
@@ -759,7 +759,7 @@ export const Onboarding: React.FC<{ onDone: (skipped: boolean) => void }> = ({ o
                 />
                 {name.trim() && (
                   <span className={styles.inputGreeting} aria-hidden>
-                    <Sparkles size={12} />
+                    <Icon icon={Sparkles} size={12} />
                     <span className={styles.inputGreetingText}>
                       {t('ui.mascot-theme.got-it-that-s-what-i-ll-call', name.trim().slice(0, 40))}
                     </span>
@@ -833,7 +833,7 @@ export const Onboarding: React.FC<{ onDone: (skipped: boolean) => void }> = ({ o
                     >
                       <span className={styles.pillGlyph} aria-hidden>
                         <Icon icon={INTEREST_ICON[x]} size={13} className={styles.pillIconBase} />
-                        <Check size={13} strokeWidth={2.75} className={styles.pillIconCheck} />
+                        <Icon icon={Check} size={13} className={styles.pillIconCheck} />
                       </span>
                       <span>{INTEREST_LABEL[x]()}</span>
                     </button>
@@ -990,7 +990,7 @@ export const Onboarding: React.FC<{ onDone: (skipped: boolean) => void }> = ({ o
                 const inner = (
                   <>
                     <span className={styles.stepIndex} aria-hidden>
-                      {done ? <Check size={11} strokeWidth={2.75} /> : `0${k + 1}`}
+                      {done ? <Icon icon={Check} size={11} /> : `0${k + 1}`}
                     </span>
                     <span className={styles.stepName}>{STEP_NAME[s]()}</span>
                   </>

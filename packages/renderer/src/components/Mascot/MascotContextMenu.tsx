@@ -1,4 +1,4 @@
-import { t, tName } from '@nomi-ai/ui';
+import { Icon, t, tName } from '@nomi-ai/ui';
 import {
   IconRotate as RotateCcw,
   IconZoomIn as ZoomIn,
@@ -95,7 +95,7 @@ export const MascotContextMenu: React.FC = () => {
         disabled={atMax}
         onClick={() => scaleStore.step(1)}
       >
-        <ZoomIn size={16} strokeWidth={1.75} aria-hidden />
+        <Icon icon={ZoomIn} size={16} />
         <span>{t('ui.usage-tools.zoom-in')}</span>
       </button>
       <button
@@ -106,7 +106,7 @@ export const MascotContextMenu: React.FC = () => {
         disabled={atMin}
         onClick={() => scaleStore.step(-1)}
       >
-        <ZoomOut size={16} strokeWidth={1.75} aria-hidden />
+        <Icon icon={ZoomOut} size={16} />
         <span>{t('ui.usage-tools.zoom-out')}</span>
       </button>
       <button
@@ -120,7 +120,7 @@ export const MascotContextMenu: React.FC = () => {
           close();
         }}
       >
-        <RotateCcw size={16} strokeWidth={1.75} aria-hidden />
+        <Icon icon={RotateCcw} size={16} />
         <span>{t('ui.usage-tools.reset-size')}</span>
       </button>
     </div>

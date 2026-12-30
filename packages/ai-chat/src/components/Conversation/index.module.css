@@ -383,7 +383,7 @@
 /* 产生这条消息的模型：跟在端点名后面，弱一档，过长截断。上游换了模型时接「→ 实际名称」 */
 .model {
   display: inline-flex;
-  align-items: baseline;
+  align-items: center;
   gap: var(--cd-space-1);
   min-width: 0;
   max-width: 100%;
@@ -425,6 +425,10 @@
   margin-right: var(--cd-space-2);
   color: var(--cd-color-border-strong);
 }
+.metaHover {
+  opacity: 0;
+  transition: opacity 0.15s;
+}
 .actions {
   display: inline-flex;
   align-items: center;
@@ -438,8 +442,23 @@
 }
 .user:hover .actions,
 .assistant:hover .actions,
+.assistant:hover .metaHover,
+.assistant:focus-within .metaHover,
+.assistant:focus-within .actions,
 .actions:focus-within {
   opacity: 1;
+}
+@media (hover: none) {
+  .metaHover,
+  .assistant .actions {
+    opacity: 1;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .metaHover,
+  .actions {
+    transition: none;
+  }
 }
 .fullTime {
   margin-right: var(--cd-space-1);
@@ -640,23 +659,6 @@
 }
 
 /* agents 进程已休眠的提示 */
-/* 会话中途换模型的弱提示：与 AI 回复左对齐同宽，不打断，发送后消失 */
-.modelTip {
-  display: flex;
-  align-items: flex-start;
-  gap: var(--cd-space-1-5);
-  align-self: stretch;
-  max-width: 100%;
-  padding: var(--cd-space-1) 0;
-  font-size: var(--conv-meta);
-  line-height: 1.5;
-  color: var(--cd-color-text-subtle);
-}
-.modelTip > svg {
-  flex: none;
-  margin-top: 0.3em;
-}
-
 .dormant {
   align-self: center;
   padding: var(--cd-space-1) var(--cd-space-3);
@@ -678,6 +680,9 @@
 }
 .statusIcon {
   display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  line-height: 0;
   flex: none;
   color: var(--cd-color-accent-strong);
 }
@@ -824,23 +829,6 @@
   border-radius: 6px;
   overflow: hidden;
 }
-.lightbox {
-  position: fixed;
-  inset: 0;
-  z-index: 10000;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  background: rgba(0, 0, 0, 0.72);
-  cursor: zoom-out;
-}
-.lightboxImg {
-  max-width: min(92vw, 1200px);
-  max-height: 90vh;
-  object-fit: contain;
-  border-radius: 8px;
-  box-shadow: 0 8px 40px rgba(0, 0, 0, 0.45);
-}
 
 /* Changes 面板定位闪高亮 */
 .assistant[data-change-flash],
@@ -886,25 +874,6 @@
   display: block;
   border-radius: var(--cd-radius-sm);
   border: 1px solid var(--cd-color-border);
-}
-.lightboxToolbar {
-  position: absolute;
-  bottom: 24px;
-  left: 50%;
-  transform: translateX(-50%);
-  display: flex;
-  gap: 8px;
-  z-index: 1;
-}
-.lightboxBtn {
-  background: rgb(0 0 0 / 0.65);
-  color: #fff;
-  border: 0;
-  border-radius: 999px;
-  width: 36px;
-  height: 36px;
-  cursor: pointer;
-  font-size: 18px;
 }
 
 .agentIcon {

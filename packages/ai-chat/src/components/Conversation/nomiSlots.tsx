@@ -6,12 +6,21 @@ import { Disclosure, t } from '@nomi-ai/ui';
 import React, { useContext, useEffect, useState, useSyncExternalStore } from 'react';
 
 import { AiChatStoreContext } from '../../contexts/aiChatStore';
+import { useResourceContext } from '../../contexts/ResourceContext';
 import { plainSummary } from '../../services/delegateMessage';
 import type { KbSource } from '../../services/kbClient';
 import { requestOpenTask, tasksApi, tasksAvailable, type Task } from '../../services/tasksClient';
 import type { ChatMessage } from '../../types/chat';
 import type { ConvMessage } from '../../types/conversation';
 import { ENDPOINT_NAME } from '../../utils/endpointBadge';
+import { aggregateTurnChanges } from '../../utils/sessionChanges';
+import {
+  buildTimeline,
+  entriesFromLegacyTools,
+  hasRunning,
+  reduceTrace,
+} from '../../utils/toolTrace';
+import { TurnEditSummaryCard } from '../SessionWorkspace/TurnEditSummaryCard';
 
 import { SourceList, SourcePreview } from './Citations';
 import styles from './Citations.module.css';
@@ -19,6 +28,7 @@ import { CiteProvider } from './citeRefs';
 import { DelegateChangesCard } from './DelegateChangesCard';
 import { Markdown } from './Markdown';
 import type { ConvSlots } from './Messages';
+import { TurnImageArtifacts } from './TurnImageArtifacts';
 import { UserImages } from './UserImages';
 
 const rawOf = (m: ConvMessage): ChatMessage | undefined =>
@@ -162,6 +172,35 @@ const HandoffTaskCard: React.FC<{ taskId: string }> = ({ taskId }) => {
   );
 };
 
+/** Nomi 消息直接工具改动（无 delegateChanges 时外显图片产物与单行变更摘要条） */
+const NomiTurnArtifacts: React.FC<{ message: ConvMessage }> = ({ message }) => {
+  const resource = useResourceContext();
+  const entries = aggregateTurnChanges(message);
+  if (!entries.length) return null;
+  const timeline = buildTimeline(
+    message.trace?.length
+      ? reduceTrace(message.trace)
+      : entriesFromLegacyTools(message.legacyTools ?? []),
+  );
+  if (hasRunning(timeline)) return null;
+  const cwd = resource?.scope.cwd;
+  const roots = resource?.scope.fallbackCwds
+    ? [cwd ?? '', ...resource.scope.fallbackCwds].filter(Boolean)
+    : undefined;
+  return (
+    <>
+      <TurnImageArtifacts entries={entries} cwd={cwd} roots={roots} messageText={message.text} />
+      <TurnEditSummaryCard
+        messageId={message.id}
+        entries={entries}
+        cwd={cwd}
+        roots={roots}
+        sourceLabel={message.id.slice(0, 16)}
+      />
+    </>
+  );
+};
+
 export const nomiSlots: ConvSlots = {
   before: (m) => {
     const raw = rawOf(m);
@@ -172,25 +211,6 @@ export const nomiSlots: ConvSlots = {
           <span className={styles.kbTag} data-testid="message-delegate-to">
             {t('ui.session-workspace.to', t(ENDPOINT_NAME[raw.delegateTo]))}
           </span>
-        )}
-        {m.role === 'assistant' && !!raw.memories?.length && (
-          <Disclosure
-            className={styles.stepRow}
-            summaryClassName={styles.stepSummary}
-            data-testid="memory-tag"
-            summary={
-              <>
-                {t('ui.providers-schedule.used')} {raw.memories.length}{' '}
-                {t('ui.providers-schedule.memories')}
-              </>
-            }
-          >
-            <ul className={styles.stepBody}>
-              {raw.memories.map((mem) => (
-                <li key={mem.id}>{t(mem.title)}</li>
-              ))}
-            </ul>
-          </Disclosure>
         )}
         {!!raw.images?.length && <UserImages images={raw.images} />}
       </>
@@ -207,8 +227,13 @@ export const nomiSlots: ConvSlots = {
     // 委派结果：子任务改的文件（+/− 与每个文件的 Diff），和子任务面板里同一张卡片
     if (raw.delegateChanges?.files.length)
       return <DelegateChangesCard messageId={m.id} changes={raw.delegateChanges} />;
-    return raw.kb && !raw.sources?.length ? (
-      <span className={styles.kbTag}>{t('ui.foundation.knowledge-base')}</span>
-    ) : null;
+    return (
+      <>
+        <NomiTurnArtifacts message={m} />
+        {raw.kb && !raw.sources?.length ? (
+          <span className={styles.kbTag}>{t('ui.foundation.knowledge-base')}</span>
+        ) : null}
+      </>
+    );
   },
 };

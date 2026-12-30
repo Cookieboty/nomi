@@ -36,6 +36,7 @@
   color: var(--cd-color-text-muted);
   font: inherit;
   font-size: var(--conv-ui, 14px);
+  line-height: var(--cd-line-height-sm);
   text-align: left;
   cursor: pointer;
   user-select: none;
@@ -67,7 +68,7 @@
 }
 .label {
   display: inline-flex;
-  align-items: baseline;
+  align-items: center;
   gap: var(--cd-space-1-5);
   min-width: 0;
   flex: 0 1 auto;
@@ -77,6 +78,8 @@
   flex-shrink: 0;
   color: var(--cd-color-text-muted);
   white-space: nowrap;
+  position: relative;
+  top: -0.5px;
 }
 .head:hover .verb,
 .head:hover .target,
@@ -87,7 +90,7 @@
 /* 思考 / 进行中那一步的包裹：和 .label 一样横排，标题过长省略 */
 .label > span:only-child {
   display: inline-flex;
-  align-items: baseline;
+  align-items: center;
   gap: var(--cd-space-1-5);
   min-width: 0;
   overflow: hidden;
@@ -813,4 +816,16 @@
   box-shadow:
     inset 0 0 0 1px var(--cd-panel-border),
     var(--cd-embed-shadow, 0 0 #0000);
+}
+
+.memoryList {
+  margin: var(--cd-space-1) 0 var(--cd-space-1) var(--cd-space-4);
+  padding: 0 0 0 var(--cd-space-3);
+  border-left: 1px solid var(--cd-color-border);
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: var(--cd-space-0-5);
+  font-size: var(--conv-meta, 13px);
+  color: var(--cd-color-text-muted);
 }
