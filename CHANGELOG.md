@@ -7,11 +7,17 @@ All notable changes to Nomi. Generated from [changesets](.changeset/) by
 
 ### Maintenance
 
+- **release:** empty changeset after archiving 2.6.15
+
+## 2.6.15 — 2026-12-30
+
+### Features
+
+- **desktop:** streamline AI reply layout, card image lightbox, edge-hover sidebar, compact composer chips, and context vial popover (`@nomi-ai/i18n` patch, `@nomi-ai/ui` patch)
+
+### Maintenance
+
 - **release:** empty changeset after archiving 2.6.14
-
-### Other
-
-- 2.6.15 视觉改造：对齐桌面端图标与字阶规范，精简 AI 回复消息、卡片式图片预览弹窗与顶部侧栏消息状态提示令牌 (`@nomi-ai/i18n` patch, `@nomi-ai/ui` patch)
 
 ## 2.6.14 — 2026-12-29
 
