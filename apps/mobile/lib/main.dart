@@ -9,6 +9,7 @@ import 'package:path_provider/path_provider.dart';
 
 import 'core/discovery.dart';
 import 'core/log.dart';
+import 'core/outbox.dart';
 import 'core/sync_store.dart';
 import 'core/transfer_log.dart';
 import 'platform/bootstrap.dart';
@@ -43,6 +44,11 @@ Future<void> main() async {
     path: '${support.path}${Platform.pathSeparator}sync.json',
   );
   await syncStore.load();
+  final outbox = OutboxQueue(
+    path: '${support.path}${Platform.pathSeparator}outbox.json',
+    client: client,
+  );
+  await outbox.load();
   Directory? receiveDir;
   try {
     receiveDir = await defaultReceiveDir();
@@ -70,6 +76,7 @@ Future<void> main() async {
       picker: isOhosPlatform ? OhosTransferPicker() : FilePickerTransferPicker(),
       log: transferLog,
       syncStore: syncStore,
+      outbox: outbox,
       receiveDir: receiveDir,
       child: NomiApp(
         client: client,

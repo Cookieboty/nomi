@@ -116,3 +116,209 @@ class FakeDialer implements Dialer {
     return server.connect('relay');
   }
 }
+
+/// Registers in-memory handlers for the extended mobilecp.v1 parity RPCs
+/// without altering `hello` capabilities so legacy 3-tab widget tests stay stable.
+void installFakeParity(FakeServer s) {
+  final sessionMeta = <String, Map<String, Object?>>{
+    'c:a': {'id': 'c:a', 'title': '整理发布说明', 'status': 'idle', 'backend': 'claude', 'pinned': false, 'archived': false},
+    'c:b': {'id': 'c:b', 'title': '修复登录超时', 'status': 'waitingApproval', 'backend': 'codex', 'pinned': false, 'archived': false},
+    't:c': {'id': 't:c', 'title': '跑一遍端到端测试', 'status': 'running', 'backend': 'claude', 'pinned': false, 'archived': false},
+  };
+  Map<String, Object?> ensureMeta(String id) =>
+      sessionMeta.putIfAbsent(id, () => {'id': id, 'title': id, 'status': 'idle', 'pinned': false, 'archived': false});
+
+  final facts = <Map<String, Object?>>[
+    {'id': 'f1', 'kind': 'preference', 'text': 'Prefer concise answers', 'updatedAt': 1},
+  ];
+  var memEnabled = true;
+  var memRecall = true;
+  final kbSources = <Map<String, Object?>>[
+    {'id': 'src1', 'label': 'docs', 'kind': 'folder', 'enabled': true, 'docs': 12, 'chunks': 48, 'errors': 0},
+  ];
+  final bots = <String, Map<String, Object?>>{
+    'bot1': {'id': 'bot1', 'name': 'Helper Bot', 'description': 'Demo bot', 'enabled': true, 'systemPrompt': 'Be helpful'},
+  };
+
+  s.handlers['sessions.rename'] = (p) {
+    final id = '${p['sessionId'] ?? ''}';
+    final meta = ensureMeta(id);
+    meta['title'] = '${p['title'] ?? ''}';
+    return {'session': Map<String, Object?>.of(meta)};
+  };
+  s.handlers['sessions.pin'] = (p) {
+    final id = '${p['sessionId'] ?? ''}';
+    final meta = ensureMeta(id);
+    meta['pinned'] = p['pinned'] == true;
+    return {'session': Map<String, Object?>.of(meta)};
+  };
+  s.handlers['sessions.archive'] = (p) {
+    final id = '${p['sessionId'] ?? ''}';
+    final meta = ensureMeta(id);
+    meta['archived'] = p['archived'] == true;
+    return {'session': Map<String, Object?>.of(meta)};
+  };
+  s.handlers['sessions.delete'] = (p) {
+    final id = '${p['sessionId'] ?? ''}';
+    final removed = sessionMeta.remove(id) != null;
+    return {'deleted': removed || id.isNotEmpty};
+  };
+  s.handlers['sessions.resolveRecovery'] = (p) {
+    final id = '${p['sessionId'] ?? ''}';
+    final meta = ensureMeta(id);
+    meta['status'] = 'idle';
+    return {'session': Map<String, Object?>.of(meta)};
+  };
+  s.handlers['sessions.rewind'] = (p) {
+    final id = '${p['sessionId'] ?? ''}';
+    final edit = '${p['editText'] ?? ''}';
+    final regen = p['regenerate'] == true;
+    return {
+      'sessionId': id,
+      'rewoundToId': '${p['messageId'] ?? 'm1'}',
+      'resent': edit.isNotEmpty || regen,
+      if (edit.isNotEmpty) 'resentText': edit,
+    };
+  };
+
+  const sampleFiles = <Map<String, Object?>>[
+    {'relPath': 'lib', 'name': 'lib', 'isDir': true, 'size': 0, 'ext': ''},
+    {'relPath': 'lib/main.dart', 'name': 'main.dart', 'isDir': false, 'size': 128, 'ext': '.dart'},
+    {'relPath': 'README.md', 'name': 'README.md', 'isDir': false, 'size': 64, 'ext': '.md'},
+  ];
+  s.handlers['workspace.files'] = (p) {
+    final q = '${p['query'] ?? ''}'.trim().toLowerCase();
+    final entries = q.isEmpty
+        ? sampleFiles
+        : sampleFiles.where((e) => '${e['relPath']}'.toLowerCase().contains(q)).toList();
+    return {
+      'projectName': 'demo',
+      'subPath': '${p['subPath'] ?? ''}',
+      'entries': entries,
+    };
+  };
+  s.handlers['workspace.readFile'] = (p) {
+    final rel = '${p['relPath'] ?? ''}';
+    final name = rel.split('/').last;
+    return {
+      'relPath': rel,
+      'name': name,
+      'language': name.endsWith('.dart') ? 'dart' : 'text',
+      'content': 'void main() {}\n',
+      'size': 15,
+      'truncated': false,
+      'isBinary': false,
+    };
+  };
+
+  s.handlers['gateway.balances'] = (_) => {
+        'todayRequests': 7,
+        'entries': [
+          {
+            'providerId': 'openai',
+            'name': 'OpenAI',
+            'enabled': true,
+            'balanceSupported': true,
+            'status': 'ok',
+            'amount': 12.5,
+            'currency': 'USD',
+          },
+        ],
+      };
+  s.handlers['host.metrics'] = (_) => {
+        'cpuPercent': 18.5,
+        'memLevel': 'ok',
+        'memAvailPercent': 62.0,
+        'diskTotalBytes': 512 * 1024 * 1024 * 1024,
+        'diskFreeBytes': 120 * 1024 * 1024 * 1024,
+        'os': 'darwin',
+        'arch': 'arm64',
+        'numCpu': 8,
+        'uptimeSec': 3600,
+        'goAllocBytes': 64 * 1024 * 1024,
+        'activeSessions': 1,
+        'activeBotRuns': 0,
+      };
+
+  s.handlers['memory.list'] = (p) {
+    final filter = '${p['filter'] ?? ''}'.trim().toLowerCase();
+    final filtered = filter.isEmpty
+        ? facts
+        : facts.where((f) => '${f['text']}'.toLowerCase().contains(filter)).toList();
+    return {
+      'settings': {'enabled': memEnabled, 'autoSummarize': true, 'recall': memRecall},
+      'factCount': filtered.length,
+      'episodeCount': 0,
+      'facts': filtered,
+      'episodes': const <Map<String, Object?>>[],
+    };
+  };
+  s.handlers['memory.upsertFact'] = (p) {
+    final id = '${p['id'] ?? ''}'.isNotEmpty ? '${p['id']}' : 'f${facts.length + 1}';
+    final fact = <String, Object?>{
+      'id': id,
+      'kind': '${p['kind'] ?? 'preference'}',
+      'text': '${p['text'] ?? ''}',
+      'updatedAt': DateTime.now().millisecondsSinceEpoch,
+    };
+    final idx = facts.indexWhere((f) => f['id'] == id);
+    if (idx >= 0) {
+      facts[idx] = fact;
+    } else {
+      facts.add(fact);
+    }
+    return {'fact': fact};
+  };
+  s.handlers['memory.remove'] = (p) {
+    final id = '${p['id'] ?? ''}';
+    final before = facts.length;
+    facts.removeWhere((f) => f['id'] == id);
+    return {'removed': facts.length < before};
+  };
+  s.handlers['memory.setEnabled'] = (p) {
+    memEnabled = p['enabled'] == true;
+    if (p.containsKey('recall')) memRecall = p['recall'] == true;
+    return {'settings': {'enabled': memEnabled, 'recall': memRecall}};
+  };
+
+  s.handlers['kb.state'] = (_) => {
+        'docs': 12,
+        'chunks': 48,
+        'localOnly': true,
+        'embedStatus': 'local',
+        'sources': kbSources,
+        'progress': {'running': false, 'phase': 'idle', 'done': 12, 'total': 12, 'error': ''},
+      };
+  s.handlers['kb.search'] = (p) {
+    final q = '${p['query'] ?? ''}';
+    return {
+      'mode': 'hybrid',
+      'hits': [
+        {'docId': 'd1', 'title': 'Guide', 'page': 1, 'text': 'Match for $q', 'score': 0.92},
+      ],
+    };
+  };
+  s.handlers['kb.toggleSource'] = (p) {
+    final id = '${p['id'] ?? ''}';
+    for (final src in kbSources) {
+      if (src['id'] == id) src['enabled'] = p['enabled'] == true;
+    }
+    return {'ok': true};
+  };
+  s.handlers['kb.reindex'] = (_) => {'running': false, 'done': 12, 'total': 12};
+
+  s.handlers['bots.updateMeta'] = (p) {
+    final id = '${p['botId'] ?? ''}';
+    final bot = bots.putIfAbsent(id, () => {'id': id, 'name': id, 'description': '', 'enabled': true});
+    if (p.containsKey('name')) bot['name'] = '${p['name']}';
+    if (p.containsKey('description')) bot['description'] = '${p['description']}';
+    if (p.containsKey('systemPrompt')) bot['systemPrompt'] = '${p['systemPrompt']}';
+    if (p.containsKey('modelRef')) bot['modelRef'] = '${p['modelRef']}';
+    return {'bot': Map<String, Object?>.of(bot)};
+  };
+  s.handlers['bots.delete'] = (p) {
+    final id = '${p['botId'] ?? ''}';
+    final deleted = bots.remove(id) != null || id.isNotEmpty;
+    return {'deleted': deleted};
+  };
+}

@@ -176,6 +176,9 @@ class OutboxQueue {
             fileRefs: item.fileRefs,
             attachments: item.attachments,
           );
+          if (client.open?.id == item.sessionId) {
+            unawaited(client.reloadSession(client.open!));
+          }
           _items.removeWhere((e) => e.id == item.id);
           changed.notify();
           await _save();

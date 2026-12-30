@@ -1645,6 +1645,10 @@ class NomiClient {
     open = null;
   }
 
+  Future<void> reloadSession(SessionStream s) async {
+    if (_rpc != null) await _resubscribe(s);
+  }
+
   Future<void> _resubscribe(SessionStream s) async {
     final gen = _gen;
     try {
@@ -1836,15 +1840,28 @@ class NomiClient {
     SessionStream s,
     String text, {
     List<PendingImageAttachment> images = const [],
+    List<String> fileRefs = const [],
+    List<SendTextAttachment> textAttachments = const [],
     bool swarm = false,
     List<String> linkedPeerIds = const [],
   }) async {
     final t = text.trim();
-    if (t.isEmpty && images.isEmpty) return;
+    if (t.isEmpty &&
+        images.isEmpty &&
+        fileRefs.isEmpty &&
+        textAttachments.isEmpty) {
+      return;
+    }
+    final echoText = t.isNotEmpty
+        ? t
+        : [
+            for (final r in fileRefs) '@$r',
+            for (final a in textAttachments) a.name,
+          ].join(' ');
     final previewItems = images
         .map((im) => MessageImage(mime: im.mime, localBytes: im.bytes))
         .toList();
-    final echo = s.addPending(t, imageItems: previewItems);
+    final echo = s.addPending(echoText, imageItems: previewItems);
     try {
       final payloads = <Map<String, Object?>>[];
       for (final img in images) {
@@ -1863,6 +1880,9 @@ class NomiClient {
         'sessionId': s.id,
         'text': t,
         if (payloads.isNotEmpty) 'images': payloads,
+        if (fileRefs.isNotEmpty) 'fileRefs': fileRefs,
+        if (textAttachments.isNotEmpty)
+          'attachments': textAttachments.map((a) => a.toJson()).toList(),
         if (swarm) 'swarm': true,
         if (swarm && linkedPeerIds.isNotEmpty) 'linkedPeerIds': linkedPeerIds,
       });

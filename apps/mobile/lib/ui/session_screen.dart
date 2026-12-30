@@ -4,13 +4,16 @@ import 'dart:typed_data';
 
 import 'package:flutter/rendering.dart';
 import 'package:flutter/scheduler.dart';
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../core/client.dart';
 import '../core/errors.dart';
 import '../core/files.dart';
 import '../core/models.dart';
+import '../core/outbox.dart';
 import '../core/session_stream.dart';
+import '../core/store.dart';
 import '../platform/live_activity.dart';
 import '../platform/speech.dart';
 import '../platform/transfer_picker.dart';
@@ -34,6 +37,10 @@ import 'workspace_files_sheet.dart';
 
 /// Offset (px from the newest message) within which the transcript follows new output.
 const _followSlack = 40.0;
+const _maxFileRefs = 8;
+const _maxTextAttachments = 4;
+const _maxTextAttachmentBytes = 64 * 1024;
+final _atFileRefRe = RegExp(r'(?:^|\s)@([^\s\[\]@]+/[^\s\[\]@]+|[^\s\[\]@]+\.[A-Za-z0-9]{1,12})');
 
 const _quickCommands = ['/compact', '/review', '/plan', '/status', '/diff'];
 
@@ -48,8 +55,9 @@ typedef ApprovalAnswerCallback = void Function(
 /// One session: reading-style transcript, the pinned approval card, and the capsule composer
 /// with send / stop, image attachments, slash commands, and voice dictation.
 class SessionScreen extends StatefulWidget {
-  const SessionScreen({super.key, required this.summary});
+  const SessionScreen({super.key, required this.summary, this.embedded = false});
   final SessionSummary summary;
+  final bool embedded;
   @override
   State<SessionScreen> createState() => _SessionScreenState();
 }
@@ -62,6 +70,9 @@ class _SessionScreenState extends State<SessionScreen> {
   final _scroll = ScrollController();
   final _text = TextEditingController();
   final List<PendingImageAttachment> _attachments = [];
+  final List<String> _fileRefs = [];
+  final List<SendTextAttachment> _textAttachments = [];
+  OutboxQueue? _outbox;
   bool _showLatest = false;
   bool _jumpingToLatest = false;
   bool _answering = false;
@@ -135,6 +146,12 @@ class _SessionScreenState extends State<SessionScreen> {
       _speech = scope.speech;
       _speech?.changed.listen(_onSpeechChanged);
     }
+    final nextOutbox = TransferScope.maybeOf(context)?.outbox;
+    if (_outbox != nextOutbox) {
+      _outbox?.changed.unlisten(_onOutboxChanged);
+      _outbox = nextOutbox;
+      _outbox?.changed.listen(_onOutboxChanged);
+    }
     if (_client != null) return;
     _client = scope.client;
     unawaited(
@@ -164,6 +181,7 @@ class _SessionScreenState extends State<SessionScreen> {
       _liveActivity?.setActiveSession(null);
     }
     _speech?.changed.unlisten(_onSpeechChanged);
+    _outbox?.changed.unlisten(_onOutboxChanged);
     if (_speech?.listening == true) {
       unawaited(_speech!.stop());
     }
@@ -178,6 +196,10 @@ class _SessionScreenState extends State<SessionScreen> {
   }
 
   void _onSpeechChanged() {
+    if (mounted) setState(() {});
+  }
+
+  void _onOutboxChanged() {
     if (mounted) setState(() {});
   }
 
@@ -678,13 +700,247 @@ class _SessionScreenState extends State<SessionScreen> {
     setState(() => _showSlash = false);
   }
 
+  List<String> _mergeFileRefs(String text, List<String> explicit) {
+    final out = <String>[];
+    final seen = <String>{};
+    void addRef(String raw) {
+      final clean = raw.trim().replaceAll('\\', '/').replaceFirst(RegExp(r'^\./+'), '');
+      if (clean.isEmpty || clean.contains('..') || clean.startsWith('/')) return;
+      if (seen.add(clean) && out.length < _maxFileRefs) {
+        out.add(clean);
+      }
+    }
+    for (final r in explicit) {
+      addRef(r);
+    }
+    for (final m in _atFileRefRe.allMatches(text)) {
+      final token = m.group(1);
+      if (token != null) addRef(token);
+    }
+    return out;
+  }
+
+  static String _textMimeForName(String name) {
+    final lower = name.toLowerCase();
+    if (lower.endsWith('.md') || lower.endsWith('.markdown')) return 'text/markdown';
+    if (lower.endsWith('.json')) return 'application/json';
+    return 'text/plain';
+  }
+
+  Future<void> _pickTextFiles() async {
+    final str = S.of(context);
+    final picker = TransferScope.maybeOf(context)?.picker ?? FilePickerTransferPicker();
+    try {
+      final picked = await picker.pick(photos: false);
+      if (!mounted || picked.isEmpty) return;
+      final added = <SendTextAttachment>[];
+      for (final f in picked) {
+        if (_textAttachments.length + added.length >= _maxTextAttachments) {
+          _snack(str.attachmentLimitReached);
+          break;
+        }
+        if (f.size > _maxTextAttachmentBytes) {
+          _snack(str.attachmentTooLarge);
+          continue;
+        }
+        final bytes = await f.read();
+        if (!mounted) return;
+        if (bytes.length > _maxTextAttachmentBytes) {
+          _snack(str.attachmentTooLarge);
+          continue;
+        }
+        if (bytes.isEmpty) continue;
+        if (bytes.contains(0)) {
+          _snack(str.attachmentBinaryUnsupported);
+          continue;
+        }
+        String content;
+        try {
+          content = utf8.decode(bytes);
+        } on FormatException {
+          _snack(str.attachmentBinaryUnsupported);
+          continue;
+        }
+        if (utf8.encode(content).length > _maxTextAttachmentBytes) {
+          _snack(str.attachmentTooLarge);
+          continue;
+        }
+        added.add(SendTextAttachment(name: f.name, mime: _textMimeForName(f.name), content: content));
+      }
+      if (added.isNotEmpty) {
+        unawaited(NomiHaptics.selection());
+        setState(() => _textAttachments.addAll(added));
+      }
+    } on Object catch (e) {
+      if (mounted) _snack(str.sendError(e));
+    }
+  }
+
+  Future<void> _queueOffline() async {
+    final q = _outbox;
+    if (q == null || _client?.phase == Phase.online) return;
+    final text = _text.text.trim();
+    final refs = _mergeFileRefs(text, _fileRefs);
+    final docs = List<SendTextAttachment>.of(_textAttachments);
+    if (text.isEmpty && refs.isEmpty && docs.isEmpty) return;
+    final hostKey = _client?.conn == null ? '' : hostId(_client!.conn!);
+    await q.enqueue(
+      hostKey: hostKey,
+      sessionId: widget.summary.id,
+      text: text,
+      fileRefs: refs,
+      attachments: docs,
+    );
+    if (!mounted) return;
+    unawaited(NomiHaptics.selection());
+    setState(() {
+      _fileRefs.clear();
+      _textAttachments.clear();
+      _showSlash = false;
+      _atQuery = null;
+    });
+    _text.clear();
+  }
+
+  Future<void> _rewindAndRefresh({
+    required String messageId,
+    String editText = '',
+    bool regenerate = false,
+  }) async {
+    final c = _client;
+    final s = _stream;
+    if (_sending || c == null || s == null) return;
+    final str = S.of(context);
+    setState(() => _sending = true);
+    try {
+      unawaited(NomiHaptics.medium());
+      await c.rewindSession(
+        sessionId: widget.summary.id,
+        messageId: messageId,
+        editText: editText,
+        regenerate: regenerate,
+      );
+      await c.reloadSession(s);
+      unawaited(_refreshContext());
+      if (_scroll.hasClients) _toLatest();
+    } on Object catch (e) {
+      _snack(str.sendError(e));
+    } finally {
+      if (mounted) setState(() => _sending = false);
+    }
+  }
+
+  Future<void> _showMessageActions(HistoryMessage m) async {
+    final s = S.of(context);
+    final c = context.colors;
+    final t = context.type;
+    final online = _client?.phase == Phase.online;
+    final summary = _stream?.summary ?? widget.summary;
+    final running = summary.status == SessionStatus.running || summary.status == SessionStatus.waitingApproval;
+    final canCopy = m.text.trim().isNotEmpty;
+    final canEdit = m.role == 'user' && m.id.isNotEmpty && online && !running;
+    final canRegen = m.role == 'assistant' && m.id.isNotEmpty && online && !running;
+    if (!canCopy && !canEdit && !canRegen) return;
+    final chosen = await showModalBottomSheet<String>(
+      context: context,
+      backgroundColor: Colors.transparent,
+      builder: (ctx) => Container(
+        key: const Key('message-actions-sheet'),
+        padding: const EdgeInsets.fromLTRB(Space.page, Space.x3, Space.page, Space.x5),
+        decoration: BoxDecoration(
+          color: c.surface,
+          borderRadius: const BorderRadius.vertical(top: Radius.circular(Radii.lg)),
+        ),
+        child: SafeArea(
+          top: false,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              if (canCopy)
+                ListTile(
+                  key: const Key('msg-action-copy'),
+                  leading: NomiIcon(NomiIconData.copy, color: c.text),
+                  title: Text(s.copyMessage, style: t.body),
+                  onTap: () => Navigator.of(ctx).pop('copy'),
+                ),
+              if (canEdit)
+                ListTile(
+                  key: const Key('msg-action-edit-resend'),
+                  leading: NomiIcon(NomiIconData.pencil, color: c.accentText),
+                  title: Text(s.editAndResend, style: t.body),
+                  onTap: () => Navigator.of(ctx).pop('edit'),
+                ),
+              if (canRegen)
+                ListTile(
+                  key: const Key('msg-action-regenerate'),
+                  leading: NomiIcon(NomiIconData.refresh, color: c.accentText),
+                  title: Text(s.regenerateReply, style: t.body),
+                  onTap: () => Navigator.of(ctx).pop('regenerate'),
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
+    if (!mounted || chosen == null) return;
+    if (chosen == 'copy') {
+      await Clipboard.setData(ClipboardData(text: m.text));
+      if (mounted) _snack(s.copiedNotice);
+      return;
+    }
+    if (chosen == 'regenerate') {
+      await _rewindAndRefresh(messageId: m.id, regenerate: true);
+      return;
+    }
+    if (chosen == 'edit') {
+      final editCtrl = TextEditingController(text: m.text);
+      String? edited;
+      try {
+        edited = await showDialog<String>(
+          context: context,
+          builder: (ctx) => AlertDialog(
+            key: const Key('edit-resend-dialog'),
+            title: Text(s.editAndResend),
+            content: TextField(
+              key: const Key('edit-resend-field'),
+              controller: editCtrl,
+              autofocus: true,
+              minLines: 2,
+              maxLines: 8,
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.of(ctx).pop(),
+                child: Text(s.cancel),
+              ),
+              FilledButton(
+                key: const Key('edit-resend-confirm'),
+                onPressed: () => Navigator.of(ctx).pop(editCtrl.text.trim()),
+                child: Text(s.editAndResend),
+              ),
+            ],
+          ),
+        );
+      } finally {
+        editCtrl.dispose();
+      }
+      if (mounted && edited != null && edited.isNotEmpty) {
+        await _rewindAndRefresh(messageId: m.id, editText: edited);
+      }
+    }
+  }
+
   Future<void> _send() async {
     final s = _stream;
     final text = _text.text.trim();
     final images = List<PendingImageAttachment>.from(_attachments);
+    final explicitRefs = List<String>.from(_fileRefs);
+    final refs = _mergeFileRefs(text, explicitRefs);
+    final docs = List<SendTextAttachment>.from(_textAttachments);
     final linkedPeers = List<String>.from(_pendingPeerIds);
     final useSwarm = _swarmMode && widget.summary.id.startsWith('c:');
-    if (s == null || (text.isEmpty && images.isEmpty) || _sending) return;
+    if (s == null || (text.isEmpty && images.isEmpty && refs.isEmpty && docs.isEmpty) || _sending) return;
     final str = S.of(context);
     if (_speech?.listening == true) {
       await _speech!.stop();
@@ -692,6 +948,8 @@ class _SessionScreenState extends State<SessionScreen> {
     setState(() {
       _sending = true;
       _attachments.clear();
+      _fileRefs.clear();
+      _textAttachments.clear();
       _pendingPeerIds.clear();
       _atQuery = null;
       _showSlash = false;
@@ -703,6 +961,8 @@ class _SessionScreenState extends State<SessionScreen> {
         s,
         text,
         images: images,
+        fileRefs: refs,
+        textAttachments: docs,
         swarm: useSwarm,
         linkedPeerIds: linkedPeers,
       );
@@ -711,6 +971,8 @@ class _SessionScreenState extends State<SessionScreen> {
     } on Object catch (e) {
       if (_text.text.isEmpty) _text.text = text;
       if (_attachments.isEmpty && images.isNotEmpty) _attachments.addAll(images);
+      if (_fileRefs.isEmpty && explicitRefs.isNotEmpty) _fileRefs.addAll(explicitRefs);
+      if (_textAttachments.isEmpty && docs.isNotEmpty) _textAttachments.addAll(docs);
       if (_pendingPeerIds.isEmpty && linkedPeers.isNotEmpty) _pendingPeerIds.addAll(linkedPeers);
       _snack(str.sendError(e));
     } finally {
@@ -858,15 +1120,18 @@ class _SessionScreenState extends State<SessionScreen> {
       child: Scaffold(
         backgroundColor: Colors.transparent,
         appBar: AppBar(
+          automaticallyImplyLeading: false,
           toolbarHeight: 56,
-          leadingWidth: 48,
-          titleSpacing: 0,
-          leading: IconButton(
-            key: const Key('page-back'),
-            tooltip: s.back,
-            icon: NomiIcon(NomiIconData.arrowLeft, size: IconSizes.lg, color: context.colors.text),
-            onPressed: () => Navigator.of(context).maybePop(),
-          ),
+          leadingWidth: widget.embedded ? 0 : 48,
+          titleSpacing: widget.embedded ? Space.page : 0,
+          leading: widget.embedded
+              ? null
+              : IconButton(
+                  key: const Key('page-back'),
+                  tooltip: s.back,
+                  icon: NomiIcon(NomiIconData.arrowLeft, size: IconSizes.lg, color: context.colors.text),
+                  onPressed: () => Navigator.of(context).maybePop(),
+                ),
           title: Row(
             children: [
               AgentIcon(
@@ -915,10 +1180,13 @@ class _SessionScreenState extends State<SessionScreen> {
                                 sessionId: widget.summary.id,
                                 projectId: summary.projectId,
                                 onQuoteFile: (rel) {
-                                  final cur = _text.text;
-                                  final token = '@$rel ';
-                                  _text.text = cur.isEmpty ? token : '$cur $token';
-                                  _text.selection = TextSelection.collapsed(offset: _text.text.length);
+                                  final clean = rel.trim().replaceAll('\\', '/').replaceFirst(RegExp(r'^\./+'), '');
+                                  if (clean.isEmpty || clean.contains('..') || clean.startsWith('/')) return;
+                                  setState(() {
+                                    if (!_fileRefs.contains(clean) && _fileRefs.length < _maxFileRefs) {
+                                      _fileRefs.add(clean);
+                                    }
+                                  });
                                 },
                               ),
                             ),
@@ -1062,6 +1330,7 @@ class _SessionScreenState extends State<SessionScreen> {
                           typing: _showTyping(stream, summary) && !_away,
                           loadingOlder: _loadingOlder,
                           onLoadOlder: _loadOlder,
+                          onMessageLongPress: (m) => unawaited(_showMessageActions(m)),
                         ),
                       ),
                     Positioned(
@@ -1122,6 +1391,8 @@ class _SessionScreenState extends State<SessionScreen> {
                       ? _modelState!.effort
                       : summary.effort;
                   final projectLabel = summary.projectName;
+                  final hostKey = _client!.conn == null ? '' : hostId(_client!.conn!);
+                  final outboxItems = _outbox?.forSession(widget.summary.id, hostKey: hostKey) ?? const [];
                   return DecoratedBox(
                     decoration: BoxDecoration(
                       color: context.colors.bg,
@@ -1136,9 +1407,20 @@ class _SessionScreenState extends State<SessionScreen> {
                       sending: _sending,
                       onSend: _send,
                       onStop: _stop,
+                      onQueueOffline: _outbox != null ? () => unawaited(_queueOffline()) : null,
+                      outboxItems: outboxItems,
+                      onRemoveOutboxItem: (id) {
+                        final q = _outbox;
+                        if (q != null) unawaited(q.remove(id));
+                      },
                       attachments: _attachments,
                       onPickImages: _pickImages,
                       onRemoveAttachment: (i) => setState(() => _attachments.removeAt(i)),
+                      fileRefs: _fileRefs,
+                      onRemoveFileRef: (i) => setState(() => _fileRefs.removeAt(i)),
+                      textAttachments: _textAttachments,
+                      onPickTextFiles: _pickTextFiles,
+                      onRemoveTextAttachment: (i) => setState(() => _textAttachments.removeAt(i)),
                       showSlash: _showSlash,
                       onToggleSlash: () => setState(() => _showSlash = !_showSlash),
                       onPickCommand: _pickCommand,
@@ -1338,6 +1620,7 @@ class _Transcript extends StatelessWidget {
     this.typing = false,
     this.loadingOlder = false,
     this.onLoadOlder,
+    this.onMessageLongPress,
   });
   final SessionStream stream;
   final ScrollController controller;
@@ -1346,6 +1629,7 @@ class _Transcript extends StatelessWidget {
   final bool typing;
   final bool loadingOlder;
   final VoidCallback? onLoadOlder;
+  final void Function(HistoryMessage)? onMessageLongPress;
 
   @override
   Widget build(BuildContext context) {
@@ -1422,7 +1706,12 @@ class _Transcript extends StatelessWidget {
               child: RepaintBoundary(
                 child: Padding(
                   padding: EdgeInsets.only(top: _gapBefore(prev, m)),
-                  child: MessageTile(key: ValueKey('m:$id'), stream: stream, message: m),
+                  child: MessageTile(
+                    key: ValueKey('m:$id'),
+                    stream: stream,
+                    message: m,
+                    onLongPress: onMessageLongPress == null ? null : () => onMessageLongPress!(m),
+                  ),
                 ),
               ),
             ),
@@ -1503,9 +1792,10 @@ class _RenderMeasure extends RenderProxyBox {
 
 /// A transcript row that repaints on its own when its message's revision changes.
 class MessageTile extends StatefulWidget {
-  const MessageTile({super.key, required this.stream, required this.message});
+  const MessageTile({super.key, required this.stream, required this.message, this.onLongPress});
   final SessionStream stream;
   final HistoryMessage message;
+  final VoidCallback? onLongPress;
   @override
   State<MessageTile> createState() => _MessageTileState();
 }
@@ -1564,46 +1854,50 @@ class _MessageTileState extends State<MessageTile> {
     switch (m.role) {
       case 'user':
         final textPart = [if (m.text.isNotEmpty) m.text, if (imgs.isNotEmpty) imgs].join('\n');
-        return Align(
-          alignment: Alignment.centerRight,
-          child: ConstrainedBox(
-            constraints: BoxConstraints(maxWidth: MediaQuery.sizeOf(context).width * 0.82),
-            child: AnimatedOpacity(
-              duration: Motion.normal,
-              opacity: m.pending ? 0.6 : 1,
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.end,
-                children: [
-                  if (m.imageItems.isNotEmpty) ...[
-                    _MessageImagesStrip(images: m.imageItems),
-                    if (textPart.isNotEmpty) const SizedBox(height: Space.x1_5),
+        return GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onLongPress: (!m.partial && !m.pending) ? widget.onLongPress : null,
+          child: Align(
+            alignment: Alignment.centerRight,
+            child: ConstrainedBox(
+              constraints: BoxConstraints(maxWidth: MediaQuery.sizeOf(context).width * 0.82),
+              child: AnimatedOpacity(
+                duration: Motion.normal,
+                opacity: m.pending ? 0.6 : 1,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.end,
+                  children: [
+                    if (m.imageItems.isNotEmpty) ...[
+                      _MessageImagesStrip(images: m.imageItems),
+                      if (textPart.isNotEmpty) const SizedBox(height: Space.x1_5),
+                    ],
+                    if (textPart.isNotEmpty)
+                      DecoratedBox(
+                        decoration: BoxDecoration(
+                          color: c.bubble,
+                          borderRadius: const BorderRadius.only(
+                            topLeft: Radius.circular(Radii.lg),
+                            topRight: Radius.circular(Radii.lg),
+                            bottomLeft: Radius.circular(Radii.lg),
+                            bottomRight: Radius.circular(Radii.xs),
+                          ),
+                          border: Border.all(color: c.cardBorder, width: 0.6),
+                        ),
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: Space.x3_5, vertical: Space.x2_5),
+                          child: LinkifiedText(
+                            textPart,
+                            style: t.body.copyWith(height: 1.48),
+                          ),
+                        ),
+                      ),
+                    if (m.pending)
+                      Padding(
+                        padding: const EdgeInsets.only(top: Space.x1, right: Space.x1),
+                        child: Text(s.sending, style: t.caption),
+                      ),
                   ],
-                  if (textPart.isNotEmpty)
-                    DecoratedBox(
-                      decoration: BoxDecoration(
-                        color: c.bubble,
-                        borderRadius: const BorderRadius.only(
-                          topLeft: Radius.circular(Radii.lg),
-                          topRight: Radius.circular(Radii.lg),
-                          bottomLeft: Radius.circular(Radii.lg),
-                          bottomRight: Radius.circular(Radii.xs),
-                        ),
-                        border: Border.all(color: c.cardBorder, width: 0.6),
-                      ),
-                      child: Padding(
-                        padding: const EdgeInsets.symmetric(horizontal: Space.x3_5, vertical: Space.x2_5),
-                        child: LinkifiedText(
-                          textPart,
-                          style: t.body.copyWith(height: 1.48),
-                        ),
-                      ),
-                    ),
-                  if (m.pending)
-                    Padding(
-                      padding: const EdgeInsets.only(top: Space.x1, right: Space.x1),
-                      child: Text(s.sending, style: t.caption),
-                    ),
-                ],
+                ),
               ),
             ),
           ),
@@ -1611,68 +1905,76 @@ class _MessageTileState extends State<MessageTile> {
       case 'assistant':
         if (m.trace.isNotEmpty) {
           final showMetaLine = m.stopped;
-          return Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Align(
-                alignment: Alignment.centerLeft,
-                child: _MinimalStepsCard(
-                  structuredTraces: m.trace,
-                  durationMs: m.durationMs,
-                  streaming: m.partial,
-                  stopped: m.stopped,
-                  buildStructuredTrace: (tr) => _buildStructuredTrace(tr, settled: !m.partial, stopped: m.stopped),
+          return GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onLongPress: (!m.partial && !m.pending) ? widget.onLongPress : null,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Align(
+                  alignment: Alignment.centerLeft,
+                  child: _MinimalStepsCard(
+                    structuredTraces: m.trace,
+                    durationMs: m.durationMs,
+                    streaming: m.partial,
+                    stopped: m.stopped,
+                    buildStructuredTrace: (tr) => _buildStructuredTrace(tr, settled: !m.partial, stopped: m.stopped),
+                  ),
                 ),
-              ),
-              if (m.text.isNotEmpty) ...[
-                const SizedBox(height: Space.x2_5),
-                MarkdownView(text: m.text, streaming: m.partial),
+                if (m.text.isNotEmpty) ...[
+                  const SizedBox(height: Space.x2_5),
+                  MarkdownView(text: m.text, streaming: m.partial),
+                ],
+                if (m.imageItems.isNotEmpty) ...[
+                  const SizedBox(height: Space.x2),
+                  _MessageImagesStrip(images: m.imageItems),
+                ],
+                if (imgs.isNotEmpty) ...[const SizedBox(height: Space.x2), Text(imgs, style: t.footnote)],
+                if (showMetaLine) ...[
+                  const SizedBox(height: Space.x1_5),
+                  _AssistantMetaLine(stopped: m.stopped, durationMs: 0),
+                ],
               ],
-              if (m.imageItems.isNotEmpty) ...[
-                const SizedBox(height: Space.x2),
-                _MessageImagesStrip(images: m.imageItems),
-              ],
-              if (imgs.isNotEmpty) ...[const SizedBox(height: Space.x2), Text(imgs, style: t.footnote)],
-              if (showMetaLine) ...[
-                const SizedBox(height: Space.x1_5),
-                _AssistantMetaLine(stopped: m.stopped, durationMs: 0),
-              ],
-            ],
+            ),
           );
         }
         final (:body, :traces) = splitAssistantTrace(m.text);
         final hasLegacyTraces = traces.isNotEmpty;
         final showLegacyMeta = m.stopped || (!hasLegacyTraces && m.durationMs >= 1000);
-        return Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            if (hasLegacyTraces) ...[
-              Align(
-                alignment: Alignment.centerLeft,
-                child: _MinimalStepsCard(
-                  legacyTraces: traces,
-                  durationMs: m.durationMs,
-                  streaming: m.partial,
-                  stopped: m.stopped,
-                  buildStructuredTrace: (tr) => _buildStructuredTrace(tr, settled: !m.partial, stopped: m.stopped),
+        return GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onLongPress: (!m.partial && !m.pending) ? widget.onLongPress : null,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              if (hasLegacyTraces) ...[
+                Align(
+                  alignment: Alignment.centerLeft,
+                  child: _MinimalStepsCard(
+                    legacyTraces: traces,
+                    durationMs: m.durationMs,
+                    streaming: m.partial,
+                    stopped: m.stopped,
+                    buildStructuredTrace: (tr) => _buildStructuredTrace(tr, settled: !m.partial, stopped: m.stopped),
+                  ),
                 ),
-              ),
-              if (body.isNotEmpty) const SizedBox(height: Space.x2_5),
+                if (body.isNotEmpty) const SizedBox(height: Space.x2_5),
+              ],
+              if (body.isNotEmpty) MarkdownView(text: body, streaming: m.partial),
+              if (m.imageItems.isNotEmpty) ...[
+                const SizedBox(height: Space.x2),
+                _MessageImagesStrip(images: m.imageItems),
+              ],
+              if (imgs.isNotEmpty) ...[const SizedBox(height: Space.x2), Text(imgs, style: t.footnote)],
+              if (showLegacyMeta) ...[
+                const SizedBox(height: Space.x1_5),
+                _AssistantMetaLine(
+                  stopped: m.stopped,
+                  durationMs: hasLegacyTraces ? 0 : m.durationMs,
+                ),
+              ],
             ],
-            if (body.isNotEmpty) MarkdownView(text: body, streaming: m.partial),
-            if (m.imageItems.isNotEmpty) ...[
-              const SizedBox(height: Space.x2),
-              _MessageImagesStrip(images: m.imageItems),
-            ],
-            if (imgs.isNotEmpty) ...[const SizedBox(height: Space.x2), Text(imgs, style: t.footnote)],
-            if (showLegacyMeta) ...[
-              const SizedBox(height: Space.x1_5),
-              _AssistantMetaLine(
-                stopped: m.stopped,
-                durationMs: hasLegacyTraces ? 0 : m.durationMs,
-              ),
-            ],
-          ],
+          ),
         );
       case 'tool':
         return ToolRow(text: m.text);
@@ -2583,9 +2885,17 @@ class Composer extends StatelessWidget {
     required this.sending,
     required this.onSend,
     required this.onStop,
+    this.onQueueOffline,
+    this.outboxItems = const [],
+    this.onRemoveOutboxItem,
     this.attachments = const [],
     this.onPickImages,
     this.onRemoveAttachment,
+    this.fileRefs = const [],
+    this.onRemoveFileRef,
+    this.textAttachments = const [],
+    this.onPickTextFiles,
+    this.onRemoveTextAttachment,
     this.showSlash = false,
     this.onToggleSlash,
     this.onPickCommand,
@@ -2615,9 +2925,17 @@ class Composer extends StatelessWidget {
   final bool sending;
   final VoidCallback onSend;
   final VoidCallback onStop;
+  final VoidCallback? onQueueOffline;
+  final List<OutboxItem> outboxItems;
+  final ValueChanged<String>? onRemoveOutboxItem;
   final List<PendingImageAttachment> attachments;
   final VoidCallback? onPickImages;
   final ValueChanged<int>? onRemoveAttachment;
+  final List<String> fileRefs;
+  final ValueChanged<int>? onRemoveFileRef;
+  final List<SendTextAttachment> textAttachments;
+  final VoidCallback? onPickTextFiles;
+  final ValueChanged<int>? onRemoveTextAttachment;
   final bool showSlash;
   final VoidCallback? onToggleSlash;
   final ValueChanged<String>? onPickCommand;
@@ -2655,9 +2973,11 @@ class Composer extends StatelessWidget {
     final thumbCacheW = (56 * MediaQuery.devicePixelRatioOf(context).clamp(1.0, 3.0)).round();
 
     Widget buildActionButton(bool hasText) {
-      final hasContent = hasText || attachments.isNotEmpty;
+      final hasContent =
+          hasText || attachments.isNotEmpty || fileRefs.isNotEmpty || textAttachments.isNotEmpty;
       final canSend = online && !sending && hasContent;
       final showStop = online && running && !hasContent;
+      final showQueueOffline = !online && hasContent && onQueueOffline != null;
       final Widget action = showStop
           ? IconButton(
               key: const Key('composer-stop'),
@@ -2694,10 +3014,37 @@ class Composer extends StatelessWidget {
                 strokeWidth: 2.0,
               ),
             );
-      return AnimatedSwitcher(
+      final switched = AnimatedSwitcher(
         duration: Motion.fast,
         transitionBuilder: (child, a) => ScaleTransition(scale: a, child: child),
         child: KeyedSubtree(key: ValueKey(showStop), child: action),
+      );
+      if (!showQueueOffline) return switched;
+      return Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Pressable(
+            onTap: onQueueOffline!,
+            borderRadius: BorderRadius.circular(Radii.pill),
+            child: Container(
+              key: const Key('composer-queue-offline'),
+              height: 32,
+              padding: const EdgeInsets.symmetric(horizontal: Space.x2_5),
+              alignment: Alignment.center,
+              decoration: BoxDecoration(
+                color: c.accentSoft,
+                borderRadius: BorderRadius.circular(Radii.pill),
+                border: Border.all(color: c.accent.withValues(alpha: 0.35), width: 0.75),
+              ),
+              child: Text(
+                s.outboxQueueAction,
+                style: t.caption.copyWith(color: c.accentText, fontWeight: FontWeight.w600),
+              ),
+            ),
+          ),
+          const SizedBox(width: Space.x1),
+          switched,
+        ],
       );
     }
 
@@ -2707,6 +3054,40 @@ class Composer extends StatelessWidget {
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
+          if (outboxItems.isNotEmpty)
+            Container(
+              key: const Key('composer-outbox-banner'),
+              margin: const EdgeInsets.only(bottom: Space.x1_5),
+              padding: const EdgeInsets.symmetric(horizontal: Space.x3, vertical: Space.x1_5),
+              decoration: BoxDecoration(
+                color: c.accentSoft,
+                borderRadius: BorderRadius.circular(Radii.md),
+                border: Border.all(color: c.accent.withValues(alpha: 0.28), width: 0.75),
+              ),
+              child: Row(
+                children: [
+                  NomiIcon(NomiIconData.clock, size: IconSizes.xs, color: c.accentText),
+                  const SizedBox(width: Space.x1_5),
+                  Expanded(
+                    child: Text(
+                      s.outboxPendingBanner(outboxItems.length),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: t.caption.copyWith(color: c.accentText, fontWeight: FontWeight.w600),
+                    ),
+                  ),
+                  if (onRemoveOutboxItem != null)
+                    InkWell(
+                      key: const Key('composer-outbox-remove-last'),
+                      onTap: () => onRemoveOutboxItem!(outboxItems.last.id),
+                      child: Padding(
+                        padding: const EdgeInsets.all(2),
+                        child: NomiIcon(NomiIconData.x, size: IconSizes.xs, color: c.accentText),
+                      ),
+                    ),
+                ],
+              ),
+            ),
           if (atPeers.isNotEmpty && online)
             Container(
               key: const Key('composer-at-peer-bar'),
@@ -2932,6 +3313,40 @@ class Composer extends StatelessWidget {
                       ),
                     ),
                   ),
+                if (fileRefs.isNotEmpty || textAttachments.isNotEmpty)
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(Space.x3, Space.x2, Space.x3, 0),
+                    child: Wrap(
+                      key: const Key('composer-rich-chips'),
+                      spacing: Space.x1_5,
+                      runSpacing: Space.x1_5,
+                      children: [
+                        for (var i = 0; i < fileRefs.length; i++)
+                          InputChip(
+                            key: Key('composer-remove-ref-$i'),
+                            avatar: NomiIcon(NomiIconData.at, size: 13, color: c.accentText),
+                            label: Text(fileRefs[i], style: t.caption.copyWith(color: c.accentText)),
+                            backgroundColor: c.accentSoft,
+                            side: BorderSide(color: c.accent.withValues(alpha: 0.28), width: 0.6),
+                            visualDensity: VisualDensity.compact,
+                            materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                            onDeleted: onRemoveFileRef == null ? null : () => onRemoveFileRef!(i),
+                          ),
+                        for (var i = 0; i < textAttachments.length; i++)
+                          InputChip(
+                            key: Key('composer-remove-doc-$i'),
+                            avatar: NomiIcon(NomiIconData.fileCode, size: 13, color: c.textSecondary),
+                            label: Text(textAttachments[i].name, style: t.caption.copyWith(color: c.text)),
+                            backgroundColor: c.surfaceMuted,
+                            side: BorderSide(color: c.cardBorder, width: 0.6),
+                            visualDensity: VisualDensity.compact,
+                            materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                            onDeleted:
+                                onRemoveTextAttachment == null ? null : () => onRemoveTextAttachment!(i),
+                          ),
+                      ],
+                    ),
+                  ),
                 if (listening)
                   Padding(
                     padding: const EdgeInsets.fromLTRB(Space.x3_5, Space.x2, Space.x3_5, 0),
@@ -2963,7 +3378,7 @@ class Composer extends StatelessWidget {
                   child: TextField(
                     key: const Key('composer'),
                     controller: controller,
-                    enabled: online,
+                    enabled: online || onQueueOffline != null,
                     minLines: 1,
                     maxLines: 5,
                     style: t.body.copyWith(height: 1.45),
@@ -2999,6 +3414,25 @@ class Composer extends StatelessWidget {
                             NomiIconData.photo,
                             size: IconSizes.md,
                             color: online ? c.textSecondary : c.textTertiary,
+                          ),
+                        ),
+                        const SizedBox(width: Space.x1),
+                      ],
+                      if (onPickTextFiles != null) ...[
+                        IconButton(
+                          key: const Key('composer-attach-doc'),
+                          tooltip: s.attachTextFile,
+                          onPressed: (online || onQueueOffline != null) && !sending ? onPickTextFiles : null,
+                          style: IconButton.styleFrom(
+                            fixedSize: const Size.square(32),
+                            minimumSize: const Size.square(32),
+                            padding: EdgeInsets.zero,
+                            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                          ),
+                          icon: NomiIcon(
+                            NomiIconData.paperclip,
+                            size: IconSizes.md,
+                            color: (online || onQueueOffline != null) ? c.textSecondary : c.textTertiary,
                           ),
                         ),
                         const SizedBox(width: Space.x1),

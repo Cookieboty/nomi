@@ -25,11 +25,13 @@ class BotChatScreen extends StatefulWidget {
     this.initialBot,
     this.initialInboxItemId,
     this.initialDlqItemId,
+    this.embedded = false,
   });
   final String botId;
   final BotSummary? initialBot;
   final String? initialInboxItemId;
   final String? initialDlqItemId;
+  final bool embedded;
 
   @override
   State<BotChatScreen> createState() => _BotChatScreenState();
@@ -507,16 +509,20 @@ class _BotChatScreenState extends State<BotChatScreen> {
         key: Key('bot-chat-screen-${widget.botId}'),
         backgroundColor: Colors.transparent,
         appBar: AppBar(
-          leading: IconButton(
-            key: const Key('page-back'),
-            tooltip: s.back,
-            icon: NomiIcon(
-              NomiIconData.arrowLeft,
-              size: IconSizes.lg,
-              color: c.text,
-            ),
-            onPressed: () => Navigator.of(context).maybePop(),
-          ),
+          automaticallyImplyLeading: false,
+          titleSpacing: widget.embedded ? Space.page : null,
+          leading: widget.embedded
+              ? null
+              : IconButton(
+                  key: const Key('page-back'),
+                  tooltip: s.back,
+                  icon: NomiIcon(
+                    NomiIconData.arrowLeft,
+                    size: IconSizes.lg,
+                    color: c.text,
+                  ),
+                  onPressed: () => Navigator.of(context).maybePop(),
+                ),
           title: Row(
             children: [
               BotAvatarWidget(

@@ -205,6 +205,7 @@ class _HomeShellState extends State<HomeShell> {
                         ? SessionScreen(
                             key: ValueKey('pane-${_selectedSession!.id}'),
                             summary: _selectedSession!,
+                            embedded: true,
                           )
                         : Center(
                             child: Text(s.selectSessionPrompt, style: context.type.subhead),
@@ -234,6 +235,7 @@ class _HomeShellState extends State<HomeShell> {
                             key: ValueKey('bot-pane-${_selectedBot!.id}'),
                             botId: _selectedBot!.id,
                             initialBot: _selectedBot,
+                            embedded: true,
                           )
                         : Center(
                             child: Text(s.selectBotPrompt, style: context.type.subhead),

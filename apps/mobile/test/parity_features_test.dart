@@ -1,9 +1,16 @@
+import 'dart:convert';
 import 'dart:io';
+import 'dart:math';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:nomi_mobile/core/client.dart';
 import 'package:nomi_mobile/core/models.dart';
 import 'package:nomi_mobile/core/outbox.dart';
+import 'package:nomi_mobile/core/store.dart';
 import 'package:nomi_mobile/ui/md/mermaid_diagram.dart';
+
+import 'fake_server.dart';
+import 'ui_harness.dart';
 
 void main() {
   test('SessionSummary preserves pinned and archived flags', () {
@@ -59,6 +66,96 @@ void main() {
       expect(reloaded.items, isEmpty);
     } finally {
       await tmp.delete(recursive: true);
+    }
+  });
+
+  test('NomiClient exercises parity RPCs and OutboxQueue flush against fake server', () async {
+    final srv = fakeComputer();
+    Map<String, dynamic>? lastSend;
+    srv.handlers['sessions.send'] = (p) {
+      lastSend = p;
+      return {'ok': true};
+    };
+    final dialer = FakeDialer(srv)..directResults['10.0.0.2:47800'] = 'ok';
+    final secrets = MemorySecretStore()
+      ..values[storageKey] = jsonEncode({
+        'v': 1,
+        'conn': {
+          'host': '10.0.0.2',
+          'port': 47800,
+          'token': 'tok',
+          'tlsPin': pin,
+          'deviceId': 'dev1',
+          'deviceName': 'Pixel 9',
+          'hostname': 'studio-mac',
+        },
+      });
+    final client = NomiClient(
+      secrets: secrets,
+      cache: MemoryCache(),
+      dialer: dialer,
+      discover: () async => [],
+      random: Random(1),
+      deviceName: 'Pixel 9',
+    );
+    final outbox = OutboxQueue(client: client);
+    try {
+      await client.start();
+      expect(client.phase, Phase.online);
+
+      final renamed = await client.renameSession('c:a', 'Renamed');
+      expect(renamed?.title, 'Renamed');
+      final pinned = await client.pinSession('c:a', true);
+      expect(pinned?.pinned, isTrue);
+      final archived = await client.archiveSession('c:a', true);
+      expect(archived?.archived, isTrue);
+      final deleted = await client.deleteSession('c:a');
+      expect(deleted, isTrue);
+
+      final rewind = await client.rewindSession(
+        sessionId: 'c:b',
+        messageId: 'm1',
+        editText: 'updated prompt',
+      );
+      expect(rewind.resent, isTrue);
+      expect(rewind.resentText, 'updated prompt');
+
+      final files = await client.listWorkspaceFiles(sessionId: 'c:b');
+      expect(files.entries, isNotEmpty);
+      final content = await client.readWorkspaceFile(sessionId: 'c:b', relPath: 'lib/main.dart');
+      expect(content.content, contains('void main()'));
+
+      final balances = await client.getGatewayBalances();
+      expect(balances.entries.first.providerId, 'openai');
+      expect(balances.todayRequests, 7);
+      final metrics = await client.getHostMetrics();
+      expect(metrics.numCpu, 8);
+
+      final mem = await client.listMemories();
+      expect(mem.facts, isNotEmpty);
+      final added = await client.upsertMemoryFact(text: 'Use tabs');
+      expect(added?.text, 'Use tabs');
+
+      final kb = await client.getKbState();
+      expect(kb.docs, 12);
+      final hits = await client.searchKb('guide');
+      expect(hits.hits.first.text, contains('guide'));
+
+      await outbox.enqueue(
+        hostKey: hostId(client.conn!),
+        sessionId: 'c:b',
+        text: 'queued message',
+        fileRefs: ['lib/main.dart'],
+        attachments: const [SendTextAttachment(name: 'note.md', mime: 'text/markdown', content: '# hi')],
+      );
+      await outbox.flush(client);
+      expect(outbox.items, isEmpty);
+      expect(lastSend?['text'], 'queued message');
+      expect(lastSend?['fileRefs'], ['lib/main.dart']);
+      expect((lastSend?['attachments'] as List).length, 1);
+    } finally {
+      outbox.dispose();
+      await client.dispose();
     }
   });
 }

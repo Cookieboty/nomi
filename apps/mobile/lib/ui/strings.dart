@@ -1428,6 +1428,10 @@ class S {
   String get editAndResend => _t('编辑并重发', 'Edit & Resend');
   String get regenerateReply => _t('重新生成', 'Regenerate');
   String get copyMessage => _t('复制内容', 'Copy');
+  String get copiedNotice => _t('已复制到剪贴板', 'Copied to clipboard');
+  String get attachmentTooLarge => _t('文档附件不能超过 64 KB', 'Document attachment must be under 64 KB');
+  String get attachmentLimitReached => _t('单条消息最多附加 4 个文档', 'Up to 4 document attachments per message');
+  String get attachmentBinaryUnsupported => _t('仅支持 UTF-8 文本或代码文档附件', 'Only UTF-8 text or code documents are supported');
   String get outboxQueueAction => _t('加入待发', 'Queue');
   String outboxPendingBanner(int n) => _t('离线待发 $n 条，重连后自动发送', '$n queued offline — sends when back online');
   String get workspaceFilesTitle => _t('工作区文件', 'Workspace Files');
