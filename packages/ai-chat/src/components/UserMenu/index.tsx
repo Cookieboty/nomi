@@ -19,12 +19,15 @@ import { createPortal } from 'react-dom';
 import { useChatMode } from '../../hooks/useChatMode';
 import { useComputerName } from '../../hooks/useComputerName';
 import { useTodayUsage } from '../../hooks/useTodayUsage';
+import { useRemotePeersState } from '../../services/remotePeersClient';
 import { usageClient } from '../../services/usageClient';
 import { AppIcon } from '../AppIcons';
+import { RemoteConnectModal } from '../RemoteHost/RemoteConnectModal';
 import type { SettingsTab } from '../SettingsView/sections';
 import { changePct, convert, formatMoney, formatPct, formatTokens } from '../UsagePanel/format';
 import { moneyOf } from '../UsagePanel/shared';
 
+import { HostSwitcherSection } from './HostSwitcherSection';
 import styles from './index.module.css';
 import { ModeSwitchRow } from './ModeSwitchRow';
 import { SubscriptionCard } from './SubscriptionCard';
@@ -95,6 +98,7 @@ export const UserMenu: React.FC<UserMenuProps> = ({
 }) => {
   const [open, setOpen] = useState(false);
   const [modalOpen, setModalOpen] = useState(false);
+  const [connectOpen, setConnectOpen] = useState(false);
   const [expandedIds, setExpandedIds] = useState<Record<string, boolean>>({});
   const [selectedFilter, setSelectedFilter] = useState<SubscriptionFilter>('all');
   const [pos, setPos] = useState<React.CSSProperties>({ visibility: 'hidden' });
@@ -103,6 +107,7 @@ export const UserMenu: React.FC<UserMenuProps> = ({
   const closeTimerRef = useRef<number | null>(null);
 
   const hasUsage = usageClient.available();
+  const remoteState = useRemotePeersState();
   // 开关本身没装 agent 时返回 null；分隔线要跟着它一起消失，所以这里也订阅一次
   const { hasAgents } = useChatMode();
   const {
@@ -189,7 +194,15 @@ export const UserMenu: React.FC<UserMenuProps> = ({
     const rawTop = placement === 'top' ? b.top - GAP - h : b.bottom + GAP;
     const top = Math.max(EDGE, Math.min(rawTop, window.innerHeight - EDGE - h));
     setPos({ left, top });
-  }, [open, placement, todayData, visibleItems.length, activeFilter, expandedIds]);
+  }, [
+    open,
+    placement,
+    todayData,
+    visibleItems.length,
+    activeFilter,
+    expandedIds,
+    remoteState.peers.length,
+  ]);
 
   // 点外面 / Esc / 窗口缩放时关掉（位置会失效）
   useEffect(() => {
@@ -224,9 +237,18 @@ export const UserMenu: React.FC<UserMenuProps> = ({
   };
 
   // 底部那一行显示这台电脑的名字（内核给的电脑名，见 services/computerName）；
-  // 取不到时（旧内核 / 内核还没起来）回退到原来的「本地」
+  // 取不到时（旧内核 / 内核还没起来）回退到原来的「本地」；切换到远程主机时显示当前远程主机名
   const computerName = useComputerName();
-  const footerDisplayText = triggerText ?? (computerName || t('ui.providers-schedule.local'));
+  const localDisplayText = triggerText ?? (computerName || t('ui.providers-schedule.local'));
+  const isRemoteHost = Boolean(remoteState.activeHostId && remoteState.activeHostId !== 'local');
+  const activeRemotePeer = isRemoteHost
+    ? remoteState.peers.find((p) => p.id === remoteState.activeHostId)
+    : undefined;
+  const footerDisplayText =
+    triggerText ??
+    (isRemoteHost
+      ? activeRemotePeer?.name || activeRemotePeer?.hostname || remoteState.activeHostId
+      : localDisplayText);
   const avatarInitial = userAvatarInitial(footerDisplayText);
   const baseLabel = variant === 'footer' ? footerDisplayText : t('ui.foundation.app-menu');
   const label = lowQuotaLevel
@@ -285,13 +307,22 @@ export const UserMenu: React.FC<UserMenuProps> = ({
               <span className={styles.avatarInitial} data-testid="user-avatar-initial">
                 {avatarInitial}
               </span>
-              {lowQuotaLevel && (
+              {isRemoteHost ? (
                 <span
-                  className={styles.warnDot}
-                  data-level={lowQuotaLevel}
-                  data-testid="user-menu-quota-dot"
+                  className={styles.hostDot}
+                  data-status={activeRemotePeer?.status ?? 'disconnected'}
+                  data-testid="user-menu-host-dot"
                   aria-hidden="true"
                 />
+              ) : (
+                lowQuotaLevel && (
+                  <span
+                    className={styles.warnDot}
+                    data-level={lowQuotaLevel}
+                    data-testid="user-menu-quota-dot"
+                    aria-hidden="true"
+                  />
+                )
               )}
             </span>
             <span className={styles.triggerLabel}>{footerDisplayText}</span>
@@ -306,13 +337,22 @@ export const UserMenu: React.FC<UserMenuProps> = ({
                 {avatarInitial}
               </span>
             </span>
-            {lowQuotaLevel && (
+            {isRemoteHost ? (
               <span
-                className={styles.warnDot}
-                data-level={lowQuotaLevel}
-                data-testid="user-menu-quota-dot"
+                className={styles.hostDot}
+                data-status={activeRemotePeer?.status ?? 'disconnected'}
+                data-testid="user-menu-host-dot"
                 aria-hidden="true"
               />
+            ) : (
+              lowQuotaLevel && (
+                <span
+                  className={styles.warnDot}
+                  data-level={lowQuotaLevel}
+                  data-testid="user-menu-quota-dot"
+                  aria-hidden="true"
+                />
+              )
             )}
           </>
         )}
@@ -486,9 +526,20 @@ export const UserMenu: React.FC<UserMenuProps> = ({
                 )}
               </div>
             )}
+
+            {(hasUsage || hasAgents || Boolean(nav)) && (
+              <div className={styles.divider} role="separator" />
+            )}
+            <HostSwitcherSection
+              localName={localDisplayText}
+              onOpenConnect={() => setConnectOpen(true)}
+              onSwitched={() => show(false)}
+            />
           </div>,
           document.body,
         )}
+
+      <RemoteConnectModal open={connectOpen} onClose={() => setConnectOpen(false)} />
 
       {hasUsage && (
         <TodayUsageModal

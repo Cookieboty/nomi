@@ -173,6 +173,7 @@ const MessageInputImpl: React.FC<MessageInputProps> = ({
   const [menuOpen, setMenuOpen] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [slashIdx, setSlashIdx] = useState(0);
+  const [slashClosed, setSlashClosed] = useState<string | null>(null);
   const [agentIdx, setAgentIdx] = useState(0);
   /** `/model ` 补全：候选（null = 还在读）、高亮项、按 Esc 关掉时的输入 */
   const [modelOpts, setModelOpts] = useState<ModelArgOption[] | null>(null);
@@ -427,12 +428,8 @@ const MessageInputImpl: React.FC<MessageInputProps> = ({
     const len = el.value.length;
     const start = Math.min(el.selectionStart ?? len, len);
     const end = Math.min(el.selectionEnd ?? start, len);
-    setCaret(start);
-    activeCursorRef.current = {
-      segmentIndex: refCountRef.current,
-      start,
-      end,
-    };
+    if (el.value.includes('@') || start === len) setCaret(start);
+    activeCursorRef.current = { segmentIndex: refCountRef.current, start, end };
   };
 
   const handleSegmentCursor = useCallback((cursor: DraftInsertCursor) => {
@@ -643,7 +640,10 @@ const MessageInputImpl: React.FC<MessageInputProps> = ({
     findCommand(registry, slashQuery)?.kind === 'unsupported'
       ? slashQuery
       : undefined;
-  const slashOpen = slashQuery !== null && (slashFlat.length > 0 || (!!slash && slashQuery !== ''));
+  const slashOpen =
+    slashQuery !== null &&
+    slashClosed !== message &&
+    (slashFlat.length > 0 || (!!slash && slashQuery !== ''));
   const agentQuery = slash ? agentArgQuery(message, registry) : null;
   const agentOptions =
     agentQuery === null
@@ -722,14 +722,18 @@ const MessageInputImpl: React.FC<MessageInputProps> = ({
   const visibleAtPanelQuery = atOpen ? atPanelQuery : '';
   const visibleAtScope = atOpen ? atScope : 'all';
   const effectiveAtQuery = [atToken?.query ?? '', visibleAtPanelQuery].filter(Boolean).join(' ');
-  const atOptions = atToken
-    ? filterAtPathOptions(
-        [...peerAtOptions, ...atPaths.options],
-        effectiveAtQuery,
-        50,
-        visibleAtScope,
-      )
-    : [];
+  const atOptions = useMemo(
+    () =>
+      atToken
+        ? filterAtPathOptions(
+            [...peerAtOptions, ...atPaths.options],
+            effectiveAtQuery,
+            50,
+            visibleAtScope,
+          )
+        : [],
+    [atToken, peerAtOptions, atPaths.options, effectiveAtQuery, visibleAtScope],
+  );
   const atHasPeers = peerAtOptions.length > 0;
   const atHasSameDirPeers = peerAtOptions.some((o) => o.sameWorkspace);
   const atHasFiles = Boolean(cwd && atPaths.options.length > 0);
@@ -897,6 +901,7 @@ const MessageInputImpl: React.FC<MessageInputProps> = ({
     slashFlat,
     slashIdx,
     setSlashIdx,
+    setSlashClosed,
     pickCommand,
     setMessage,
     atOpen,
@@ -909,7 +914,16 @@ const MessageInputImpl: React.FC<MessageInputProps> = ({
     hasReferences: linkedDraft.references.length > 0,
     busy,
     handleSend,
-    getChatMessages: () => chatStore.get().messages,
+    getChatMessages: () =>
+      onSend && contextMessages
+        ? contextMessages.map((m) => ({
+            role: m.role,
+            content:
+              (m as { content?: string; text?: string }).content ??
+              (m as { text?: string }).text ??
+              '',
+          }))
+        : chatStore.get().messages,
     recallLastMessage,
     ghostCompletion,
     acceptGhostCompletion: ghostCompletion

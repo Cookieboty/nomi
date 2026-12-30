@@ -98,7 +98,14 @@ export class MicCapture {
       if (ctx) void ctx.close().catch(() => undefined);
     };
     try {
-      ctx = new AudioContext();
+      try {
+        ctx = new AudioContext({ sampleRate: 16000 });
+      } catch {
+        ctx = new AudioContext();
+      }
+      if (ctx.state === 'suspended') {
+        await ctx.resume().catch(() => undefined);
+      }
       src = ctx.createMediaStreamSource(stream);
       this.stream = stream;
       this.ctx = ctx;
@@ -131,7 +138,14 @@ export class MicCapture {
           numberOfInputs: 1,
           numberOfOutputs: 0,
         });
-        node.port.onmessage = (ev: MessageEvent<Float32Array>) => onSamples(ev.data);
+        node.port.onmessage = (ev: MessageEvent<Float32Array>) => {
+          const buf = ev.data;
+          onSamples(buf);
+          // 将已处理的缓冲区还给音频线程复用，避免实时线程频繁分配引发 GC 抖动
+          if (this.node === node && buf.byteLength > 0) {
+            node.port.postMessage(buf, [buf.buffer]);
+          }
+        };
         this.node = node;
         src.connect(node);
       } catch (e) {

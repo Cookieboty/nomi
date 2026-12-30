@@ -265,6 +265,19 @@ describe('shell · 过程表', () => {
       'studio.saveAnswer': 'mutation surfaces=chat|settings dangerous',
       'studio.summary': 'query surfaces=chat|settings',
       'studio.handoff': 'mutation surfaces=chat|settings dangerous',
+      'remotePeers.state': 'query surfaces=chat|settings',
+      'remotePeers.setActiveHost': 'mutation surfaces=chat|settings',
+      'remotePeers.listSshHosts': 'query surfaces=chat|settings',
+      'remotePeers.createStaticLink': 'mutation surfaces=chat|settings',
+      'remotePeers.importStaticLink': 'mutation surfaces=chat|settings',
+      'remotePeers.pairViaSsh': 'stream surfaces=chat|settings',
+      'remotePeers.pairViaPayload': 'mutation surfaces=chat|settings',
+      'remotePeers.pairViaShortCode': 'mutation surfaces=chat|settings',
+      'remotePeers.cancelPairing': 'mutation surfaces=chat|settings',
+      'remotePeers.renamePeer': 'mutation surfaces=chat|settings',
+      'remotePeers.removePeer': 'mutation surfaces=chat|settings',
+      'remotePeers.reconnect': 'mutation surfaces=chat|settings',
+      'remotePeers.listRemoteDirs': 'query surfaces=chat|settings',
     });
   });
 
@@ -304,6 +317,8 @@ describe('shell · 过程表', () => {
       'studio.docChanged',
       'studio.summaryChanged',
       'studio.handoffRequested',
+      'remotePeers.changed',
+      'remotePeers.activeHostChanged',
     ]);
   });
 
@@ -333,6 +348,7 @@ describe('shell · 过程表', () => {
       'extAgents',
       'hooks',
       'studio',
+      'remotePeers',
     ]);
     for (const name of [...Object.keys(shellProcedures), ...Object.keys(shellEvents)]) {
       expect(ns.has(name.split('.')[0]!)).toBe(true);

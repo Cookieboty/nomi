@@ -1,4 +1,4 @@
-import { layoutStore } from '@nomi-ai/avatar-runtime';
+import { bubbleAnchorBox, layoutStore } from '@nomi-ai/avatar-runtime';
 import type { DesktopBubble, DesktopConfirmRequest } from '@nomi-ai/types';
 import { t as tr } from '@nomi-ai/ui';
 import { Badge, Button, Checkbox, Modal } from '@nomi-ai/ui';
@@ -8,7 +8,8 @@ import styles from './DesktopConfirm.module.css';
 
 import { placeConfirmBubble, type BubblePlacement } from '@/mascot/bubblePlacement';
 import { bubbleSlot } from '@/mascot/bubbleSlot';
-import { hostScreen } from '@/mascot/hostScreen';
+import { getHitboxes } from '@/mascot/characterConfig';
+import { hostScreen, subscribeHostScreen } from '@/mascot/hostScreen';
 import { api, hasTransport } from '@/services/api';
 
 /** 桌面能力（桌面角色窗口）：确认请求 / 取消 / 气泡经契约事件，答复经 `desktop.confirmAnswer` */
@@ -120,7 +121,7 @@ export const DesktopConfirm: React.FC = () => {
   // 与回复气泡共用摆放逻辑：不压脸、不压工具栏、靠近屏幕边缘时翻到另一侧
   const compute = useCallback(() => {
     const el = bubbleRef.current;
-    const { head, gutter } = layoutStore.get();
+    const { head, charBox, gutter } = layoutStore.get();
     if (!el) return;
     if (!head) {
       // 头部还没测出来：至少让出工具栏槽位
@@ -130,8 +131,9 @@ export const DesktopConfirm: React.FC = () => {
       setPlace(null);
       return;
     }
+    const anchor = (charBox ? bubbleAnchorBox(charBox, getHitboxes()) : null) ?? head;
     const p = placeConfirmBubble({
-      head,
+      head: anchor,
       gutter,
       view: { width: window.innerWidth, height: window.innerHeight },
       screen: hostScreen(),
@@ -162,12 +164,18 @@ export const DesktopConfirm: React.FC = () => {
   useEffect(() => {
     if (!cur) return;
     const off = layoutStore.subscribe(() => compute());
+    const offScreen = subscribeHostScreen(() => compute());
     window.addEventListener('resize', compute);
-    const t = setInterval(compute, 1000);
+    const ro =
+      typeof ResizeObserver === 'function' && bubbleRef.current
+        ? new ResizeObserver(() => compute())
+        : null;
+    if (ro && bubbleRef.current) ro.observe(bubbleRef.current);
     return () => {
       off();
+      offScreen();
       window.removeEventListener('resize', compute);
-      clearInterval(t);
+      ro?.disconnect();
     };
   }, [cur, compute]);
 

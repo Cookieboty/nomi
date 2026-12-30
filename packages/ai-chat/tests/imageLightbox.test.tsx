@@ -1,9 +1,16 @@
 // @vitest-environment happy-dom
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { t } from '@nomi-ai/ui';
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import React, { useState } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { ImageLightbox } from '../src/components/ImageLightbox/ImageLightbox';
+import { ResourceImageModal } from '../src/components/ImageLightbox/ResourceImageModal';
+import {
+  ChangesUiProvider,
+  useChangesUi,
+  type ComposerFill,
+} from '../src/components/SessionWorkspace/ChangesUiContext';
 
 const src = 'data:image/png;base64,AA==';
 afterEach(() => {
@@ -97,5 +104,88 @@ describe('full-window image lightbox', () => {
     fireEvent.click(trigger);
     fireEvent.click(screen.getByTestId('image-lightbox-stage'));
     expect(screen.queryByRole('dialog')).toBeNull();
+  });
+
+  it('toggles fullscreen, resets zoom, and exits fullscreen on first Escape before closing', () => {
+    const onClose = vi.fn();
+    render(<ImageLightbox src={src} onClose={onClose} />);
+    const dialog = screen.getByRole('dialog');
+    const toggle = screen.getByTestId('image-lightbox-fullscreen');
+    const stage = screen.getByTestId('image-lightbox-stage');
+
+    expect(dialog.getAttribute('data-fullscreen')).toBeNull();
+    expect(toggle.getAttribute('aria-pressed')).toBe('false');
+    expect(toggle.getAttribute('aria-label')).toBe(t('ui.media.fullscreen'));
+
+    fireEvent.wheel(stage, { deltaY: -100, ctrlKey: true, clientX: 100, clientY: 100 });
+    expect(screen.getByTestId('image-lightbox-reset')).toBeTruthy();
+
+    fireEvent.click(toggle);
+    expect(dialog.getAttribute('data-fullscreen')).toBe('true');
+    expect(toggle.getAttribute('aria-pressed')).toBe('true');
+    expect(toggle.getAttribute('aria-label')).toBe(t('ui.media.exit-fullscreen'));
+    expect(screen.queryByTestId('image-lightbox-reset')).toBeNull();
+
+    // First Escape exits fullscreen without closing the dialog.
+    fireEvent.keyDown(toggle, { key: 'Escape' });
+    expect(dialog.getAttribute('data-fullscreen')).toBeNull();
+    expect(onClose).not.toHaveBeenCalled();
+
+    // Second Escape closes the dialog.
+    fireEvent.keyDown(toggle, { key: 'Escape' });
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it('quotes inline data:image URLs into composer attachments and preserves ResourceImageModal title', async () => {
+    let latestFill: ComposerFill | null = null;
+    function FillProbe() {
+      const { composerFill } = useChangesUi();
+      latestFill = composerFill;
+      return null;
+    }
+
+    const onClose = vi.fn();
+    render(
+      <ChangesUiProvider>
+        <FillProbe />
+        <ImageLightbox src={src} title="Generated image 10" onClose={onClose} />
+      </ChangesUiProvider>,
+    );
+
+    fireEvent.click(screen.getByTestId('image-lightbox-quote'));
+    await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
+    expect(latestFill).not.toBeNull();
+    expect(latestFill!.images).toHaveLength(1);
+    expect(latestFill!.images![0]!.originalName).toBe('Generated image 10');
+
+    cleanup();
+    latestFill = null;
+    const onModalClose = vi.fn();
+    render(
+      <ChangesUiProvider>
+        <FillProbe />
+        <ResourceImageModal
+          entry={{
+            key: 'generated-10',
+            href: src,
+            scope: { id: 'chat-1' },
+            image: { origin: 'assistant', kind: 'image', title: 'Generated image 10' },
+          }}
+          mismatch={false}
+          onClose={onModalClose}
+        />
+      </ChangesUiProvider>,
+    );
+
+    await waitFor(() =>
+      expect(screen.getByTestId('image-lightbox-title').textContent).toBe('Generated image 10'),
+    );
+    expect(screen.getByTestId('image-lightbox-fullscreen')).toBeTruthy();
+    const quoteBtn = screen.getByTestId('image-lightbox-quote');
+    await waitFor(() => expect((quoteBtn as HTMLButtonElement).disabled).toBe(false));
+    fireEvent.click(quoteBtn);
+    await waitFor(() => expect(onModalClose).toHaveBeenCalledTimes(1));
+    expect(latestFill!.images).toHaveLength(1);
+    expect(latestFill!.images![0]!.originalName).toBe('Generated image 10');
   });
 });

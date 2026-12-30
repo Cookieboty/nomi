@@ -6,6 +6,8 @@ import (
 	"time"
 
 	"github.com/coder/websocket"
+
+	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/app/mobilecp/framechunk"
 )
 
 var (
@@ -44,14 +46,22 @@ type transport interface {
 	Close()
 }
 
-// wsTransport：直连的 WebSocket。只收文本消息（二进制帧照旧忽略），上限 maxFrameBytes。
+// binaryTransport is implemented by transports that can carry framechunk binary payloads
+// (remote desktop contract frames and proxied asset responses).
+type binaryTransport interface {
+	WriteBinary(ctx context.Context, msg []byte) error
+}
+
+// wsTransport：直连的 WebSocket。收发文本消息（mobilecp.v1）并支持二进制分片帧（framechunk.v1）。
 type wsTransport struct {
 	ws   *websocket.Conn
 	once sync.Once
+	// onBinary optionally receives framechunk binary frames directly on the read loop.
+	onBinary func([]byte)
 }
 
 func newWSTransport(ws *websocket.Conn) *wsTransport {
-	ws.SetReadLimit(maxFrameBytes)
+	ws.SetReadLimit(maxRelayFrameBytes)
 	return &wsTransport{ws: ws}
 }
 
@@ -64,11 +74,18 @@ func (t *wsTransport) Read(ctx context.Context) ([]byte, error) {
 		if typ == websocket.MessageText {
 			return b, nil
 		}
+		if typ == websocket.MessageBinary && framechunk.IsChunkFrame(b) && t.onBinary != nil {
+			t.onBinary(b)
+		}
 	}
 }
 
 func (t *wsTransport) Write(ctx context.Context, msg []byte) error {
 	return t.ws.Write(ctx, websocket.MessageText, msg)
+}
+
+func (t *wsTransport) WriteBinary(ctx context.Context, msg []byte) error {
+	return t.ws.Write(ctx, websocket.MessageBinary, msg)
 }
 
 func (t *wsTransport) Close() { t.once.Do(func() { _ = t.ws.CloseNow() }) }

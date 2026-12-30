@@ -140,7 +140,14 @@ func installConversationAttachments(r *contract.Router, s *convstore.Store, dlg 
 		if err != nil {
 			return gen.ConversationsAttachmentReadOutputT{}, err
 		}
-		return contract.Transcode[gen.ConversationsAttachmentReadOutputT](map[string]any{"attachment": a, "data": base64.StdEncoding.EncodeToString(b)})
+		meta, err := contract.Transcode[gen.ConversationsAttachmentReadOutputAttachment](a)
+		if err != nil {
+			return gen.ConversationsAttachmentReadOutputT{}, err
+		}
+		return gen.ConversationsAttachmentReadOutputT{
+			Attachment: meta,
+			Data:       base64.StdEncoding.EncodeToString(b),
+		}, nil
 	})
 	contract.CallTyped(r, gen.ProcConversationsDeletionStatus, func(_ context.Context, _ contract.Caller, in gen.ConversationsDeletionStatusInputT) (gen.ConversationsDeletionStatusOutputT, error) {
 		return s.DeletionStatus(in.Id)

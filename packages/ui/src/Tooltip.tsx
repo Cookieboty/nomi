@@ -80,20 +80,20 @@ export const FloatingTip: React.FC<FloatingTipProps> = ({
 }) => {
   const ref = useRef<HTMLDivElement>(null);
   const modalLayer = useContext(ModalLayerContext);
-  const [pos, setPos] = useState<{ left: number; top: number } | null>(null);
+  const [pos, setPos] = useState<{ left: number; top: number; maxWidth?: number } | null>(null);
 
   useLayoutEffect(() => {
     const el = ref.current;
     if (!el || !anchor) return;
-    setPos(
-      tipPosition(
-        anchor.getBoundingClientRect(),
-        { width: el.offsetWidth, height: el.offsetHeight },
-        placement,
-        (boundary ?? anchor).getBoundingClientRect(),
-        viewport?.getBoundingClientRect(),
-      ),
+    const vpRect = viewport?.getBoundingClientRect();
+    const p = tipPosition(
+      anchor.getBoundingClientRect(),
+      { width: el.offsetWidth, height: el.offsetHeight },
+      placement,
+      (boundary ?? anchor).getBoundingClientRect(),
+      vpRect,
     );
+    setPos(vpRect ? { ...p, maxWidth: Math.max(80, vpRect.width - 16) } : p);
   }, [anchor, boundary, placement, viewport, children]);
 
   if (!anchor) return null;
@@ -112,9 +112,7 @@ export const FloatingTip: React.FC<FloatingTipProps> = ({
           ? {
               left: pos.left,
               top: pos.top,
-              ...(viewport
-                ? { maxWidth: `${Math.max(80, viewport.getBoundingClientRect().width - 16)}px` }
-                : {}),
+              ...(pos.maxWidth !== undefined ? { maxWidth: `${pos.maxWidth}px` } : {}),
             }
           : { visibility: 'hidden' }
       }

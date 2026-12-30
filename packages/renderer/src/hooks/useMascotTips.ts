@@ -1,10 +1,13 @@
+import { layoutStore } from '@nomi-ai/avatar-runtime';
 import { useEffect, useRef } from 'react';
 
 import { useCompanionMessage } from './useCompanionMessage';
 
 import { IDLE_TIPS, MESSAGES, MOUSEOVER_TIPS, greetingFor } from '@/mascot/tips';
 
-const IDLE_AFTER_MS = 45_000;
+const IDLE_AFTER_MS = 180_000;
+const HOVER_TIP_COOLDOWN_MS = 10_000;
+const HOVER_TIP_PRIORITY = 4;
 /**
  * The startup greeting is a filler line: it sits below AI replies / reminders (priority 9), so a
  * reply that lands before the 1.2 s greeting delay is not replaced by it (E12).
@@ -31,6 +34,7 @@ export function useMascotTips(): void {
     );
 
     let lastSelector: string | null = null;
+    const hoverCooldown = new Map<string, number>();
     const onOver = (e: MouseEvent) => {
       const target = e.target as HTMLElement | null;
       if (!target?.closest) return;
@@ -40,8 +44,11 @@ export function useMascotTips(): void {
         return;
       }
       if (rule.selector === lastSelector) return;
+      const now = Date.now();
+      if (now - (hoverCooldown.get(rule.selector) ?? 0) < HOVER_TIP_COOLDOWN_MS) return;
+      hoverCooldown.set(rule.selector, now);
       lastSelector = rule.selector;
-      say(rule.text);
+      say(rule.text, 4000, HOVER_TIP_PRIORITY);
     };
 
     let lastActive = Date.now();
@@ -67,6 +74,16 @@ export function useMascotTips(): void {
         scheduleIdle();
       }, remaining);
     };
+    let lastCursorKey = '';
+    const offLayout = layoutStore.subscribe(() => {
+      const c = layoutStore.get().cursor;
+      if (!c) return;
+      const key = `${Math.round(c.x)},${Math.round(c.y)}`;
+      if (key !== lastCursorKey) {
+        lastCursorKey = key;
+        lastActive = Date.now();
+      }
+    });
     const onActive = () => {
       lastActive = Date.now();
     };
@@ -93,6 +110,7 @@ export function useMascotTips(): void {
     window.addEventListener('mascot:say', onSay);
     document.addEventListener('visibilitychange', onVisible);
     return () => {
+      offLayout();
       clearTimeout(greet);
       clearIdleTimer();
       window.removeEventListener('mouseover', onOver);

@@ -180,13 +180,15 @@ export function createWebSocketClientTransport(
           }
         }
         if (socket.readyState === OPEN) socket.send(text);
-        else if (
-          socket.readyState === CONNECTING ||
-          (status === 'connecting' && retryTimer !== null)
-        )
-          queue.push(text);
         else if (status === 'reconnecting') {
           throw new ContractError('TRANSPORT', 'WebSocket is reconnecting');
+        } else if (
+          socket.readyState === CONNECTING ||
+          (status === 'connecting' && retryTimer !== null)
+        ) {
+          // 首次连接重试或重连打开后 connectionRestored() 会统一补发活跃订阅，避免入队重复的 sub 帧
+          if (frame.t === 'sub' && (everOpened || initialAttempt > 0)) return;
+          queue.push(text);
         } else throw new ContractError('TRANSPORT', 'WebSocket is closed');
       },
       onFrame(fn) {
@@ -248,21 +250,42 @@ export function createWebSocketClientTransport(
       return true;
     };
 
-    if (!everOpened && connectTimeoutMs > 0) {
+    if (connectTimeoutMs > 0) {
       connectTimer = setTimeout(() => {
         connectTimer = null;
-        if (down || sock !== socket || userClosed || everOpened) return;
-        const reason = `WebSocket connection timed out after ${connectTimeoutMs}ms`;
+        if (down || sock !== socket || userClosed) return;
+        if (!everOpened) {
+          const reason = `WebSocket connection timed out after ${connectTimeoutMs}ms`;
+          down = true;
+          queue.length = 0;
+          try {
+            sock.close(4000, 'connect timeout');
+          } catch {
+            // 已关闭
+          }
+          if (retryInitialConnect(reason)) return;
+          options.logger?.warn('[contract] WebSocket initial handshake timed out');
+          failInitialConnect(reason);
+          return;
+        }
+        // 重连握手超时（如休眠唤醒后半开连接卡在 CONNECTING）：关闭并按退避继续重试
         down = true;
         queue.length = 0;
         try {
-          sock.close(4000, 'connect timeout');
+          sock.close(4000, 'reconnect timeout');
         } catch {
           // 已关闭
         }
-        if (retryInitialConnect(reason)) return;
-        options.logger?.warn('[contract] WebSocket initial handshake timed out');
-        failInitialConnect(reason);
+        if (!backoff) {
+          setStatus('closed');
+          baseClose();
+          return;
+        }
+        options.logger?.warn(
+          `[contract] WebSocket reconnect timed out after ${connectTimeoutMs}ms; retrying`,
+        );
+        setStatus('reconnecting');
+        scheduleReconnect();
       }, connectTimeoutMs);
     }
 
@@ -300,7 +323,11 @@ export function createWebSocketClientTransport(
         options.logger?.warn('[contract] dropped malformed WebSocket message');
         return;
       }
-      for (const fn of [...listeners]) fn(frame);
+      if (listeners.size === 1) {
+        for (const fn of listeners) fn(frame);
+      } else {
+        for (const fn of [...listeners]) fn(frame);
+      }
     });
     const onDown = (): void => {
       if (down || sock !== socket) return;

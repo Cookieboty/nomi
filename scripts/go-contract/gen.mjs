@@ -14,7 +14,7 @@ const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..')
 const pkg = path.join(root, 'packages/contract');
 const req = createRequire(path.join(pkg, 'package.json'));
 const { z } = await import(pathToFileURL(req.resolve('zod')).href);
-const { appContract } = await import(pathToFileURL(path.join(pkg, 'dist/app/index.js')).href);
+const { appContract, LOCAL_ONLY_EVENT_PREFIXES } = await import(pathToFileURL(path.join(pkg, 'dist/app/index.js')).href);
 const outDir = path.join(root, 'apps/desktop-go/internal/contract/gen');
 const check = process.argv.includes('--check');
 
@@ -212,7 +212,13 @@ const specNames = [];
 for (const n of names) {
   const p = procs[n];
   const base = pascal(n);
-  const entry = { kind: p.kind, dangerous: !!p.dangerous, surfaces: p.surfaces ? [...p.surfaces] : [] };
+  const entry = {
+    kind: p.kind,
+    dangerous: !!p.dangerous,
+    surfaces: p.surfaces ? [...p.surfaces] : [],
+    remotePolicy: p.remotePolicy ?? 'remote-denied',
+    remoteScope: p.remoteScope ?? '',
+  };
   const inp = convert(p.input, 'input', base + 'Input');
   entry.input = inp.js;
   aliases.push(`// ${base}InputT 是 ${n} 的入参\ntype ${base}InputT = ${inp.go}`);
@@ -239,7 +245,7 @@ for (const n of names) {
   table.push(
     `\t{Name: ${JSON.stringify(n)}, Kind: ${JSON.stringify(p.kind)}, Dangerous: ${entry.dangerous}, Surfaces: ${
       entry.surfaces.length ? `[]string{${entry.surfaces.map((x) => JSON.stringify(x)).join(', ')}}` : 'nil'
-    }},`,
+    }, RemotePolicy: ${JSON.stringify(entry.remotePolicy)}, RemoteScope: ${JSON.stringify(entry.remoteScope)}},`,
   );
 }
 for (const e of Object.keys(events).sort()) {
@@ -271,10 +277,17 @@ var ContractVersion = struct{ Major, Minor int }{${appContract.version.major}, $
 
 // Procedure 是契约里一个过程的元数据
 type Procedure struct {
-\tName      string
-\tKind      string // query | mutation | stream
-\tDangerous bool
-\tSurfaces  []string
+\tName         string
+\tKind         string // query | mutation | stream
+\tDangerous    bool
+\tSurfaces     []string
+\tRemotePolicy string // local-only | host-routable | remote-denied
+\tRemoteScope  string // control | workspace.read | terminal | providers.write | delegate
+}
+
+// LocalOnlyEventPrefixes 是仅本机有效、禁止跨机转发或在远端模式下串入窗口的事件前缀
+var LocalOnlyEventPrefixes = []string{
+${[...LOCAL_ONLY_EVENT_PREFIXES].map((p) => `\t${JSON.stringify(p)},`).join('\n')}
 }
 
 // 合计 ${names.length}：${Object.entries(kinds).map(([k, v]) => `${k} ${v}`).join(' / ')}

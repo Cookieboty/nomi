@@ -8,6 +8,12 @@ import (
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/jsutil"
 )
 
+type deltaSlot struct {
+	idx int
+	buf strings.Builder
+	ev  *util.Obj
+}
+
 // EventBatcher = EventBatcher<T>（事件为 *util.Obj，含 type / tabId）。并发安全，回调在锁外执行。
 type EventBatcher struct {
 	mu         sync.Mutex
@@ -15,10 +21,9 @@ type EventBatcher struct {
 	timer      *time.Timer
 	sink       func(batch []*util.Obj)
 	intervalMs int
-	// tail / tailText：队尾正在合并的文字事件（自己的副本）与它累积的文字。逐段追加进 Builder，
-	// 发出前（或队尾换成别的事件时）才写回 text，避免每段都把已合并的整段再复制一遍。
-	tail     *util.Obj
-	tailText strings.Builder
+	// deltas：按 (tabId, type) 索引当前批窗口内可合并的 text-delta / thinking 事件，
+	// 多个 agent 交替流式吐字时也能把同一窗口内同 tab 的增量合并为一条。
+	deltas map[string]*deltaSlot
 }
 
 // NewEventBatcher：intervalMs <= 0 用默认 16。
@@ -29,31 +34,32 @@ func NewEventBatcher(sink func([]*util.Obj), intervalMs int) *EventBatcher {
 	return &EventBatcher{sink: sink, intervalMs: intervalMs}
 }
 
+func deltaKey(ev *util.Obj, typ string) string {
+	tabID, _ := ev.Get("tabId").(string)
+	return tabID + "\x00" + typ
+}
+
 func (b *EventBatcher) Push(ev *util.Obj) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
-	var last *util.Obj
-	if n := len(b.queue); n > 0 {
-		last = b.queue[n-1]
-	}
 	text, textOK := ev.Get("text").(string)
-	typ := ev.Get("type")
-	if last != nil && last.Get("tabId") == ev.Get("tabId") && last.Get("type") == typ &&
-		(typ == "text-delta" || typ == "thinking") && textOK {
-		// tail 不为空时一定就是队尾（追加别的事件前、Flush 时都会先 settleTail）
-		if b.tail == nil {
-			if lt, ok := last.Get("text").(string); ok {
-				b.tail = last.Clone() // 调用方的事件不改，合并进自己的副本
-				b.tailText.WriteString(lt)
-				b.queue[len(b.queue)-1] = b.tail
-			}
-		}
-		if b.tail != nil {
-			b.tailText.WriteString(text)
+	typ, typOK := ev.Get("type").(string)
+	if typOK && textOK && (typ == "text-delta" || typ == "thinking") {
+		key := deltaKey(ev, typ)
+		if slot := b.deltas[key]; slot != nil {
+			slot.buf.WriteString(text)
 			goto timer
 		}
+		cloned := ev.Clone()
+		slot := &deltaSlot{idx: len(b.queue), ev: cloned}
+		slot.buf.WriteString(text)
+		if b.deltas == nil {
+			b.deltas = make(map[string]*deltaSlot, 4)
+		}
+		b.deltas[key] = slot
+		b.queue = append(b.queue, cloned)
+		goto timer
 	}
-	b.settleTailLocked()
 	b.queue = append(b.queue, ev)
 timer:
 	if b.timer == nil {
@@ -61,14 +67,15 @@ timer:
 	}
 }
 
-// settleTailLocked：把累积的文字写回队尾的合并事件，之后不再往它追加（需持 b.mu）。
+// settleTailLocked：把所有合并中的文字写回对应事件（需持 b.mu）。
 func (b *EventBatcher) settleTailLocked() {
-	if b.tail == nil {
+	if len(b.deltas) == 0 {
 		return
 	}
-	b.tail.Set("text", b.tailText.String())
-	b.tail = nil
-	b.tailText.Reset()
+	for k, slot := range b.deltas {
+		slot.ev.Set("text", slot.buf.String())
+		delete(b.deltas, k)
+	}
 }
 
 // Flush 立刻发出队列里的事件。

@@ -25,8 +25,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/zalando/go-keyring"
-
+	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/foundation/security"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/hostports"
 )
 
@@ -143,7 +142,7 @@ func (s *SettingsStore) SavePush(p PushSettings) error {
 }
 
 func pushToken() string {
-	v, err := keyring.Get(hostports.GoProductName, keyringPushToken)
+	v, err := security.KeyringGetFor(hostports.GoProductName, keyringPushToken)
 	if err != nil {
 		return ""
 	}
@@ -222,12 +221,12 @@ func (s *Service) SetPush(enabled bool, rawURL string, token *string) error {
 	}
 	prevTok, prevTokErr := "", error(nil)
 	if token != nil {
-		prevTok, prevTokErr = keyring.Get(hostports.GoProductName, keyringPushToken)
+		prevTok, prevTokErr = security.KeyringGetFor(hostports.GoProductName, keyringPushToken)
 		if *token == "" {
-			if err := keyring.Delete(hostports.GoProductName, keyringPushToken); err != nil && !errors.Is(err, keyring.ErrNotFound) {
+			if err := security.KeyringDeleteFor(hostports.GoProductName, keyringPushToken); err != nil && !security.IsKeyringNotFound(err) {
 				return err
 			}
-		} else if err := keyring.Set(hostports.GoProductName, keyringPushToken, *token); err != nil {
+		} else if err := security.KeyringSetFor(hostports.GoProductName, keyringPushToken, *token); err != nil {
 			return err
 		}
 	}
@@ -235,9 +234,9 @@ func (s *Service) SetPush(enabled bool, rawURL string, token *string) error {
 	if err := s.settings.SavePush(next); err != nil {
 		if token != nil {
 			if prevTokErr == nil {
-				_ = keyring.Set(hostports.GoProductName, keyringPushToken, prevTok)
-			} else if errors.Is(prevTokErr, keyring.ErrNotFound) {
-				_ = keyring.Delete(hostports.GoProductName, keyringPushToken)
+				_ = security.KeyringSetFor(hostports.GoProductName, keyringPushToken, prevTok)
+			} else if security.IsKeyringNotFound(prevTokErr) {
+				_ = security.KeyringDeleteFor(hostports.GoProductName, keyringPushToken)
 			}
 		}
 		return err

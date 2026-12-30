@@ -11,11 +11,11 @@ import { useBotsHost } from '../components/Bots';
 import { useFleetHost } from '../components/Fleet';
 import { usePluginPagesHost } from '../components/PluginPages';
 import { useChangesUi } from '../components/SessionWorkspace/ChangesUiContext';
-import type { SubagentPaneActions } from '../components/SubagentPane';
 import { useTasksHost } from '../components/Tasks';
 import { selectFirstMessageId, useAiChatSelector } from '../contexts/aiChatStore';
 import { useLibraryPlugin } from '../contexts/ArtifactLibrary';
 import { useHarnessTabsCore } from '../contexts/HarnessTabsContext';
+import type { SubagentPaneActions } from '../contexts/subagentPaneActions';
 
 export type MainPage = 'tasks' | 'fleet' | 'bots' | `plugin:${string}`;
 

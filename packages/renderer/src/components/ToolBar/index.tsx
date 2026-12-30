@@ -24,7 +24,6 @@ import {
 import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 
 import { VoiceService } from '../../services/VoiceService';
-import { VoiceSettings } from '../VoiceSettings';
 
 import { placeGutter, type GutterPlacement } from './gutter';
 import {
@@ -43,11 +42,18 @@ import { hostScreen, subscribeHostScreen } from '@/mascot/hostScreen';
 import { closeMascot } from '@/mascot/presence';
 import { scalePercent, scaleStore, useMascotScale } from '@/mascot/scaleStore';
 import { registerSpeechStopper, stopAllSpeech } from '@/mascot/speechStop';
-import { MascotMicTool, toggleMascotHandsfree } from '@/mascot/voice/MascotVoice';
+import { toggleMascotHandsfree } from '@/mascot/voice/handsfreeHandle';
 import { CLIP_HINTS } from '@/mascot/voice/promptClips';
 import { startWindowPoll } from '@/mascot/windowPoll';
 import { api, hasTransport } from '@/services/api';
 import { setCache } from '@/utils/cache';
+
+const LazyVoiceSettings = React.lazy(() =>
+  import('../VoiceSettings').then((m) => ({ default: m.VoiceSettings })),
+);
+const LazyMascotMicTool = React.lazy(() =>
+  import('@/mascot/voice/MascotVoice').then((m) => ({ default: m.MascotMicTool })),
+);
 
 const log = createLogger('toolbar');
 
@@ -153,32 +159,10 @@ export const ToolBar: React.FC = () => {
   // 初始化语音服务
   useEffect(() => {
     let cancelled = false;
-    let waitTimer: ReturnType<typeof setTimeout> | undefined;
 
     const initVoiceService = async () => {
-      // 等待主进程桥（契约传输）准备就绪
-      const waitForElectronAPI = () => {
-        return new Promise<void>((resolve) => {
-          const checkAPI = () => {
-            if (cancelled || hasTransport()) {
-              resolve();
-            } else {
-              waitTimer = setTimeout(checkAPI, 100);
-            }
-          };
-          checkAPI();
-        });
-      };
-
+      if (!hasTransport()) return;
       try {
-        // 等待主进程桥准备就绪
-        await waitForElectronAPI();
-        if (cancelled) return;
-
-        // 延迟一点时间确保所有API都完全加载
-        await new Promise<void>((resolve) => {
-          waitTimer = setTimeout(resolve, 500);
-        });
         if (cancelled) return;
 
         // 创建VoiceService实例
@@ -215,7 +199,6 @@ export const ToolBar: React.FC = () => {
     void initVoiceService();
     return () => {
       cancelled = true;
-      if (waitTimer !== undefined) clearTimeout(waitTimer);
     };
   }, []);
 
@@ -568,14 +551,19 @@ export const ToolBar: React.FC = () => {
     };
     compute();
     const off = layoutStore.subscribe(compute);
-    const offScreen = subscribeHostScreen(compute);
-    // 窗口被拖动 / 物理移动后检查是否贴边（窗口没动、页面隐藏时跳过）
-    const stop = startWindowPoll(compute, 700);
+    let stop: (() => void) | null = startWindowPoll(compute, 700);
+    const offScreen = subscribeHostScreen(() => {
+      if (stop) {
+        stop();
+        stop = null;
+      }
+      compute();
+    });
     window.addEventListener('resize', compute);
     return () => {
       off();
       offScreen();
-      stop();
+      stop?.();
       window.removeEventListener('resize', compute);
     };
   }, [primary.length]);
@@ -719,12 +707,13 @@ export const ToolBar: React.FC = () => {
   const iconButton = (toolId: string) => {
     if (toolId === 'voice-input')
       return (
-        <MascotMicTool
-          key={toolId}
-          className={styles.btn}
-          tipSide={tipSide}
-          tipBubbleClassName={styles.tooltipBubble}
-        />
+        <React.Suspense key={toolId} fallback={null}>
+          <LazyMascotMicTool
+            className={styles.btn}
+            tipSide={tipSide}
+            tipBubbleClassName={styles.tooltipBubble}
+          />
+        </React.Suspense>
       );
     const Glyph = toolIcon(toolId);
     const label = toolLabel(toolId);
@@ -882,6 +871,7 @@ export const ToolBar: React.FC = () => {
             role="menu"
             aria-label={tName('ui.voice-mascot.nomi-panel', characterName())}
             data-testid="toolbar-menu"
+            data-mascot-ui=""
             ref={menuRef}
             data-dense={panelBox?.dense ? '' : undefined}
             style={
@@ -1018,15 +1008,17 @@ export const ToolBar: React.FC = () => {
         )}
       </div>
 
-      {voiceService && (
-        <VoiceSettings
-          voiceService={voiceService}
-          isVisible={showVoiceSettings}
-          onClose={() => setShowVoiceSettings(false)}
-          onSettingsChange={() =>
-            setVoiceEnabled(globalVoiceService?.getSettings()?.enabled ?? false)
-          }
-        />
+      {voiceService && showVoiceSettings && (
+        <React.Suspense fallback={null}>
+          <LazyVoiceSettings
+            voiceService={voiceService}
+            isVisible={showVoiceSettings}
+            onClose={() => setShowVoiceSettings(false)}
+            onSettingsChange={() =>
+              setVoiceEnabled(globalVoiceService?.getSettings()?.enabled ?? false)
+            }
+          />
+        </React.Suspense>
       )}
     </>
   );

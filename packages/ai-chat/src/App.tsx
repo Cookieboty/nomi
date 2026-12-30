@@ -48,6 +48,7 @@ import { PREVIEW_CHAT_OPEN } from './components/PreviewChat/dismiss';
 import { usePreviewChatWindow } from './components/PreviewChat/usePreviewChatWindow';
 import { ProviderLinkHost } from './components/ProviderLink';
 import { ReleaseNotesHost } from './components/ReleaseNotesModal';
+import { RemoteHostBanner } from './components/RemoteHost/RemoteHostBanner';
 import { RestartUpdateButton } from './components/RestartUpdateButton';
 import { SelectionToolbar } from './components/SelectionToolbar';
 import { useSessionDetails } from './components/SessionDetails';
@@ -75,7 +76,6 @@ import {
   useSideWorkspace,
   useSideWorkspaceKeys,
 } from './components/SideWorkspace';
-import { useSubagentPane, type SubagentPaneActions } from './components/SubagentPane';
 import { AppTitleBar, hasAppTitleBar } from './components/TitleBar';
 import { TitlebarPanelsProvider } from './components/TitleBar/panels';
 import { SessionTools, TitleBarTitle } from './components/TitleBar/SessionTitle';
@@ -103,6 +103,8 @@ import {
 import { ResourceScopeProvider } from './contexts/ResourceContext';
 import { SelectionActionsContext } from './contexts/SelectionActionsContext';
 import { useSessionPanes } from './contexts/SessionPanesContext';
+import type { SubagentPaneActions } from './contexts/subagentPaneActions';
+import { useSubagentPane } from './contexts/SubagentPaneContext';
 import { useManagedSteerSupport } from './contexts/useManagedSteerSupport';
 import { useBrowserAssist } from './hooks/useBrowserAssist';
 import { useChatMode } from './hooks/useChatMode';
@@ -882,6 +884,7 @@ const AiChatContent: React.FC = () => {
               data-nomi-part="workspace-card"
               data-aura={auraPhase}
             >
+              <RemoteHostBanner />
               {/* 会话内容保活：整页（任务 / 素材库 / 看板）切换时草稿、滚动与订阅保留。 */}
               <div className="chat-keepalive">
                 <PluginSlotHost slot="workbench.widget" />

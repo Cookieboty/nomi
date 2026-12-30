@@ -134,6 +134,29 @@ function parseHighlightedHtml(html: string): HastNode[] {
   return root.children ?? [];
 }
 
+const HL_CACHE_MAX = 200;
+const hlHtmlCache = new Map<string, string>();
+
+/** 直接返回 highlight.js 的高亮 HTML（带 LRU 缓存），供 CodeBlock 跳过 HAST→React→HTML 往返。 */
+export function highlightCodeHtml(language: string, text: string): string | undefined {
+  if (!highlighter || !language || !highlighter.getLanguage(language)) return undefined;
+  if (text.length > 100_000) return undefined;
+  const key = `${language}\u0000${text}`;
+  const hit = hlHtmlCache.get(key);
+  if (hit !== undefined) {
+    hlHtmlCache.delete(key);
+    hlHtmlCache.set(key, hit);
+    return hit;
+  }
+  const html = highlighter.highlight(text, { language, ignoreIllegals: true }).value;
+  hlHtmlCache.set(key, html);
+  if (hlHtmlCache.size > HL_CACHE_MAX) {
+    const oldest = hlHtmlCache.keys().next().value;
+    if (oldest !== undefined) hlHtmlCache.delete(oldest);
+  }
+  return html;
+}
+
 /** 按语言高亮一段纯文本（diff 等非 Markdown 场景用）。 */
 export function highlightCode(language: string, text: string): HastNode[] | undefined {
   if (!highlighter || !language || !highlighter.getLanguage(language)) return;

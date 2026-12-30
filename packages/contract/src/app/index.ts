@@ -21,6 +21,7 @@ import {
 } from './knowledge';
 import { mascotErrors, mascotEvents, mascotEventSurfaces, mascotProcedures } from './mascot';
 import { mediaErrors, mediaEvents, mediaEventSurfaces, mediaProcedures } from './media';
+import { withRemotePolicies } from './remotePolicy';
 import { shellErrors, shellEvents, shellEventSurfaces, shellProcedures } from './shell';
 
 /**
@@ -107,14 +108,14 @@ type AppError =
 
 export const appContract: Contract<AppProcedures, AppEvents, AppError> = defineContract({
   version: { major: 3, minor: 0 },
-  procedures: {
+  procedures: withRemotePolicies({
     ...aiProcedures,
     ...mediaProcedures,
     ...shellProcedures,
     ...codingProcedures,
     ...knowledgeProcedures,
     ...mascotProcedures,
-  },
+  }),
   events: {
     ...aiEvents,
     ...mediaEvents,
@@ -186,6 +187,8 @@ export const APP_HIGH_FREQUENCY_EVENTS = [
   'mascot.body',
   // 每轮结束推一整条消息（含这一轮全部工具调用）
   'harness.tabMessage',
+  // 终端 PTY 持续输出流
+  'sideTerminal.data',
 ] as const satisfies readonly (keyof AppContract['events'])[];
 
 /**
@@ -288,6 +291,12 @@ export {
   type MediaEventName,
   type MediaProcedureName,
 } from './media';
+export {
+  LOCAL_ONLY_EVENT_PREFIXES,
+  resolveRemotePolicy,
+  resolveRemoteScope,
+  withRemotePolicies,
+} from './remotePolicy';
 export {
   shellEvents,
   shellEventSurfaces,

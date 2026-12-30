@@ -784,6 +784,14 @@ export const ImageViewer: React.FC<ImageViewerProps> = ({
         <ImageLightbox
           src={source}
           alt={item.prompt ?? item.file}
+          title={item.file}
+          onQuote={
+            onCompose && item.url
+              ? () => onCompose(t('ui.media.compose-reference', item.url))
+              : undefined
+          }
+          quoteTarget={onCompose ? undefined : null}
+          quoteDisabled={actionsDisabled}
           onClose={() => setLightboxOpen(false)}
           index={index >= 0 ? index : 0}
           count={items && onNavigate ? items.length : 1}

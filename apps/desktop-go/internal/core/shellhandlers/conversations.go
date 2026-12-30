@@ -127,16 +127,32 @@ func InstallConversationsWith(r *contract.Router, s *convstore.Store, listeners 
 		if len(st.CorruptManaged) > 0 {
 			log.Printf("[conversations] isolated %d corrupt managed conversation(s): %v", len(st.CorruptManaged), st.CorruptManaged)
 		}
-		out, err := contract.Transcode[gen.ConversationsStateOutputT](st)
+		convs, err := contract.Transcode[[]gen.ConversationsStateOutputConversationsItem](st.Conversations)
 		if err != nil {
 			return gen.ConversationsStateOutputT{}, err
 		}
-		out.Conversations = contract.NonNilSlice(out.Conversations)
-		if out.Previews == nil {
-			out.Previews = map[string]string{}
+		counts := make(map[string]int64, len(st.Counts))
+		for k, v := range st.Counts {
+			counts[k] = int64(v)
 		}
-		if out.Counts == nil {
-			out.Counts = map[string]int64{}
+		previews := st.Previews
+		if previews == nil {
+			previews = map[string]string{}
+		}
+		out := gen.ConversationsStateOutputT{
+			Managed:       st.Managed,
+			Conversations: contract.NonNilSlice(convs),
+			Previews:      previews,
+			Counts:        counts,
+			Migrated:      st.Migrated,
+		}
+		if st.Current != "" {
+			cur := st.Current
+			out.Current = &cur
+		}
+		if st.LastNomi != "" {
+			ln := st.LastNomi
+			out.LastNomi = &ln
 		}
 		return out, nil
 	})
@@ -190,25 +206,31 @@ func InstallConversationsWith(r *contract.Router, s *convstore.Store, listeners 
 				startSeq += dropped
 			}
 		}
-		n := messageBytes(msgs)
-		payload := map[string]any{"messages": msgs, "bytes": n}
+		n := int64(messageBytes(msgs))
+		items := make([]any, len(msgs))
+		for i, m := range msgs {
+			items[i] = m
+		}
+		out := gen.ConversationsMessagesOutputT{
+			Messages: items,
+			Bytes:    &n,
+		}
 		if total > 0 || len(msgs) == 0 {
-			payload["total"] = total
+			tv := int64(total)
+			out.Total = &tv
 		}
 		if startSeq > 0 {
-			payload["startSeq"] = startSeq
+			sv := int64(startSeq)
+			out.StartSeq = &sv
 		}
 		if more || truncated {
-			payload["more"] = true
+			mv := true
+			out.More = &mv
 		}
 		if truncated {
-			payload["truncated"] = true
+			tr := true
+			out.Truncated = &tr
 		}
-		out, err := contract.Transcode[gen.ConversationsMessagesOutputT](payload)
-		if err != nil {
-			return gen.ConversationsMessagesOutputT{}, err
-		}
-		out.Messages = contract.NonNilSlice(out.Messages)
 		return out, nil
 	})
 	contract.CallTyped(r, gen.ProcConversationsAppend, func(_ context.Context, _ contract.Caller, in gen.ConversationsAppendInputT) (gen.ConversationsAppendOutputT, error) {

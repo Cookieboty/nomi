@@ -82,4 +82,43 @@ describe('installSharedTransport', () => {
     expect(copy.getSharedTransport()).toBe(getSharedTransport());
     await expect(copy.createAppClient().ai.tools.list()).resolves.toEqual([tool]);
   });
+
+  it('替换传输时保留已注册的事件订阅（含替换前注册的订阅）', () => {
+    const received: unknown[] = [];
+    const off = getSharedTransport().subscribe('test.event', (d) => received.push(d));
+
+    const emitA: { fn?: (d: unknown) => void } = {};
+    const unsubA = vi.fn();
+    installSharedTransport({
+      call: () => Promise.resolve(undefined),
+      stream: () => {
+        throw new Error('unused');
+      },
+      subscribe: (_e, fn) => {
+        emitA.fn = fn;
+        return unsubA;
+      },
+      close: vi.fn(),
+    });
+    emitA.fn?.('from-a');
+    expect(received).toEqual(['from-a']);
+
+    const emitB: { fn?: (d: unknown) => void } = {};
+    installSharedTransport({
+      call: () => Promise.resolve(undefined),
+      stream: () => {
+        throw new Error('unused');
+      },
+      subscribe: (_e, fn) => {
+        emitB.fn = fn;
+        return () => undefined;
+      },
+      close: vi.fn(),
+    });
+    expect(unsubA).toHaveBeenCalledTimes(1);
+    emitA.fn?.('stale-a');
+    emitB.fn?.('from-b');
+    expect(received).toEqual(['from-a', 'from-b']);
+    off();
+  });
 });

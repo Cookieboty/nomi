@@ -14,6 +14,9 @@ export function handleAvatarInteraction(e: AvatarInteractionEvent): void {
   if (e.kind === 'double' && hasTransport()) {
     void api.window.openAiChat().catch((error: unknown) => log.debug('open chat failed', error));
   }
+  const region = e.region ?? 'any';
+  const key = `${e.kind}:${region}`;
+  window.dispatchEvent(new CustomEvent('mascot:reaction', { detail: { key } }));
   if (!e.line) return;
   window.dispatchEvent(new CustomEvent('mascot:say', { detail: { text: e.line } }));
   if (e.speak) speakForActiveCharacter(e.line);

@@ -133,17 +133,24 @@ function setLayoutPref(next: LayoutPref): void {
   layoutSubs.forEach((fn) => fn());
 }
 
-/** 容器宽度（不支持 ResizeObserver 的环境返回 0，即不并排） */
-function useWidth(ref: React.RefObject<HTMLElement | null>, enabled: boolean): number {
-  const [w, setW] = useState(0);
+/** 容器是否达到并排宽度阈值（避免拖拽分栏时每像素重渲染整份 Diff） */
+function useIsWide(
+  ref: React.RefObject<HTMLElement | null>,
+  enabled: boolean,
+  threshold: number,
+): boolean {
+  const [wide, setWide] = useState(false);
   useEffect(() => {
     const el = ref.current;
     if (!enabled || !el || typeof ResizeObserver === 'undefined') return;
-    const ro = new ResizeObserver(([e]) => setW(e?.contentRect.width ?? 0));
+    const ro = new ResizeObserver(([e]) => {
+      const next = (e?.contentRect.width ?? 0) >= threshold;
+      setWide((prev) => (prev === next ? prev : next));
+    });
     ro.observe(el);
     return () => ro.disconnect();
-  }, [ref, enabled]);
-  return w;
+  }, [ref, enabled, threshold]);
+  return wide;
 }
 
 /** 逐行高亮结果（按 DiffLine 对象查）；没有时按纯文本显示 */
@@ -235,15 +242,19 @@ export const DiffView: React.FC<{
   fill?: boolean;
   /** 'auto'：容器够宽时左右并排（可在头部切回单列，全局记住） */
   split?: 'auto' | false;
-}> = ({ diff, cwd, fill = false, split = false }) => {
+}> = React.memo(function DiffView({ diff, cwd, fill = false, split = false }) {
   const { lines, added, removed } = diff.diff;
-  const shown = useMemo(() => lines.slice(0, MAX_LINES), [lines]);
+  const [extraLimit, setExtraLimit] = useState<{ file: string; limit: number }>({
+    file: diff.file,
+    limit: MAX_LINES,
+  });
+  const limit = extraLimit.file === diff.file ? extraLimit.limit : MAX_LINES;
+  const shown = useMemo(() => lines.slice(0, limit), [lines, limit]);
   const rows = useMemo(() => buildRows(shown), [shown]);
   const [open, setOpen] = useState<Record<string, boolean>>({});
   const rootRef = useRef<HTMLDivElement>(null);
-  const width = useWidth(rootRef, split === 'auto');
+  const wide = useIsWide(rootRef, split === 'auto', SPLIT_MIN_WIDTH);
   const pref = useSyncExternalStore(subscribeLayoutPref, getLayoutPref, () => 'auto' as const);
-  const wide = split === 'auto' && width >= SPLIT_MIN_WIDTH;
   const sideBySide = wide && pref === 'auto';
 
   const language = diffLanguage(diff.file);
@@ -365,14 +376,24 @@ export const DiffView: React.FC<{
                 </button>
               );
             })}
-            {lines.length > MAX_LINES && (
-              <div className={styles.diffMore}>
-                {t('ui.usage-tools.more-lines-not-shown', lines.length - MAX_LINES)}
-              </div>
+            {lines.length > limit && (
+              <button
+                type="button"
+                className={styles.diffMore}
+                data-testid="diff-show-more"
+                onClick={() =>
+                  setExtraLimit({
+                    file: diff.file,
+                    limit: Math.min(lines.length, limit + MAX_LINES),
+                  })
+                }
+              >
+                {t('ui.usage-tools.more-lines-not-shown', lines.length - limit)}
+              </button>
             )}
           </div>
         )}
       </div>
     </TokensContext.Provider>
   );
-};
+});

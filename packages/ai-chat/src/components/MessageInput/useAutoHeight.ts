@@ -3,7 +3,7 @@
  * 列向 flex 里 flex:1 的基准高度是 0，行内 height 不生效，所以按内容写回 style.height。
  * 宽度变了（窗口缩放、侧栏展开动画、从整页切回）也重算：窄宽度下量到的高度不能一直留着。
  */
-import { useLayoutEffect, type RefObject } from 'react';
+import { useEffect, useLayoutEffect, type RefObject } from 'react';
 
 /**
  * 按内容写回高度。组词中（data-composing）不能把高度打成 0：WebView2 会把
@@ -36,18 +36,19 @@ export function useAutoHeight(
   useLayoutEffect(() => {
     const el = ref.current;
     if (!el) return;
-    const fit = () => {
-      fitTextarea(el, min, max);
-    };
-    fit();
-    if (typeof ResizeObserver === 'undefined') return;
+    fitTextarea(el, min, max);
+  }, [ref, value, min, max]);
+
+  useEffect(() => {
+    const el = ref.current;
+    if (!el || typeof ResizeObserver === 'undefined') return;
     let width = el.clientWidth;
     const ro = new ResizeObserver(() => {
       if (el.clientWidth === width) return;
       width = el.clientWidth;
-      fit();
+      fitTextarea(el, min, max);
     });
     ro.observe(el);
     return () => ro.disconnect();
-  }, [ref, value, min, max]);
+  }, [ref, min, max]);
 }

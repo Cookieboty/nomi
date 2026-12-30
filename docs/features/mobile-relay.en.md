@@ -4,7 +4,7 @@
 
 **The Linux server runs the standalone `mobilecp-relay` binary. It needs no Nomi app, Go toolchain, or Git checkout.** Keep Nomi running on your own computer, awake and online, and pair the Nomi app on your phone.
 
-Both devices make outbound connections. If direct access fails, the relay forwards end-to-end encrypted traffic. It sees IPs, mailbox IDs, traffic sizes, and timing. It cannot read messages, files, or device tokens and does not queue offline messages. Relaying is off by default. Nomi operates no public relay.
+Both devices make outbound connections. If direct access fails, the relay forwards end-to-end encrypted traffic. The same `mobilecp-relay` binary also relays desktop-to-desktop and desktop-to-`nomi-daemon` connections (including `nomi-link://v1` static links) with zero relay changes; see [Remote computers & headless](remote-computers.md). It sees IPs, mailbox IDs, traffic sizes, and timing. It cannot read messages, files, or device tokens and does not queue offline messages. Relaying is off by default. Nomi operates no public relay.
 
 ## 1. Prepare the standalone bundle locally
 
@@ -82,4 +82,4 @@ Both checks should print `ok`. Run `sudo mobilecp-relayctl restart` to restart, 
 
 After rotating the secret file, run `sudo systemctl restart mobilecp-relay` and update both devices. A restart disconnects existing clients. To retire the relay, turn off **Connect through relay** on desktop and run `sudo systemctl disable --now mobilecp-relay`. Revoke any lost phone on the desktop.
 
-[Server flags and nginx example](../../apps/desktop-go/cmd/mobilecp-relay/README.md) · [Protocol and security design](../design/mobile-control-plane.md)
+[Server flags and nginx example](../../apps/desktop-go/cmd/mobilecp-relay/README.md) · [Remote computers & headless](remote-computers.md) · [Protocol and security design](../design/mobile-control-plane.md)

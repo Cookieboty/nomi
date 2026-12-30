@@ -7,6 +7,7 @@ import (
 	"strings"
 	"sync"
 	"sync/atomic"
+	"time"
 
 	aiproviders "github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/ai/providers"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/cliplugins/builtin"
@@ -254,13 +255,15 @@ func wireUsage(router *contract.Router, userData string, desktopSvc *desktop.Ser
 	// 第三方模型「按哪个已知模型处理」：计价也按它查
 	s.SetPriceAlias(gw.PriceAlias)
 	s.Start()
-	// 启动时自动同步模型数据（cfg.autoSyncModels 缺省 = 开）
+	// 延迟启动自动同步模型数据，避开首窗渲染与首次交互期（models.dev api.json 解析峰值约 55 MiB）
 	go func() {
+		time.Sleep(6 * time.Second)
+		if usageRef.Load() == nil {
+			return
+		}
 		if _, err := s.AutoSync(); err != nil {
 			logger.Warn("models data auto sync failed", err.Error())
 		}
-		// models.dev api.json（约 6 MB）解析成 util.Obj 峰值约 55 MiB 堆，解析完即成垃圾；
-		// Go 的 scavenger 要几分钟才把空闲页还给系统，空闲 USS 因此高约 60 MiB，这里立刻归还
 		debug.FreeOSMemory()
 	}()
 	usage.Install(router, usageRef.Load)

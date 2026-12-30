@@ -7,16 +7,14 @@ import (
 	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
-	"errors"
 	"os"
 	"sort"
 	"strings"
 	"sync"
 	"time"
 
-	"github.com/zalando/go-keyring"
-
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/app/mobilecp/relaycrypto"
+	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/foundation/security"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/foundation/utils"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/hostports"
 )
@@ -47,6 +45,12 @@ type Device struct {
 	RelayReady bool `json:"relayReady,omitempty"`
 	// RelaySyncedURL：内部计算 RelayReady 用的缓存字段（持久化字段在 deviceRecord）。
 	RelaySyncedURL string `json:"-"`
+	// ClientKind："phone" | "desktop"（空视为 "phone"，向后兼容旧版手机 App）
+	ClientKind string `json:"clientKind,omitempty"`
+	// Scopes：授权的远程作用域（桌面互连用；空默认 ["control"]）
+	Scopes []string `json:"scopes,omitempty"`
+	// StaticLink：经 nomi-link://v1 预共享连接串导入（即使 allowPhone=false 也会维持中继出站连接）
+	StaticLink bool `json:"staticLink,omitempty"`
 }
 
 // deviceRecord：devices.json 里的一行 = Device + token 指纹
@@ -195,7 +199,7 @@ func (d *deviceStore) issue(name string, pairDigest [32]byte) (Device, string, R
 	}
 	id := newDeviceID()
 	token := newToken()
-	if err := keyring.Set(hostports.GoProductName, keyringAccount(id), token); err != nil {
+	if err := security.KeyringSetFor(hostports.GoProductName, keyringAccount(id), token); err != nil {
 		return Device{}, "", RelayCredential{}, err
 	}
 	// relayKey 失败不废掉这次配对：没有中继凭据的设备照样能直连（改天重新配对再拿）。
@@ -204,7 +208,7 @@ func (d *deviceStore) issue(name string, pairDigest [32]byte) (Device, string, R
 	dev := Device{ID: id, Name: name, CreatedAt: d.now().UnixMilli()}
 	if kerr == nil {
 		if mailbox, _, derr := relaycrypto.Derive(relayKey); derr == nil {
-			if err := keyring.Set(hostports.GoProductName, keyringRelayAccount(id), base64.RawURLEncoding.EncodeToString(relayKey)); err != nil {
+			if err := security.KeyringSetFor(hostports.GoProductName, keyringRelayAccount(id), base64.RawURLEncoding.EncodeToString(relayKey)); err != nil {
 				relayKey = nil // 钥匙串里没有就不发给手机：两边必须各存一份
 			} else {
 				dev.RelayMailbox = mailbox
@@ -217,13 +221,88 @@ func (d *deviceStore) issue(name string, pairDigest [32]byte) (Device, string, R
 	err := d.save()
 	d.mu.Unlock()
 	if err != nil {
-		_ = keyring.Delete(hostports.GoProductName, keyringAccount(id))
+		_ = security.KeyringDeleteFor(hostports.GoProductName, keyringAccount(id))
 		if relayKey != nil {
-			_ = keyring.Delete(hostports.GoProductName, keyringRelayAccount(id))
+			_ = security.KeyringDeleteFor(hostports.GoProductName, keyringRelayAccount(id))
 		}
 		return Device{}, "", RelayCredential{}, err
 	}
 	return dev, token, relay, nil
+}
+
+// issueDesktop registers a desktop peer (SSH bootstrap or desktop pairing) with explicit scopes.
+func (d *deviceStore) issueDesktop(name string, pairDigest [32]byte, scopes []string) (Device, string, RelayCredential, error) {
+	dev, tok, relay, err := d.issue(name, pairDigest)
+	if err != nil {
+		return Device{}, "", RelayCredential{}, err
+	}
+	d.mu.Lock()
+	for i := range d.records {
+		if d.records[i].ID == dev.ID {
+			d.records[i].ClientKind = "desktop"
+			d.records[i].Scopes = append([]string(nil), scopes...)
+			dev.ClientKind = "desktop"
+			dev.Scopes = append([]string(nil), scopes...)
+			break
+		}
+	}
+	saveErr := d.save()
+	d.mu.Unlock()
+	if saveErr != nil {
+		_, _ = d.revoke(dev.ID)
+		return Device{}, "", RelayCredential{}, saveErr
+	}
+	return dev, tok, relay, nil
+}
+
+// upsertStatic idempotently writes a static nomi-link://v1 desktop device record and its keyring entries.
+func (d *deviceStore) upsertStatic(id, name, token, relayKeyB64, mailbox string, digest [32]byte, scopes []string) (Device, error) {
+	if err := security.KeyringSetFor(hostports.GoProductName, keyringAccount(id), token); err != nil {
+		return Device{}, err
+	}
+	if err := security.KeyringSetFor(hostports.GoProductName, keyringRelayAccount(id), relayKeyB64); err != nil {
+		_ = security.KeyringDeleteFor(hostports.GoProductName, keyringAccount(id))
+		return Device{}, err
+	}
+	dev := Device{
+		ID:           id,
+		Name:         name,
+		CreatedAt:    d.now().UnixMilli(),
+		RelayMailbox: mailbox,
+		ClientKind:   "desktop",
+		Scopes:       append([]string(nil), scopes...),
+		StaticLink:   true,
+	}
+	d.mu.Lock()
+	found := false
+	for i := range d.records {
+		if d.records[i].ID == id {
+			dev.CreatedAt = d.records[i].CreatedAt
+			dev.LastSeenAt = d.records[i].LastSeenAt
+			d.records[i].Device = dev
+			d.records[i].TokenHash = tokenHash(token)
+			d.records[i].PairSecretHash = hex.EncodeToString(digest[:])
+			found = true
+			break
+		}
+	}
+	if !found {
+		d.records = append(d.records, deviceRecord{
+			Device:         dev,
+			TokenHash:      tokenHash(token),
+			PairSecretHash: hex.EncodeToString(digest[:]),
+		})
+	}
+	err := d.save()
+	d.mu.Unlock()
+	if err != nil {
+		if !found {
+			_ = security.KeyringDeleteFor(hostports.GoProductName, keyringAccount(id))
+			_ = security.KeyringDeleteFor(hostports.GoProductName, keyringRelayAccount(id))
+		}
+		return Device{}, err
+	}
+	return dev, nil
 }
 
 // authenticate：逐个定长比较 token 指纹，命中返回设备并记一次 lastSeen。
@@ -248,7 +327,7 @@ func (d *deviceStore) authenticate(token string) (*Device, bool) {
 	}
 	dev := hit.Device
 	d.mu.Unlock()
-	secret, err := keyring.Get(hostports.GoProductName, keyringAccount(dev.ID))
+	secret, err := security.KeyringGetFor(hostports.GoProductName, keyringAccount(dev.ID))
 	if err != nil || subtle.ConstantTimeCompare([]byte(secret), []byte(token)) != 1 {
 		return nil, false
 	}
@@ -327,10 +406,10 @@ func (d *deviceStore) revoke(id string) (bool, error) {
 	d.records = append(d.records[:idx:idx], d.records[idx+1:]...)
 	err := d.save()
 	d.mu.Unlock()
-	if kerr := keyring.Delete(hostports.GoProductName, keyringAccount(id)); kerr != nil && !errors.Is(kerr, keyring.ErrNotFound) && err == nil {
+	if kerr := security.KeyringDeleteFor(hostports.GoProductName, keyringAccount(id)); kerr != nil && !security.IsKeyringNotFound(kerr) && err == nil {
 		err = kerr
 	}
-	if kerr := keyring.Delete(hostports.GoProductName, keyringRelayAccount(id)); kerr != nil && !errors.Is(kerr, keyring.ErrNotFound) && err == nil {
+	if kerr := security.KeyringDeleteFor(hostports.GoProductName, keyringRelayAccount(id)); kerr != nil && !security.IsKeyringNotFound(kerr) && err == nil {
 		err = kerr
 	}
 	return true, err

@@ -531,7 +531,11 @@ func (s *CliUpdateService) findTool(name, platform string) string {
 
 // Environment = environment()：PATH 上的 Node.js 与 npm，以及每个 CLI 要求的最低 Node 主版本与是否满足
 func (s *CliUpdateService) Environment() *util.Obj {
-	nodeV, nodeBin, npm := s.probe.NodeVersion(), s.probe.NodeBin(), s.probe.NpmBin()
+	ForgetNodeBinCache()
+	nodeBin, nodeV, npm := s.probe.NodeBin(), s.probe.NodeVersion(), s.probe.NpmBin()
+	if nodeBin != "" && nodeV == "" {
+		s.logInspect(true, "cli-update environment", fmt.Sprintf("nodePath=%q nodeVersion=unreadable npmPath=%q", nodeBin, npm))
+	}
 	major := util.ToNumber("x")
 	if nodeV != "" {
 		major = util.ToNumber(strings.Split(nodeV, ".")[0])

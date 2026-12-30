@@ -80,7 +80,7 @@ func (a *bootstrapApp) initFoundation() {
 		BuiltinPluginFS:   plugins.DiscoverBuiltinFS(a.opts.Dist),
 		OpenChat: func() {
 			if a.sh != nil {
-				a.sh.Show(shell.Chat)
+				revealChat(a.sh)
 			}
 		},
 		SystemLangs: hostports.SystemLanguages(),
@@ -236,9 +236,11 @@ func (a *bootstrapApp) initFoundation() {
 			return meta.ProjectID
 		},
 	})
-	if err := a.chatAssetsLib.PruneMissing(); err != nil {
-		log.Printf("[chat-assets] metadata cleanup pending: %v", err)
-	}
+	go func() {
+		if err := a.chatAssetsLib.PruneMissing(); err != nil {
+			log.Printf("[chat-assets] metadata cleanup pending: %v", err)
+		}
+	}()
 	studio.RegisterVaultBridgeMethods(a.bundle.Plugins.Bridge(), a.bundle.Studio, a.chatAssetsLib.VaultPort())
 	a.mascotCtl = mascothandlers.Install(mascothandlers.Deps{
 		Dev:                os.Getenv(devviews.Env) != "",

@@ -595,9 +595,25 @@
   min-width: 0;
 }
 .pageTitle {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--cd-space-2);
   font: var(--cd-text-display);
   color: var(--cd-color-text);
   margin: 0 0 2px;
+}
+.localOnlyBadge {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px var(--cd-space-2);
+  border-radius: var(--cd-radius-full);
+  border: 1px solid var(--cd-color-border);
+  background: var(--cd-color-surface-sunken);
+  color: var(--cd-color-text-muted);
+  font-family: var(--cd-font-sans);
+  font-size: var(--cd-font-size-xs);
+  font-weight: var(--cd-font-weight-medium);
+  line-height: 1.4;
 }
 .pageIntro {
   margin: 0;

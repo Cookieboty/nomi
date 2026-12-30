@@ -106,7 +106,7 @@
   --cd-panel-surface: var(--cd-color-surface);
   --cd-panel-surface-raised: var(--cd-color-surface-raised);
   --cd-panel-surface-sunken: var(--cd-color-surface-sunken);
-  --cd-panel-blur: var(--cd-blur);
+  --cd-panel-blur: none;
   --cd-panel-border: var(--cd-color-border);
   --cd-modal-bg: var(--cd-panel-surface-raised);
   --cd-highlight-inset: inset 0 1px 0 rgba(255, 255, 255, 0.78);

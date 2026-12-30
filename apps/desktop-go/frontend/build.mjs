@@ -11,11 +11,46 @@
 // 用法（仓库根先 pnpm install）：node apps/desktop-go/frontend/build.mjs [--skip-build]
 //   --skip-build  不跑 turbo build，直接复制两个包现有的 dist
 import { spawnSync } from 'node:child_process';
-import { cpSync, existsSync, rmSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { gzipSync } from 'node:zlib';
 
 import { repoRoot } from '@nomi-ai/repo-paths';
+
+const GZIP_EXTS = new Set(['.js', '.mjs', '.css', '.svg', '.json', '.wasm']);
+
+function compressTree(dir) {
+  let rawBytes = 0;
+  let gzBytes = 0;
+  let count = 0;
+  const walk = (cur) => {
+    for (const ent of readdirSync(cur, { withFileTypes: true })) {
+      const full = path.join(cur, ent.name);
+      if (ent.isDirectory()) {
+        walk(full);
+        continue;
+      }
+      if (!ent.isFile() || !GZIP_EXTS.has(path.extname(ent.name).toLowerCase())) continue;
+      const raw = readFileSync(full);
+      if (raw.length < 256) continue;
+      const gz = gzipSync(raw, { level: 9 });
+      if (gz.length >= raw.length) continue;
+      writeFileSync(`${full}.gz`, gz);
+      rmSync(full);
+      rawBytes += raw.length;
+      gzBytes += gz.length;
+      count += 1;
+    }
+  };
+  walk(dir);
+  if (count > 0) {
+    const pct = ((1 - gzBytes / rawBytes) * 100).toFixed(1);
+    console.info(
+      `== gzip ${path.basename(dir)}: ${count} files, ${(rawBytes / 1048576).toFixed(2)} MB -> ${(gzBytes / 1048576).toFixed(2)} MB (-${pct}%)`,
+    );
+  }
+}
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const root = repoRoot();
@@ -51,6 +86,7 @@ for (const [pkg, out] of [
   // 内置角色包（dist/character，renderer 整包 ~22MB、ai-chat 引导插画）不嵌进程序：安装包里已有
   // resources/characters/nomi（内核读它），Go 资产服务器从那里提供 ./character/…（main.go builtinPackMiddleware）
   rmSync(path.join(dist, out, 'character'), { recursive: true, force: true });
+  compressTree(path.join(dist, out));
 }
 
 // Wails 的资产服务器以「第一个含 index.html 的目录」为根（assetserver findPathToFile）：根目录没有 index.html 时

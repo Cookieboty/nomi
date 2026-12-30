@@ -38,11 +38,24 @@ export function Tabs<T extends string = string>({
   );
   const enabled = items.filter((i) => !i.disabled);
   const onKey = (e: React.KeyboardEvent) => {
-    if (e.key !== 'ArrowRight' && e.key !== 'ArrowLeft') return;
+    if (!enabled.length) return;
     const idx = enabled.findIndex((i) => i.value === value);
-    const next =
-      enabled[(idx + (e.key === 'ArrowRight' ? 1 : enabled.length - 1)) % enabled.length];
-    if (next) onChange(next.value);
+    let nextIdx: number;
+    if (e.key === 'ArrowRight') nextIdx = (idx + 1) % enabled.length;
+    else if (e.key === 'ArrowLeft') nextIdx = (idx + enabled.length - 1) % enabled.length;
+    else if (e.key === 'Home') nextIdx = 0;
+    else if (e.key === 'End') nextIdx = enabled.length - 1;
+    else return;
+    const next = enabled[nextIdx];
+    if (!next) return;
+    e.preventDefault();
+    onChange(next.value);
+    requestAnimationFrame(() => {
+      const btn = listRef.current?.querySelector<HTMLButtonElement>(
+        `[role="tab"][data-value="${CSS.escape(next.value)}"]`,
+      );
+      btn?.focus();
+    });
   };
   return (
     <div

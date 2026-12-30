@@ -500,9 +500,6 @@ func wireCoding(router *contract.Router, userData string, conv *convstore.Store,
 		},
 	}
 	codinghandlers.RegisterCoding(router, svc)
-	if o != nil {
-		go o.PrewarmModelCatalogs()
-	}
 	go func() {
 		cli.WaitForShellPath(0)
 		localAuth.Prewarm()

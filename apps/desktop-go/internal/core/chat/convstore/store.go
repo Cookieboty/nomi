@@ -616,12 +616,19 @@ func (s *Store) stateOnce() (State, error) {
 		LastNomi:      s.doc.LastNomi,
 		Migrated:      s.doc.Migrated != nil,
 	}
+	fences := map[string]bool{}
+	if ents, err := os.ReadDir(filepath.Join(s.dir, "deleted")); err == nil {
+		for _, ent := range ents {
+			if !ent.IsDir() {
+				if cid, ok := strings.CutSuffix(ent.Name(), ".json"); ok {
+					fences[cid] = true
+				}
+			}
+		}
+	}
 	for _, e := range s.doc.Conversations {
 		id := metaID(e.Meta)
-		if err := s.notDeleted(id); err != nil {
-			if !errors.Is(err, ErrDeleted) {
-				log.Printf("[convstore] skipping conversation %s due to deletion check error: %v", id, err)
-			}
+		if fences[id] {
 			continue
 		}
 		st.Conversations = append(st.Conversations, append(json.RawMessage(nil), e.Meta...))

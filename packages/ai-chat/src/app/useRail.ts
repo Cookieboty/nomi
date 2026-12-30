@@ -8,8 +8,8 @@
 import { useCallback, useMemo, useState } from 'react';
 
 import { useChangesUi } from '../components/SessionWorkspace';
-import { useSubagentPane } from '../components/SubagentPane';
 import type { HarnessTabsCore } from '../contexts/HarnessTabsContext';
+import { useSubagentPane } from '../contexts/SubagentPaneContext';
 import { useNomiProject } from '../hooks/useNomiProject';
 import { persistFilesRailOpen, readFilesRailOpen } from '../services/filesRailPrefs';
 import type { HarnessState, HarnessTabMeta } from '../services/harnessClient';

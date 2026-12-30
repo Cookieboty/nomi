@@ -143,8 +143,8 @@ export function placeBubble(i: BubbleInput): BubblePlacement {
     const y = head.bottom + gap;
     if (i.gutter && intersects({ left: x, right: x + fullW, top: y, bottom: y + h }, i.gutter)) {
       x = gutterRight
-        ? clamp(i.gutter.left - 4 - fullW, m, view.width - m - fullW)
-        : clamp(i.gutter.right + 4, m, view.width - m - fullW);
+        ? clamp(i.gutter.left - 4 - fullW, xLo, Math.max(xLo, xHi - fullW))
+        : clamp(i.gutter.right + 4, xLo, Math.max(xLo, xHi - fullW));
     }
     return {
       x,

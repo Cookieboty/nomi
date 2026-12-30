@@ -14,6 +14,7 @@ import { useSyncExternalStore } from 'react';
 import type { ProjectColor } from '../utils/projectColors';
 
 import { api, hasTransport } from './api';
+import { onHostTransportReconnect } from './hostReconnect';
 
 export type ProjectSkillScopeDir = '.agents/skills' | '.claude/skills' | '.grok/skills';
 
@@ -211,7 +212,21 @@ function start(): void {
   if (!hasTransport()) return;
   // 先订阅再拉列表：请求还在路上时到达的 project.changed 不能丢
   const off = api.on('project.changed', (l) => set(l));
-  import.meta.hot?.dispose(off);
+  const offReconnect = onHostTransportReconnect(() => {
+    const reqAt = rev;
+    const req = api?.project?.list?.();
+    if (req) {
+      void req
+        .then((l) => {
+          if (rev === reqAt) set(l);
+        })
+        .catch(() => undefined);
+    }
+  });
+  import.meta.hot?.dispose(() => {
+    off();
+    offReconnect();
+  });
   // 列表只是首帧快照。拉的过程中只要来过事件或本地改过（增删改、移除），rev 就变了，
   // 这份旧快照直接丢掉——否则迟到的结果会把刚移除的项目写回侧栏（要删两次才消失）。
   const at = rev;

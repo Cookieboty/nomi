@@ -40,8 +40,14 @@ const migrationPendingFile = "projects-migration.pending"
 //     之后每次启动都再试（现在的对话不再写 meta.cwd，留着 cwd 又没有 projectId 的只会是没迁完的）
 func migrateToProjects(s *projects.Store, userData string, conv *convstore.Store, o *harness.Orchestrator, rt *tasks.Runtime) {
 	pending := filepath.Join(userData, migrationPendingFile)
+	doneMark := filepath.Join(userData, "projects-migration.done")
 	_, statErr := os.Stat(pending)
 	full := !s.Existed() || statErr == nil
+	if !full {
+		if _, err := os.Stat(doneMark); err == nil {
+			return
+		}
+	}
 	if full {
 		if err := utils.WritePrivateFileAtomic(pending, []byte("1\n")); err != nil {
 			log.Printf("[projects] WARN mark migration: %v", err)
@@ -68,6 +74,7 @@ func migrateToProjects(s *projects.Store, userData string, conv *convstore.Store
 		dirs = append(dirs, rt.ProjectCwds()...)
 	}
 	if !full && len(dirs) == 0 {
+		_ = utils.WritePrivateFileAtomic(doneMark, []byte("1\n"))
 		return
 	}
 	byDir, err := s.Seed(dirs)
@@ -115,6 +122,7 @@ func migrateToProjects(s *projects.Store, userData string, conv *convstore.Store
 	if err := os.Remove(pending); err != nil && !os.IsNotExist(err) {
 		log.Printf("[projects] WARN clear migration mark: %v", err)
 	}
+	_ = utils.WritePrivateFileAtomic(doneMark, []byte("1\n"))
 	log.Printf("[projects] migrated %d previous workspaces into %d projects", len(byDir), len(s.List()))
 }
 

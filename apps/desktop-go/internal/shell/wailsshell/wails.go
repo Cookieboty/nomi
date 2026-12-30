@@ -41,6 +41,10 @@ type Wails struct {
 	releases map[*application.WebviewWindow]func()
 	// loads：窗口页面还在加载时，等加载完成的回调
 	loads map[*application.WebviewWindow]*pageLoad
+	// deferredLoads：macOS 延迟建窗期间登记的 ShowOnceLoaded 回调，建好后转入 loads[win]
+	deferredLoads map[shell.WindowKind][]func()
+	// firstPaints：新窗口首次绘制信号（防白屏显示、Recreate 平滑关旧窗）
+	firstPaints map[*application.WebviewWindow]chan struct{}
 	// deferring：macOS 启动前请求显示对话窗时，排队等待屏幕信息就绪再建窗
 	deferring map[shell.WindowKind]bool
 	// notes：系统通知（notify.go）
@@ -67,7 +71,9 @@ type pageLoad struct {
 
 func New(cfg Config) *Wails {
 	w := &Wails{cfg: cfg, wins: map[shell.WindowKind]*application.WebviewWindow{}, aot: map[shell.WindowKind]bool{}, loads: map[*application.WebviewWindow]*pageLoad{},
-		deferring: map[shell.WindowKind]bool{}, releases: map[*application.WebviewWindow]func(){}, detached: map[string]*application.WebviewWindow{},
+		deferredLoads: map[shell.WindowKind][]func(){},
+		firstPaints:   map[*application.WebviewWindow]chan struct{}{},
+		deferring:     map[shell.WindowKind]bool{}, releases: map[*application.WebviewWindow]func(){}, detached: map[string]*application.WebviewWindow{},
 		browsers: map[string]*browserWin{},
 		notes:    newNotifier(),
 		trayCh:   make(chan struct{}, 1),
@@ -130,9 +136,10 @@ func New(cfg Config) *Wails {
 				return
 			}
 			hostports.Stage("first-paint " + win.Name())
-			if goruntime.GOOS == "darwin" {
-				application.InvokeAsync(func() { win.Show() })
+			if wv, ok := win.(*application.WebviewWindow); ok {
+				w.signalFirstPaint(wv)
 			}
+			application.InvokeAsync(func() { win.Show() })
 		},
 		// 普通应用（Dock 图标、⌘Tab）
 		Mac:     application.MacOptions{ActivationPolicy: application.ActivationPolicyRegular, ApplicationShouldTerminateAfterLastWindowClosed: false},
@@ -400,12 +407,28 @@ func (w *Wails) finishDeferred(k shell.WindowKind) {
 	w.mu.Lock()
 	if !w.deferring[k] || w.wins[k] != nil {
 		delete(w.deferring, k)
+		delete(w.deferredLoads, k)
 		w.mu.Unlock()
 		return
 	}
 	delete(w.deferring, k)
+	queued := w.deferredLoads[k]
+	delete(w.deferredLoads, k)
 	w.mu.Unlock()
-	w.create(k, nil)
+	win := w.create(k, nil)
+	if len(queued) > 0 && win != nil {
+		w.mu.Lock()
+		pl := w.loads[win]
+		if pl != nil && !pl.done {
+			pl.fns = append(pl.fns, queued...)
+			w.mu.Unlock()
+			return
+		}
+		w.mu.Unlock()
+		for _, fn := range queued {
+			go fn()
+		}
+	}
 }
 
 // ShowOnceLoaded：打开窗口后等页面加载完再做事：
@@ -415,6 +438,25 @@ func (w *Wails) ShowOnceLoaded(k shell.WindowKind) func(fn func()) {
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	win := w.wins[k]
+	if win == nil && w.deferring[k] {
+		return func(fn func()) {
+			w.mu.Lock()
+			if w.deferring[k] {
+				w.deferredLoads[k] = append(w.deferredLoads[k], fn)
+				w.mu.Unlock()
+				return
+			}
+			cur := w.wins[k]
+			pl := w.loads[cur]
+			if cur != nil && pl != nil && !pl.done {
+				pl.fns = append(pl.fns, fn)
+				w.mu.Unlock()
+				return
+			}
+			w.mu.Unlock()
+			go fn()
+		}
+	}
 	pl := w.loads[win]
 	if win == nil || pl == nil || pl.done {
 		return nil
@@ -530,7 +572,9 @@ func (w *Wails) create(k shell.WindowKind, at *shell.Rect) *application.WebviewW
 			// Windows / Linux = titleBarOptions 的无边框一体化标题栏：Wails 没有 Window Controls Overlay，
 			// 最小化 / 最大化 / 关闭由 ai-chat 标题栏自绘（TitleBar WindowControls），边缘缩放由 Wails 运行时处理；
 			// Windows 保留无边框装饰（系统阴影、Win11 圆角、贴边分屏）
-			Frameless: goruntime.GOOS != "darwin"}
+			Frameless:        goruntime.GOOS != "darwin",
+			BackgroundColour: w.windowBgRGBA(),
+			Hidden:           true}
 		if at == nil {
 			// 应用已起来（通常如此：对话窗口按需打开）：位置大小直接放进建窗选项。mac 上全尺寸内容的窗口建好后再
 			// SetBounds 改大小，WKWebView 不重新布局（整页空白），所以不能事后摆
@@ -562,6 +606,7 @@ func (w *Wails) create(k shell.WindowKind, at *shell.Rect) *application.WebviewW
 	win := w.app.Window.NewWithOptions(opts)
 	w.mu.Lock()
 	w.loads[win] = &pageLoad{}
+	w.firstPaints[win] = make(chan struct{})
 	if release != nil {
 		w.releases[win] = release
 	}
@@ -612,6 +657,7 @@ func (w *Wails) create(k shell.WindowKind, at *shell.Rect) *application.WebviewW
 	}
 	// 用户点关闭 = 销毁（WebView 一起释放）
 	win.OnWindowEvent(events.Common.WindowClosing, func(*application.WindowEvent) {
+		nativeReleaseWindowIcon(win.NativeWindow())
 		w.mu.Lock()
 		cur := w.wins[k] == win
 		if cur {
@@ -619,6 +665,7 @@ func (w *Wails) create(k shell.WindowKind, at *shell.Rect) *application.WebviewW
 		}
 		delete(w.loads, win)
 		w.mu.Unlock()
+		w.signalFirstPaint(win)
 		// 关闭 = 销毁（Close 也走这里，含 Destroy 与重建时关旧窗口）：撤销它的 token，断开它的连接
 		w.release(win)
 		if cur {
@@ -654,7 +701,17 @@ func (w *Wails) create(k shell.WindowKind, at *shell.Rect) *application.WebviewW
 		}
 	}
 	w.fireCreated(win)
-	win.Show()
+	if k == shell.Chat && at == nil {
+		// 等首帧 nomi:first-paint 显示（400ms 兜底），消除深色主题开窗白屏闪烁
+		time.AfterFunc(400*time.Millisecond, func() {
+			if w.shuttingDown.Load() || w.win(k) != win {
+				return
+			}
+			application.InvokeAsync(func() { win.Show() })
+		})
+	} else {
+		win.Show()
+	}
 	// 控制器（物理 / 拖拽）在 created 时读窗口位置与工作区：要等原生窗口出来、摆好位置之后再通知
 	w.afterNative(win, func() {
 		if place != nil {
@@ -795,7 +852,8 @@ func (w *Wails) trackChatBounds(win *application.WebviewWindow) {
 	}
 	var mu sync.Mutex
 	var last *shell.SavedChatBounds
-	var timer *time.Timer
+	var saveTimer *time.Timer
+	var queryTimer *time.Timer
 	save := func() {
 		mu.Lock()
 		b := last
@@ -822,19 +880,33 @@ func (w *Wails) trackChatBounds(win *application.WebviewWindow) {
 			return
 		}
 		last = &next
-		if timer != nil {
-			timer.Stop()
+		if saveTimer != nil {
+			saveTimer.Stop()
 		}
-		timer = time.AfterFunc(500*time.Millisecond, save)
+		saveTimer = time.AfterFunc(500*time.Millisecond, save)
 	}
-	for _, ev := range []events.WindowEventType{events.Common.WindowDidMove, events.Common.WindowDidResize,
-		events.Common.WindowMaximise, events.Common.WindowUnMaximise} {
+	// 拖拽/缩放期间先防抖 150ms 再查 UI 线程几何属性，避免每次移动 4 次 InvokeSync
+	scheduleRefresh := func() {
+		mu.Lock()
+		if queryTimer != nil {
+			queryTimer.Stop()
+		}
+		queryTimer = time.AfterFunc(150*time.Millisecond, refresh)
+		mu.Unlock()
+	}
+	for _, ev := range []events.WindowEventType{events.Common.WindowDidMove, events.Common.WindowDidResize} {
+		win.OnWindowEvent(ev, func(*application.WindowEvent) { scheduleRefresh() })
+	}
+	for _, ev := range []events.WindowEventType{events.Common.WindowMaximise, events.Common.WindowUnMaximise} {
 		win.OnWindowEvent(ev, func(*application.WindowEvent) { go refresh() })
 	}
 	win.OnWindowEvent(events.Common.WindowClosing, func(*application.WindowEvent) {
 		mu.Lock()
-		if timer != nil {
-			timer.Stop()
+		if queryTimer != nil {
+			queryTimer.Stop()
+		}
+		if saveTimer != nil {
+			saveTimer.Stop()
 		}
 		mu.Unlock()
 		go save()

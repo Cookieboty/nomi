@@ -42,6 +42,7 @@ interface KeyboardHandlerContext {
   slashFlat: Array<{ command: SlashCommand }>;
   slashIdx: number;
   setSlashIdx: (idx: number | ((prev: number) => number)) => void;
+  setSlashClosed?: (msg: string) => void;
   pickCommand: (c: SlashCommand, mode: 'run' | 'complete') => void;
   setMessage: (msg: string) => void;
   newlineCaret?: React.MutableRefObject<number | null>;
@@ -171,7 +172,8 @@ export function createKeyDownHandler(ctx: KeyboardHandlerContext) {
       }
       if (e.key === 'Escape') {
         e.preventDefault();
-        ctx.setMessage('');
+        if (ctx.setSlashClosed) ctx.setSlashClosed(ctx.message);
+        else ctx.setMessage('');
         return;
       }
     }

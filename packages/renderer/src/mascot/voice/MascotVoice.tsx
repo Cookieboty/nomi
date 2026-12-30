@@ -12,17 +12,11 @@ import { openVoiceSettings } from '../openVoiceSettings';
 import { useMascotShown } from '../presence';
 import { stopAllSpeech } from '../speechStop';
 
+import { registerMascotHandsfreeToggle } from './handsfreeHandle';
 import styles from './MascotVoice.module.css';
 import { CLIP_HINTS } from './promptClips';
 
 import { playBubbleClip, useCompanionMessage } from '@/hooks/useCompanionMessage';
-
-let toggleImpl: (() => Promise<void>) | null = null;
-
-/** 工具栏菜单项 / 右键：切换免按键对话 */
-export function toggleMascotHandsfree(): Promise<void> {
-  return toggleImpl ? toggleImpl() : Promise.resolve();
-}
 
 export const MascotMicTool: React.FC<{
   className?: string;
@@ -39,7 +33,7 @@ export const MascotMicTool: React.FC<{
         e.preventDefault();
         // 右键后让出焦点：否则聚焦触发的提示会一直挡在角色脸前
         (e.currentTarget.querySelector('button') as HTMLButtonElement | null)?.blur();
-        void toggleMascotHandsfree();
+        void import('./handsfreeHandle').then((m) => m.toggleMascotHandsfree());
       }}
     >
       <MicButton
@@ -81,7 +75,7 @@ export const MascotVoiceBridge: React.FC = () => {
 
   const { setContinuous, state, config } = v;
   useEffect(() => {
-    toggleImpl = async () => {
+    registerMascotHandsfreeToggle(async () => {
       await setContinuous(
         state.mode === 'handsfree'
           ? config?.settings.wakeWord.enabled
@@ -89,9 +83,9 @@ export const MascotVoiceBridge: React.FC = () => {
             : 'off'
           : 'handsfree',
       );
-    };
+    });
     return () => {
-      toggleImpl = null;
+      registerMascotHandsfreeToggle(null);
     };
   }, [setContinuous, state.mode, config]);
 
@@ -142,7 +136,7 @@ export const MascotVoiceBridge: React.FC = () => {
   const visible = v.state.phase !== 'idle' || !!v.state.error;
   if (!visible) return null;
   return (
-    <div className={styles.wrap} data-testid="mascot-voice-status">
+    <div className={styles.wrap} data-testid="mascot-voice-status" data-mascot-ui="">
       <div className={styles.inner}>
         <VoiceStatus
           state={v.state}

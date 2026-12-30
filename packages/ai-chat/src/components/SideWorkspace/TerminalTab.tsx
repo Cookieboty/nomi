@@ -404,14 +404,19 @@ const TerminalPane: React.FC<TerminalPaneProps> = React.memo(
           : null;
       ro?.observe(container);
 
-      const mo = new MutationObserver(() => {
+      let lastThemeKey = '';
+      const applyThemeIfChanged = () => {
         const next = readXtermTheme();
+        const key = `${next.fontFamily}\0${JSON.stringify(next.theme)}`;
+        if (key === lastThemeKey) return;
+        lastThemeKey = key;
         term.options.theme = next.theme;
         term.options.fontFamily = next.fontFamily;
-      });
+      };
+      const mo = new MutationObserver(applyThemeIfChanged);
       mo.observe(document.documentElement, {
         attributes: true,
-        attributeFilter: ['data-theme', 'class', 'style'],
+        attributeFilter: ['data-theme', 'class'],
       });
 
       return () => {

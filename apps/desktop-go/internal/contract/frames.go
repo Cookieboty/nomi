@@ -64,6 +64,10 @@ type Caller struct {
 	// Untrusted：契约 caller.trusted 取反（零值 = trusted：
 	// 传输层放行的调用者都是 trusted）
 	Untrusted bool
+	// Remote：来自跨机中继/远程桌面控制面的会话（触发 Fail-Closed 远程路由与 Scope 守卫）
+	Remote bool
+	// RemoteScopes：Remote=true 时获授的权限作用域（control / workspace.read / terminal / providers.write / delegate）
+	RemoteScopes map[string]bool
 }
 
 // CallFunc 处理 query / mutation
@@ -78,14 +82,19 @@ type Router struct {
 	surfaces map[string][]string // 过程 → 允许的窗口（空 = 都可以），来自生成的过程表
 	decl     map[string]decl     // 过程 → 契约 kind / dangerous（Declare，来自生成的过程表）
 
-	subMu    sync.Mutex
-	sessions map[*Session]struct{}
+	subMu       sync.RWMutex
+	sessions    map[*Session]struct{}
+	subsByEvent map[string]map[*Session]struct{}
 
 	// Pending（可选）= 事件总线的 pending.offer：每次发布告诉它有没有订阅者（不看 surface，
 	// 即 subscribers(event) > 0），没送达的面板导航由它留着（core/pendingEvents）。
 	Pending func(event string, data any, delivered bool)
 
 	gates []gate
+
+	remoteMu               sync.RWMutex
+	remoteProxy            RemoteProxy
+	localOnlyEventPrefixes []string
 }
 
 type gate struct {
@@ -114,7 +123,14 @@ func (r *Router) waitGates(ctx context.Context, name string) error {
 }
 
 func NewRouter() *Router {
-	return &Router{calls: map[string]CallFunc{}, streams: map[string]StreamFunc{}, surfaces: map[string][]string{}, decl: map[string]decl{}, sessions: map[*Session]struct{}{}}
+	return &Router{
+		calls:       map[string]CallFunc{},
+		streams:     map[string]StreamFunc{},
+		surfaces:    map[string][]string{},
+		decl:        map[string]decl{},
+		sessions:    map[*Session]struct{}{},
+		subsByEvent: map[string]map[*Session]struct{}{},
+	}
 }
 
 func (r *Router) Call(name string, f CallFunc)     { r.calls[name] = f }
@@ -124,13 +140,17 @@ func (r *Router) Stream(name string, f StreamFunc) { r.streams[name] = f }
 func (r *Router) Restrict(name string, surfaces []string) { r.surfaces[name] = surfaces }
 
 type decl struct {
-	kind      string // query | mutation | stream
-	dangerous bool
+	kind         string // query | mutation | stream
+	dangerous    bool
+	remotePolicy string // local-only | host-routable | remote-denied
+	remoteScope  string // control | workspace.read | terminal | providers.write | delegate
 }
 
 // Declare 记下契约里过程的 kind 与 dangerous（router.ts guard / run 的判定依据）
 func (r *Router) Declare(name, kind string, dangerous bool) {
-	r.decl[name] = decl{kind, dangerous}
+	d := r.decl[name]
+	d.kind, d.dangerous = kind, dangerous
+	r.decl[name] = d
 }
 
 // Registered 返回已注册的过程：name → "call" | "stream"
@@ -151,28 +171,34 @@ func (r *Router) Emit(event string, data any) { r.EmitTo(event, data, "") }
 // EmitTo 只推给 surface 窗口（"" = 所有窗口）里订阅了该事件的连接；返回是否有人收到
 // （publish 的 { surface } 定向与 delivered）
 func (r *Router) EmitTo(event string, data any, surface string) bool {
-	r.subMu.Lock()
-	ss := make([]*Session, 0, len(r.sessions))
-	for s := range r.sessions {
-		ss = append(ss, s)
+	r.subMu.RLock()
+	bucket := r.subsByEvent[event]
+	if len(bucket) == 0 {
+		r.subMu.RUnlock()
+		if r.Pending != nil {
+			r.Pending(event, data, false)
+		}
+		return false
 	}
-	r.subMu.Unlock()
-	delivered, anySub := false, false
-	var targets []*Session
-	for _, s := range ss {
-		s.mu.Lock()
-		ok := s.subs[event]
-		s.mu.Unlock()
-		anySub = anySub || ok
+	anySub := true
+	activeRemote := r.activeRemoteHostID()
+	localOnlyEv := r.isLocalOnlyEvent(event)
+	targets := make([]*Session, 0, len(bucket))
+	for s := range bucket {
 		if surface != "" && s.caller.Surface != surface {
 			continue
 		}
-		if ok {
-			delivered = true
-			targets = append(targets, s)
+		if s.caller.Remote && localOnlyEv {
+			continue
 		}
+		if activeRemote != "" && !s.caller.Remote && !localOnlyEv && isMuxableSurface(s.caller.Surface) {
+			continue
+		}
+		targets = append(targets, s)
 	}
-	if len(targets) > 0 {
+	r.subMu.RUnlock()
+	delivered := len(targets) > 0
+	if delivered {
 		frame := ServerFrame{T: "event", Event: event, Data: data}
 		if len(targets) > 1 {
 			if raw, err := EncodeWire(frame); err == nil {
@@ -239,6 +265,21 @@ func (r *Router) guard(name string, c Caller) error {
 		return &Error{Code: "FORBIDDEN", Message: "Untrusted caller may not call dangerous '" + name + "'",
 			Data: map[string]any{"dangerous": true}}
 	}
+	if c.Remote {
+		d := r.decl[name]
+		if d.remotePolicy != RemotePolicyHostRoutable {
+			return &Error{Code: "FORBIDDEN", Message: "Remote caller may not call '" + name + "'",
+				Data: map[string]any{"remotePolicy": d.remotePolicy}}
+		}
+		scope := d.remoteScope
+		if scope == "" {
+			scope = "control"
+		}
+		if !c.RemoteScopes[scope] {
+			return &Error{Code: "FORBIDDEN", Message: "Remote caller lacks scope '" + scope + "' for '" + name + "'",
+				Data: map[string]any{"remoteScope": scope}}
+		}
+	}
 	return nil
 }
 
@@ -294,6 +335,9 @@ func (s *Session) Handle(raw []byte) {
 		}
 		s.mu.Unlock()
 	case "sub", "unsub":
+		if s.caller.Remote && s.r.isLocalOnlyEvent(f.Event) {
+			return
+		}
 		s.mu.Lock()
 		if f.T == "sub" {
 			s.subs[f.Event] = true
@@ -301,6 +345,24 @@ func (s *Session) Handle(raw []byte) {
 			delete(s.subs, f.Event)
 		}
 		s.mu.Unlock()
+		s.r.subMu.Lock()
+		if f.T == "sub" {
+			b := s.r.subsByEvent[f.Event]
+			if b == nil {
+				b = map[*Session]struct{}{}
+				s.r.subsByEvent[f.Event] = b
+			}
+			b[s] = struct{}{}
+		} else if b := s.r.subsByEvent[f.Event]; b != nil {
+			delete(b, s)
+			if len(b) == 0 {
+				delete(s.r.subsByEvent, f.Event)
+			}
+		}
+		s.r.subMu.Unlock()
+		if !s.caller.Remote && isMuxableSurface(s.caller.Surface) && !s.r.isLocalOnlyEvent(f.Event) {
+			s.r.notifyRemoteSubChange(f.Event, f.T == "sub")
+		}
 	case "req":
 		if f.ID == "" {
 			return
@@ -341,6 +403,9 @@ func (s *Session) Handle(raw []byte) {
 func (s *Session) run(ctx context.Context, f ClientFrame) {
 	if f.Kind == "call" && f.Name == "meta.version" {
 		s.send(ServerFrame{T: "res", ID: f.ID, Output: map[string]any{"version": ContractVersion, "protocol": ProtocolVersion}})
+		return
+	}
+	if s.tryForwardRemote(ctx, f) {
 		return
 	}
 	// router.ts run()：NOT_FOUND → kind 不符（BAD_REQUEST）→ guard
@@ -394,12 +459,24 @@ func (s *Session) run(ctx context.Context, f ClientFrame) {
 
 // Close 取消这条连接上所有进行中的请求（断线 = 全部 abort）
 func (s *Session) Close() {
-	s.r.subMu.Lock()
-	delete(s.r.sessions, s)
-	s.r.subMu.Unlock()
 	s.mu.Lock()
-	defer s.mu.Unlock()
+	var events []string
+	for ev := range s.subs {
+		events = append(events, ev)
+	}
 	for _, c := range s.active {
 		c()
 	}
+	s.mu.Unlock()
+	s.r.subMu.Lock()
+	delete(s.r.sessions, s)
+	for _, ev := range events {
+		if b := s.r.subsByEvent[ev]; b != nil {
+			delete(b, s)
+			if len(b) == 0 {
+				delete(s.r.subsByEvent, ev)
+			}
+		}
+	}
+	s.r.subMu.Unlock()
 }

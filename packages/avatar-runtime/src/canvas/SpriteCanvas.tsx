@@ -67,6 +67,7 @@ export const SpriteCanvas: React.FC<SpriteCanvasProps> = ({
     let detach: (() => void) | null = null;
     let raf = 0;
     let gapTimer = 0;
+    const pendingImgs: HTMLImageElement[] = [];
     // 切换 manifestPath 时重置就绪态与错误；外部数据同步模式，豁免 set-state-in-effect
     // eslint-disable-next-line react-hooks/set-state-in-effect
     setReady(false);
@@ -104,8 +105,12 @@ export const SpriteCanvas: React.FC<SpriteCanvasProps> = ({
           const load = (key: string, file: string) =>
             new Promise<void>((resolve) => {
               const img = new Image();
+              pendingImgs.push(img);
               img.onload = () => {
-                if (cancelled) return;
+                if (cancelled) {
+                  img.src = '';
+                  return;
+                }
                 rigImgs.current.set(key, img);
                 resolve();
               };
@@ -139,8 +144,12 @@ export const SpriteCanvas: React.FC<SpriteCanvasProps> = ({
           (f) =>
             new Promise<void>((resolve) => {
               const img = new Image();
+              pendingImgs.push(img);
               img.onload = () => {
-                if (cancelled) return;
+                if (cancelled) {
+                  img.src = '';
+                  return;
+                }
                 imgs.current.set(`${baseUrl}${f}`, img);
                 resolve();
               };
@@ -213,7 +222,7 @@ export const SpriteCanvas: React.FC<SpriteCanvasProps> = ({
      * 但眨眼、眼神跳动、甩头发前后仍按 ≈30 fps 画（视线在动时眨眼满帧），看上去和以前一样。
      */
     const frameGap = (now: number, reduced: boolean): number => {
-      if (reduced) return 30;
+      if (reduced) return 100;
       const anim = animRef.current;
       if (lastHot || now - coreAt < 2000 || anim?.actions.busy()) return 0;
       const quick = anim?.quickMotionNear(now / 1000) ?? false;
@@ -323,9 +332,10 @@ export const SpriteCanvas: React.FC<SpriteCanvasProps> = ({
         frameMs += (performance.now() - t0 - frameMs) * 0.1;
         if (cur !== probeAction || ++frameN % 30 === 0) {
           probeAction = cur;
-          const ds = document.documentElement.dataset;
-          ds.mascotAction = cur;
-          ds.mascotPaintMs = String(Math.round(frameMs * 100) / 100);
+          runtime.flag('mascotAction', cur);
+          if (debugHandles) {
+            runtime.flag('mascotPaintMs', String(Math.round(frameMs * 100) / 100));
+          }
         }
         // canvas 固定铺满窗口，位置只在窗口移动/缩放时变；缓存避免每帧强制布局
         cachedRect ??= canvas.getBoundingClientRect();
@@ -469,6 +479,12 @@ export const SpriteCanvas: React.FC<SpriteCanvasProps> = ({
       detach?.();
       backendRef.current?.dispose();
       backendRef.current = null;
+      for (const img of pendingImgs) {
+        img.onload = null;
+        img.onerror = null;
+        img.src = '';
+      }
+      pendingImgs.length = 0;
       releaseImages(loadedImgs);
       releaseImages(loadedRigImgs);
       releaseScratchCanvases();

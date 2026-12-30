@@ -5,7 +5,7 @@ import React, { memo, useEffect, useMemo, useState } from 'react';
 
 import { useResourceContext, type ResourceImageInfo } from '../../contexts/ResourceContext';
 import { api, hasTransport, hostAssetUrl } from '../../services/api';
-import { resourceTarget } from '../../utils/resourceLinks';
+import { resourceTarget, workspaceFileHref } from '../../utils/resourceLinks';
 import { ImageLightbox, type ImageQuoteTarget } from '../ImageLightbox/ImageLightbox';
 import {
   formatDimensions,
@@ -92,9 +92,25 @@ export const MarkdownImage: React.FC<{
 
   const openViewer = () => {
     if (resource) {
+      if (quoteTarget?.kind === 'file' && quoteTarget.cwd && quoteTarget.path) {
+        resource.open(
+          workspaceFileHref(quoteTarget.cwd, quoteTarget.path),
+          { ...resource.scope, cwd: quoteTarget.cwd },
+          {
+            ...(imageInfo ?? { origin: 'assistant' }),
+            kind: 'image',
+            title: displayName,
+            alt: alt ?? displayName,
+            quoteFile: { cwd: quoteTarget.cwd, path: quoteTarget.path },
+          },
+        );
+        return;
+      }
       resource.open(resolved, resource.scope, {
         ...(imageInfo ?? { origin: 'assistant' }),
         kind: 'image',
+        title: displayName,
+        alt: alt ?? displayName,
       });
     } else {
       setOpen(true);
@@ -108,7 +124,9 @@ export const MarkdownImage: React.FC<{
         ? { kind: 'file', cwd: resource.scope.cwd, path: resolved }
         : /^chat-asset:\/\/|^https:\/\//i.test(resolved.trim())
           ? { kind: 'url', url: resolved.trim() }
-          : null;
+          : safe
+            ? { kind: 'image', src: safe, name: displayName }
+            : null;
 
   return (
     <>

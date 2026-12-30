@@ -156,7 +156,10 @@ export const DateTimeField = forwardRef<HTMLInputElement, DateTimeFieldProps>(
       let top = r.bottom + GAP;
       if (top + h > vh - MARGIN && r.top - GAP - h >= MARGIN) top = r.top - GAP - h;
       const left = Math.max(MARGIN, Math.min(r.left, vw - w - MARGIN));
-      setPos({ left, top: Math.max(MARGIN, top) });
+      const clampedTop = Math.max(MARGIN, top);
+      setPos((prev) =>
+        prev && prev.left === left && prev.top === clampedTop ? prev : { left, top: clampedTop },
+      );
     }, []);
 
     const commit = useCallback(
@@ -242,7 +245,12 @@ export const DateTimeField = forwardRef<HTMLInputElement, DateTimeFieldProps>(
           next?.focus();
         }
       };
-      const onWin = () => place();
+      const onWin = (e: Event) => {
+        if (e.type === 'scroll' && e.target instanceof Node && popRef.current?.contains(e.target)) {
+          return;
+        }
+        place();
+      };
       document.addEventListener('mousedown', onDown, true);
       window.addEventListener('keydown', onKey, true);
       window.addEventListener('resize', onWin);

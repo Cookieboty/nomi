@@ -5,4 +5,5 @@ export default createTsup({
   entry: ['src/index.ts', 'src/react/index.ts'],
   external: ['react', 'react-dom'],
   format: ['esm'],
+  splitting: true,
 });

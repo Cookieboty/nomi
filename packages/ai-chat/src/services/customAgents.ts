@@ -1,6 +1,7 @@
 import { createLogger } from '@nomi-ai/ui';
 
 import { api, hasTransport } from './api';
+import { onHostTransportReconnect } from './hostReconnect';
 
 const log = createLogger('customAgents');
 
@@ -71,6 +72,9 @@ export function initCustomAgents(): void {
     .catch((err) => log.warn('customAgents.list failed', { err: String(err) }));
 
   api.on('customAgents.changed', emit);
+  onHostTransportReconnect(() => {
+    void refreshCustomAgents().catch(() => undefined);
+  });
 }
 
 export async function listCustomAgentTemplates(): Promise<CustomAgent[]> {

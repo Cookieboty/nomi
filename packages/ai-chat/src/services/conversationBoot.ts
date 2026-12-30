@@ -49,6 +49,21 @@ export function resetPreparedConversationStore(): void {
   prepared = undefined;
 }
 
+/** 远端主机离线切入时的只读空快照兜底（不进入 BootScreen，保持可切回本机） */
+export function setPreparedFallbackConversationStore(
+  apiClient: Parameters<typeof createContractConversationKernel>[0],
+): void {
+  prepared = {
+    kernel: createContractConversationKernel(apiClient),
+    snapshot: {
+      conversations: [],
+      previews: {},
+      counts: {},
+      migrated: true,
+    },
+  };
+}
+
 /** 每次取索引最多等这么久（冷启动极端磁盘负载下给足余量，传输卡住时不一直等） */
 const STATE_TIMEOUT_MS = 15000;
 

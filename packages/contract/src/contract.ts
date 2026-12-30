@@ -19,11 +19,22 @@ export const SURFACES: readonly Surface[] = Object.freeze(['chat', 'mascot', 'se
 
 export type ProcedureKind = 'query' | 'mutation' | 'stream';
 
+/** 远程桌面切机模式下的契约路由策略（缺省视为 'remote-denied'，Fail-Closed）。 */
+export type RemotePolicy = 'local-only' | 'host-routable' | 'remote-denied';
+
+/** 远端主控连接执行 host-routable 过程所需的权限作用域。 */
+export type RemoteScope =
+  'control' | 'workspace.read' | 'terminal' | 'providers.write' | 'delegate';
+
 interface ProcedureBase {
   /** 只接受 `trusted` 调用者 */
   dangerous?: boolean;
   /** 允许调用的界面；不写 = 所有界面 */
   surfaces?: readonly Surface[];
+  /** 远程桌面路由策略；不写 = 默认 'remote-denied' */
+  remotePolicy?: RemotePolicy;
+  /** host-routable 过程所需的最小权限作用域；默认 'control' */
+  remoteScope?: RemoteScope;
   /** 已弃用：保留一个 minor 版本后删除；字符串写替代方案 */
   deprecated?: boolean | string;
   description?: string;

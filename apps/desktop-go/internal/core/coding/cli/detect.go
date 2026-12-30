@@ -278,7 +278,17 @@ func CliSearchDirs(home, platform string, env *util.Obj) []string {
 		d = append(d, filepath.Join(localAppData, "pnpm"),
 			filepath.Join(orDefault(t("VOLTA_HOME"), filepath.Join(localAppData, "Volta")), "bin"),
 			filepath.Join(winHome, ".bun", "bin"),
-			filepath.Join(localAppData, "agy", "bin"))
+			filepath.Join(localAppData, "agy", "bin"),
+			filepath.Join(orDefault(t("ProgramFiles"), `C:\Program Files`), "nodejs"))
+		if p := t("ProgramFiles(x86)"); p != "" {
+			d = append(d, filepath.Join(p, "nodejs"))
+		}
+		if p := t("NVM_SYMLINK"); p != "" {
+			d = append(d, p)
+		}
+		d = append(d,
+			filepath.Join(winHome, "scoop", "shims"),
+			filepath.Join(appData, "fnm", "aliases", "default"))
 		return unique(d)
 	}
 	d := remembered()
@@ -321,6 +331,20 @@ func pathKey(env *util.Obj) string {
 func splitNonEmpty(s, sep string) []string {
 	out := []string{}
 	for _, p := range strings.Split(s, sep) {
+		if p != "" {
+			out = append(out, p)
+		}
+	}
+	return out
+}
+
+func splitPathEntries(raw, platform string) []string {
+	out := []string{}
+	for _, p := range strings.Split(raw, pathListSeparator(platform)) {
+		p = util.JSTrim(p)
+		if platform == "win32" {
+			p = strings.TrimSpace(strings.Trim(p, `"`))
+		}
 		if p != "" {
 			out = append(out, p)
 		}
@@ -406,12 +430,16 @@ func withCliPathFor(base *util.Obj, platform string, exists func(string) bool) *
 	}
 	key := pathKey(base)
 	delim := pathListSeparator(platform)
-	cur := splitNonEmpty(envStr(base, key), delim)
+	cur := splitPathEntries(envStr(base, key), platform)
 	home := orDefault(util.JSTrim(envStr(base, "USERPROFILE")), orDefault(util.JSTrim(envStr(base, "HOME")), usage.Homedir()))
 	all := append([]string{}, cur...)
 	for _, d := range CliSearchDirs(home, platform, base) {
 		in := false
-		for _, c := range cur {
+		for _, c := range all {
+			if platform == "win32" && strings.EqualFold(c, d) {
+				in = true
+				break
+			}
 			if c == d {
 				in = true
 				break
@@ -504,6 +532,18 @@ func onDiskCase(file string) string {
 
 // FindOnPath = findOnPath（"" = null）。
 func FindOnPath(cmd string, env *util.Obj, platform string, exists func(string) bool) string {
+	hits := searchOnPath(cmd, env, platform, exists, true)
+	if len(hits) == 0 {
+		return ""
+	}
+	return hits[0]
+}
+
+func findAllOnPath(cmd string, env *util.Obj, platform string, exists func(string) bool) []string {
+	return searchOnPath(cmd, env, platform, exists, false)
+}
+
+func searchOnPath(cmd string, env *util.Obj, platform string, exists func(string) bool, firstOnly bool) []string {
 	if env == nil {
 		env = usage.ProcessEnv()
 	}
@@ -513,9 +553,9 @@ func FindOnPath(cmd string, env *util.Obj, platform string, exists func(string) 
 	if exists == nil {
 		exists = func(p string) bool { return isExecutableFor(p, platform) }
 	}
-	dirs := splitNonEmpty(envStr(env, pathKey(env)), pathListSeparator(platform))
+	dirs := splitPathEntries(envStr(env, pathKey(env)), platform)
 	if len(dirs) == 0 {
-		return ""
+		return nil
 	}
 	names := []string{}
 	if platform == "win32" {
@@ -541,6 +581,8 @@ func FindOnPath(cmd string, env *util.Obj, platform string, exists func(string) 
 	} else {
 		names = append(names, cmd)
 	}
+	var results []string
+	seen := map[string]bool{}
 	for _, dir := range dirs {
 		for _, name := range names {
 			c := joinSearchPath(dir, name, platform)
@@ -555,13 +597,23 @@ func FindOnPath(cmd string, env *util.Obj, platform string, exists func(string) 
 			found := WindowsExecutable(c, platform, exists)
 			if exists(found) {
 				if platform == "win32" {
-					return onDiskCase(found)
+					found = onDiskCase(found)
 				}
-				return found
+				if firstOnly {
+					return []string{found}
+				}
+				key := found
+				if platform == "win32" {
+					key = strings.ToLower(found)
+				}
+				if !seen[key] {
+					seen[key] = true
+					results = append(results, found)
+				}
 			}
 		}
 	}
-	return ""
+	return results
 }
 
 func which(cmd string) string { return FindOnPath(cmd, WithCliPath(nil), "", nil) }
@@ -589,6 +641,13 @@ func ResolveNodeBin() string {
 	bin := which(name)
 	if bin == "" && name == "node.exe" {
 		bin = which("node")
+	}
+	if bin == "" && usage.Platform() == "win32" {
+		regEnv := envWithWindowsRegistryPath(WithCliPath(nil))
+		bin = FindOnPath("node.exe", regEnv, "win32", nil)
+		if bin == "" {
+			bin = FindOnPath("node", regEnv, "win32", nil)
+		}
 	}
 	detMu.Lock()
 	if binCacheGen == gen {
@@ -857,24 +916,6 @@ func npmPkgFor(kind string) string { return builtin.NpmPackage(kind) }
 func cliMinNodeMajorFor(kind string) int { return builtin.MinNode(kind) }
 
 const DshMinNodeMajor = 24
-
-var nodeVerRe = regexp.MustCompile(`v?(\d+\.\d+\.\d+)`)
-
-// ReadPathNodeVersion = readPathNodeVersion（"" = null）。
-func ReadPathNodeVersion() string {
-	name := "node"
-	if usage.Platform() == "win32" {
-		name = "node.exe"
-	}
-	out, err := execText(name, []string{"--version"}, WithCliPath(nil), 5000, false)
-	if err != nil {
-		return ""
-	}
-	if m := nodeVerRe.FindStringSubmatch(out); m != nil {
-		return m[1]
-	}
-	return ""
-}
 
 // DshProblem = dshRuntimeProblem 的返回（nil = null）。NodeVersion nil = null。
 type DshProblem struct {

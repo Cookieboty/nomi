@@ -47,7 +47,13 @@ import { DEV_MOCK_JOINABLES, DEV_MOCK_SWARM_CLUSTERS, IS_DEV_SWARM_PREVIEW } fro
 import styles from './Fleet.module.css';
 import { FleetIndicator } from './FleetIndicator';
 import type { IdleCloseError } from './FleetPage';
-import { useFleet } from './useFleet';
+import {
+  applyFleetState,
+  getFleetSnapshot,
+  reloadFleetState,
+  useFleetPolling,
+  useFleetSnapshot,
+} from './useFleet';
 
 /** 看板主体：首次打开时才加载（不进对话窗首屏 chunk） */
 const FleetPage = lazyComponent(() => import('./FleetPage').then((m) => m.FleetPage));
@@ -116,11 +122,13 @@ export function useFleetHost(
   }, [open]);
   const [popover, setPopover] = useState(false);
   const [devDemoOn, setDevDemoOn] = useState(IS_DEV_SWARM_PREVIEW);
-  const { state, apply, reload } = useFleet(open || popover);
+  const available = fleetAvailable();
+  useFleetPolling(available, open || popover);
+  const apply = applyFleetState;
+  const reload = reloadFleetState;
   const realSwarmClusters = useSwarmClusters(true);
   const usingDevMock = IS_DEV_SWARM_PREVIEW && devDemoOn && realSwarmClusters.length === 0;
   const swarmClusters = usingDevMock ? DEV_MOCK_SWARM_CLUSTERS : realSwarmClusters;
-  const sum = summarize(state);
   const ipc = useAiChatSelector(selectIpcClient) as IPCClient | undefined;
   /** Nomi 对话的名称（会话列表里的名字是文案 key 或用户起的名字） */
   const chatName = useCallback(
@@ -188,7 +196,7 @@ export function useFleetHost(
   const openTab = useCallback(
     (id: string) => {
       const tab = findTab(id);
-      const agent = state?.agents.find((a) => a.tabId === id);
+      const agent = getFleetSnapshot()?.agents.find((a) => a.tabId === id);
       const delegated = tab ? isNomiDelegated(tab) : !!agent && agent.origin !== 'workbench';
       if (delegated) {
         close();
@@ -216,7 +224,7 @@ export function useFleetHost(
         .then(() => close())
         .catch(() => undefined);
     },
-    [tabs, findTab, state, pane, close],
+    [tabs, findTab, pane, close],
   );
   const openTask = useCallback(
     (id: string) => {
@@ -346,28 +354,17 @@ export function useFleetHost(
     if (ok) await harnessClient.closeTab(a.tabId).catch(() => undefined);
   }, []);
 
-  const available = fleetAvailable();
-  // 侧栏是 React.memo：入口元素记住，免得根组件每次重渲染都带着侧栏
+  // 侧栏是 React.memo：入口元素记住，并只在叶子组件内订阅 Fleet 轮询快照
   const nav = useMemo(
     () =>
-      available ? (
-        <FleetNav
-          collapsed={collapsed}
-          active={navActive}
-          needsYou={sum.needsYou}
-          running={sum.running}
-          level={sum.level}
-          onOpen={show}
-        />
-      ) : null,
-    [available, collapsed, navActive, sum.needsYou, sum.running, sum.level, show],
+      available ? <FleetNavSlot collapsed={collapsed} active={navActive} onOpen={show} /> : null,
+    [available, collapsed, navActive, show],
   );
   const activeSwarmCount = swarmClusters.filter(
     (c) => c.status === 'active' || c.status === 'paused' || c.status === 'merging',
   ).length;
   const indicator = available ? (
-    <FleetIndicator
-      state={state}
+    <FleetIndicatorSlot
       swarmClusterCount={activeSwarmCount}
       onOpenBoard={() => show('agents')}
       onOpenSwarms={() => show('swarms')}
@@ -391,34 +388,31 @@ export function useFleetHost(
     };
   }
   const page = effectiveMounted ? (
-    <div className={styles.main} hidden={!open} data-testid="fleet-main">
-      <FleetPage
-        active={open}
-        state={state}
-        swarmClusters={swarmClusters}
-        devDemoAvailable={IS_DEV_SWARM_PREVIEW && realSwarmClusters.length === 0}
-        devDemoOn={usingDevMock}
-        devDemoJoinables={usingDevMock ? DEV_MOCK_JOINABLES : undefined}
-        onToggleDevDemo={() => setDevDemoOn((v) => !v)}
-        initialView={initialView}
-        onBack={close}
-        onOpenTab={openTab}
-        onOpenTask={openTask}
-        onOpenChat={openChat}
-        chatName={chatName}
-        onArchive={archive}
-        onCloseTab={(a) => void closeTab(a)}
-        onCloseIdle={(items) => void closeIdle(items)}
-        idleErrors={idleErrors}
-        onPause={pause}
-        onResume={resume}
-        onSetAutoPause={setAutoPause}
-        onSetPolicy={setPolicy}
-        onDispatchNomi={() => void dispatchNomi()}
-        onDispatchSwarm={() => void dispatchSwarm()}
-        onDispatch={isDev ? dispatchCli : undefined}
-      />
-    </div>
+    <FleetPageSlot
+      active={open}
+      swarmClusters={swarmClusters}
+      devDemoAvailable={IS_DEV_SWARM_PREVIEW && realSwarmClusters.length === 0}
+      devDemoOn={usingDevMock}
+      devDemoJoinables={usingDevMock ? DEV_MOCK_JOINABLES : undefined}
+      onToggleDevDemo={() => setDevDemoOn((v) => !v)}
+      initialView={initialView}
+      onBack={close}
+      onOpenTab={openTab}
+      onOpenTask={openTask}
+      onOpenChat={openChat}
+      chatName={chatName}
+      onArchive={archive}
+      onCloseTab={(a) => void closeTab(a)}
+      onCloseIdle={(items) => void closeIdle(items)}
+      idleErrors={idleErrors}
+      onPause={pause}
+      onResume={resume}
+      onSetAutoPause={setAutoPause}
+      onSetPolicy={setPolicy}
+      onDispatchNomi={() => void dispatchNomi()}
+      onDispatchSwarm={() => void dispatchSwarm()}
+      onDispatch={isDev ? dispatchCli : undefined}
+    />
   ) : null;
   return {
     nav,
@@ -428,10 +422,46 @@ export function useFleetHost(
     close,
     summary: {
       open,
-      needsYou: sum.needsYou,
-      running: sum.running,
+      needsYou: 0,
+      running: 0,
       swarmCount: activeSwarmCount,
       show,
     },
   };
 }
+
+const FleetNavSlot: React.FC<{
+  collapsed: boolean;
+  active: boolean;
+  onOpen: () => void;
+}> = React.memo(({ collapsed, active, onOpen }) => {
+  const state = useFleetSnapshot();
+  const sum = summarize(state);
+  return (
+    <FleetNav
+      collapsed={collapsed}
+      active={active}
+      needsYou={sum.needsYou}
+      running={sum.running}
+      level={sum.level}
+      onOpen={onOpen}
+    />
+  );
+});
+
+const FleetIndicatorSlot: React.FC<Omit<React.ComponentProps<typeof FleetIndicator>, 'state'>> =
+  React.memo(function FleetIndicatorSlot(props) {
+    const state = useFleetSnapshot();
+    return <FleetIndicator state={state} {...props} />;
+  });
+
+const FleetPageSlot: React.FC<Omit<React.ComponentProps<typeof FleetPage>, 'state'>> = React.memo(
+  function FleetPageSlot(props) {
+    const state = useFleetSnapshot();
+    return (
+      <div className={styles.main} hidden={!props.active} data-testid="fleet-main">
+        <FleetPage state={state} {...props} />
+      </div>
+    );
+  },
+);

@@ -134,6 +134,8 @@ func (s *SettingsStore) SaveDiscoverable(on bool) error {
 
 // Update：读出整个文件、把 mobileCp 分区交给 fn 改（fn 拿到的是副本）、其余键原样写回。
 func (s *SettingsStore) Update(fn func(next map[string]any)) error {
+	unlock := utils.LockPath(s.path)
+	defer unlock()
 	m := map[string]any{}
 	if raw, err := os.ReadFile(s.path); err == nil {
 		m = objectOf(raw)

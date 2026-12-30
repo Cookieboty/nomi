@@ -31,10 +31,10 @@ function saveLocal(s: SfxSettings): void {
   }
 }
 
+import { getSharedAudioContext, scheduleSharedAudioSuspend } from '../sharedAudioContext';
+
 export class SfxService {
   private settings: SfxSettings = { ...DEFAULT_SFX, ...loadLocal() };
-  private ctx: AudioContext | null = null;
-  private suspendTimer: ReturnType<typeof setTimeout> | undefined;
   private lastAt = new Map<string, number>();
   /** 全局静音闸（勿扰 / 主开关关闭时由桥接设置） */
   private muted = false;
@@ -62,27 +62,14 @@ export class SfxService {
 
   /** 一段时间没有音效就挂起 AudioContext：运行中的上下文让音频线程一直醒着（空闲耗电）；下次 play 时 ensureCtx 恢复 */
   private scheduleSuspend(): void {
-    clearTimeout(this.suspendTimer);
-    this.suspendTimer = setTimeout(() => {
-      if (this.ctx?.state === 'running') void this.ctx.suspend().catch(() => undefined);
-    }, SUSPEND_IDLE_MS);
+    scheduleSharedAudioSuspend(SUSPEND_IDLE_MS);
   }
 
   private ensureCtx(): AudioContext | null {
-    try {
-      if (!this.ctx) {
-        const AC =
-          window.AudioContext ||
-          (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
-        if (!AC) return null;
-        this.ctx = new AC();
-      }
-      if (this.ctx.state === 'suspended') void this.ctx.resume();
-      return this.ctx;
-    } catch (e) {
-      log.warn('AudioContext unavailable', e);
-      return null;
-    }
+    const ctx = getSharedAudioContext();
+    if (!ctx) return null;
+    if (ctx.state === 'suspended') void ctx.resume().catch(() => undefined);
+    return ctx;
   }
 
   /**

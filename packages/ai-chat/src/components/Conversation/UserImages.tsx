@@ -75,6 +75,9 @@ export const UserImages: React.FC<{ images: Img[] }> = ({ images }) => {
         <ImageLightbox
           src={src}
           alt={altOf(open)}
+          quoteTarget={
+            open.url ? { kind: 'url', url: open.url } : { kind: 'image', src, name: altOf(open) }
+          }
           onClose={close}
           index={index ?? 0}
           count={images.length}

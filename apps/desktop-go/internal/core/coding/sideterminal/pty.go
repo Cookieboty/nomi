@@ -5,6 +5,8 @@ import (
 	"errors"
 	"os"
 	"strings"
+
+	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/foundation/security"
 )
 
 // ErrUnsupported 表示当前系统或环境不支持内置交互式伪终端（例如过于老旧的 Windows 缺少 ConPTY）。
@@ -74,6 +76,9 @@ func buildEnv(base []string, extra []string, unixLocale bool) []string {
 	for _, kv := range src {
 		k, _, ok := strings.Cut(kv, "=")
 		if !ok {
+			continue
+		}
+		if security.IsSensitiveBootstrapEnvKey(k) {
 			continue
 		}
 		if _, overridden := extraKeys[strings.ToUpper(k)]; overridden {

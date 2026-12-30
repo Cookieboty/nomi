@@ -15,12 +15,14 @@ func ErrNotImplemented(name string) error {
 	return &contract.Error{Code: "UNAVAILABLE", Message: name + ": not implemented in the Go host yet"}
 }
 
-// Install：给 surfaces 上限制，并为未注册的过程补桩。返回补桩的过程数。
+// Install：给 surfaces 与远程策略上限制，并为未注册的过程补桩。返回补桩的过程数。
 func Install(r *contract.Router) int {
 	have := r.Registered()
+	r.SetLocalOnlyEventPrefixes(gen.LocalOnlyEventPrefixes)
 	n := 0
 	for _, p := range gen.Procedures {
 		r.Declare(p.Name, p.Kind, p.Dangerous)
+		r.DeclareRemote(p.Name, p.RemotePolicy, p.RemoteScope)
 		if len(p.Surfaces) > 0 {
 			r.Restrict(p.Name, p.Surfaces)
 		}

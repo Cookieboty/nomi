@@ -290,7 +290,16 @@ export const Select = forwardRef<HTMLSelectElement, SelectProps>(function Select
     const width = Math.max(r.width, menuMinWidth ?? 0);
     const left = Math.max(8, Math.min(r.left, vw - width - 8));
     const top = placement === 'bottom' ? r.bottom + GAP : r.top - GAP;
-    setPos({ left, top, width, maxHeight, placement });
+    setPos((prev) =>
+      prev &&
+      prev.left === left &&
+      prev.top === top &&
+      prev.width === width &&
+      prev.maxHeight === maxHeight &&
+      prev.placement === placement
+        ? prev
+        : { left, top, width, maxHeight, placement },
+    );
   }, [menuMinWidth, framed]);
 
   const openMenu = useCallback(() => {
@@ -441,13 +450,19 @@ export const Select = forwardRef<HTMLSelectElement, SelectProps>(function Select
       case 'Home':
         if (!showSearch) {
           e.preventDefault();
-          setActive(0);
+          const first = filtered.findIndex((o) => !o.disabled);
+          if (first >= 0) setActive(first);
         }
         break;
       case 'End':
         if (!showSearch) {
           e.preventDefault();
-          setActive(filtered.length - 1);
+          for (let i = filtered.length - 1; i >= 0; i -= 1) {
+            if (!filtered[i].disabled) {
+              setActive(i);
+              break;
+            }
+          }
         }
         break;
       case 'Enter':

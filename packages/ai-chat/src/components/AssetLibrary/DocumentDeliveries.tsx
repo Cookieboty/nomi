@@ -9,7 +9,7 @@ import type { ConvMessage } from '../../types/conversation';
 
 import styles from './Documents.module.css';
 
-export function DocumentDeliveries({
+export const DocumentDeliveries = React.memo(function DocumentDeliveries({
   sessionId,
   docs,
   messages,
@@ -67,4 +67,4 @@ export function DocumentDeliveries({
       })}
     </>
   );
-}
+});

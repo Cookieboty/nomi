@@ -14,6 +14,9 @@ export interface ResourceScope {
 export interface ResourceImageInfo {
   origin: 'assistant' | 'user' | 'document';
   kind?: 'image';
+  title?: string;
+  alt?: string;
+  quoteFile?: { cwd: string; path: string };
   prompt?: string;
   model?: string;
   aspect?: string;

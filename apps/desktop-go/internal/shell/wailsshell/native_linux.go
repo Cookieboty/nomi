@@ -83,5 +83,7 @@ func nativeSetWindowIcon(win unsafe.Pointer, png []byte) {
 	C.nomi_set_icon(win, (*C.guchar)(cb), C.gsize(len(png)))
 }
 
+func nativeReleaseWindowIcon(unsafe.Pointer) {}
+
 // setAppDetails 只在 Windows 有效
 func nativeSetAppDetails(unsafe.Pointer, string, string, int) error { return nil }

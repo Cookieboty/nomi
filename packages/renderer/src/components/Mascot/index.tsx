@@ -4,12 +4,9 @@ import { MessageBubble } from '../MessageBubble/MessageBubble';
 import { ToolBar } from '../ToolBar';
 
 import { CanvasBoundary } from './CanvasBoundary';
-import { Credits } from './Credits';
 import { DesktopConfirm } from './DesktopConfirm';
-import { InteractionSettings } from './InteractionSettings';
 import { MascotAiCueBridge, MascotAudioBridge } from './MascotAudioBridge';
 import { MascotContextMenu } from './MascotContextMenu';
-import { MotionMenu } from './MotionMenu';
 import { ReminderCard } from './ReminderCard';
 import styles from './style.module.css';
 
@@ -26,6 +23,11 @@ import { hasTransport } from '@/services/api';
 const Nomi2DCanvas = lazy(() => import('./Nomi2DCanvas'));
 const MascotAIBridge = lazy(() => import('@/mascot/MascotAIBridge'));
 const MascotVoiceBridge = lazy(() => import('@/mascot/voice/MascotVoice'));
+const LazyMotionMenu = lazy(() => import('./MotionMenu').then((m) => ({ default: m.MotionMenu })));
+const LazyCredits = lazy(() => import('./Credits').then((m) => ({ default: m.Credits })));
+const LazyInteractionSettings = lazy(() =>
+  import('./InteractionSettings').then((m) => ({ default: m.InteractionSettings })),
+);
 
 /**
  * 桌面角色宿主：气泡 + 工具栏 + Nomi 画布（Rive，失败时回退分层 2D）。
@@ -56,9 +58,11 @@ export const MascotHost: React.FC = () => {
       )}
       <MessageBubble />
       <ToolBar />
-      <MotionMenu />
-      <Credits />
-      <InteractionSettings />
+      <Suspense fallback={null}>
+        <LazyMotionMenu />
+        <LazyCredits />
+        <LazyInteractionSettings />
+      </Suspense>
       <MascotContextMenu />
       <DesktopConfirm />
       <ReminderCard />

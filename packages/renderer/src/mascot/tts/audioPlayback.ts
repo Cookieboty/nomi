@@ -4,11 +4,13 @@
  * 实时朗读会先去掉 Markdown / 代码等不该念的内容，再按句切段：边播当前句边请求下一句。
  */
 
+import { mascotRegistry } from '@nomi-ai/avatar-runtime';
 import { cleanTextForSpeech, splitSpeechSegments, type TTSSpeakResult } from '@nomi-ai/types';
 import { createLogger } from '@nomi-ai/ui';
 
 import { lipSyncStore } from '../../ai/lipSyncStore';
 import { api, hasTransport } from '../../services/api';
+import { cancelSharedAudioSuspend, getSharedAudioContext } from '../../services/sharedAudioContext';
 import { stopSoftSpeech } from '../softSpeech';
 import { registerSpeechStopper } from '../speechStop';
 
@@ -158,15 +160,17 @@ async function attachVolumeEnvelope(
   session: Session,
   gen: number,
 ): Promise<void> {
+  // 默认静态 SVG 等无口型能力的渲染器跳过 AnalyserNode 与 60 Hz rAF RMS 循环
+  const activeBackend = mascotRegistry.current();
+  if (activeBackend && !activeBackend.capabilities().lipSync) {
+    return;
+  }
   try {
     cancelIdleSuspend();
-    if (!audioCtx) {
-      const AC =
-        window.AudioContext ||
-        (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
-      audioCtx = new AC();
-    }
-    const ctx = audioCtx;
+    cancelSharedAudioSuspend();
+    const ctx = audioCtx ?? getSharedAudioContext();
+    if (!ctx) return;
+    audioCtx = ctx;
     if (ctx.state === 'suspended') {
       await ctx.resume();
     }

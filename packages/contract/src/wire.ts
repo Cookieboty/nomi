@@ -23,6 +23,16 @@ const lookup = (): Int16Array => {
 };
 
 export function bytesToBase64(bytes: Uint8Array): string {
+  const native = (bytes as Uint8Array & { toBase64?: () => string }).toBase64;
+  if (typeof native === 'function') return native.call(bytes);
+  if (typeof btoa === 'function') {
+    const CHUNK = 0x8000;
+    let bin = '';
+    for (let i = 0; i < bytes.length; i += CHUNK) {
+      bin += String.fromCharCode(...bytes.subarray(i, i + CHUNK));
+    }
+    return btoa(bin);
+  }
   let out = '';
   let i = 0;
   for (; i + 2 < bytes.length; i += 3) {
@@ -62,8 +72,25 @@ export function base64ToBytes(text: string): Uint8Array {
   return out;
 }
 
+function containsBytes(v: unknown, depth = 0): boolean {
+  if (v == null || typeof v !== 'object' || depth > 8) return false;
+  if (v instanceof Uint8Array) return true;
+  if (Array.isArray(v)) {
+    for (let i = 0; i < v.length; i++) if (containsBytes(v[i], depth + 1)) return true;
+    return false;
+  }
+  const obj = v as Record<string, unknown>;
+  for (const k in obj) {
+    if (Object.prototype.hasOwnProperty.call(obj, k) && containsBytes(obj[k], depth + 1)) {
+      return true;
+    }
+  }
+  return false;
+}
+
 /** 帧 → 文本（JSON；`Uint8Array` 编成 base64 标记） */
 export function encodeWireFrame(frame: unknown): string {
+  if (!containsBytes(frame)) return JSON.stringify(frame);
   return JSON.stringify(frame, (_key, value: unknown) =>
     value instanceof Uint8Array ? { [U8_TAG]: bytesToBase64(value) } : value,
   );

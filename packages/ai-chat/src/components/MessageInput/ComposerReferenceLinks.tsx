@@ -544,6 +544,7 @@ export function ComposerReferenceLinks({
         <ImageLightbox
           src={lightbox.items[lightbox.index]!.src}
           alt={lightbox.items[lightbox.index]!.title}
+          quoteTarget={null}
           index={lightbox.index}
           count={lightbox.items.length}
           onIndex={(next) => setLightbox((cur) => (cur ? { ...cur, index: next } : null))}

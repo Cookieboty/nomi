@@ -130,6 +130,31 @@
   background: var(--cd-color-danger);
 }
 
+.triggerFooter .hostDot {
+  top: 0;
+  right: 0;
+}
+
+.hostDot {
+  position: absolute;
+  top: 5px;
+  right: 5px;
+  width: 7px;
+  height: 7px;
+  border-radius: var(--cd-radius-full);
+  background: var(--cd-color-text-muted);
+  box-shadow: 0 0 0 1.5px var(--cd-chat-popover-bg);
+}
+.hostDot[data-status='online'] {
+  background: var(--cd-color-success);
+}
+.hostDot[data-status='connecting'] {
+  background: var(--cd-color-warning);
+}
+.hostDot[data-status='conflict'] {
+  background: var(--cd-color-danger);
+}
+
 .menu {
   position: fixed;
   z-index: var(--cd-z-tooltip);

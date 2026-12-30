@@ -17,6 +17,7 @@ import {
   subscribePlugins,
   withPluginRevision,
 } from '../../services/plugins';
+import { useRemotePeersState } from '../../services/remotePeersClient';
 import { getWorkbenchState, subscribeWorkbench } from '../../services/workbench';
 import { AiSettingsSection } from '../AiSettingsSection';
 import { AppIcon } from '../AppIcons';
@@ -73,6 +74,16 @@ export {
   type SettingsSection,
   type SettingsTab,
 };
+
+const LOCAL_ONLY_SECTIONS: ReadonlySet<SettingsSection> = new Set([
+  'general',
+  'appearance',
+  'computer',
+  'marketplace',
+  'privacy',
+  'experimental',
+  'about',
+]);
 
 /**
  * 调试页只在开发版：生产构建里 import.meta.env.DEV 是常量 false，这个动态 import 连同 DebugSection 整段被去掉；
@@ -165,6 +176,7 @@ export const SettingsView: React.FC<Props> = ({
   }, [closeOnEscape, onClose]);
 
   const locale = useLocale();
+  const remotePeers = useRemotePeersState();
   const wb = useSyncExternalStore(subscribeWorkbench, getWorkbenchState);
   const installedPlugins = useSyncExternalStore(subscribePlugins, getInstalledPlugins);
   const pluginSettingsSlots = useMemo(() => {
@@ -194,6 +206,12 @@ export const SettingsView: React.FC<Props> = ({
   );
   const noop = () => undefined;
   const current = SETTINGS_SECTIONS.find((s) => s.id === section) ?? SETTINGS_SECTIONS[0]!;
+  const showLocalOnlyBadge = Boolean(
+    remotePeers.activeHostId &&
+    remotePeers.activeHostId !== 'local' &&
+    !activePluginSlot &&
+    LOCAL_ONLY_SECTIONS.has(section),
+  );
   const body = activePluginSlot
     ? null
     : (() => {
@@ -479,6 +497,15 @@ export const SettingsView: React.FC<Props> = ({
                 {activePluginSlot
                   ? resolvePluginSlotTitle(activePluginSlot, locale)
                   : t(current.label)}
+                {showLocalOnlyBadge && (
+                  <span
+                    className={styles.localOnlyBadge}
+                    title={t('ui.chat-settings.remote-local-setting-hint')}
+                    data-testid="settings-local-only-badge"
+                  >
+                    {t('ui.chat-settings.remote-local-setting-badge')}
+                  </span>
+                )}
               </h1>
               <p className={styles.pageIntro}>
                 {activePluginSlot ? activePluginSlot.pluginId : t(current.intro)}

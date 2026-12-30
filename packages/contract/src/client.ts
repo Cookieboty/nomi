@@ -87,13 +87,13 @@ export interface ClientOptions {
 // 实现
 // ---------------------------------------------------------------------------
 
-async function check(
+function check(
   schema: Schema,
   value: unknown,
   code: 'BAD_INPUT' | 'BAD_OUTPUT',
   what: string,
-): Promise<unknown> {
-  const r = await schema.safeParseAsync(value);
+): unknown {
+  const r = schema.safeParse(value);
   if (!r.success) {
     throw new ContractError(code, `Invalid ${what}`, {
       issues: (r.error as z.ZodError).issues.map((i) => ({

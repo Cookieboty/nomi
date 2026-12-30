@@ -101,6 +101,9 @@ func (a *bootstrapApp) runLifecycle() error {
 	viewsMW := a.previewResources.Wrap(devViewsMiddleware(viewPageMiddleware(assets, drops.Middleware(islandPageMiddleware(a.isl, builtinPackMiddleware(a.charSvc, assetproto.MiddlewareWithReq(map[string]func(http.ResponseWriter, *http.Request, string){
 		// registerChatAssetProtocol：用户图片在 userData/chat，预设在应用资源
 		assetproto.ChatAssetScheme: func(w http.ResponseWriter, req *http.Request, u string) {
+			if a.remotePeers != nil && a.remotePeers.ServeChatAsset(w, req, u) {
+				return
+			}
 			if a.bundle.Conversations.Assets().ServeRequest(w, req, u) {
 				return
 			}
@@ -156,10 +159,10 @@ func (a *bootstrapApp) runLifecycle() error {
 					return p.DisplayName
 				},
 				HasCharacter:      func() bool { return a.charSvc.Resolved() != nil },
-				OpenChat:          func() { a.sh.Show(shell.Chat) },
-				OpenProviderPanel: func() { shellhandlers.OpenProviderPanel(a.router, func() { a.sh.Show(shell.Chat) }, "") },
+				OpenChat:          func() { revealChat(a.sh) },
+				OpenProviderPanel: func() { shellhandlers.OpenProviderPanel(a.router, func() { revealChat(a.sh) }, "") },
 				OpenDesktopPanel: func() {
-					shellhandlers.OpenProviderPanel(a.router, func() { a.sh.Show(shell.Chat) }, "nav.desktopPanelRequested")
+					shellhandlers.OpenProviderPanel(a.router, func() { revealChat(a.sh) }, "nav.desktopPanelRequested")
 				},
 				Gesture: func(name string) { deps.AvatarGesture(hostEvents{a.router}, name) },
 				// = sendMascotCommand({ type: 'open-panel', panel: 'interaction' })
@@ -172,7 +175,7 @@ func (a *bootstrapApp) runLifecycle() error {
 		// = onActivate: raiseMainOnReactivate（默认界面是主界面时打开主界面）
 		OnTrayActivate: func() {
 			if a.bundle.Startup.Get().DefaultView == "main" {
-				a.sh.Show(shell.Chat)
+				revealChat(a.sh)
 			}
 		},
 		// = buildAiChatWindow restoreChatBounds / setupAiChatWindowEvents saveBounds（config.chatWindowBounds）
@@ -199,9 +202,9 @@ func (a *bootstrapApp) runLifecycle() error {
 			}
 			switch {
 			case st.DefaultView == "main" || !st.ShowMascot:
-				a.sh.Show(shell.Chat)
+				revealChat(a.sh)
 			case a.sh.Visible(shell.Chat):
-				a.sh.Show(shell.Chat)
+				revealChat(a.sh)
 			default:
 				a.sh.Show(shell.Mascot)
 			}
@@ -213,7 +216,7 @@ func (a *bootstrapApp) runLifecycle() error {
 			if offer, ok := plugins.ParseInstallDeepLink(u); ok {
 				a.router.EmitTo("plugins.installOffer", offer, "chat")
 				if a.sh != nil {
-					a.sh.Show(shell.Chat)
+					revealChat(a.sh)
 				}
 				return
 			}

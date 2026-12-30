@@ -308,9 +308,9 @@ func (s *Service) handleRelayAuth(c *conn, params json.RawMessage) error {
 	if !ok || dev == nil || c.relayDevID == "" || dev.ID != c.relayDevID {
 		return errNotAuthed
 	}
-	// 写入前再确认一次开关、停止状态与设备未被撤销
+	// 写入前再确认一次开关、停止状态与设备未被撤销；静态连接串（StaticLink）在 allowPhone=false 时亦允许经中继连通
 	s.mu.Lock()
-	active := s.enabled && !s.stopped && s.devices.exists(dev.ID)
+	active := (s.enabled || dev.StaticLink) && !s.stopped && s.devices.exists(dev.ID)
 	r := s.relay
 	s.mu.Unlock()
 	if !active {

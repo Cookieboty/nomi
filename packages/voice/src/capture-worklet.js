@@ -6,8 +6,15 @@ const BLOCK = 2048;
 class CdCapture extends AudioWorkletProcessor {
   constructor() {
     super();
+    this.pool = [];
     this.buf = new Float32Array(BLOCK);
     this.n = 0;
+    this.port.onmessage = (ev) => {
+      const b = ev.data;
+      if (b instanceof Float32Array && b.length === BLOCK && this.pool.length < 4) {
+        this.pool.push(b);
+      }
+    };
   }
 
   process(inputs) {
@@ -21,7 +28,7 @@ class CdCapture extends AudioWorkletProcessor {
         i += take;
         if (this.n === BLOCK) {
           this.port.postMessage(this.buf, [this.buf.buffer]);
-          this.buf = new Float32Array(BLOCK);
+          this.buf = this.pool.pop() || new Float32Array(BLOCK);
           this.n = 0;
         }
       }

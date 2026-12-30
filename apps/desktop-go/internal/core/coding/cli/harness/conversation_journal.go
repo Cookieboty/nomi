@@ -19,7 +19,9 @@ func (o *Orchestrator) post(channel string, payload any) {
 			}
 		}
 	}
-	o.eventBatcher.Flush()
+	if channel == "harness.tabMessage" {
+		o.eventBatcher.Flush()
+	}
 	o.broadcast(channel, payload)
 }
 

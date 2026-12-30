@@ -128,80 +128,81 @@ export function ArtifactLibraryProvider({
   useLayoutEffect(() => {
     current.current = { key, refs, enabled, pending };
   }, [key, refs, enabled, pending]);
-  const save = async (request: SaveRequest) => {
-    if (!enabled) {
-      setPending(request);
-      openMarket();
-      return;
-    }
-    try {
-      await persist(request);
-    } catch (error) {
-      toast(error instanceof Error ? error.message : String(error));
-    }
-  };
-  async function persist(request: SaveRequest) {
-    const first = request.markdown.split(/\r?\n/).find((line) => line.trim()) ?? '';
-    const title =
-      Array.from(first.replace(/^[\s#>*_-]+/, '').trim())
-        .slice(0, 64)
-        .join('') || t('ui.session-workspace.studio-untitled');
-    await api.studio.saveAnswer({ ...request, title });
-    toast(t('ui.media.artifact-saved'));
-  }
-  const attach = (doc: DocumentTarget, intent: ArtifactRef['intent']) => {
-    if (!active || (doc.projectId ?? '') !== (projectId ?? '') || !doc.contentVersion) {
-      toast(t('ui.media.artifact-scope'));
-      return;
-    }
-    const updated = mergeArtifact(refs, {
-      docId: doc.id,
-      version: doc.contentVersion,
-      title: doc.title,
-      intent,
-    });
-    if (updated.length > 12) {
-      toast(t('ui.media.artifact-limit'));
-      return;
-    }
-    setRefs(updated);
-    leave();
-  };
-  const actions: LibraryActions = {
-    enabled,
-    sessionId: active ? sessionId : undefined,
-    projectId,
-    refs,
-    isCurrent: () =>
-      current.current.key === key && current.current.refs === refs && current.current.enabled,
-    async validate() {
-      for (const ref of refs) {
-        const view = await api.studio
-          .getDoc({ docId: ref.docId, ...(ref.intent !== 'edit' ? { version: ref.version } : {}) })
-          .catch(() => null);
-        if (!view) throw new Error(t('ui.media.artifact-expired'));
-        if ((view.document.projectId ?? '') !== (projectId ?? ''))
-          throw new Error(t('ui.media.artifact-scope'));
-        if (view.document.contentVersion !== ref.version)
-          throw new Error(t('ui.media.artifact-conflict'));
+  const persist = useCallback(
+    async (request: SaveRequest) => {
+      const first = request.markdown.split(/\r?\n/).find((line) => line.trim()) ?? '';
+      const title =
+        Array.from(first.replace(/^[\s#>*_-]+/, '').trim())
+          .slice(0, 64)
+          .join('') || t('ui.session-workspace.studio-untitled');
+      await api.studio.saveAnswer({ ...request, title });
+      toast(t('ui.media.artifact-saved'));
+    },
+    [toast],
+  );
+  const save = useCallback(
+    async (request: SaveRequest) => {
+      if (!enabled) {
+        setPending(request);
+        openMarket();
+        return;
+      }
+      try {
+        await persist(request);
+      } catch (error) {
+        toast(error instanceof Error ? error.message : String(error));
       }
     },
-    setRefs,
-    save,
-    openMarket,
-    openLibrary,
-    pending: !!pending,
-    enabledFromMarket: async () => {
-      // Only complete the request that opened this card. A failed save stays retryable.
-      if (!pending || pending.sessionId !== sessionId || current.current.pending !== pending)
+    [enabled, openMarket, persist, toast],
+  );
+  const attach = useCallback(
+    (doc: DocumentTarget, intent: ArtifactRef['intent']) => {
+      if (!active || (doc.projectId ?? '') !== (projectId ?? '') || !doc.contentVersion) {
+        toast(t('ui.media.artifact-scope'));
         return;
-      await persist(pending);
-      if (current.current.pending !== pending) return;
-      setPending(undefined);
+      }
+      const updated = mergeArtifact(current.current.refs, {
+        docId: doc.id,
+        version: doc.contentVersion,
+        title: doc.title,
+        intent,
+      });
+      if (updated.length > 12) {
+        toast(t('ui.media.artifact-limit'));
+        return;
+      }
+      setRefs(updated);
       leave();
     },
-    attach,
-    async finish(snapshot) {
+    [active, projectId, setRefs, leave, toast],
+  );
+  const isCurrent = useCallback(
+    () => current.current.key === key && current.current.refs === refs && current.current.enabled,
+    [key, refs],
+  );
+  const validate = useCallback(async () => {
+    for (const ref of current.current.refs) {
+      const view = await api.studio
+        .getDoc({ docId: ref.docId, ...(ref.intent !== 'edit' ? { version: ref.version } : {}) })
+        .catch(() => null);
+      if (!view) throw new Error(t('ui.media.artifact-expired'));
+      if ((view.document.projectId ?? '') !== (projectId ?? ''))
+        throw new Error(t('ui.media.artifact-scope'));
+      if (view.document.contentVersion !== ref.version)
+        throw new Error(t('ui.media.artifact-conflict'));
+    }
+  }, [projectId]);
+  const enabledFromMarket = useCallback(async () => {
+    // Only complete the request that opened this card. A failed save stays retryable.
+    const curPending = current.current.pending;
+    if (!curPending || curPending.sessionId !== sessionId) return;
+    await persist(curPending);
+    if (current.current.pending !== curPending) return;
+    setPending(undefined);
+    leave();
+  }, [sessionId, persist, leave]);
+  const finish = useCallback(
+    async (snapshot: DraftArtifact[]) => {
       const edit = snapshot.find((x) => x.intent === 'edit');
       const head = edit ? await api.studio.getDoc({ docId: edit.docId }).catch(() => null) : null;
       setDrafts((prev) => {
@@ -223,14 +224,51 @@ export function ArtifactLibraryProvider({
         return { ...prev, [key]: updated };
       });
     },
-  };
+    [key, sessionId],
+  );
+  const hasPending = !!pending;
+  const activeSessionId = active ? sessionId : undefined;
+  const actions = useMemo<LibraryActions>(
+    () => ({
+      enabled,
+      sessionId: activeSessionId,
+      projectId,
+      refs,
+      isCurrent,
+      validate,
+      setRefs,
+      save,
+      openMarket,
+      openLibrary,
+      pending: hasPending,
+      enabledFromMarket,
+      attach,
+      finish,
+    }),
+    [
+      enabled,
+      activeSessionId,
+      projectId,
+      refs,
+      isCurrent,
+      validate,
+      setRefs,
+      save,
+      openMarket,
+      openLibrary,
+      hasPending,
+      enabledFromMarket,
+      attach,
+      finish,
+    ],
+  );
   useEffect(() => {
     if (!attachRef) return;
-    attachRef.current = actions.attach;
+    attachRef.current = attach;
     return () => {
       attachRef.current = null;
     };
-  });
+  }, [attachRef, attach]);
   return <Library.Provider value={actions}>{children}</Library.Provider>;
 }
 

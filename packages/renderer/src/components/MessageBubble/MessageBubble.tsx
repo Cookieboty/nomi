@@ -84,7 +84,7 @@ export const MessageBubble: React.FC = () => {
       gutter,
       view: { width: window.innerWidth, height: vh },
       prefWidth: PREF_W,
-      preferAbove: document.documentElement.dataset.mascotRig === 'layered',
+      preferAbove: true,
       screen: hostScreen(),
       measure: (w) => {
         el.style.width = `${w}px`;
@@ -142,6 +142,15 @@ export const MessageBubble: React.FC = () => {
   }, [place, text, more]);
 
   useEffect(() => {
+    if (!active || !(scrolls || more)) {
+      bubbleHover.on = false;
+    }
+    return () => {
+      bubbleHover.on = false;
+    };
+  }, [active, scrolls, more]);
+
+  useEffect(() => {
     document.documentElement.dataset.bubbleCandidate = place?.candidate ?? 'fixed';
   }, [place]);
 
@@ -194,6 +203,7 @@ export const MessageBubble: React.FC = () => {
         style={style}
         onPointerEnter={() => (bubbleHover.on = true)}
         onPointerLeave={() => (bubbleHover.on = false)}
+        onPointerCancel={() => (bubbleHover.on = false)}
       >
         {body(false)}
       </div>
