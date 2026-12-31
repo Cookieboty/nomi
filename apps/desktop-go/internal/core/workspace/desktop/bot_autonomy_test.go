@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"path/filepath"
-	"runtime"
 	"strings"
 	"sync"
 	"testing"
@@ -321,7 +320,7 @@ func TestAutonomousBotWeakCommandsLowRiskAndSessionBrowserDedup(t *testing.T) {
 
 func TestAutonomousBotNoAutoExpireAndScopeIdempotentAndNonDestructiveCmd(t *testing.T) {
 	dir := t.TempDir()
-	b := NewPermissionBroker(filepath.Join(dir, "s.json"), GuardEnv{Platform: runtime.GOOS}, BrokerOpts{TimeoutMs: ConfirmTimeoutMs})
+	b := NewPermissionBroker(filepath.Join(dir, "s.json"), GuardEnv{Platform: Platform()}, BrokerOpts{TimeoutMs: ConfirmTimeoutMs})
 	ui := &autoAnswerUI{broker: b, allow: true}
 	b.UI = ui
 	b.PermissionMode = func() PermMode { return "acceptEdits" }

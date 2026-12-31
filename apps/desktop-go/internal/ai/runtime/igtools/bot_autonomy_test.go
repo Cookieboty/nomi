@@ -4,7 +4,6 @@ import (
 	"context"
 	"os"
 	"path/filepath"
-	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -83,7 +82,7 @@ func TestResolveWorkspaceRunSkipsWorktreeForWeakCmdAndAllowsGrantedExternalDir(t
 	if err := os.MkdirAll(extDir, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	b := desktop.NewPermissionBroker(filepath.Join(base, "s.json"), desktop.GuardEnv{Platform: runtime.GOOS}, desktop.BrokerOpts{})
+	b := desktop.NewPermissionBroker(filepath.Join(base, "s.json"), desktop.GuardEnv{Platform: desktop.Platform()}, desktop.BrokerOpts{})
 	b.Grant(projDir, "read-write", "folder", false)
 	b.Grant(extDir, "read-write", "folder", false)
 	b.ProjectRoots = func(id string) (string, []string) {
