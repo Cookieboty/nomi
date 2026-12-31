@@ -11,6 +11,8 @@ import (
 	"path/filepath"
 	"runtime"
 	"time"
+
+	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/foundation/security"
 )
 
 // ErrOffline is returned when no running daemon control endpoint is found.
@@ -25,11 +27,14 @@ func Call(ctx context.Context, userData string, req Request) (json.RawMessage, e
 	var hc *http.Client
 	var endpoint string
 	var token string
-	if runtime.GOOS != "windows" {
-		sockPath := filepath.Join(userData, socketFileName)
-		if _, err := os.Stat(sockPath); err != nil {
-			return nil, ErrOffline
+	useUnix := false
+	sockPath := filepath.Join(userData, socketFileName)
+	if runtime.GOOS != "windows" && len(sockPath) <= maxUnixSocketPathLen {
+		if info, statErr := os.Lstat(sockPath); statErr == nil && info.Mode()&os.ModeSocket != 0 {
+			useUnix = true
 		}
+	}
+	if useUnix {
 		endpoint = "http://unix/ctl"
 		hc = &http.Client{
 			Timeout: 10 * time.Second,
@@ -41,7 +46,7 @@ func Call(ctx context.Context, userData string, req Request) (json.RawMessage, e
 			},
 		}
 	} else {
-		raw, err := os.ReadFile(filepath.Join(userData, ctlJSONName))
+		raw, err := security.ReadPrivateFile(filepath.Join(userData, ctlJSONName))
 		if err != nil {
 			return nil, ErrOffline
 		}

@@ -25,9 +25,10 @@ import (
 )
 
 const (
-	socketFileName = "daemon.sock"
-	ctlJSONName    = "daemon.ctl.json"
-	tokenHeader    = "X-Nomi-Daemon-Token"
+	socketFileName       = "daemon.sock"
+	ctlJSONName          = "daemon.ctl.json"
+	tokenHeader          = "X-Nomi-Daemon-Token"
+	maxUnixSocketPathLen = 100 // keep margin under macOS 104-byte & Linux 108-byte sun_path limit
 )
 
 type ctlEndpoint struct {
@@ -80,27 +81,30 @@ func Start(userData string, svc *mobilecp.Service) (*Server, error) {
 		svc:      svc,
 		token:    randomToken(),
 	}
+	sockPath := filepath.Join(userData, socketFileName)
+	ctlPath := filepath.Join(userData, ctlJSONName)
+	_ = os.Remove(sockPath)
+	_ = os.Remove(ctlPath)
+
 	var err error
-	if runtime.GOOS != "windows" {
-		sockPath := filepath.Join(userData, socketFileName)
-		_ = os.Remove(sockPath)
-		s.ln, err = net.Listen("unix", sockPath)
-		if err != nil {
-			return nil, err
+	if runtime.GOOS != "windows" && len(sockPath) <= maxUnixSocketPathLen {
+		if ln, uerr := net.Listen("unix", sockPath); uerr == nil {
+			if chmodErr := os.Chmod(sockPath, 0o600); chmodErr != nil {
+				_ = ln.Close()
+				_ = os.Remove(sockPath)
+				return nil, chmodErr
+			}
+			s.ln = ln
+			s.isUnix = true
 		}
-		if chmodErr := os.Chmod(sockPath, 0o600); chmodErr != nil {
-			_ = s.ln.Close()
-			_ = os.Remove(sockPath)
-			return nil, chmodErr
-		}
-		s.isUnix = true
-	} else {
+	}
+	if s.ln == nil {
 		s.ln, err = net.Listen("tcp", "127.0.0.1:0")
 		if err != nil {
 			return nil, err
 		}
 		meta, _ := json.Marshal(ctlEndpoint{Addr: s.ln.Addr().String(), Token: s.token})
-		if err := utils.WritePrivateFileAtomic(filepath.Join(userData, ctlJSONName), append(meta, '\n')); err != nil {
+		if err := utils.WritePrivateFileAtomic(ctlPath, append(meta, '\n')); err != nil {
 			_ = s.ln.Close()
 			return nil, err
 		}

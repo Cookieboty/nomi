@@ -117,6 +117,22 @@ Future<void> main() async {
     out['hasRelayKey'] = (conn.relay?.key ?? '').isNotEmpty;
     out['pinSaved'] = conn.tlsPin == env['E2E_PIN'];
     await c.dispose();
+
+    // step 5: static link (nomi-link://v1#...) connects via relay and pins TLS SPKI from hello
+    final staticUri = env['E2E_STATIC_LINK'];
+    if (staticUri != null && staticUri.isNotEmpty) {
+      final staticSecrets = MemorySecretStore();
+      final sc = NomiClient(secrets: staticSecrets, cache: MemoryCache(), discover: () async => [], deviceName: 'Dart static e2e');
+      await sc.start();
+      final sl = StaticLink.parse(staticUri)!;
+      await sc.importStaticLink(sl);
+      await waitFor(() => sc.phase == Phase.online, 'static link online');
+      await waitFor(() => (sc.conn?.tlsPin ?? '').isNotEmpty, 'static link tls pin learned');
+      out['staticRoute'] = sc.route;
+      out['staticPinSaved'] = sc.conn?.tlsPin == env['E2E_PIN'];
+      steps.add('static');
+      await sc.dispose();
+    }
   } on Object catch (e) {
     out['error'] = e.toString();
   }

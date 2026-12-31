@@ -4,6 +4,8 @@ import (
 	"bytes"
 	"encoding/json"
 	"os"
+	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -59,5 +61,53 @@ func TestLinkImportRejectsPlaintextArgvAndAcceptsStdin(t *testing.T) {
 	var pairResp mobilecp.SSHPairResponse
 	if err := json.Unmarshal(out.Bytes(), &pairResp); err != nil || pairResp.DeviceToken == "" {
 		t.Fatalf("invalid pair response: %s (%v)", out.String(), err)
+	}
+}
+
+func TestBootstrapAndImportLinkFileRequirePrivateMode(t *testing.T) {
+	t.Cleanup(func() { security.SetKeyringBackend(nil) })
+	dir := t.TempDir()
+	t.Setenv("NOMI_USER_DATA", dir)
+
+	var out bytes.Buffer
+	if err := run([]string{"link", "create", "--name", "box-priv", "--relay", "ws://127.0.0.1:47910"}, nil, &out, ""); err != nil {
+		t.Fatalf("link create: %v", err)
+	}
+	link := strings.TrimSpace(out.String())
+
+	privFile := filepath.Join(dir, "link-0600")
+	if err := os.WriteFile(privFile, []byte(link+"\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	t.Setenv("NOMI_LINK", "")
+	t.Setenv("NOMI_LINK_FILE", privFile)
+	got, err := captureBootstrapLink()
+	if err != nil || got != link {
+		t.Fatalf("captureBootstrapLink(0600): got=%q err=%v", got, err)
+	}
+
+	out.Reset()
+	if err := run([]string{"link", "import", "--link-file", privFile}, nil, &out, ""); err != nil {
+		t.Fatalf("link import --link-file (0600): %v", err)
+	}
+
+	if runtime.GOOS == "windows" {
+		return
+	}
+	openFile := filepath.Join(dir, "link-0644")
+	if err := os.WriteFile(openFile, []byte(link+"\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	t.Setenv("NOMI_LINK", "")
+	t.Setenv("NOMI_LINK_FILE", openFile)
+	if _, err := captureBootstrapLink(); err == nil {
+		t.Fatalf("expected captureBootstrapLink to reject 0644 file")
+	}
+
+	out.Reset()
+	if err := run([]string{"link", "import", "--link-file", openFile}, nil, &out, ""); err == nil {
+		t.Fatalf("expected link import --link-file to reject 0644 file")
 	}
 }

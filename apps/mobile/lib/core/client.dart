@@ -357,6 +357,59 @@ class NomiClient {
     }
   }
 
+  /// Imports a pre-shared `nomi-link://v1` connection link (e.g. from `nomi-daemon link create`),
+  /// derives relay & device credentials deterministically, saves them to the keychain, and connects.
+  /// The host's TLS SPKI pin and LAN addresses are learned on the first authenticated relay `hello`.
+  Future<void> importStaticLink(StaticLink link) async {
+    final derived = await deriveStaticLinkCreds(link.keyBytes);
+    final c = ConnInfo(
+      host: '',
+      port: 0,
+      token: derived.deviceToken,
+      tlsPin: '',
+      deviceId: derived.deviceId,
+      deviceName: deviceName,
+      hostname: link.name,
+      pairedAt: DateTime.now().millisecondsSinceEpoch,
+      relay: RelayCreds(
+        key: derived.relayKeyB64,
+        mailbox: derived.mailboxId,
+        url: link.relayUrl,
+        access: link.access,
+      ),
+    );
+    _gen++;
+    _retry?.cancel();
+    _upgradeDebounce?.cancel();
+    nextRetry = null;
+    _attempt = 0;
+    lastError = '';
+    await _drop();
+    final switching = conn != null && hostId(conn!) != hostId(c);
+    conn = c;
+    _book.upsert(c);
+    unpairedReason = '';
+    if (switching || sessions.isNotEmpty || bots.isNotEmpty) {
+      await cache.clear();
+      _resetSavedListSnapshots();
+      _clearImageCache();
+      _pendingCacheClear = false;
+      sessions = [];
+      bots = [];
+      botInbox = [];
+      pendingBotInboxCount = 0;
+      openBotDlqCount = 0;
+      botsFromCache = false;
+      supportedMethods = {};
+      devices = [];
+      open = null;
+    }
+    await _save();
+    phase = Phase.connecting;
+    changed.notify();
+    await connect();
+  }
+
   /// Short-code pairing: find the computer on the LAN (or use [host]), send `pair.offer`,
   /// and wait until the computer confirms this phone. The short code itself does not
   /// authorize a token. Discovery uses the public TLS pin advertised over mDNS.
@@ -793,18 +846,25 @@ class NomiClient {
     bool Function()? isStale,
     bool allowTunnel = true,
   }) async {
+    // Static-link entries start without a TLS pin: never attempt a direct TLS dial before
+    // learning and pinning the host's SPKI fingerprint over the authenticated E2EE relay.
+    if (h.tlsPin.isEmpty) {
+      return (link: null, err: null, lanUpdate: null);
+    }
     Object? err;
     Link? link;
     final triedKeys = <String>{};
+    final hasSavedHost = h.host.isNotEmpty && h.port >= 1;
     final savedEp = Endpoint(h.host, h.port);
     final savedIsRemote =
-        (h.tunnel != null && savedEp.key == h.tunnel!.key) ||
-        (h.lanEndpoints.isNotEmpty &&
-            !isPrivateLanHost(h.host) &&
-            InternetAddress.tryParse(h.host) == null);
+        hasSavedHost &&
+        ((h.tunnel != null && savedEp.key == h.tunnel!.key) ||
+            (h.lanEndpoints.isNotEmpty &&
+                !isPrivateLanHost(h.host) &&
+                InternetAddress.tryParse(h.host) == null));
 
     // 1) Saved LAN address first when the saved host is a local address (default case).
-    if (!savedIsRemote) {
+    if (hasSavedHost && !savedIsRemote) {
       triedKeys.add(savedEp.key);
       try {
         link = await dialer.direct(
@@ -1190,6 +1250,29 @@ class NomiClient {
     if (!_disposed) changed.notify();
   }
 
+  /// On an authenticated relay link (e.g. a `nomi-link://v1` static link), pin the host's
+  /// TLS SPKI fingerprint and hostname once learned from `hello`, migrating `hostId` cleanly.
+  Future<void> _learnHelloIdentity(Map<String, dynamic> hello, String pin) async {
+    if (_disposed) return;
+    final c = conn;
+    if (c == null) return;
+    final nextPin = c.tlsPin.isEmpty && pin.isNotEmpty ? pin : null;
+    final remoteHost = '${hello['hostname'] ?? ''}'.trim();
+    final nextHostname = c.hostname.isEmpty && remoteHost.isNotEmpty ? remoteHost : null;
+    if (nextPin == null && nextHostname == null) return;
+    final oldId = hostId(c);
+    final next = c.copyWith(tlsPin: nextPin, hostname: nextHostname);
+    final newId = hostId(next);
+    conn = next;
+    _book.replace(oldId, next);
+    if (oldId != newId) {
+      final reach = hostReach.remove(oldId);
+      if (reach != null) hostReach[newId] = reach;
+    }
+    await secrets.write(storageKey, _book.encode());
+    if (!_disposed) changed.notify();
+  }
+
   Future<void> _syncHelloEndpoints(Map<String, dynamic> hello) async {
     await _syncTunnel(hello);
     await _syncLan(hello);
@@ -1244,8 +1327,10 @@ class NomiClient {
       );
       changed.notify();
       // Both links are authenticated here (hello is only served to a device with its token): record the
-      // computer's advertised tunnel address, and on direct links the relay endpoint. Both run in the
-      // background so that UI-observer rebuilds during the keychain write cannot start a second connect.
+      // computer's TLS pin (for static links), advertised tunnel address, and LAN endpoints.
+      if (link.route == 'relay') {
+        await _learnHelloIdentity(hello, pin);
+      }
       unawaited(_syncHelloEndpoints(hello));
       if (link.route == 'direct') unawaited(_refreshRelayInfo());
       if (supportsBots) {

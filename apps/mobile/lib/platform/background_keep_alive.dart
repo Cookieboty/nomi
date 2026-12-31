@@ -342,7 +342,7 @@ class BackgroundKeepAliveController {
       }
     }
 
-    if (_isAndroid) {
+    if (_isAndroid || _isOhos) {
       if (!_canKeepAlive) {
         _graceTimer?.cancel();
         _graceTimer = null;
@@ -356,11 +356,11 @@ class BackgroundKeepAliveController {
           _graceTimer?.cancel();
           _graceTimer = null;
         } else {
-          // Request FGS but keep (or restart) grace until promotion is confirmed (H1/H2).
+          // Request FGS / OHOS continuous task while keeping grace armed until confirmed.
           unawaited(_requestAndroidForegroundOrGrace());
         }
       } else if (!_hasActiveSession && _graceTimer == null && _canKeepAlive) {
-        if (_shouldPersistAndroidIdleKeepAlive) {
+        if (_isAndroid && _shouldPersistAndroidIdleKeepAlive) {
           // Stay connected: user opted out of battery optimization.
           if (!_androidFgRunning) {
             unawaited(_requestAndroidForegroundOrGrace(persistIdle: true));

@@ -11,7 +11,7 @@ package usage
 //   → {"method":"initialized"}
 //   → {"id":2,"method":"account/rateLimits/read"}
 //   ← （没有 id 的通知一律忽略）{"id":2,"result":{"rateLimits":{…}}}
-// 受限：`codex -s read-only -a never -c analytics.enabled=false app-server`；cwd 为空临时目录；
+// 受限：`codex -s read-only -a never -c analytics.enabled=false -c model_provider="openai" app-server`；cwd 为空临时目录；
 // stdout 总量 / 行缓冲 256K（UTF-16 单位）；超时 20 秒；stderr 丢弃；读完关 stdin 并终止进程。
 
 import (
@@ -28,7 +28,7 @@ import (
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/nodeproc"
 )
 
-var CodexAppServerArgs = []string{"-s", "read-only", "-a", "never", "-c", "analytics.enabled=false", "app-server"}
+var CodexAppServerArgs = []string{"-s", "read-only", "-a", "never", "-c", "analytics.enabled=false", "-c", `model_provider="openai"`, "app-server"}
 
 const CodexRPCTimeoutMs = 20_000
 

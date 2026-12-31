@@ -150,8 +150,34 @@ class ComputerCard extends StatelessWidget {
 }
 
 /// "My devices": the paired computers, "+ Add device", and the pairing guide.
-class MyDevicesScreen extends StatelessWidget {
+class MyDevicesScreen extends StatefulWidget {
   const MyDevicesScreen({super.key});
+
+  @override
+  State<MyDevicesScreen> createState() => _MyDevicesScreenState();
+}
+
+class _MyDevicesScreenState extends State<MyDevicesScreen> {
+  String? _switchingId;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) unawaited(AppScope.of(context).client.refreshHostReach());
+    });
+  }
+
+  Future<void> _switchTo(String id) async {
+    if (_switchingId != null) return;
+    final client = AppScope.of(context).client;
+    setState(() => _switchingId = id);
+    try {
+      await client.switchTo(id);
+    } finally {
+      if (mounted) setState(() => _switchingId = null);
+    }
+  }
 
   Future<void> _add(BuildContext context) async {
     final s = S.of(context);
@@ -195,9 +221,13 @@ class MyDevicesScreen extends StatelessWidget {
               ],
             ),
             Expanded(
-              child: ListView(
-                padding: const EdgeInsets.fromLTRB(Space.page, Space.x2, Space.page, Space.x8),
-                children: [
+              child: RefreshIndicator(
+                onRefresh: () => AppScope.of(context).client.refreshHostReach(),
+                color: c.accent,
+                backgroundColor: c.surface,
+                child: ListView(
+                  padding: const EdgeInsets.fromLTRB(Space.page, Space.x2, Space.page, Space.x8),
+                  children: [
                   const ComputerCard(showLastActive: true),
                   SignalBuilder(
                     signal: AppScope.of(context).client.changed,
@@ -219,6 +249,7 @@ class MyDevicesScreen extends StatelessWidget {
                                 padding: const EdgeInsets.only(bottom: Space.x3),
                                 child: AppCard(
                                   key: Key('paired-host-${hostId(h)}'),
+                                  onTap: _switchingId != null ? null : () => unawaited(_switchTo(hostId(h))),
                                   padding: const EdgeInsets.fromLTRB(Space.x4, Space.x3_5, Space.x2, Space.x3_5),
                                   child: Row(
                                     children: [
@@ -239,6 +270,11 @@ class MyDevicesScreen extends StatelessWidget {
                                             ),
                                           ],
                                         ),
+                                      ),
+                                      TextButton(
+                                        key: Key('switch-host-${hostId(h)}'),
+                                        onPressed: _switchingId != null ? null : () => unawaited(_switchTo(hostId(h))),
+                                        child: Text(_switchingId == hostId(h) ? s.connectingShort : s.switchComputer),
                                       ),
                                       TextButton(
                                         onPressed: () async {
@@ -315,6 +351,7 @@ class MyDevicesScreen extends StatelessWidget {
                     ),
                   ),
                 ],
+                ),
               ),
             ),
           ],
@@ -673,6 +710,7 @@ class _DeviceSheetState extends State<DeviceSheet> {
 
   bool _enabled(NomiClient client, ConnInfo host, bool current) {
     if (current) return client.phase == Phase.online;
+    if (client.phase != Phase.online) return true;
     final reach = client.hostReach[hostId(host)];
     return reach == 'online' || reach == 'relay';
   }

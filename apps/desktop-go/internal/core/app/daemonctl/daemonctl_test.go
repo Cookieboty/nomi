@@ -4,7 +4,9 @@ import (
 	"context"
 	"encoding/json"
 	"net/http/httptest"
+	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -67,5 +69,50 @@ func TestDaemonCtlLifecycleAndHotLinkOps(t *testing.T) {
 	}
 	if _, err := Call(context.Background(), dir, Request{Op: "link.revoke", DeviceID: info.Device.ID}); err != nil {
 		t.Fatalf("link.revoke: %v", err)
+	}
+}
+
+func TestDaemonCtlShortPathUnixSocket(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("unix socket test runs on non-Windows only")
+	}
+	security.UseMockKeyring()
+	t.Cleanup(func() { security.SetKeyringBackend(nil) })
+
+	shortDir, err := os.MkdirTemp("/tmp", "nd-")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.RemoveAll(shortDir) })
+
+	sockPath := filepath.Join(shortDir, socketFileName)
+	if len(sockPath) > maxUnixSocketPathLen {
+		t.Fatalf("expected short socket path <= %d bytes, got %d (%s)", maxUnixSocketPathLen, len(sockPath), sockPath)
+	}
+
+	svc := mobilecp.New(mobilecp.Options{
+		UserData:     shortDir,
+		SettingsFile: filepath.Join(shortDir, "settings.json"),
+	})
+	if err := svc.Start(); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(svc.Stop)
+
+	srv, err := Start(shortDir, svc)
+	if err != nil {
+		t.Fatalf("daemonctl.Start(shortDir): %v", err)
+	}
+	t.Cleanup(srv.Close)
+
+	info, err := os.Lstat(sockPath)
+	if err != nil {
+		t.Fatalf("expected daemon.sock to exist: %v", err)
+	}
+	if info.Mode()&os.ModeSocket == 0 || info.Mode().Perm() != 0o600 {
+		t.Fatalf("unexpected daemon.sock mode: %v", info.Mode())
+	}
+	if _, err := Call(context.Background(), shortDir, Request{Op: "status"}); err != nil {
+		t.Fatalf("status call over unix socket failed: %v", err)
 	}
 }

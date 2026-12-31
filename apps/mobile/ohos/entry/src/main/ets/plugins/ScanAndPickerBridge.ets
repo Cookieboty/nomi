@@ -61,6 +61,12 @@ export class ScanAndPickerBridge {
             result.success(this.readBytes(uri, maxBytes));
             return;
           }
+          if (call.method === 'saveFile') {
+            const name = String(call.argument('name') ?? 'file');
+            const rawBytes = call.argument('bytes') as Uint8Array;
+            result.success(await this.saveFile(name, rawBytes));
+            return;
+          }
           result.notImplemented();
         } catch (err) {
           result.error('PICK_ERROR', String(err), null);
@@ -120,6 +126,28 @@ export class ScanAndPickerBridge {
       return new Uint8Array(buf);
     } finally {
       fs.closeSync(file);
+    }
+  }
+
+  private async saveFile(name: string, bytes: Uint8Array): Promise<boolean> {
+    if (!bytes || bytes.byteLength === 0) {
+      return false;
+    }
+    const ctx = this.context;
+    const docPicker = ctx ? new picker.DocumentViewPicker(ctx) : new picker.DocumentViewPicker();
+    const opts = new picker.DocumentSaveOptions();
+    opts.newFileNames = [name.length > 0 ? name : 'file'];
+    const uris = await docPicker.save(opts);
+    if (!uris || uris.length === 0) {
+      return false;
+    }
+    const dest = fs.openSync(uris[0], fs.OpenMode.WRITE_ONLY | fs.OpenMode.TRUNC);
+    try {
+      const copy = bytes.slice(0);
+      fs.writeSync(dest.fd, copy.buffer);
+      return true;
+    } finally {
+      fs.closeSync(dest);
     }
   }
 }

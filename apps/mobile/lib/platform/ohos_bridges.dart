@@ -172,6 +172,26 @@ class OhosTransferPicker implements TransferPicker {
       return _fallback.pick(photos: photos);
     }
   }
+
+  @override
+  Future<bool> saveFile({
+    required String name,
+    required String sourcePath,
+    required Uint8List bytes,
+  }) async {
+    try {
+      return (await _ch.invokeMethod<bool>('saveFile', {
+            'name': name,
+            'path': sourcePath,
+            'bytes': bytes,
+          })) ??
+          false;
+    } on MissingPluginException {
+      return false;
+    } on PlatformException {
+      return false;
+    }
+  }
 }
 
 /// Deep-link receiver backed by HarmonyOS `EntryAbility` (`want.uri` forwarded over `nomi/deeplink`).

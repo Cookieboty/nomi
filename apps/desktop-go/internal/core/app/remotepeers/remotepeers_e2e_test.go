@@ -208,7 +208,50 @@ func TestPairViaSSHRejectsSelfPin(t *testing.T) {
 			t.Fatalf("secret leaked in SSH command args: %v", capturedArgs)
 		}
 	}
+	hasSep := false
+	for _, a := range capturedArgs {
+		if a == "--" {
+			hasSep = true
+			break
+		}
+	}
+	if !hasSep {
+		t.Fatalf("expected '--' option terminator in SSH command args: %v", capturedArgs)
+	}
 	if !strings.Contains(string(capturedStdin), selfPin) {
 		t.Fatalf("expected clientTlsPin sent over stdin JSON")
+	}
+}
+
+func TestPairViaSSHRejectsOptionInjection(t *testing.T) {
+	security.UseMockKeyring()
+	t.Cleanup(func() { security.SetKeyringBackend(nil) })
+
+	called := false
+	svc := New(Options{
+		UserData:      t.TempDir(),
+		LocalHostname: "A",
+		SSHRunner: func(_ context.Context, _ []string, _ []byte) ([]byte, []byte, error) {
+			called = true
+			return nil, nil, nil
+		},
+	})
+	cases := []SSHPairInput{
+		{Host: "-oProxyCommand=id"},
+		{ConfigAlias: "-F/tmp/evil"},
+		{Host: "example.com", User: "-oPermitLocalCommand=yes"},
+		{Host: "example.com", KeyPath: "-oProxyCommand=id"},
+		{Host: "host with space"},
+		{Host: "example.com", Port: 70000},
+	}
+	for _, tc := range cases {
+		_, err := svc.PairViaSSH(context.Background(), tc, nil)
+		ce, ok := err.(*contract.Error)
+		if !ok || ce.Code != "BAD_INPUT" {
+			t.Fatalf("PairViaSSH(%+v): got err=%v, want BAD_INPUT", tc, err)
+		}
+	}
+	if called {
+		t.Fatalf("SSHRunner must not be invoked on invalid SSH input")
 	}
 }

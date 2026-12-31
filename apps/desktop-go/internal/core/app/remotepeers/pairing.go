@@ -11,6 +11,7 @@ import (
 	"os/exec"
 	"strconv"
 	"strings"
+	"unicode"
 
 	"github.com/coder/websocket"
 
@@ -144,6 +145,21 @@ func (s *Service) ListSSHHosts() []SSHHostItem {
 	return out
 }
 
+func validateSSHField(field, val string, allowSpaces bool) error {
+	if val == "" {
+		return nil
+	}
+	if strings.HasPrefix(val, "-") {
+		return &contract.Error{Code: "BAD_INPUT", Message: fmt.Sprintf("invalid ssh %s: must not start with '-'", field)}
+	}
+	for _, r := range val {
+		if r < 0x20 || r == 0x7f || (!allowSpaces && unicode.IsSpace(r)) {
+			return &contract.Error{Code: "BAD_INPUT", Message: fmt.Sprintf("invalid ssh %s", field)}
+		}
+	}
+	return nil
+}
+
 // PairViaSSH runs `nomi-daemon pair --stdin` over system ssh, exchanging all secrets
 // strictly over stdin/stdout JSON (never on the command line).
 func (s *Service) PairViaSSH(parent context.Context, in SSHPairInput, onProgress func(PairProgress)) (PeerView, error) {
@@ -154,25 +170,47 @@ func (s *Service) PairViaSSH(parent context.Context, in SSHPairInput, onProgress
 			onProgress(PairProgress{Stage: stage, Message: msg})
 		}
 	}
-	target := strings.TrimSpace(in.ConfigAlias)
+	configAlias := strings.TrimSpace(in.ConfigAlias)
+	host := strings.TrimSpace(in.Host)
+	user := strings.TrimSpace(in.User)
+	keyPath := strings.TrimSpace(in.KeyPath)
+	if err := validateSSHField("configAlias", configAlias, false); err != nil {
+		return PeerView{}, err
+	}
+	if err := validateSSHField("host", host, false); err != nil {
+		return PeerView{}, err
+	}
+	if err := validateSSHField("user", user, false); err != nil {
+		return PeerView{}, err
+	}
+	if err := validateSSHField("keyPath", keyPath, true); err != nil {
+		return PeerView{}, err
+	}
+	if in.Port < 0 || in.Port > 65535 {
+		return PeerView{}, &contract.Error{Code: "BAD_INPUT", Message: "invalid ssh port"}
+	}
+	target := configAlias
 	if target == "" {
-		target = strings.TrimSpace(in.Host)
+		target = host
 	}
 	if target == "" {
 		return PeerView{}, &contract.Error{Code: "BAD_INPUT", Message: "ssh host is required"}
 	}
 	args := []string{"-o", "BatchMode=yes", "-o", "ConnectTimeout=15"}
-	if in.Port > 0 && in.ConfigAlias == "" {
+	if in.Port > 0 && configAlias == "" {
 		args = append(args, "-p", strconv.Itoa(in.Port))
 	}
-	if strings.TrimSpace(in.KeyPath) != "" {
-		args = append(args, "-i", strings.TrimSpace(in.KeyPath))
+	if keyPath != "" {
+		args = append(args, "-i", keyPath)
 	}
 	dest := target
-	if strings.TrimSpace(in.User) != "" && in.ConfigAlias == "" && !strings.Contains(target, "@") {
-		dest = strings.TrimSpace(in.User) + "@" + target
+	if user != "" && configAlias == "" && !strings.Contains(target, "@") {
+		dest = user + "@" + target
 	}
-	args = append(args, dest, "nomi-daemon", "pair", "--stdin")
+	if err := validateSSHField("destination", dest, false); err != nil {
+		return PeerView{}, err
+	}
+	args = append(args, "--", dest, "nomi-daemon", "pair", "--stdin")
 
 	req := mobilecp.SSHPairRequest{
 		ClientName: s.opts.LocalHostname,

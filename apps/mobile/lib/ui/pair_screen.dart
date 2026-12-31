@@ -43,8 +43,9 @@ class PairScreenState extends State<PairScreen> {
 
   Future<void> pairWith(String raw) async {
     final s = S.of(context);
-    final link = tryPairLink(raw);
-    if (link == null) {
+    final staticLink = tryStaticLink(raw);
+    final pairLink = staticLink == null ? tryPairLink(raw) : null;
+    if (staticLink == null && pairLink == null) {
       setState(() {
         _welcome = false;
         _error = s.badLink;
@@ -57,7 +58,12 @@ class PairScreenState extends State<PairScreen> {
       _error = '';
     });
     try {
-      await AppScope.of(context).client.pair(link);
+      final client = AppScope.of(context).client;
+      if (staticLink != null) {
+        await client.importStaticLink(staticLink);
+      } else {
+        await client.pair(pairLink!);
+      }
     } on RpcError catch (e) {
       if (mounted) setState(() => _error = s.error(e.code));
     } on Object {
@@ -467,8 +473,9 @@ class _AddComputerScreenState extends State<AddComputerScreen> {
 
   Future<void> _pairWith(String raw) async {
     final s = S.of(context);
-    final link = tryPairLink(raw);
-    if (link == null) {
+    final staticLink = tryStaticLink(raw);
+    final pairLink = staticLink == null ? tryPairLink(raw) : null;
+    if (staticLink == null && pairLink == null) {
       setState(() => _error = s.badLink);
       return;
     }
@@ -477,7 +484,12 @@ class _AddComputerScreenState extends State<AddComputerScreen> {
       _error = '';
     });
     try {
-      await AppScope.of(context).client.pair(link);
+      final client = AppScope.of(context).client;
+      if (staticLink != null) {
+        await client.importStaticLink(staticLink);
+      } else {
+        await client.pair(pairLink!);
+      }
       if (mounted) Navigator.of(context).pop();
     } on RpcError catch (e) {
       if (mounted) setState(() => _error = s.error(e.code));

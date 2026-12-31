@@ -2,6 +2,7 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:file_picker/file_picker.dart';
+import 'package:flutter/services.dart';
 import 'package:path_provider/path_provider.dart';
 
 import '../core/errors.dart';
@@ -20,7 +21,17 @@ class PickedLocalFile {
 
 abstract class TransferPicker {
   Future<List<PickedLocalFile>> pick({required bool photos});
+
+  /// Export / save a received file to a user-chosen destination or system share sheet.
+  Future<bool> saveFile({
+    required String name,
+    required String sourcePath,
+    required Uint8List bytes,
+  }) async =>
+      false;
 }
+
+const _pickerChannel = MethodChannel('nomi/picker');
 
 /// System document / photo picker. Tests inject a fake instead of this class.
 class FilePickerTransferPicker implements TransferPicker {
@@ -43,6 +54,26 @@ class FilePickerTransferPicker implements TransferPicker {
       ));
     }
     return out;
+  }
+
+  @override
+  Future<bool> saveFile({
+    required String name,
+    required String sourcePath,
+    required Uint8List bytes,
+  }) async {
+    try {
+      return (await _pickerChannel.invokeMethod<bool>('saveFile', {
+            'name': name,
+            'path': sourcePath,
+            'bytes': bytes,
+          })) ??
+          false;
+    } on MissingPluginException {
+      return false;
+    } on PlatformException {
+      return false;
+    }
   }
 }
 

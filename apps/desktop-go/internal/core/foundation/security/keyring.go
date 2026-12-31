@@ -84,6 +84,15 @@ func IsKeyringNotFound(err error) bool {
 	return errors.Is(err, keyring.ErrNotFound)
 }
 
+// ReadPrivateFile reads path only after verifying it is a regular non-symlink file
+// owned by the current user with no group/other permission bits on Unix (e.g. 0600 / 0400).
+func ReadPrivateFile(path string) ([]byte, error) {
+	if err := checkPrivateFile(path); err != nil {
+		return nil, err
+	}
+	return os.ReadFile(path)
+}
+
 // HeadlessKeyringDirName is the default subdirectory under userData for headless daemon secrets.
 const HeadlessKeyringDirName = "headless-secrets"
 

@@ -12,6 +12,7 @@ import { CallbackMethodHandler } from './NomiOhosPlugin';
 export class KeepAliveAndLiveViewBridge {
   private context?: common.UIAbilityContext;
   private bgChannel?: MethodChannel;
+  private liveChannel?: MethodChannel;
   private delayId: number = -1;
   private continuousActive: boolean = false;
 
@@ -56,32 +57,28 @@ export class KeepAliveAndLiveViewBridge {
     );
 
     const liveCh = new MethodChannel(messenger, 'nomi/live_activity');
+    this.liveChannel = liveCh;
     liveCh.setMethodCallHandler(
       new CallbackMethodHandler(async (call: MethodCall, result: MethodResult): Promise<void> => {
         switch (call.method) {
           case 'isSupported':
-            result.success(false);
+            result.success(true);
             return;
-          case 'getCapabilities': {
-            const caps = new Map<string, Object>();
-            caps.set('notificationGranted', true);
-            caps.set('canPostPromoted', false);
-            caps.set('nativeLiveUpdates', false);
-            caps.set('ignoringBatteryOptimizations', this.continuousActive);
-            caps.set('oemFamily', 'harmonyos');
-            caps.set('manufacturer', 'HUAWEI');
-            caps.set('brand', 'HUAWEI');
-            caps.set('sdkInt', 12);
-            result.success(caps);
+          case 'getCapabilities':
+            result.success(this.buildCapabilities());
             return;
-          }
+          case 'sync':
           case 'start':
           case 'update': {
-            const title = String(call.argument('sessionTitle') ?? 'Nomi Agent');
+            const rawTitle = String(call.argument('sessionTitle') ?? 'Nomi Agent');
+            const badge = String(call.argument('badgeText') ?? '');
+            const title = badge.length > 0 ? `${badge} · ${rawTitle}` : rawTitle;
             const step = String(call.argument('stepSummary') ?? '');
+            const status = String(call.argument('status') ?? '');
             const sessionId = String(call.argument('sessionId') ?? '');
+            const fallbackBody = status === 'waitingApproval' ? 'Waiting for approval' : 'Task active';
             result.success(
-              await this.publishNotice(4201, title, step.length > 0 ? step : 'Task active', sessionId)
+              await this.publishNotice(4201, title, step.length > 0 ? step : fallbackBody, sessionId)
             );
             return;
           }
@@ -91,20 +88,70 @@ export class KeepAliveAndLiveViewBridge {
           case 'requestPermission':
             try {
               if (this.context) {
-                await notificationManager.requestEnableNotification(this.context);
-                result.success(true);
+                if (!this.isNotificationEnabled()) {
+                  await notificationManager.requestEnableNotification(this.context);
+                }
+                const enabled = this.isNotificationEnabled();
+                this.liveChannel?.invokeMethod('onCapabilitiesChanged', this.buildCapabilities());
+                result.success(enabled);
               } else {
                 result.success(false);
               }
             } catch (_) {
-              result.success(false);
+              const enabled = this.isNotificationEnabled();
+              this.liveChannel?.invokeMethod('onCapabilitiesChanged', this.buildCapabilities());
+              result.success(enabled);
             }
+            return;
+          case 'openAppDetailsSettings':
+          case 'openPromotedSettings':
+          case 'openOemBackgroundSettings':
+            result.success(await this.openSystemAppSettings());
             return;
           default:
             result.success(false);
         }
       })
     );
+  }
+
+  private isNotificationEnabled(): boolean {
+    try {
+      return notificationManager.isNotificationEnabledSync();
+    } catch (_) {
+      return false;
+    }
+  }
+
+  private buildCapabilities(): Map<string, Object> {
+    const caps = new Map<string, Object>();
+    caps.set('notificationGranted', this.isNotificationEnabled());
+    caps.set('canPostPromoted', false);
+    caps.set('nativeLiveUpdates', false);
+    caps.set('ignoringBatteryOptimizations', this.continuousActive);
+    caps.set('oemFamily', 'harmonyos');
+    caps.set('manufacturer', 'HUAWEI');
+    caps.set('brand', 'HUAWEI');
+    caps.set('sdkInt', 12);
+    return caps;
+  }
+
+  private async openSystemAppSettings(): Promise<boolean> {
+    const ctx = this.context;
+    if (!ctx) return false;
+    try {
+      await ctx.startAbility({
+        bundleName: 'com.huawei.hmos.settings',
+        abilityName: 'com.huawei.hmos.settings.MainAbility',
+        uri: 'application_info_entry',
+        parameters: {
+          pushParams: ctx.abilityInfo.bundleName,
+        },
+      });
+      return true;
+    } catch (_) {
+      return false;
+    }
   }
 
   detach(): void {
@@ -153,8 +200,10 @@ export class KeepAliveAndLiveViewBridge {
         agent
       );
       this.continuousActive = true;
+      this.bgChannel?.invokeMethod('onForegroundServiceStarted', null);
       return true;
     } catch (_) {
+      this.bgChannel?.invokeMethod('onForegroundServiceFailed', null);
       return false;
     }
   }
@@ -168,6 +217,7 @@ export class KeepAliveAndLiveViewBridge {
       // ignore
     }
     this.continuousActive = false;
+    this.bgChannel?.invokeMethod('onForegroundServiceStopped', null);
   }
 
   private async cancelNotice(id: number): Promise<boolean> {

@@ -101,6 +101,46 @@ func TestStripSensitiveBootstrapEnv(t *testing.T) {
 	}
 }
 
+func TestReadPrivateFile(t *testing.T) {
+	dir := t.TempDir()
+	rw := filepath.Join(dir, "rw.secret")
+	if err := os.WriteFile(rw, []byte("ok-rw"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	got, err := ReadPrivateFile(rw)
+	if err != nil || string(got) != "ok-rw" {
+		t.Fatalf("ReadPrivateFile(0600): got=%q err=%v", got, err)
+	}
+
+	ro := filepath.Join(dir, "ro.secret")
+	if err := os.WriteFile(ro, []byte("ok-ro"), 0o400); err != nil {
+		t.Fatal(err)
+	}
+	got, err = ReadPrivateFile(ro)
+	if err != nil || string(got) != "ok-ro" {
+		t.Fatalf("ReadPrivateFile(0400): got=%q err=%v", got, err)
+	}
+
+	if runtime.GOOS == "windows" {
+		return
+	}
+	open := filepath.Join(dir, "open.secret")
+	if err := os.WriteFile(open, []byte("bad"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := ReadPrivateFile(open); err == nil {
+		t.Fatalf("expected error for 0644 file")
+	}
+
+	link := filepath.Join(dir, "sym.secret")
+	if err := os.Symlink(rw, link); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := ReadPrivateFile(link); err == nil {
+		t.Fatalf("expected error for symlink file")
+	}
+}
+
 func containsBytes(haystack, needle []byte) bool {
 	if len(needle) == 0 {
 		return true

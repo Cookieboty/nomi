@@ -30,6 +30,9 @@
               {
                 scheme: 'nomi-phone',
               },
+              {
+                scheme: 'nomi-link',
+              },
             ],
           },
         ],

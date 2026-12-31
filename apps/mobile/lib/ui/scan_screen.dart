@@ -25,6 +25,7 @@ class _ScanScreenState extends State<ScanScreen> {
   );
   bool _done = false;
   bool _ohosLaunching = false;
+  String _ohosError = '';
 
   @override
   void initState() {
@@ -36,13 +37,18 @@ class _ScanScreenState extends State<ScanScreen> {
 
   Future<void> _launchOhosScan() async {
     if (_ohosLaunching || _done || !mounted) return;
-    setState(() => _ohosLaunching = true);
+    setState(() {
+      _ohosLaunching = true;
+      _ohosError = '';
+    });
     final raw = await scanQrWithOhosScanKit();
     if (!mounted) return;
     setState(() => _ohosLaunching = false);
-    if (raw != null && tryPairLink(raw) != null) {
+    if (raw != null && isConnectLink(raw)) {
       _done = true;
-      Navigator.of(context).pop(raw);
+      Navigator.of(context).pop(raw.trim());
+    } else if (raw != null) {
+      setState(() => _ohosError = S.of(context).badLink);
     }
   }
 
@@ -57,7 +63,7 @@ class _ScanScreenState extends State<ScanScreen> {
     for (final b in capture.barcodes) {
       final v = b.rawValue;
       if (v == null) continue;
-      if (tryPairLink(v) != null) {
+      if (isConnectLink(v)) {
         coreLog('scan: matched pairing QR');
         _done = true;
         Navigator.of(context).pop(v.trim());
@@ -81,6 +87,17 @@ class _ScanScreenState extends State<ScanScreen> {
               mainAxisSize: MainAxisSize.min,
               children: [
                 Text(s.ohosScanStarting, style: t.callout.copyWith(color: fg)),
+                if (_ohosError.isNotEmpty) ...[
+                  const SizedBox(height: Space.x3),
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: Space.x6),
+                    child: Text(
+                      _ohosError,
+                      textAlign: TextAlign.center,
+                      style: t.footnote.copyWith(color: context.colors.danger),
+                    ),
+                  ),
+                ],
                 const SizedBox(height: Space.x4),
                 FilledButton(
                   onPressed: _ohosLaunching ? null : _launchOhosScan,

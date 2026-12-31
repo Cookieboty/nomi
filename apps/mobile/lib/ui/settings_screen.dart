@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:material_ui/material_ui.dart';
 
 import '../core/client.dart';
+import '../platform/platform_env.dart';
 import 'chrome.dart';
 import 'devices_screen.dart';
 import 'features_screen.dart';
@@ -112,12 +113,19 @@ class SettingsTab extends StatelessWidget {
                       icon: NomiIconData.bell,
                       title: s.taskReminders,
                       subtitle: s.taskRemindersSub,
-                      onTap: () => scope.prefs.setTaskReminders(!scope.prefs.taskReminders),
+                      onTap: () {
+                        final next = !scope.prefs.taskReminders;
+                        scope.prefs.setTaskReminders(next);
+                        if (next) scope.liveActivity?.requestPermission();
+                      },
                       trailing: Switch.adaptive(
                         key: const Key('reminders-switch'),
                         value: scope.prefs.taskReminders,
                         activeTrackColor: c.accent,
-                        onChanged: scope.prefs.setTaskReminders,
+                        onChanged: (v) {
+                          scope.prefs.setTaskReminders(v);
+                          if (v) scope.liveActivity?.requestPermission();
+                        },
                       ),
                     ),
                   ),
@@ -178,6 +186,28 @@ class SettingsTab extends StatelessWidget {
                               onTap: () => unawaited(showKeepAliveSetupDialog(context)),
                             ),
                           ],
+                        );
+                      },
+                    ),
+                  if ((Platform.isIOS || isOhosPlatform) && scope.liveActivity != null)
+                    SignalBuilder(
+                      signal: scope.liveActivity!.changed,
+                      builder: (context) {
+                        final la = scope.liveActivity!;
+                        final granted = la.notificationGranted;
+                        return GroupedRow(
+                          key: const Key('system-notification-settings-row'),
+                          icon: NomiIconData.bell,
+                          title: s.systemNotifications,
+                          subtitle: granted ? s.systemNotificationsReadySub : s.systemNotificationsNeedsSub,
+                          value: granted ? s.statusEnabled : s.statusNeedsSetup,
+                          onTap: () async {
+                            if (!granted) {
+                              await la.requestPermission();
+                            } else {
+                              await la.openAppDetailsSettings();
+                            }
+                          },
                         );
                       },
                     ),

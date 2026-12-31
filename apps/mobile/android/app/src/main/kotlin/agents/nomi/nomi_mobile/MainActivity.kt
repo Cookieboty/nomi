@@ -39,9 +39,11 @@ class MainActivity : FlutterActivity() {
         private const val SPEECH_CHANNEL = "nomi/speech"
         private const val MULTICAST_CHANNEL = "nomi/multicast"
         private const val NETWORK_CHANNEL = "nomi/network"
+        private const val PICKER_CHANNEL = "nomi/picker"
 
         private const val REQ_NOTIFY = 1001
         private const val REQ_AUDIO = 1002
+        private const val REQ_SAVE_FILE = 1003
 
         @Volatile
         private var liveChannelRef: MethodChannel? = null
@@ -78,6 +80,8 @@ class MainActivity : FlutterActivity() {
     private var pendingNotifyResult: MethodChannel.Result? = null
     private var pendingSpeechResult: MethodChannel.Result? = null
     private var pendingSpeechLocale: String? = null
+    private var pendingSaveResult: MethodChannel.Result? = null
+    private var pendingSaveBytes: ByteArray? = null
 
     private var speechRecognizer: SpeechRecognizer? = null
     @Volatile private var recordingActive = false
@@ -134,6 +138,37 @@ class MainActivity : FlutterActivity() {
         val netCh = MethodChannel(messenger, NETWORK_CHANNEL)
         networkChannel = netCh
         registerNetworkMonitor()
+
+        MethodChannel(messenger, PICKER_CHANNEL).setMethodCallHandler { call, result ->
+            if (call.method == "saveFile") {
+                @Suppress("UNCHECKED_CAST")
+                val args = call.arguments as? Map<String, Any?> ?: emptyMap()
+                val name = (args["name"] as? String)?.ifBlank { "file" } ?: "file"
+                val bytes = args["bytes"] as? ByteArray
+                if (bytes == null || bytes.isEmpty()) {
+                    result.success(false)
+                    return@setMethodCallHandler
+                }
+                pendingSaveResult?.success(false)
+                pendingSaveResult = result
+                pendingSaveBytes = bytes
+                try {
+                    val intent = Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
+                        addCategory(Intent.CATEGORY_OPENABLE)
+                        type = "*/*"
+                        putExtra(Intent.EXTRA_TITLE, name)
+                    }
+                    @Suppress("DEPRECATION")
+                    startActivityForResult(intent, REQ_SAVE_FILE)
+                } catch (_: Throwable) {
+                    pendingSaveResult = null
+                    pendingSaveBytes = null
+                    result.success(false)
+                }
+            } else {
+                result.notImplemented()
+            }
+        }
 
         val live = MethodChannel(messenger, LIVE_CHANNEL)
         liveChannel = live
@@ -870,6 +905,34 @@ class MainActivity : FlutterActivity() {
             // Engine not ready yet — re-queue; deep link from the receiver may still land.
             PendingNotificationActions.enqueue(this, action, sessionId)
         }
+    }
+
+    @Suppress("DEPRECATION")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        if (requestCode != REQ_SAVE_FILE) {
+            super.onActivityResult(requestCode, resultCode, data)
+            return
+        }
+        val res = pendingSaveResult
+        val bytes = pendingSaveBytes
+        pendingSaveResult = null
+        pendingSaveBytes = null
+        val uri = data?.data
+        if (resultCode != RESULT_OK || uri == null || bytes == null) {
+            res?.success(false)
+            return
+        }
+        var ok = false
+        try {
+            contentResolver.openOutputStream(uri)?.use { out ->
+                out.write(bytes)
+                out.flush()
+                ok = true
+            }
+        } catch (_: Throwable) {
+            ok = false
+        }
+        res?.success(ok)
     }
 
     override fun onDestroy() {

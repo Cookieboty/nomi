@@ -57,6 +57,17 @@ PairLink? tryPairLink(String raw) {
   }
 }
 
+/// StaticLink.parse returns null for foreign links and throws for broken nomi-link ones.
+StaticLink? tryStaticLink(String raw) {
+  try {
+    return StaticLink.parse(raw.trim());
+  } on FormatException {
+    return null;
+  }
+}
+
+bool isConnectLink(String raw) => tryPairLink(raw) != null || tryStaticLink(raw) != null;
+
 
 /// Design-copy last-sync line: "刚刚" / "今天 09:18" / an older list date.
 String lastSyncStamp(S s, int ms, {DateTime? now}) {

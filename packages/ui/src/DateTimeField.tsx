@@ -7,6 +7,7 @@ import {
 import React, {
   forwardRef,
   useCallback,
+  useContext,
   useEffect,
   useId,
   useImperativeHandle,
@@ -20,6 +21,7 @@ import { cx } from './cx';
 import { emitInputValue } from './emitInputValue';
 import { getLocale, t as tr } from './i18n';
 import { Icon } from './icons';
+import { ModalLayerContext } from './Modal';
 
 export type DateTimeKind = 'date' | 'time' | 'datetime-local';
 
@@ -118,6 +120,7 @@ export const DateTimeField = forwardRef<HTMLInputElement, DateTimeFieldProps>(
   ) {
     const nativeRef = useRef<HTMLInputElement>(null);
     useImperativeHandle(ref, () => nativeRef.current as HTMLInputElement);
+    const modalLayer = useContext(ModalLayerContext);
     const triggerRef = useRef<HTMLButtonElement>(null);
     const popRef = useRef<HTMLDivElement>(null);
     const popId = useId();
@@ -391,7 +394,10 @@ export const DateTimeField = forwardRef<HTMLInputElement, DateTimeFieldProps>(
             id={popId}
             role="dialog"
             aria-label={ariaLabel ?? defaultPlaceholder}
-            className="cd-datefield__pop"
+            className={cx(
+              'cd-datefield__pop',
+              modalLayer === 'top' && 'cd-datefield__pop--top-layer',
+            )}
             style={pos ? { left: pos.left, top: pos.top } : { visibility: 'hidden' }}
             // 弹层 portal 在 body 下：外层弹层按 DOM 判断「点了外面」，在这里截住，免得点日期时外层一起关掉
             onMouseDown={(e) => e.stopPropagation()}

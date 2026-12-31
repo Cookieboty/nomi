@@ -1,6 +1,6 @@
 # 跨机中继与远程桌面切换架构设计
 
-状态：设计定稿（待分阶段实现）。本文档定义 Nomi Desktop 通过自托管端到端加密中继连接另一台电脑或无头 Linux 服务器（`cmd/nomi-daemon`），并在侧栏左下角用户区域（`UserMenu`）切换主机、让所有业务内容面板无缝切换为目标电脑的完整架构。
+状态：Phase 0–2 核心已落地（v2.6.16）；多窗口独立主机绑定、SSH Tunnel 自动选路与供应商单次推送留作后续扩展。本文档定义 Nomi Desktop 通过自托管端到端加密中继连接另一台电脑或无头 Linux 服务器（`cmd/nomi-daemon`），并在侧栏左下角用户区域（`UserMenu`）切换主机、让所有业务内容面板无缝切换为目标电脑的完整架构。
 
 核心协议、加密原语、中继服务端与多路径回退模型直接继承并复用 [手机控制面（mobile-control-plane.md）](./mobile-control-plane.md)；本文档仅描述桌面主控端、无头守护进程、契约路由代理、帧分片、SSH/CLI/GUI 配对与前端零串台切换的增量设计。
 
@@ -109,7 +109,7 @@ flowchart LR
 1. **已保存的局域网地址**（`wss://<lanHost>:<port>` + SPKI Pin，快速探测超时 2–4 秒）；
 2. **mDNS 同指纹发现**（`_nomimobilecp._tcp.local.`，应对宿主机局域网 IP 变化，严格校验 TXT 中公钥指纹与本地记录一致）；
 3. **自建通道地址**（由宿主机在 `hello.advertised` 下发的 Tailscale / Headscale / WireGuard / Cloudflare Tunnel / frp 地址，TLS 直通 + SPKI Pin）；
-4. **可选 SSH Tunnel 兜底**（仅当该主机配置了 SSH 别名且前三条不可达、且未配置中继或中继不可达时按需启用）：由电脑 A 拉起 `ssh -N -L 127.0.0.1:<随机端口>:127.0.0.1:<远端控制端口>`，隧道内仍走 `wss://` + SPKI Pin，既支持无中继快速试用，也杜绝明文暴露；
+4. **可选 SSH Tunnel 兜底（后续扩展，v1 尚未启用）**（仅当该主机配置了 SSH 别名且前三条不可达、且未配置中继或中继不可达时按需启用）：由电脑 A 拉起 `ssh -N -L 127.0.0.1:<随机端口>:127.0.0.1:<远端控制端口>`，隧道内仍走 `wss://` + SPKI Pin，既支持无中继快速试用，也杜绝明文暴露；
 5. **自托管中继**（`wss://<relayUrl>/v1/mailbox/<mailboxId>`，`relaycrypto` 握手 + 首条加密帧 `relay.auth` 校验设备令牌）。
 
 连接建立后，电脑 A 持续监听宿主机推送的三个元数据事件以动态更新路由表：
@@ -191,27 +191,27 @@ Nomi 桌面端 `packages/ai-chat` 已有超过 50 个功能面板，全部统一
 
 `remotePeers.*` 全部标注为 `local-only`（永远在电脑 A 本机执行），`surfaces: ['chat', 'settings']`。核心过程与事件草案如下：
 
-| 过程 / 事件                     | 类型     | 作用                                                                                                      |
-| ------------------------------- | -------- | --------------------------------------------------------------------------------------------------------- |
-| `remotePeers.state`             | query    | 返回已配对主机列表（脱敏元数据，不含令牌/密钥）、各主机实时连接状态、当前窗口 `activeHostId`              |
-| `remotePeers.setActiveHost`     | mutation | 切换当前窗口（按 `callerID`）的目标主机（`"local"` 或 `peerId`），清理旧订阅并返回切换结果与新 `epoch`    |
-| `remotePeers.listSshHosts`      | query    | 解析本机 `~/.ssh/config` 主机别名（仅读别名/HostName/User/Port，不读私钥内容）                            |
-| `remotePeers.createStaticLink`  | mutation | 本地生成固定密钥连接串（`nomi-link://v1#…`，带当前中继配置），预注册待上线节点并仅此次返回整串            |
-| `remotePeers.importStaticLink`  | mutation | 粘贴对端生成的固定密钥连接串（`nomi-link://v1#…`），确定性派生凭据写入钥匙串并立即建立中继连接            |
-| `remotePeers.pairViaSsh`        | stream   | 发起 SSH 一键引导配对，流式推送阶段进度（连接、检测/安装守护进程、交换凭据、同步中继、首次连通）          |
-| `remotePeers.pairViaPayload`    | mutation | 粘贴一次性配对串（`nomi-pair://v1#…` 或 `nomi-phone://pair#…`）完成跨网/局域网配对（等待宿主机 SAS 确认） |
-| `remotePeers.pairViaShortCode`  | mutation | 局域网 8 位短码 + mDNS 配对（等待宿主机确认）                                                             |
-| `remotePeers.cancelPairing`     | mutation | 取消进行中的配对流程                                                                                      |
-| `remotePeers.renamePeer`        | mutation | 修改主机在本机的备注显示名                                                                                |
-| `remotePeers.removePeer`        | mutation | 删除本机配对记录与钥匙串凭据（可选同时通知远端撤销自己）                                                  |
-| `remotePeers.reconnect`         | mutation | 强制唤醒某台主机的重连退避并立即重试                                                                      |
-| `remotePeers.pushProvider`      | mutation | 显式按需将本机某一条供应商配置单次推送到指定远端主机（只写远端安全存储，不在结果中回显明文）              |
-| `remotePeers.changed`           | event    | 已配对主机列表或任意主机在线/路径/错误状态变化时推送                                                      |
-| `remotePeers.activeHostChanged` | event    | 当前窗口绑定的 `activeHostId` 发生变化（例如远端被撤销后强制退回 `"local"`）                              |
+| 过程 / 事件                     | 类型     | 作用                                                                                                                     |
+| ------------------------------- | -------- | ------------------------------------------------------------------------------------------------------------------------ |
+| `remotePeers.state`             | query    | 返回已配对主机列表（脱敏元数据，不含令牌/密钥）、各主机实时连接状态、当前窗口 `activeHostId`                             |
+| `remotePeers.setActiveHost`     | mutation | 切换当前窗口（按 `callerID`）的目标主机（`"local"` 或 `peerId`），清理旧订阅并返回切换结果与新 `epoch`                   |
+| `remotePeers.listSshHosts`      | query    | 解析本机 `~/.ssh/config` 主机别名（仅读别名/HostName/User/Port，不读私钥内容）                                           |
+| `remotePeers.createStaticLink`  | mutation | 本地生成固定密钥连接串（`nomi-link://v1#…`，带当前中继配置），预注册待上线节点并仅此次返回整串                           |
+| `remotePeers.importStaticLink`  | mutation | 粘贴对端生成的固定密钥连接串（`nomi-link://v1#…`），确定性派生凭据写入钥匙串并立即建立中继连接                           |
+| `remotePeers.pairViaSsh`        | stream   | 发起 SSH 一键引导配对，流式推送阶段进度（连接、检测/安装守护进程、交换凭据、同步中继、首次连通）                         |
+| `remotePeers.pairViaPayload`    | mutation | 粘贴一次性配对串（`nomi-pair://v1#…` 或 `nomi-phone://pair#…`）完成跨网/局域网配对（等待宿主机 SAS 确认）                |
+| `remotePeers.pairViaShortCode`  | mutation | 局域网 8 位短码 + mDNS 配对（等待宿主机确认）                                                                            |
+| `remotePeers.cancelPairing`     | mutation | 取消进行中的配对流程                                                                                                     |
+| `remotePeers.renamePeer`        | mutation | 修改主机在本机的备注显示名                                                                                               |
+| `remotePeers.removePeer`        | mutation | 删除本机配对记录与钥匙串凭据（可选同时通知远端撤销自己）                                                                 |
+| `remotePeers.reconnect`         | mutation | 强制唤醒某台主机的重连退避并立即重试                                                                                     |
+| `remotePeers.pushProvider`      | mutation | _（后续扩展，v1 尚未实装）_ 显式按需将本机某一条供应商配置单次推送到指定远端主机（只写远端安全存储，不在结果中回显明文） |
+| `remotePeers.changed`           | event    | 已配对主机列表或任意主机在线/路径/错误状态变化时推送                                                                     |
+| `remotePeers.activeHostChanged` | event    | 当前窗口绑定的 `activeHostId` 发生变化（例如远端被撤销后强制退回 `"local"`）                                             |
 
 ### 4.4 `HostMux` 生命周期与版本协商
 
-- **按窗口隔离状态**：`HostMux` 在电脑 A 内核维护 `map[callerID]*windowHostState`（记录 `activeHostId`、`mountEpoch` 与该窗口向远端发起的订阅集合 `subs`）。未来若支持多窗口同时查看不同电脑，底层天然隔离。
+- **当前实现与演进（窗口级隔离）**：v1 首版配合单工作台窗口在 `remotepeers.Service` 中维护进程级单 `activeID` 与递增 `mountEpoch`（`contract.Router` 的 `EmitTo` / `tryForwardRemote` 仅作用于非远端 `chat`/`settings` 窗口）。设计目标为按 `callerID` 维护 `map[callerID]*windowHostState`（记录 `activeHostId`、`mountEpoch` 与该窗口向远端发起的订阅集合 `subs`），以便未来支持多窗口同时查看不同电脑时底层天然隔离。
 - **切换时的订阅切换**：调用 `remotePeers.setActiveHost({ peerId })` 时：
   1. 原子更新该窗口的 `activeHostId` 与递增 `mountEpoch`；
   2. 对旧主机发送对应窗口的 `unsub` 清理订阅，避免持续浪费中继流量；
@@ -232,7 +232,7 @@ Nomi 桌面入口 [`apps/desktop-go/main.go`](../../apps/desktop-go/main.go) 已
 - **`internal/shell/headlessshell`**：空实现 `shell.Shell`（不依赖 Wails / GTK / WebKit），`Run()` 阻塞等待 `SIGINT`/`SIGTERM` 并执行优雅停机，`TrayAvailable()` 返回 `false`；
 - **`apps/desktop-go/cmd/nomi-daemon`**：注入 `headlessshell` 调用 `bootstrap.Run`，作为单文件静态二进制发布，提供两类运行形态：
   - `nomi-daemon serve`：常驻守护进程（配合 `systemd` user/system service），监听控制面端口、维护中继出站连接、提供本地管理 Unix Socket；支持通过 `NOMI_LINK_FILE`（要求 `0600`）或一次性环境变量 `NOMI_LINK`（读入后立即清洗）在启动时自动导入固定连接串；
-  - 控制子命令（通过本地权限 `0600` 的 Unix Domain Socket，例如 `~/.config/Nomi/daemon.sock` 与运行中的守护进程通信，实现**免重启热加载**）：
+  - 控制子命令（通过本地权限 `0600` 的 Unix Domain Socket，例如 `~/.config/Nomi/daemon.sock` 与运行中的守护进程通信，实现**免重启热加载**；在 Windows 或 Unix Socket 路径超过 100 字节时自动回退到 `127.0.0.1:0` + `0600 daemon.ctl.json` 常量时间 token 校验）：
     - `nomi-daemon link create --name <label>`（生成永久固定连接串 `nomi-link://v1#…` 并预注册授权记录）；
     - `nomi-daemon link import --stdin` / `nomi-daemon link import --link-file <path>`（导入固定连接串并热加载中继连接，严禁命令行明文参数）；
     - `nomi-daemon link revoke <id>`（吊销单条固定连接串并断开对应连接）；

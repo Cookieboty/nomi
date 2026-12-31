@@ -155,7 +155,7 @@ class S {
     'Scan to pair · credentials stay in the system keychain',
   );
   String get paste => _t('粘贴配对链接', 'Paste a pairing link');
-  String get pasteHint => _t('nomi-phone://pair#…', 'nomi-phone://pair#…');
+  String get pasteHint => _t('nomi-phone://pair#… 或 nomi-link://v1#…', 'nomi-phone://pair#… or nomi-link://v1#…');
   String get pair => _t('配对', 'Pair');
   String get pairing => _t('正在配对…', 'Pairing…');
   String get scanHint =>
@@ -1488,4 +1488,10 @@ class S {
   String get selectBotPrompt => _t('选择左侧 Bot 开始对话', 'Select a Bot to start chatting');
   String get ohosScanStarting => _t('正在打开系统扫码…', 'Opening system scanner…');
   String get ohosScanRetry => _t('重新扫码', 'Scan Again');
+  String get switchComputer => _t('切换', 'Switch');
+  String get exportReceivedFile => _t('另存为 / 分享', 'Save / Share');
+  String get exportReceivedDone => _t('已导出文件', 'File exported');
+  String get systemNotifications => _t('系统通知权限', 'System Notifications');
+  String get systemNotificationsReadySub => _t('已允许发送任务提醒与状态通知', 'Allowed for task alerts and live status');
+  String get systemNotificationsNeedsSub => _t('未开启，点击授权或前往系统设置', 'Disabled — tap to enable in settings');
 }

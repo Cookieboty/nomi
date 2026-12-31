@@ -9,8 +9,13 @@ import 'models.dart';
 
 const storageKey = 'nomi.mobilecp.v1';
 
-/// Stable id for a paired computer: the TLS pin, or host:port if the pin is missing.
-String hostId(ConnInfo c) => c.tlsPin.isNotEmpty ? c.tlsPin : '${c.host}:${c.port}';
+/// Stable id for a paired computer: the TLS pin, else the relay mailbox, else host:port.
+String hostId(ConnInfo c) {
+  if (c.tlsPin.isNotEmpty) return c.tlsPin;
+  final mb = c.relay?.mailbox ?? '';
+  if (mb.isNotEmpty) return 'relay:$mb';
+  return '${c.host}:${c.port}';
+}
 
 /// The phone's book of paired computers (keychain JSON).
 class HostBook {
@@ -70,6 +75,25 @@ class HostBook {
   }
 
   void upsert(ConnInfo c) => put(c, select: true);
+
+  /// Replaces [oldId] in place with [next] (e.g. once a static-link host learns its TLS pin),
+  /// deduplicating if [hostId(next)] already exists and keeping [currentId] aligned.
+  void replace(String oldId, ConnInfo next) {
+    final newId = hostId(next);
+    final oldIdx = hosts.indexWhere((h) => hostId(h) == oldId);
+    final dupIdx = oldId == newId ? -1 : hosts.indexWhere((h) => hostId(h) == newId);
+    if (oldIdx >= 0) {
+      hosts[oldIdx] = next;
+      if (dupIdx >= 0) {
+        hosts.removeAt(dupIdx);
+      }
+    } else if (dupIdx >= 0) {
+      hosts[dupIdx] = next;
+    } else {
+      hosts.add(next);
+    }
+    if (currentId == oldId) currentId = newId;
+  }
 
   /// Returns the next current computer after removal, or null if the book is empty.
   ConnInfo? remove(String id) {

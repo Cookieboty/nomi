@@ -78,6 +78,11 @@ func TestDartClientEndToEnd(t *testing.T) {
 		t.Fatal(err)
 	}
 	// 设置页二维码里的那条链接本身（nomi-phone://pair#…），Dart 端按它解析、固定证书、配对
+	// 先创建静态连接串（CreateStaticLink 会调用 SetRelay 并作废进行中的一次性配对链接）。
+	staticInfo, err := s.CreateStaticLink("headless-gpu", []string{"control"}, relayWSURL(hs), secret)
+	if err != nil {
+		t.Fatalf("CreateStaticLink: %v", err)
+	}
 	link, payload, _, err := s.PairingLink()
 	if err != nil {
 		t.Fatal(err)
@@ -98,6 +103,7 @@ func TestDartClientEndToEnd(t *testing.T) {
 		"E2E_DEAD_PORT="+itoa(deadPort(t)),
 		"E2E_TUNNEL_PORT="+itoa(s.Port()),
 		"E2E_LINK="+link,
+		"E2E_STATIC_LINK="+staticInfo.Link,
 		"E2E_PIN="+s.TLSPin(),
 	)
 	stdout, err := cmd.StdoutPipe()
@@ -179,6 +185,8 @@ loop:
 		HasToken          bool     `json:"hasToken"`
 		HasRelayKey       bool     `json:"hasRelayKey"`
 		PinSaved          bool     `json:"pinSaved"`
+		StaticRoute       string   `json:"staticRoute"`
+		StaticPinSaved    bool     `json:"staticPinSaved"`
 		WrongPin          string   `json:"wrongPin"`
 		LinkHost          string   `json:"linkHost"`
 		LinkPinMatches    bool     `json:"linkPinMatches"`
@@ -188,8 +196,11 @@ loop:
 	if err := json.Unmarshal([]byte(last), &out); err != nil {
 		t.Fatalf("output %q: %v", last, err)
 	}
-	if out.Error != "" || strings.Join(out.Steps, ",") != "paired,direct,tunnel,relay" {
+	if out.Error != "" || strings.Join(out.Steps, ",") != "paired,direct,tunnel,relay,static" {
 		t.Fatalf("dart client flow: %s", last)
+	}
+	if out.StaticRoute != "relay" || !out.StaticPinSaved {
+		t.Fatalf("static link flow: %s", last)
 	}
 	// 自建通道地址：已在线时从 hello.advertised 记下（配对地址仍是局域网），离开后经它连回来，电脑清空后丢掉。
 	// 测试里用 127.0.0.2（本机回环网段里另一个地址）以便真的拨得通；hello.reachability 因此是 loopback，不是 tunnel。

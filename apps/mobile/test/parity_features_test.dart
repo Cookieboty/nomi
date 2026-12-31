@@ -3,9 +3,12 @@ import 'dart:io';
 import 'dart:math';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:nomi_mobile/core/b64.dart';
 import 'package:nomi_mobile/core/client.dart';
 import 'package:nomi_mobile/core/models.dart';
 import 'package:nomi_mobile/core/outbox.dart';
+import 'package:nomi_mobile/core/relay_crypto.dart';
 import 'package:nomi_mobile/core/store.dart';
 import 'package:nomi_mobile/ui/md/mermaid_diagram.dart';
 
@@ -157,5 +160,89 @@ void main() {
       outbox.dispose();
       await client.dispose();
     }
+  });
+
+  test('StaticLink.parse validates nomi-link://v1 and NomiClient pins TLS fingerprint from relay hello', () async {
+    final key = List<int>.generate(32, (i) => i + 1);
+    final payload = {
+      'v': 1,
+      'k': b64urlEncode(key),
+      'r': 'wss://relay.example.com',
+      'a': 'sec-token',
+      'n': 'gpu-server',
+    };
+    final uri = 'nomi-link://v1#${b64urlEncode(utf8.encode(jsonEncode(payload)))}';
+    final parsed = StaticLink.parse(uri);
+    expect(parsed, isNotNull);
+    expect(parsed!.relayUrl, 'wss://relay.example.com');
+    expect(parsed.access, 'sec-token');
+    expect(parsed.name, 'gpu-server');
+    expect(() => StaticLink.parse('nomi-link://v1#not-json'), throwsFormatException);
+    expect(StaticLink.parse('nomi-phone://pair#abc'), isNull);
+
+    final derived = await deriveStaticLinkCreds(key);
+    expect(derived.deviceId.startsWith('lnk-'), isTrue);
+    expect(derived.deviceToken.startsWith('nomi-dev-'), isTrue);
+
+    final srv = fakeComputer();
+    final dialer = FakeDialer(srv);
+    final secrets = MemorySecretStore();
+    final client = NomiClient(
+      secrets: secrets,
+      cache: MemoryCache(),
+      dialer: dialer,
+      discover: () async => [],
+      random: Random(2),
+      deviceName: 'HarmonyOS',
+    );
+    try {
+      await client.importStaticLink(parsed);
+      expect(client.phase, Phase.online);
+      expect(client.route, 'relay');
+      expect(client.conn?.tlsPin, pin);
+      expect(client.pairedHosts.length, 1);
+      final saved = HostBook.decode(await secrets.read(storageKey));
+      expect(saved.hosts.length, 1);
+      expect(saved.current?.tlsPin, pin);
+    } finally {
+      await client.dispose();
+    }
+  });
+
+  testWidgets('MyDevicesScreen exposes switch action for other paired hosts', (tester) async {
+    final h = await boot(tester);
+    final pinB = '2' * 64;
+    final serverB = fakeComputer()
+      ..handlers['hello'] = (_) => {
+            'protocol': 1,
+            'reachability': 'lan',
+            'tls': {'spkiSha256': pinB},
+          };
+    h.dialer.directResults['10.0.0.3:47800'] = 'ok';
+    h.dialer.servers['10.0.0.3:47800'] = serverB;
+
+    await h.client.pair(
+      PairLink(
+        host: '10.0.0.3',
+        port: 47800,
+        secret: 's',
+        hostname: 'Linux-B',
+        tlsPin: pinB,
+      ),
+    );
+    await settle(tester);
+    expect(h.client.conn?.tlsPin, pinB);
+
+    await openSettings(tester);
+    await tester.tap(find.byKey(const Key('open-devices')));
+    await settle(tester);
+
+    expect(find.byKey(Key('paired-host-$pin')), findsOneWidget);
+    expect(find.byKey(Key('switch-host-$pin')), findsOneWidget);
+    await tester.tap(find.byKey(Key('switch-host-$pin')));
+    await settle(tester);
+    expect(h.client.conn?.tlsPin, pin);
+
+    await h.close(tester);
   });
 }

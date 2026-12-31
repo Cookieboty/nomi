@@ -50,7 +50,7 @@ func captureBootstrapLink() (string, error) {
 	if linkFile == "" {
 		return "", nil
 	}
-	raw, err := os.ReadFile(linkFile)
+	raw, err := security.ReadPrivateFile(linkFile)
 	if err != nil {
 		return "", fmt.Errorf("read NOMI_LINK_FILE: %w", err)
 	}
@@ -163,7 +163,7 @@ func runLink(userData string, args []string, stdin io.Reader, stdout io.Writer) 
 			}
 			uri = line
 		case *linkFile != "":
-			raw, err := os.ReadFile(*linkFile)
+			raw, err := security.ReadPrivateFile(*linkFile)
 			if err != nil {
 				return err
 			}

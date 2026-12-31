@@ -17,6 +17,7 @@ import (
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/app/mobilecp"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/app/mobilecp/framechunk"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/app/mobilecp/relaycrypto"
+	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/foundation/security"
 )
 
 const (
@@ -84,10 +85,11 @@ func TakeBootstrapStaticLink() string {
 		return link
 	}
 	if linkFile != "" {
-		if raw, err := os.ReadFile(linkFile); err == nil {
+		raw, err := security.ReadPrivateFile(linkFile)
+		if err == nil {
 			return strings.TrimSpace(string(raw))
 		}
-		log.Printf("[remotepeers] failed to read NOMI_LINK_FILE")
+		log.Printf("[remotepeers] rejected NOMI_LINK_FILE: %v", err)
 	}
 	return ""
 }
