@@ -1,5 +1,15 @@
 # @nomi-ai/ai-sdk-client
 
+## 0.0.31
+
+### Patch Changes
+
+- a345bba: perf(desktop,ai-chat): optimize startup latency, transport resilience, composer UX and render performance
+- 9e1ca34: feat(desktop,contract): add cross-machine relay host switching, static key links and headless nomi-daemon
+- Updated dependencies [a345bba]
+- Updated dependencies [9e1ca34]
+  - @nomi-ai/contract@0.10.0
+
 ## 0.0.30
 
 ### Patch Changes

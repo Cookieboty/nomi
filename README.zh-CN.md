@@ -192,6 +192,7 @@ Nomi 采用零内置角色轻量内核。桌面角色、扩展主题与动态视
 - [`nomi-agents/nomi-characters`](https://github.com/nomi-agents/nomi-characters) — 官方桌面角色（`Nomi·诺米`）与三档模板（`.nomiplugin`：`static` / `sprite` / `rive`）
 - [`nomi-agents/nomi-themes`](https://github.com/nomi-agents/nomi-themes) — 工作台主题、动态视觉套装与三档模板（`.nomiplugin`）
 - [`nomi-agents/nomi-plugins`](https://github.com/nomi-agents/nomi-plugins) — 纯声明式模型供应商插件（零可执行代码）与模板
+- [`nomi-agents/nomi-workbench`](https://github.com/nomi-agents/nomi-workbench) — 工作台扩展（空间画板、产物库等）
 
 中转站、模型平台也可以在自己的网页上放一个「添加到 Nomi」按钮，用户点一下就把你加进 Nomi：
 
