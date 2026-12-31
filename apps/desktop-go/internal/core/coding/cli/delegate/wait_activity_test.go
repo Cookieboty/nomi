@@ -75,9 +75,9 @@ func TestWaitNomiTaskSettledTouchesParentOnActivity(t *testing.T) {
 		t.Fatalf("expected OnActivity to trigger touchParent (before=%d, after=%d)", before, touches.Load())
 	}
 
-	port.mu.Lock()
-	port.recs["task_act"].Task.Status = tasks.StatusDone
-	port.mu.Unlock()
+	ft.mu.Lock()
+	ft.recs["task_act"].Task.Status = tasks.StatusDone
+	ft.mu.Unlock()
 
 	select {
 	case rec := <-done:

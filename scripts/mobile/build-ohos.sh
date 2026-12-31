@@ -8,7 +8,7 @@ cd "$ROOT"
 
 node scripts/mobile/sync-version.mjs
 node scripts/mobile/prepare-ohos.mjs --apply
-trap 'node scripts/mobile/prepare-ohos.mjs --restore' EXIT
+trap 'node "$ROOT/scripts/mobile/prepare-ohos.mjs" --restore' EXIT
 
 if ! command -v flutter >/dev/null 2>&1; then
   echo "error: flutter (openharmony-tpc/flutter_flutter) not found in PATH" >&2
