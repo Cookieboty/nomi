@@ -349,6 +349,45 @@ jobs:
       - name: publish
         if: github.event_name == 'push' || inputs.publish
         run: gh release edit "$TAG" --draft=false --latest
+      - name: sync release assets to Cloudflare R2
+        if: github.event_name == 'push' || inputs.publish
+        env:
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          AWS_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          R2_BUCKET: ${{ vars.R2_BUCKET || 'nomi-downloads' }}
+          AWS_DEFAULT_REGION: auto
+        run: |
+          set -euo pipefail
+          if [ -z "$CLOUDFLARE_ACCOUNT_ID" ] || [ -z "$AWS_ACCESS_KEY_ID" ] || [ -z "$AWS_SECRET_ACCESS_KEY" ]; then
+            echo "::warning::R2 credentials not configured; skipping R2 sync"
+            exit 0
+          fi
+          ENDPOINT="https://${CLOUDFLARE_ACCOUNT_ID}.r2.cloudflarestorage.com"
+          content_type_for() {
+            case "$1" in
+              *.json) echo "application/json" ;;
+              *.yml|*.yaml) echo "text/yaml; charset=utf-8" ;;
+              SHA256SUMS) echo "text/plain; charset=utf-8" ;;
+              *.dmg) echo "application/x-apple-diskimage" ;;
+              *.zip) echo "application/zip" ;;
+              *.exe) echo "application/vnd.microsoft.portable-executable" ;;
+              *.deb) echo "application/vnd.debian.binary-package" ;;
+              *) echo "application/octet-stream" ;;
+            esac
+          }
+          # 先上传带版本路径的完整安装包与清单，再更新 latest 指针，避免短暂出现新清单缺包。
+          for f in out/*; do
+            name="$(basename "$f")"
+            ct="$(content_type_for "$name")"
+            aws s3 cp "$f" "s3://${R2_BUCKET}/github/${GITHUB_REPOSITORY}/releases/download/${TAG}/${name}" \
+              --endpoint-url "$ENDPOINT" --content-type "$ct" --metadata "origin=ci-release" --only-show-errors
+          done
+          for name in latest-go.json SHA256SUMS latest.yml latest-mac.yml latest-linux.yml; do
+            ct="$(content_type_for "$name")"
+            aws s3 cp "out/${name}" "s3://${R2_BUCKET}/github/${GITHUB_REPOSITORY}/releases/latest/download/${name}" \
+              --endpoint-url "$ENDPOINT" --content-type "$ct" --metadata "origin=ci-release" --only-show-errors
+          done
 
   # GITHUB_TOKEN 发布 Release 不会触发 release.published 的工作流，直接调用移动端流程。
   mobile-release:
@@ -356,5 +395,6 @@ jobs:
     needs: release-draft
     permissions: { contents: write }
     uses: ./.github/workflows/mobile.yml
+    secrets: inherit
     with:
       attach_release: true

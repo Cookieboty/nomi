@@ -15,7 +15,11 @@ type UpstreamSpec = {
 type WorkerModule = {
   resolveUpstream: (pathname: string) => UpstreamSpec | null;
   default: {
-    fetch: (request: Request, env?: Record<string, unknown>) => Promise<Response>;
+    fetch: (
+      request: Request,
+      env?: Record<string, unknown>,
+      ctx?: { waitUntil: (promise: Promise<unknown>) => void },
+    ) => Promise<Response>;
   };
 };
 
@@ -237,5 +241,196 @@ describe('download-proxy worker', () => {
     expect(missResp.headers.get('x-nomi-proxy')).toBe('cf-worker');
     expect(await missResp.text()).toBe('from-github');
     expect(fallbackFetch).toHaveBeenCalledTimes(1);
+  });
+
+  it('writes through immutable and mutable objects to R2 on cache miss', async () => {
+    const worker = (await loadWorker()).default;
+    const stored = new Map<
+      string,
+      { body: Uint8Array; customMetadata?: Record<string, string>; httpMetadata?: unknown }
+    >();
+    const pending: Promise<unknown>[] = [];
+    const ctx = {
+      waitUntil(p: Promise<unknown>) {
+        pending.push(p);
+      },
+    };
+    const bucket = {
+      head: vi.fn(async () => null),
+      get: vi.fn(async () => null),
+      put: vi.fn(
+        async (
+          key: string,
+          value: ArrayBuffer | Uint8Array | ReadableStream<Uint8Array>,
+          opts?: { customMetadata?: Record<string, string>; httpMetadata?: unknown },
+        ) => {
+          let bytes: Uint8Array;
+          if (value instanceof ArrayBuffer) {
+            bytes = new Uint8Array(value);
+          } else if (value instanceof Uint8Array) {
+            bytes = value;
+          } else {
+            bytes = new Uint8Array(await new Response(value).arrayBuffer());
+          }
+          stored.set(key, {
+            body: bytes,
+            customMetadata: opts?.customMetadata,
+            httpMetadata: opts?.httpMetadata,
+          });
+        },
+      ),
+    };
+
+    const immutableBody = new TextEncoder().encode('dmg-payload');
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(
+        async () =>
+          new Response(immutableBody, {
+            status: 200,
+            headers: {
+              'Content-Type': 'application/octet-stream',
+              'Content-Length': String(immutableBody.byteLength),
+            },
+          }),
+      ),
+    );
+    const immResp = await worker.fetch(
+      new Request(
+        'https://download.withnomi.app/github/nomi-agents/nomi/releases/download/v2.6.16/Nomi.dmg',
+      ),
+      { DOWNLOAD_BUCKET: bucket },
+      ctx,
+    );
+    expect(await immResp.text()).toBe('dmg-payload');
+    await Promise.all(pending.splice(0));
+    const immEntry = stored.get('github/nomi-agents/nomi/releases/download/v2.6.16/Nomi.dmg');
+    expect(new TextDecoder().decode(immEntry?.body)).toBe('dmg-payload');
+    expect(immEntry?.customMetadata?.cachedAt).toBeUndefined();
+    expect(immEntry?.customMetadata?.source).toBe('write-through');
+
+    // Mutable metadata gets cachedAt so it refreshes after TTL.
+    const metaBody = JSON.stringify({ version: '2.6.16' });
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(
+        async () =>
+          new Response(metaBody, {
+            status: 200,
+            headers: { 'Content-Type': 'application/json' },
+          }),
+      ),
+    );
+    const mutResp = await worker.fetch(
+      new Request(
+        'https://download.withnomi.app/github/nomi-agents/nomi/releases/latest/download/latest-go.json',
+      ),
+      { DOWNLOAD_BUCKET: bucket },
+      ctx,
+    );
+    expect(await mutResp.text()).toBe(metaBody);
+    await Promise.all(pending.splice(0));
+    const mutEntry = stored.get('github/nomi-agents/nomi/releases/latest/download/latest-go.json');
+    expect(new TextDecoder().decode(mutEntry?.body)).toBe(metaBody);
+    expect(Number(mutEntry?.customMetadata?.cachedAt)).toBeGreaterThan(0);
+
+    // Range requests must never trigger write-through.
+    bucket.put.mockClear();
+    await worker.fetch(
+      new Request(
+        'https://download.withnomi.app/github/nomi-agents/nomi/releases/download/v2.6.16/Range.dmg',
+        { headers: { Range: 'bytes=0-3' } },
+      ),
+      { DOWNLOAD_BUCKET: bucket },
+      ctx,
+    );
+    await Promise.all(pending.splice(0));
+    expect(bucket.put).not.toHaveBeenCalled();
+
+    // Non-200 responses must never trigger write-through.
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => new Response('missing', { status: 404 })),
+    );
+    await worker.fetch(
+      new Request(
+        'https://download.withnomi.app/github/nomi-agents/nomi/releases/download/v2.6.16/404.dmg',
+      ),
+      { DOWNLOAD_BUCKET: bucket },
+      ctx,
+    );
+    await Promise.all(pending.splice(0));
+    expect(bucket.put).not.toHaveBeenCalled();
+  });
+
+  it('refreshes expired mutable R2 objects, falls back to stale on 5xx, and keeps CI objects authoritative', async () => {
+    const worker = (await loadWorker()).default;
+    const staleBytes = new TextEncoder().encode('{"version":"old"}');
+    const ciBytes = new TextEncoder().encode('{"version":"ci"}');
+
+    const staleBucket = {
+      head: vi.fn(async () => ({
+        size: staleBytes.byteLength,
+        httpEtag: '"stale-etag"',
+        customMetadata: { source: 'write-through', cachedAt: String(Date.now() - 120_000) },
+        writeHttpMetadata(h: Headers) {
+          h.set('content-type', 'application/json');
+        },
+      })),
+      get: vi.fn(async () => ({ body: staleBytes })),
+    };
+
+    // Expired mutable object refreshes when upstream is healthy.
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => new Response('{"version":"new"}', { status: 200 })),
+    );
+    const freshResp = await worker.fetch(
+      new Request(
+        'https://download.withnomi.app/github/nomi-agents/nomi/releases/latest/download/latest-go.json',
+      ),
+      { DOWNLOAD_BUCKET: staleBucket },
+    );
+    expect(freshResp.status).toBe(200);
+    expect(freshResp.headers.get('x-nomi-proxy')).toBe('cf-worker');
+    expect(await freshResp.text()).toBe('{"version":"new"}');
+
+    // Expired mutable object falls back to stale R2 copy on upstream 503.
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => new Response('down', { status: 503 })),
+    );
+    const staleResp = await worker.fetch(
+      new Request(
+        'https://download.withnomi.app/github/nomi-agents/nomi/releases/latest/download/latest-go.json',
+      ),
+      { DOWNLOAD_BUCKET: staleBucket },
+    );
+    expect(staleResp.status).toBe(200);
+    expect(staleResp.headers.get('x-nomi-proxy')).toBe('cf-r2-stale');
+    expect(staleResp.headers.get('cache-control')).toBe('no-store');
+    expect(await staleResp.text()).toBe('{"version":"old"}');
+
+    // Authoritative CI object (no cachedAt) always serves directly from R2 without upstream fetch.
+    const ciBucket = {
+      head: vi.fn(async () => ({
+        size: ciBytes.byteLength,
+        httpEtag: '"ci-etag"',
+        customMetadata: { origin: 'ci-release' },
+      })),
+      get: vi.fn(async () => ({ body: ciBytes })),
+    };
+    const fetchSpy = vi.fn(async () => new Response('should-not-hit', { status: 200 }));
+    vi.stubGlobal('fetch', fetchSpy);
+    const ciResp = await worker.fetch(
+      new Request(
+        'https://download.withnomi.app/github/nomi-agents/nomi/releases/latest/download/latest-go.json',
+      ),
+      { DOWNLOAD_BUCKET: ciBucket },
+    );
+    expect(ciResp.status).toBe(200);
+    expect(ciResp.headers.get('x-nomi-proxy')).toBe('cf-r2');
+    expect(await ciResp.text()).toBe('{"version":"ci"}');
+    expect(fetchSpy).not.toHaveBeenCalled();
   });
 });

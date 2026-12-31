@@ -7,8 +7,8 @@
  *   - /raw/nomi-agents/<repo>/<ref>/<path...>
  *   - /codeload/nomi-agents/<repo>/zip/<ref>
  *
- * Supports optional R2 bucket override (env.DOWNLOAD_BUCKET) with automatic
- * streaming fallback to GitHub origin.
+ * Serves from Cloudflare R2 (env.DOWNLOAD_BUCKET) with automatic streaming
+ * write-through caching and stale-while-error fallback to R2 when GitHub fails.
  */
 
 const ALLOWED_REPOS = new Set([
@@ -19,13 +19,13 @@ const ALLOWED_REPOS = new Set([
   'nomi-agents/nomi-plugins',
 ]);
 
+// Intentionally omits accept-encoding so R2 stores raw uncompressed bytes and Range offsets stay exact.
 const FORWARD_REQUEST_HEADERS = [
   'range',
   'if-range',
   'if-none-match',
   'if-modified-since',
   'accept',
-  'accept-encoding',
 ];
 
 const FORWARD_RESPONSE_HEADERS = [
@@ -42,6 +42,8 @@ const FORWARD_RESPONSE_HEADERS = [
 const COMMIT_SHA_RE = /^[0-9a-f]{40}$/i;
 const SHORT_TTL_SECONDS = 60;
 const IMMUTABLE_TTL_SECONDS = 604800; // 7 days
+const MAX_IMMUTABLE_WRITE_THROUGH_BYTES = 200 * 1024 * 1024; // 200 MiB
+const MAX_MUTABLE_WRITE_THROUGH_BYTES = 16 * 1024 * 1024; // 16 MiB
 
 function safeDecode(value) {
   try {
@@ -229,18 +231,7 @@ function parseSingleByteRange(rangeHeader, totalSize) {
   return { offset: start, length: end - start + 1, start, end };
 }
 
-async function tryServeFromR2(request, env, target) {
-  const bucket = env?.DOWNLOAD_BUCKET;
-  if (!bucket || typeof bucket.get !== 'function' || typeof bucket.head !== 'function') {
-    return null;
-  }
-  const isHead = request.method === 'HEAD';
-  const rangeHeader = request.headers.get('range');
-  const meta = await bucket.head(target.r2Key);
-  if (!meta) {
-    return null;
-  }
-
+function buildR2Headers(meta, target, proxyLabel, cacheControl) {
   const headers = new Headers(baseCorsHeaders());
   if (typeof meta.writeHttpMetadata === 'function') {
     meta.writeHttpMetadata(headers);
@@ -252,8 +243,14 @@ async function tryServeFromR2(request, env, target) {
     headers.set('Last-Modified', meta.uploaded.toUTCString());
   }
   headers.set('Accept-Ranges', 'bytes');
-  headers.set('Cache-Control', buildCacheControl(target));
-  headers.set('X-Nomi-Proxy', 'cf-r2');
+  headers.set('Cache-Control', cacheControl);
+  headers.set('X-Nomi-Proxy', proxyLabel);
+  return headers;
+}
+
+async function buildR2Response(request, bucket, target, meta, proxyLabel, cacheControl) {
+  const isHead = request.method === 'HEAD';
+  const headers = buildR2Headers(meta, target, proxyLabel, cacheControl);
 
   const ifNoneMatch = request.headers.get('if-none-match');
   if (ifNoneMatch && meta.httpEtag && ifNoneMatch === meta.httpEtag) {
@@ -261,6 +258,7 @@ async function tryServeFromR2(request, env, target) {
   }
 
   const totalSize = meta.size;
+  const rangeHeader = request.headers.get('range');
   if (rangeHeader) {
     const parsedRange = parseSingleByteRange(rangeHeader, totalSize);
     if (parsedRange?.invalid) {
@@ -296,8 +294,162 @@ async function tryServeFromR2(request, env, target) {
   return new Response(obj.body, { status: 200, headers });
 }
 
+function isStaleMutableObject(meta, target) {
+  if (target.immutable) {
+    return false;
+  }
+  const cachedAtRaw = meta?.customMetadata?.cachedAt;
+  if (!cachedAtRaw) {
+    // Authoritative objects pushed directly by release CI have no cachedAt expiry.
+    return false;
+  }
+  const cachedAt = Number(cachedAtRaw);
+  if (!Number.isFinite(cachedAt)) {
+    return false;
+  }
+  return Date.now() - cachedAt >= target.ttl * 1000;
+}
+
+async function tryServeFromR2(request, env, target) {
+  const bucket = env?.DOWNLOAD_BUCKET;
+  if (!bucket || typeof bucket.get !== 'function' || typeof bucket.head !== 'function') {
+    return { response: null, staleMeta: null };
+  }
+  const meta = await bucket.head(target.r2Key);
+  if (!meta) {
+    return { response: null, staleMeta: null };
+  }
+  if (isStaleMutableObject(meta, target)) {
+    return { response: null, staleMeta: meta };
+  }
+  const response = await buildR2Response(
+    request,
+    bucket,
+    target,
+    meta,
+    'cf-r2',
+    buildCacheControl(target),
+  );
+  return { response, staleMeta: null };
+}
+
+function parseContentLength(headers) {
+  const raw = headers.get('content-length');
+  if (!raw) {
+    return Number.NaN;
+  }
+  const n = Number.parseInt(raw, 10);
+  return Number.isFinite(n) && n >= 0 ? n : Number.NaN;
+}
+
+function shouldWriteThrough(method, request, env, upstream, target, contentLength) {
+  const bucket = env?.DOWNLOAD_BUCKET;
+  if (!bucket || typeof bucket.put !== 'function') {
+    return false;
+  }
+  if (method !== 'GET' || request.headers.get('range')) {
+    return false;
+  }
+  if (upstream.status !== 200 || !upstream.body) {
+    return false;
+  }
+  if (upstream.headers.get('content-encoding')) {
+    return false;
+  }
+  if (target.immutable) {
+    return (
+      Number.isFinite(contentLength) &&
+      contentLength > 0 &&
+      contentLength <= MAX_IMMUTABLE_WRITE_THROUGH_BYTES
+    );
+  }
+  if (Number.isFinite(contentLength)) {
+    return contentLength > 0 && contentLength <= MAX_MUTABLE_WRITE_THROUGH_BYTES;
+  }
+  return true;
+}
+
+async function readBoundedArrayBuffer(stream, maxBytes) {
+  const reader = stream.getReader();
+  const chunks = [];
+  let total = 0;
+  while (true) {
+    const { done, value } = await reader.read();
+    if (done) {
+      break;
+    }
+    total += value.byteLength;
+    if (total > maxBytes) {
+      await reader.cancel();
+      return null;
+    }
+    chunks.push(value);
+  }
+  const out = new Uint8Array(total);
+  let offset = 0;
+  for (const chunk of chunks) {
+    out.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+  return out.buffer;
+}
+
+async function writeToR2(bucket, target, r2Body, upstreamHeaders, contentLength) {
+  const httpMetadata = {};
+  const contentType = upstreamHeaders.get('content-type');
+  if (contentType) {
+    httpMetadata.contentType = contentType;
+  }
+  const contentDisposition = upstreamHeaders.get('content-disposition');
+  if (contentDisposition) {
+    httpMetadata.contentDisposition = contentDisposition;
+  }
+  const customMetadata = target.immutable
+    ? { source: 'write-through' }
+    : { source: 'write-through', cachedAt: String(Date.now()) };
+  const putOptions = { httpMetadata, customMetadata };
+
+  try {
+    if (
+      target.immutable &&
+      typeof globalThis.FixedLengthStream === 'function' &&
+      Number.isFinite(contentLength) &&
+      contentLength > 0
+    ) {
+      const fls = new globalThis.FixedLengthStream(contentLength);
+      await Promise.all([
+        r2Body.pipeTo(fls.writable),
+        bucket.put(target.r2Key, fls.readable, putOptions),
+      ]);
+      return;
+    }
+    if (!target.immutable) {
+      const buf = await readBoundedArrayBuffer(r2Body, MAX_MUTABLE_WRITE_THROUGH_BYTES);
+      if (buf === null || buf.byteLength === 0) {
+        return;
+      }
+      await bucket.put(target.r2Key, buf, putOptions);
+      return;
+    }
+    await bucket.put(target.r2Key, r2Body, putOptions);
+  } catch (err) {
+    try {
+      await r2Body.cancel();
+    } catch {
+      // ignore cancel errors after failed write-through
+    }
+    console.warn(
+      JSON.stringify({
+        event: 'r2_write_through_failed',
+        key: target.r2Key,
+        error: err instanceof Error ? err.message : String(err),
+      }),
+    );
+  }
+}
+
 export default {
-  async fetch(request, env) {
+  async fetch(request, env, ctx) {
     const method = request.method.toUpperCase();
     if (method === 'OPTIONS') {
       return new Response(null, { status: 204, headers: baseCorsHeaders() });
@@ -335,11 +487,13 @@ export default {
       });
     }
 
+    let staleMeta = null;
     try {
-      const r2Response = await tryServeFromR2(request, env, target);
-      if (r2Response) {
-        return r2Response;
+      const r2Result = await tryServeFromR2(request, env, target);
+      if (r2Result.response) {
+        return r2Result.response;
       }
+      staleMeta = r2Result.staleMeta;
     } catch (err) {
       console.warn(
         JSON.stringify({
@@ -349,6 +503,38 @@ export default {
         }),
       );
     }
+
+    const serveStale = async (reason) => {
+      if (!staleMeta || !env?.DOWNLOAD_BUCKET) {
+        return null;
+      }
+      try {
+        console.warn(
+          JSON.stringify({
+            event: 'r2_stale_fallback',
+            key: target.r2Key,
+            reason,
+          }),
+        );
+        return await buildR2Response(
+          request,
+          env.DOWNLOAD_BUCKET,
+          target,
+          staleMeta,
+          'cf-r2-stale',
+          'no-store',
+        );
+      } catch (err) {
+        console.warn(
+          JSON.stringify({
+            event: 'r2_stale_read_failed',
+            key: target.r2Key,
+            error: err instanceof Error ? err.message : String(err),
+          }),
+        );
+        return null;
+      }
+    };
 
     const upstreamHeaders = new Headers();
     for (const name of FORWARD_REQUEST_HEADERS) {
@@ -385,6 +571,10 @@ export default {
           error: err instanceof Error ? err.message : String(err),
         }),
       );
+      const stale = await serveStale('upstream_fetch_failed');
+      if (stale) {
+        return stale;
+      }
       return jsonResponse({ ok: false, error: 'upstream_unavailable' }, 502);
     }
 
@@ -397,6 +587,10 @@ export default {
           status: upstream.status,
         }),
       );
+      const stale = await serveStale(`upstream_http_${upstream.status}`);
+      if (stale) {
+        return stale;
+      }
       return jsonResponse({ ok: false, error: 'upstream_error', status: upstream.status }, 502);
     }
 
@@ -413,7 +607,26 @@ export default {
     );
     responseHeaders.set('X-Nomi-Proxy', 'cf-worker');
 
-    return new Response(method === 'HEAD' ? null : upstream.body, {
+    const contentLength = parseContentLength(upstream.headers);
+    let responseBody = method === 'HEAD' ? null : upstream.body;
+    if (shouldWriteThrough(method, request, env, upstream, target, contentLength)) {
+      const [clientBody, r2Body] = upstream.body.tee();
+      responseBody = clientBody;
+      const writePromise = writeToR2(
+        env.DOWNLOAD_BUCKET,
+        target,
+        r2Body,
+        upstream.headers,
+        contentLength,
+      );
+      if (ctx && typeof ctx.waitUntil === 'function') {
+        ctx.waitUntil(writePromise);
+      } else {
+        void writePromise;
+      }
+    }
+
+    return new Response(responseBody, {
       status: upstream.status,
       statusText: upstream.statusText,
       headers: responseHeaders,

@@ -113,11 +113,13 @@ Windows 仍在有证书时签署 `Nomi.exe` 与安装器，无证书时跳过签
 与 2.0.4 的 Info.plist 对比都已去掉）：`latest*.yml` 照常生成，但不保证 2.0.4 能升级成功。`verify` 只验证新安装包本身
 （安装、启动、桌面角色窗口），`manifest` 只校验应用自己读的 `latest-go.json`。
 
-## 下载加速代理（`download.withnomi.app`）
+## 下载加速代理（`download.withnomi.app` + R2）
 
-应用更新、更新日志与官方插件市场（`nomi-characters`、`nomi-themes`、`nomi-workbench`、`nomi-plugins`）默认优先通过 Cloudflare Worker 代理 `https://download.withnomi.app` 拉取，失败时自动回退至 GitHub Releases。
+应用更新、更新日志与官方插件市场（`nomi-characters`、`nomi-themes`、`nomi-workbench`、`nomi-plugins`）默认优先通过 Cloudflare Worker + 私有 R2 桶 `nomi-downloads`（`APAC`）提供服务，失败时自动回退至 GitHub Releases。
 
-- 发版前确认 [`infra/download-proxy`](../infra/download-proxy/README.md) 已部署并绑定自定义域名 `download.withnomi.app`。
+- 发版前确认 [`infra/download-proxy`](../infra/download-proxy/README.md) 已部署并绑定自定义域名 `download.withnomi.app` 与 R2 桶 `nomi-downloads`。
+- 不可变版本安装包与插件包在首次 `GET 200` 请求后会自动流式写穿缓存进 R2（`X-Nomi-Proxy: cf-r2`）；可变元数据（`latest-go.json`、`catalog.json`）在写穿模式下 TTL 60 秒，回源失败时自动降级返回 R2 旧副本（`X-Nomi-Proxy: cf-r2-stale`）。
+- 要让 `desktop-go-package.yml` 和 `mobile.yml` 发版时自动将权威资产推送到 R2（跳过冷启动回源），在仓库 Secrets 中配置：`CLOUDFLARE_ACCOUNT_ID`、`R2_ACCESS_KEY_ID`、`R2_SECRET_ACCESS_KEY`（未配置时自动跳过，不阻塞 GitHub Release）。可选 Repository Variable `R2_BUCKET` 默认 `nomi-downloads`。
 - `update-manifest.py` 对官方仓库 `nomi-agents/nomi` 默认将 `latest-go.json` 中的 `url` 写入加速域名并在 `originUrl` 保留 GitHub 原地址；如需临时应急切回纯 GitHub 清单，在 GitHub Repository Variables 中设置 `NOMI_DOWNLOAD_MIRROR_BASE=off` 后重新生成清单即可。
 - 客户端可通过环境变量 `NOMI_DOWNLOAD_MIRROR_URL` 覆盖加速基址或设为 `off` 禁用代理。
 
