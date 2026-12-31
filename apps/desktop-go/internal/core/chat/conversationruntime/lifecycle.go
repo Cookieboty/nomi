@@ -3,6 +3,7 @@ package conversationruntime
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
 	"strings"
 	"time"
 )
@@ -29,6 +30,60 @@ func (c *Session) SetNotice(n RuntimeNotice) bool {
 	}
 	cp := n
 	c.active.notice = &cp
+	return true
+}
+
+func utf16Len(s string) int {
+	n := 0
+	for _, r := range s {
+		if r > 0xFFFF {
+			n += 2
+		} else {
+			n++
+		}
+	}
+	return n
+}
+
+// AppendSystemTrace appends a compact inline system event onto the currently
+// running attempt's timeline trace so it scrolls naturally with the turn and
+// is persisted with the assistant entry.
+func (c *Session) AppendSystemTrace(tag, summary, detail string, at int64) bool {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.storageErr != nil || c.active == nil || c.active.phase != PhaseRunning {
+		return false
+	}
+	summary = strings.TrimSpace(summary)
+	tag = strings.TrimSpace(tag)
+	detail = strings.TrimSpace(detail)
+	if summary == "" || !utf8OK(tag) || !utf8OK(summary) || !utf8OK(detail) {
+		return false
+	}
+	if tag == "" {
+		tag = "info"
+	}
+	if at <= 0 {
+		at = time.Now().UnixMilli()
+	}
+	curText := c.active.text.String()
+	if curText == "" {
+		curText = c.active.streamText.String()
+	}
+	textAt := utf16Len(curText)
+	entry := TraceEntry{
+		ID:      fmt.Sprintf("sys-%s-%d-%d", tag, at, len(c.active.trace)),
+		Kind:    "system",
+		Tool:    tag,
+		Summary: summary,
+		Detail:  detail,
+		At:      at,
+		TextAt:  &textAt,
+	}
+	c.active.trace = append(c.active.trace, entry)
+	if len(c.active.trace) > maxActiveTraceEntries {
+		c.active.trace = append([]TraceEntry(nil), c.active.trace[len(c.active.trace)-maxActiveTraceEntries:]...)
+	}
 	return true
 }
 

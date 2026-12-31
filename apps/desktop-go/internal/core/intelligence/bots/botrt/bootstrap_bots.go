@@ -515,6 +515,7 @@ func (a *Runtime) wireBotRunners(chatFacade *facade.Chat, mcpSvc *mcpbridge.Serv
 		) {
 			if a.botsSvc != nil {
 				a.botsSvc.SetRunners(llm, agent, hook)
+				a.botsSvc.SetRunSteerer(a.SteerActiveRun)
 			}
 			if a.botConnectors != nil && mcpExec != nil {
 				a.botConnectors.SetMCPExecute(mcpExec)
@@ -624,7 +625,7 @@ func (a *Runtime) wireBotRunners(chatFacade *facade.Chat, mcpSvc *mcpbridge.Serv
 				}
 				bgCtx := tools.WithConversation(desktop.WithBackground(ctx, bgRun), convID)
 				if interactive {
-					bgCtx = igtools.WithTurnUserText(bgCtx, req.Prompt)
+					bgCtx = igtools.WithTurnUserText(bgCtx, buildBotTurnUserText(req.Prompt, req.History))
 					bgCtx = igtools.WithBotBrowser(bgCtx, req.BotID, req.BotName, req.RunID, req.NodeID, browserGrants, func() func() { return bots.PauseStepForUser(ctx) }, func() { a.botsSvc.Engine.CancelRun(req.RunID) })
 				}
 				if !interactive {
@@ -803,7 +804,7 @@ func (a *Runtime) wireBotRunners(chatFacade *facade.Chat, mcpSvc *mcpbridge.Serv
 			convID := botConversationID(req.BotID, req.RunID, req.TriggerKind, req.Tainted)
 			bgCtx := tools.WithConversation(desktop.WithBackground(ctx, bgRun), convID)
 			if interactive {
-				bgCtx = igtools.WithTurnUserText(bgCtx, req.Brief)
+				bgCtx = igtools.WithTurnUserText(bgCtx, buildBotTurnUserText(req.Brief, req.History))
 				bgCtx = igtools.WithBotBrowser(bgCtx, req.BotID, req.BotName, req.RunID, req.NodeID, browserGrants, func() func() { return bots.PauseStepForUser(ctx) }, func() { a.botsSvc.Engine.CancelRun(req.RunID) })
 				if req.Driver != "" && req.Driver != "builtin" {
 					return a.runBotDriverDelegation(bgCtx, req, broker)

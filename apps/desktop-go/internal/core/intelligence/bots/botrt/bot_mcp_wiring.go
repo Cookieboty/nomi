@@ -41,7 +41,7 @@ func buildBotMcpTools(d botMcpDeps) []tools.Definition {
 		return util.NewObj("ok", false, "error", util.NewObj("code", code, "message", msg))
 	}
 
-	return []tools.Definition{
+	defs := []tools.Definition{
 		{
 			Name:        "bot_list",
 			Description: "List Nomi Bots with their runtime, triggers, schedule mode, enabled state, and active run/approval counts.",
@@ -468,7 +468,7 @@ func buildBotMcpTools(d botMcpDeps) []tools.Definition {
 				"payload", objProp("Optional structured JSON payload."),
 				"workflowId", strProp("Optional attached workflow ID."),
 				"wait", boolProp("Wait for completion or waiting_approval status."),
-				"timeoutSec", intProp("Timeout in seconds when wait=true (default 60, max 300)."),
+				"timeoutSec", intProp("Timeout in seconds when wait=true (default 60, max 1800)."),
 			),
 			Execute: func(ctx context.Context, in any, _ tools.ExecContext) (any, error) {
 				if err := guardMutate(ctx); err != nil {
@@ -510,8 +510,8 @@ func buildBotMcpTools(d botMcpDeps) []tools.Definition {
 				if !ok || timeoutSec <= 0 {
 					timeoutSec = 60
 				}
-				if timeoutSec > 300 {
-					timeoutSec = 300
+				if timeoutSec > 1800 {
+					timeoutSec = 1800
 				}
 				deadline := time.Now().Add(time.Duration(timeoutSec) * time.Second)
 				ticker := time.NewTicker(120 * time.Millisecond)
@@ -591,6 +591,7 @@ func buildBotMcpTools(d botMcpDeps) []tools.Definition {
 			},
 		},
 	}
+	return append(defs, buildBotInboxMcpTools(needBots, guardMutate, fail)...)
 }
 
 func (a *Runtime) botMcpDeps() botMcpDeps {

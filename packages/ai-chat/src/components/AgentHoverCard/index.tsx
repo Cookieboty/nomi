@@ -5,7 +5,7 @@
  * 内容只在卡片开着时订阅（./preview.ts 取摘录）。
  */
 import { Icon, t, useLocale } from '@nomi-ai/ui';
-import { IconRobot as Bot, IconChevronRight } from '@tabler/icons-react';
+import { IconSparkles as Bot, IconChevronRight } from '@tabler/icons-react';
 import React, {
   useCallback,
   useEffect,

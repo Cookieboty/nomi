@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"io"
 	"strings"
 	"time"
 
@@ -371,10 +372,36 @@ func (s *Scheduler) executeWithLeaseAndRetry(ctx context.Context, bot BotSpec, r
 	s.runWithRetryAndDLQ(leaseCtx, bot, run)
 }
 
+func isTransientBotExecErr(err error) bool {
+	if err == nil || isNonRetryableErr(err) || errors.Is(err, context.DeadlineExceeded) {
+		return false
+	}
+	if errors.Is(err, io.EOF) || errors.Is(err, io.ErrUnexpectedEOF) {
+		return true
+	}
+	msg := strings.ToLower(err.Error())
+	for _, needle := range []string{
+		"429", "502", "503", "504", "529",
+		"rate limit", "overloaded", "temporarily unavailable",
+		"bad gateway", "service unavailable", "gateway timeout",
+		"connection reset", "broken pipe", "unexpected eof",
+		"tls handshake timeout", "timeout awaiting response headers",
+	} {
+		if strings.Contains(msg, needle) {
+			return true
+		}
+	}
+	return false
+}
+
 func (s *Scheduler) runWithRetryAndDLQ(ctx context.Context, bot BotSpec, run BotRun) {
 	maxRetries := bot.SchedulePolicy.MaxRetries
 	if maxRetries < 0 {
 		maxRetries = 0
+	}
+	effectiveMax := maxRetries
+	if run.TriggerKind == "manual" && !run.TaintedFromExternal && effectiveMax < 2 {
+		effectiveMax = 2
 	}
 	var lastRun BotRun
 	var lastErr error
@@ -389,7 +416,7 @@ func (s *Scheduler) runWithRetryAndDLQ(ctx context.Context, bot BotSpec, run Bot
 	}
 	defer func() { waitCancel(nil); s.clearRunCancelState(run.ID) }()
 
-	for attempt := 0; attempt <= maxRetries; attempt++ {
+	for attempt := 0; attempt <= effectiveMax; attempt++ {
 		if s.isRunCancelled(run.ID) || s.isShutdownInterrupted(waitCtx, run.ID) {
 			return
 		}
@@ -417,6 +444,9 @@ func (s *Scheduler) runWithRetryAndDLQ(ctx context.Context, bot BotSpec, run Bot
 		}
 		curRun = lastRun
 		if isNonRetryableErr(lastErr) || waitCtx.Err() != nil || s.isRunCancelled(run.ID) {
+			break
+		}
+		if attempt >= maxRetries && !isTransientBotExecErr(lastErr) {
 			break
 		}
 	}

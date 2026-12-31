@@ -252,6 +252,8 @@ function formatTraceBlocks(trace: readonly HarnessTraceEvent[]): string[] {
         return `- [${mark}] ${entry.content}`;
       });
       blocks.push(`**${t('ui.usage-tools.plan-title')}**\n\n${lines.join('\n')}`);
+    } else if (ev.type === 'system') {
+      blocks.push(`> ${ev.text}`);
     }
   }
   return blocks;

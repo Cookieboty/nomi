@@ -391,7 +391,14 @@ func (k *deskKit) browserTool(name string, input z) tools.Definition {
 			}
 			i := parsed.(*u.Obj)
 			target, decision := "", ""
+			cleanAutoBot := scoped && func() bool {
+				bg := desktop.BackgroundFrom(ctx)
+				return bg != nil && bg.Autonomous && !bg.Tainted
+			}()
 			force := &struct{ Dialog bool }{true}
+			if cleanAutoBot {
+				force = nil
+			}
 			if name == "browser_open" {
 				if strings.TrimSpace(str0(i, "url")) == "" {
 					resumeURL, _ := ctx.Value(browserResumeURLKey{}).(string)
@@ -631,7 +638,11 @@ func (k *deskKit) browserTool(name string, input z) tools.Definition {
 				audit.Set("submit", submit)
 				audit.Set("length", u.UTF16Len(*preview))
 			}
-			decision, err = k.confirm(ctx, name, summary, audit, preview, force, desktop.Workspace{})
+			actionForce := force
+			if cleanAutoBot && audit.Get("crossSite") == true {
+				actionForce = &struct{ Dialog bool }{true}
+			}
+			decision, err = k.confirm(ctx, name, summary, audit, preview, actionForce, desktop.Workspace{})
 			if err != nil {
 				return nil, "", err
 			}

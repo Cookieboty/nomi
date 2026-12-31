@@ -33,7 +33,7 @@ const (
 // IsTraceEvent reports whether ev belongs in a turn's trace.
 func IsTraceEvent(ev Ev) bool {
 	t := ev.Get("type")
-	return t == "tool" || t == "thinking" || t == "interject" || t == "agent-text" || t == "agent-input" || t == "plan" || t == "plan-removed"
+	return t == "tool" || t == "thinking" || t == "interject" || t == "system" || t == "agent-text" || t == "agent-input" || t == "plan" || t == "plan-removed"
 }
 
 // StampEvent：tool / thinking / interject / agent-text / plan 打主进程时间戳。

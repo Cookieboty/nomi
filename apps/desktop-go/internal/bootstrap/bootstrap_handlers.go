@@ -289,7 +289,9 @@ func (a *bootstrapApp) initHandlers() {
 	// 且用户还没同意过发送（不为审核额外弹窗）时不审，照旧交给人确认
 	a.desktopSvc.Broker.AIReview = harnessOrch.AiReviewEnabled
 	a.desktopSvc.Broker.Reviewer = func(ctx context.Context, in desktop.CommandReviewInput) *desktop.CommandReview {
-		if !a.desktopSvc.Broker.CanSendQuietly(a.desktopSvc.ProviderFor("summary")) {
+		bg := desktop.BackgroundFrom(ctx)
+		if !a.desktopSvc.Broker.CanSendQuietly(a.desktopSvc.ProviderFor("summary")) &&
+			!(bg != nil && bg.Autonomous && !bg.Tainted && !a.desktopSvc.Broker.LocalOnly()) {
 			return nil
 		}
 		return desktop.ReviewCommand(ctx, in, func(c context.Context, msgs []map[string]string) (string, error) {

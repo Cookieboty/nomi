@@ -407,7 +407,7 @@ func (k *deskKit) workspaceTools() []tools.Definition {
 		cmd, ts := str0(i, "command"), num0(i, "timeoutSec")
 		reqProj, reqCwd := str0(i, "projectId"), str0(i, "cwd")
 		return k.run("workspace_run", u.NewObj("command", cmd, "timeoutSec", float64(ts)), func() (any, string, error) {
-			ws, runCwd, err := k.resolveWorkspaceRunTarget(ctx, reqProj, reqCwd, ec)
+			ws, runCwd, err := k.resolveWorkspaceRunTargetForCmd(ctx, reqProj, reqCwd, cmd, ec)
 			if err != nil {
 				return nil, "", err
 			}

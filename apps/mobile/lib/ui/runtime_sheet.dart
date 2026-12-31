@@ -680,7 +680,7 @@ class _RuntimeChip extends StatelessWidget {
             children: [
               AgentIcon(
                 backend: option.id,
-                fallback: NomiIconData.robot,
+                fallback: NomiIconData.sparkles,
                 size: 22,
               ),
               const SizedBox(width: Space.x1_5),

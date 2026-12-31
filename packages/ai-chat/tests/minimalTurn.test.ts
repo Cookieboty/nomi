@@ -103,7 +103,7 @@ describe('splitMinimalTurn', () => {
     expect(split.collapsed).toHaveLength(1);
   });
 
-  it('interject 与 delegate_to_cli 归入 passthrough 外显，成功生成的图片进 generatedImages', () => {
+  it('interject、delegate_to_cli 与 delegate_to_nomi 归入 passthrough 外显，成功生成的图片进 generatedImages', () => {
     const img = call('img1', 'image_generate', {
       status: 'done',
       output: JSON.stringify({ ok: true, image: 'chat-asset://images/fox.png' }),
@@ -111,6 +111,11 @@ describe('splitMinimalTurn', () => {
     const delegate: TimelineItem = {
       type: 'subagent',
       call: call('d1', 'delegate_to_cli'),
+      children: [],
+    };
+    const nomiDelegate: TimelineItem = {
+      type: 'subagent',
+      call: call('d2', 'delegate_to_nomi'),
       children: [],
     };
     const interject: TimelineItem = { type: 'interject', id: 'ij1', text: '顺便看下测试' };
@@ -122,13 +127,14 @@ describe('splitMinimalTurn', () => {
           { type: 'call', call: img },
           interject,
           delegate,
+          nomiDelegate,
         ],
       },
       { type: 'text', text: '搞定。' },
     ];
     const split = splitMinimalTurn(segments);
     expect(split.stepCount).toBe(2);
-    expect(split.passthrough).toEqual([interject, delegate]);
+    expect(split.passthrough).toEqual([interject, delegate, nomiDelegate]);
     expect(split.generatedImages).toEqual([img]);
     expect(split.summaryText).toBe('搞定。');
   });
@@ -259,13 +265,14 @@ describe('formatWorkedDuration', () => {
 });
 
 describe('countLiveSteps', () => {
-  it('跳过空白思考、子代理内部调用和 delegate_to_cli；thinking=true 首包前计 1 步', () => {
+  it('跳过空白思考、子代理内部调用、delegate_to_cli 与 delegate_to_nomi；thinking=true 首包前计 1 步', () => {
     const entries: TraceEntry[] = [
       { type: 'thinking', id: 't0', text: '   \n  ' },
       { type: 'thinking', id: 't1', text: '查一下源码' },
       { type: 'tool', call: call('s1', 'Agent') },
       { type: 'tool', call: call('child1', 'read_file', { parentId: 's1' }) },
       { type: 'tool', call: call('d1', 'delegate_to_cli') },
+      { type: 'tool', call: call('d2', 'delegate_to_nomi') },
       { type: 'tool', call: call('c1', 'bash') },
     ];
     expect(countLiveSteps(entries)).toBe(3);

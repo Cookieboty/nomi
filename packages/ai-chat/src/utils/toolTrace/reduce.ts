@@ -231,6 +231,20 @@ function foldTrace(
       );
       continue;
     }
+    if (ev.type === 'system') {
+      entries.push(
+        own({
+          type: 'system',
+          id: `sys-${st.seq++}`,
+          ...(ev.tag ? { tag: ev.tag } : {}),
+          text: ev.text,
+          ...(ev.detail ? { detail: ev.detail } : {}),
+          ...(ev.at !== undefined ? { at: ev.at } : {}),
+          ...(ev.textAt !== undefined ? { textAt: ev.textAt } : {}),
+        }),
+      );
+      continue;
+    }
     if (ev.type === 'plan') {
       const key = ev.planId || 'default';
       const existingIdx = st.planByKey.get(key);

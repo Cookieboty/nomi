@@ -771,6 +771,15 @@ func (b *PermissionBroker) PromptConfirm(i AuthorizeInput, review *CommandReview
 	grantable := conv != "" && mode != "manual" && !b.asksAlways(i) &&
 		(group == "computer" || (i.Danger == "write" && i.Force == nil))
 	dialog := i.Danger == "destructive" || (i.Force != nil && i.Force.Dialog)
+	if ReviewedTools[i.Tool] {
+		cmdText, _, _ := parseCommandArgs(i.Args)
+		cls := ClassifyCommand(cmdText)
+		highOrHard := cls == "credential" || cls == "never" || (review != nil && (review.Risk == "high" || review.Risk == "critical"))
+		if !highOrHard {
+			i.Danger = "write"
+			dialog = false
+		}
+	}
 	reason := "policy"
 	if i.Danger == "destructive" && i.Tool == "fs_trash" {
 		reason = "destructive"

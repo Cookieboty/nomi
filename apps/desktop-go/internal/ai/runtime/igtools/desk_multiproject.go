@@ -275,6 +275,10 @@ func withinActiveWorktrees(ctx context.Context, real string) bool {
 }
 
 func (k *deskKit) resolveWorkspaceRunTarget(ctx context.Context, reqProj, reqCwd string, ec tools.ExecContext) (desktop.Workspace, string, error) {
+	return k.resolveWorkspaceRunTargetForCmd(ctx, reqProj, reqCwd, "", ec)
+}
+
+func (k *deskKit) resolveWorkspaceRunTargetForCmd(ctx context.Context, reqProj, reqCwd, cmd string, ec tools.ExecContext) (desktop.Workspace, string, error) {
 	reqProj = strings.TrimSpace(reqProj)
 	reqCwd = strings.TrimSpace(reqCwd)
 	defaultProj := strings.TrimSpace(ec.ProjectID)
@@ -305,6 +309,12 @@ func (k *deskKit) resolveWorkspaceRunTarget(ctx context.Context, reqProj, reqCwd
 	if projStr == "" && reqCwd != "" {
 		projStr = k.projectForCwd(ctx, reqCwd, defaultProj)
 		if projStr == "" {
+			exp := expandUserHome(reqCwd)
+			if filepath.IsAbs(exp) && k.d.Broker != nil {
+				if g := k.d.Broker.Guard(exp, "read", false); g.OK && k.d.Broker.WithinTaskPaths(ctx, g.Real) {
+					return desktop.Workspace{Primary: g.Real}, g.Real, nil
+				}
+			}
 			if prov, ok := desktop.ProvenanceFrom(ctx); ok && prov.AllowedProjectIDs != nil {
 				return desktop.Workspace{}, "", toolErr("cwd_outside_workspace", "工作目录不属于当前允许的任何项目")
 			}
@@ -329,12 +339,15 @@ func (k *deskKit) resolveWorkspaceRunTarget(ctx context.Context, reqProj, reqCwd
 		projStr = ws.ProjectID
 	}
 	if prov, ok := desktop.ProvenanceFrom(ctx); ok && prov.EnsureWriteScope != nil {
-		wt, err := prov.EnsureWriteScope(ctx, "workspace_run", projStr, reqCwd)
-		if err != nil {
-			return desktop.Workspace{}, "", toolErr("outside_scope", err.Error())
-		}
-		if wt != "" && !slices.Contains(ws.Extra, wt) && !strings.EqualFold(ws.Primary, wt) {
-			ws.Extra = append(ws.Extra, wt)
+		hasExistingWT := prov.WorktreeFor != nil && strings.TrimSpace(prov.WorktreeFor(projStr)) != ""
+		if !desktop.IsWeakCommand(cmd) || hasExistingWT {
+			wt, err := prov.EnsureWriteScope(ctx, "workspace_run", projStr, reqCwd)
+			if err != nil {
+				return desktop.Workspace{}, "", toolErr("outside_scope", err.Error())
+			}
+			if wt != "" && !slices.Contains(ws.Extra, wt) && !strings.EqualFold(ws.Primary, wt) {
+				ws.Extra = append(ws.Extra, wt)
+			}
 		}
 	}
 	runCwd := ws.Primary

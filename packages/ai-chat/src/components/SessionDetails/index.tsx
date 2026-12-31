@@ -9,7 +9,7 @@
 import { FloatingTip, Icon, t, Tooltip, useLocale, usePresence } from '@nomi-ai/ui';
 import {
   IconFileDiff as FileDiff,
-  IconRobot as Bot,
+  IconSubtask as Bot,
   IconChevronUp as ChevronUp,
   IconInfoSquareRounded,
   IconDots as Ellipsis,

@@ -430,7 +430,7 @@ func (w *botWork) lockProjects(projects []string) error {
 	return nil
 }
 
-func (w *botWork) ensureWriteScope(_ context.Context, _ string, projectID, targetPath string) (string, error) {
+func (w *botWork) ensureWriteScope(ctx context.Context, _ string, projectID, targetPath string) (string, error) {
 	w.mpMu.Lock()
 	defer w.mpMu.Unlock()
 
@@ -452,6 +452,11 @@ func (w *botWork) ensureWriteScope(_ context.Context, _ string, projectID, targe
 			}
 		}
 		if !ok {
+			if strings.TrimSpace(projectID) == "" && expandedTarget != "" && filepath.IsAbs(expandedTarget) && w.broker != nil {
+				if g := w.broker.Guard(expandedTarget, "write", true); g.OK && w.broker.WithinTaskPaths(ctx, g.Real) {
+					return "", nil
+				}
+			}
 			if strings.TrimSpace(projectID) != "" || (expandedTarget != "" && filepath.IsAbs(expandedTarget)) {
 				return "", fmt.Errorf("project %q is outside authorized workspace", firstNonEmpty(projectID, targetPath))
 			}

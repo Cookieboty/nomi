@@ -2,7 +2,6 @@
 import { Icon, t } from '@nomi-ai/ui';
 import {
   IconArrowForwardUp as ArrowForwardUp,
-  IconRobot as Bot,
   IconBrain as Brain,
   IconClock as Clock,
   IconHourglass as Hourglass,
@@ -28,7 +27,7 @@ const ICONS: Record<StatusKind, IconGlyph> = {
   blocked: ShieldAlert,
   retry: RefreshCw,
   reconnect: Unplug,
-  subagent: Bot,
+  subagent: LoaderCircle,
   tool: LoaderCircle,
   thinking: Brain,
   'first-token': Hourglass,
@@ -37,7 +36,7 @@ const ICONS: Record<StatusKind, IconGlyph> = {
 };
 
 /** 这些状态的图标持续旋转 */
-const SPIN = new Set<StatusKind>(['tool', 'working', 'retry', 'reconnect', 'compact']);
+const SPIN = new Set<StatusKind>(['subagent', 'tool', 'working', 'retry', 'reconnect', 'compact']);
 const WARN = new Set<StatusKind>(['permission', 'retry', 'reconnect', 'blocked']);
 
 export const isWarnStatus = (kind: StatusKind): boolean => WARN.has(kind);

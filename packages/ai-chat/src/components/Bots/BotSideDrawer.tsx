@@ -6,7 +6,7 @@
  */
 import { Icon, IconButton, t, useLocale, type Locale } from '@nomi-ai/ui';
 import {
-  IconRobot as Bot,
+  IconSubtask as Bot,
   IconArrowsMaximize as Maximize2,
   IconMessageCirclePlus as MessageCirclePlus,
   IconArrowsMinimize as Minimize2,

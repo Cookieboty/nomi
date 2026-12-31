@@ -501,6 +501,25 @@ export function buildTurnEntryNode(
     };
   }
 
+  if (entry.type === 'system') {
+    const label =
+      entry.tag === 'memory'
+        ? t('ui.usage-tools.system-event-memory')
+        : t('ui.usage-tools.system-event-default');
+    return {
+      ...base,
+      id: ctx.nextId('n-sys'),
+      kind: 'status',
+      title: label,
+      subtitle: entry.text.replace(/\s+/g, ' ').trim().slice(0, 72),
+      status: 'done',
+      start: entry.at,
+      end: entry.at,
+      text: entry.detail ? `${entry.text}\n${entry.detail}` : entry.text,
+      searchText: buildSearchText([label, entry.text, entry.detail]),
+    };
+  }
+
   if (entry.type === 'plan') {
     const total = entry.entries.length;
     const done = entry.entries.filter((x) => x.status === 'completed').length;

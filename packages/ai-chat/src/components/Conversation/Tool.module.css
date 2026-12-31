@@ -20,7 +20,11 @@
   background: transparent;
 }
 .block {
-  margin: var(--cd-space-0-5) 0;
+  margin: var(--cd-space-1) 0;
+  padding: 0 var(--cd-space-2);
+  border: 1px solid var(--cd-facet-border);
+  border-radius: var(--cd-radius-md);
+  background: var(--cd-panel-surface-raised);
 }
 
 .head {
@@ -641,6 +645,44 @@
   min-width: 0;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
+}
+
+/* 运行时系统事件：与工具行同宽同高的紧凑单行，不画外框，随对话自然滚走 */
+.systemItem {
+  min-width: 0;
+}
+.systemHead {
+  font-size: var(--conv-meta, var(--cd-font-size-xs));
+  color: var(--cd-color-text-muted);
+}
+.systemHeadStatic {
+  cursor: default;
+}
+.systemHeadStatic:hover {
+  color: var(--cd-color-text-muted);
+}
+.systemIcon {
+  flex: none;
+  color: var(--cd-color-text-subtle);
+}
+.systemIconMemory {
+  color: var(--cd-color-warning);
+}
+.systemTag {
+  flex: none;
+  font-weight: 500;
+  color: var(--cd-color-text-muted);
+}
+.systemText {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--cd-color-text-subtle);
+}
+.systemHead:not(.systemHeadStatic):hover .systemTag,
+.systemHead:not(.systemHeadStatic):hover .systemText {
+  color: var(--cd-color-text);
 }
 
 /* 顶层工具与思考和助手正文共享左边界，子步骤保留层级缩进。 */

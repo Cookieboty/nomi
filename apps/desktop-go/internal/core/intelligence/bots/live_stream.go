@@ -91,6 +91,14 @@ func SanitizePriorTrace(raw []map[string]any, nowMs int64) []map[string]any {
 			cp := cloneTraceMap(ev)
 			cp["textAt"] = 0
 			out = append(out, cp)
+		case "interject":
+			text, _ := ev["text"].(string)
+			if strings.TrimSpace(text) == "" {
+				continue
+			}
+			cp := cloneTraceMap(ev)
+			cp["textAt"] = 0
+			out = append(out, cp)
 		}
 	}
 	return out

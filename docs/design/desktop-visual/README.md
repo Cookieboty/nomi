@@ -89,7 +89,7 @@
 
 - 新对话 IconEdit
 - 搜索 IconSearch
-- Bot IconRobot
+- Bot IconSparkles
 - 任务 IconListCheck
 - Agent 看板 IconLayoutKanban
 - 素材库 IconPhoto

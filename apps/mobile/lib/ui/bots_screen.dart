@@ -249,7 +249,7 @@ class _BotsTabState extends State<BotsTab> {
                                       action: OutlinedButton(onPressed: client.resume, child: Text(s.retryNow)),
                                     )
                                   : EmptyState(
-                                      icon: NomiIconData.robot,
+                                      icon: NomiIconData.sparkles,
                                       title: s.botsEmptyTitle,
                                       body: s.botsEmptyBody,
                                       action: FilledButton.icon(

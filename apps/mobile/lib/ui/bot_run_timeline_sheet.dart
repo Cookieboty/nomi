@@ -283,7 +283,7 @@ class _CheckpointTile extends StatelessWidget {
         'ledger_op' => NomiIconData.table,
         'blackboard_op' => NomiIconData.layers,
         'emit_event' => NomiIconData.send,
-        _ => NomiIconData.robot,
+        _ => NomiIconData.sparkles,
       };
 
   @override

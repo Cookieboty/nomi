@@ -270,6 +270,8 @@ export type HarnessTraceEvent =
     }
   /** 一轮进行中用户插入的消息（已交给 CLI / Nomi，下一步取走），按 textAt 显示在回复中间 */
   | { type: 'interject'; text: string; at?: number; textAt?: number }
+  /** 运行时写入对话时间线的紧凑系统事件（如内存保护自动清理超限子进程） */
+  | { type: 'system'; tag?: string; text: string; detail?: string; at?: number; textAt?: number }
   /** 结构化执行计划（ACP sessionUpdate: plan / plan_update） */
   | {
       type: 'plan';
@@ -332,6 +334,7 @@ export type HarnessLiveEvent =
   | ({ tabId: string } & Extract<HarnessTraceEvent, { type: 'tool' }>)
   | ({ tabId: string } & Extract<HarnessTraceEvent, { type: 'thinking' }>)
   | ({ tabId: string } & Extract<HarnessTraceEvent, { type: 'interject' }>)
+  | ({ tabId: string } & Extract<HarnessTraceEvent, { type: 'system' }>)
   | ({ tabId: string } & Extract<HarnessTraceEvent, { type: 'plan' }>)
   | { tabId: string; type: 'plan-removed'; planId?: string }
   | ({ tabId: string } & Extract<HarnessTraceEvent, { type: 'agent-text' }>)

@@ -1,14 +1,5 @@
-import { Button, Icon, IconButton, Select, t, Tooltip, useLocale } from '@nomi-ai/ui';
-import {
-  IconAdjustmentsHorizontal,
-  IconPlayerPlay,
-  IconPlus,
-  IconRefresh,
-  IconSend,
-  IconSparkles,
-  IconSquare,
-  IconX,
-} from '@tabler/icons-react';
+import { Button, Icon, t, useLocale } from '@nomi-ai/ui';
+import { IconPlayerPlay, IconRefresh, IconSparkles, IconXboxX } from '@tabler/icons-react';
 import React, { useCallback, useContext, useEffect, useId, useMemo, useRef, useState } from 'react';
 
 import { SubagentOutboxProvider } from '../../contexts/SubagentOutboxContext';
@@ -24,19 +15,13 @@ import {
   splitFileAttachments,
   type FileAttachment,
 } from '../../services/fileAttachments';
-import type { HarnessTraceEvent } from '../../services/harnessClient';
 import type { ConvMessage } from '../../types/conversation';
-import { deriveStatus } from '../../utils/convStatus';
-import { countActiveLiveSteps } from '../../utils/minimalTurn';
+import { ENDPOINT_NAME, type EndpointKey } from '../../utils/endpointBadge';
 import { sideTabItems } from '../../utils/sideTabs';
-import { buildTimeline } from '../../utils/toolTrace';
 import { Markdown } from '../Conversation/Markdown';
 import { AssistantBody } from '../Conversation/Messages';
 import { MinimalOpenProvider } from '../Conversation/MinimalSteps';
 import { StatusLine } from '../Conversation/StatusLine';
-import { useTranscriptViewMode } from '../Conversation/transcriptViewContext';
-import { DesktopConfirmDock } from '../DesktopConfirmDock';
-import { FileChipRow } from '../FileAttachment';
 import {
   mergeFilesList,
   processHostDroppedFiles,
@@ -56,6 +41,8 @@ import {
 } from './botAvatarExpression';
 import { BotChatExample, isExampleRequest, useChatExample } from './BotChatExample';
 import styles from './BotChatPanel.module.css';
+import { BotRunningBody, BotUserMessage, CopyIconAction } from './BotChatTurnRows';
+import { BotComposer } from './BotComposer';
 import { BotConfirmDockContext } from './BotConfirmDockContext';
 import {
   extractRunPreviewText,
@@ -63,9 +50,11 @@ import {
   extractTriggerMessage,
   isRawTriggerOutput,
   isUnsuccessfulRun,
+  readBotRuntime,
   writeBotPreview,
 } from './botDefaults';
-import { BotFailure, BotRecovery } from './BotRecovery';
+import { resolveReplayNodeId } from './BotQueuedDock';
+import { BotFailure } from './BotRecovery';
 import { BotSideDrawer } from './BotSideDrawer';
 import type { BotHITLInboxItem, BotRun, BotRunDetail, BotSpec } from './DagEditor/types';
 import {
@@ -76,13 +65,7 @@ import {
 } from './DagEditor/xrayFormat';
 import { InboxPanel } from './InboxPanel';
 import { useBotDialogue } from './useBotDialogue';
-import {
-  buildLiveRunTrace,
-  buildSettledRunTrace,
-  buildTraceEntries,
-  countToolEntries,
-  useBotRunStream,
-} from './useBotRunStream';
+import { buildLiveRunTrace, buildSettledRunTrace, useBotRunStream } from './useBotRunStream';
 
 interface OptimisticTurn {
   localId: string;
@@ -90,90 +73,6 @@ interface OptimisticTurn {
   text: string;
   startedAt: number;
 }
-
-const BotUserMessage: React.FC<{ text: string; conversationId?: string }> = ({
-  text,
-  conversationId,
-}) => {
-  const { text: bodyText, files } = useMemo(() => splitFileAttachments(text), [text]);
-  if (!bodyText && files.length === 0) return null;
-  return (
-    <div className={styles.userRow}>
-      <div className={styles.userStack}>
-        {files.length > 0 && (
-          <FileChipRow files={files} conversationId={conversationId} className={styles.userFiles} />
-        )}
-        {bodyText && <div className={styles.userBubble}>{bodyText}</div>}
-      </div>
-    </div>
-  );
-};
-
-const BotRunningBody: React.FC<{
-  run: BotRun;
-  startedAt: number;
-  text: string;
-  trace: HarnessTraceEvent[];
-  thinking?: boolean;
-  onCancel: () => void;
-}> = ({ run, startedAt, text, trace, thinking, onCancel }) => {
-  const transcriptView = useTranscriptViewMode();
-  const entries = useMemo(() => buildTraceEntries(trace), [trace]);
-  const items = useMemo(() => buildTimeline(entries, false), [entries]);
-  const phase = run.status === 'queued' ? 'queued' : 'running';
-  const statusInfo = useMemo(
-    () =>
-      deriveStatus({
-        phase,
-        live: { text, thinking, trace, startedAt },
-        items,
-      }),
-    [items, phase, startedAt, text, thinking, trace],
-  );
-  const activeSteps = countActiveLiveSteps(entries, thinking);
-  const toolCount = countToolEntries(entries);
-  const statusEmbeddedInMinimal = transcriptView === 'minimal' && activeSteps > 0;
-  const stopButton = (
-    <Tooltip content={t('ui.bots.cancel-run')}>
-      <button
-        type="button"
-        className={styles.stopBtn}
-        aria-label={t('ui.bots.cancel-run')}
-        onClick={onCancel}
-        data-testid="bot-cancel-run"
-      >
-        <Icon icon={IconSquare} size={13} />
-      </button>
-    </Tooltip>
-  );
-  return (
-    <div className={styles.runningBlock}>
-      <AssistantBody
-        text={text}
-        trace={trace}
-        live
-        streaming
-        thinking={thinking}
-        liveStatus={
-          statusInfo ? { status: statusInfo, startedAt, trailing: stopButton } : undefined
-        }
-        minimalStateKey={run.id}
-      />
-      {!statusEmbeddedInMinimal && (
-        <div className={styles.statusActionsRow}>
-          {statusInfo && (
-            <StatusLine
-              status={statusInfo}
-              startedAt={startedAt}
-              stepCount={toolCount > 0 ? toolCount : undefined}
-            />
-          )}
-          {stopButton}
-        </div>
-      )}
-    </div>
-  );
-};
 
 interface BotChatPanelProps {
   active?: boolean;
@@ -183,7 +82,12 @@ interface BotChatPanelProps {
   inbox: BotHITLInboxItem[];
   busy: boolean;
   onAddWorkflow?: () => void;
-  onSendMessage: (text: string, workflowId?: string) => Promise<BotRun | null>;
+  onSendMessage: (
+    text: string,
+    workflowId?: string,
+    opts?: { steerRunId?: string },
+  ) => Promise<BotRun | null>;
+  onReplayFromStep?: (runId: string, nodeId: string) => Promise<BotRun | null>;
   onGetRunDetail: (runId: string) => Promise<BotRunDetail | null>;
   onCancelRun: (runId: string) => Promise<void>;
   onResolveInbox: (
@@ -212,6 +116,7 @@ const BotChatPanelInner: React.FC<BotChatPanelProps> = ({
   busy,
   onAddWorkflow,
   onSendMessage,
+  onReplayFromStep,
   onGetRunDetail,
   onCancelRun,
   onResolveInbox,
@@ -226,6 +131,10 @@ const BotChatPanelInner: React.FC<BotChatPanelProps> = ({
 }) => {
   useLocale();
   const [input, setInput] = useState('');
+  const inputLatestRef = useRef('');
+  useEffect(() => {
+    inputLatestRef.current = input;
+  }, [input]);
   const [sending, setSending] = useState(false);
   const [sendFailed, setSendFailed] = useState<string | null>(null);
   const [bufferedAfter, setBufferedAfter] = useState<string | null>(null);
@@ -254,6 +163,12 @@ const BotChatPanelInner: React.FC<BotChatPanelProps> = ({
   const optSeqRef = useRef(0);
 
   const botId = bot.id ?? '';
+  const botRuntime = useMemo(() => readBotRuntime(bot), [bot]);
+  const botBackend: EndpointKey = botRuntime.kind === 'cli' ? botRuntime.cli : 'nomi';
+  const botIdentity = useMemo(
+    () => ({ backend: botBackend, label: ENDPOINT_NAME[botBackend] }),
+    [botBackend],
+  );
   const attachmentOwnerId = useMemo(
     () => (botId ? botAttachmentConversationId(botId) : undefined),
     [botId],
@@ -274,6 +189,40 @@ const BotChatPanelInner: React.FC<BotChatPanelProps> = ({
         .sort((a, b) => a.startedAt - b.startedAt),
     [botId, runs],
   );
+  const activeRuns = useMemo(
+    () => orderedRuns.filter((r) => r.status === 'running' || r.status === 'queued'),
+    [orderedRuns],
+  );
+  const liveBlockingRuns = useMemo(
+    () => orderedRuns.filter((r) => r.status === 'running' || r.status === 'waiting_approval'),
+    [orderedRuns],
+  );
+  const firstLiveIdx = useMemo(
+    () => orderedRuns.findIndex((r) => r.status === 'running' || r.status === 'waiting_approval'),
+    [orderedRuns],
+  );
+  const queuedDockRuns = useMemo(
+    () =>
+      firstLiveIdx < 0
+        ? []
+        : orderedRuns.filter(
+            (r, idx) => idx > firstLiveIdx && r.status === 'queued' && r.triggerKind === 'manual',
+          ),
+    [firstLiveIdx, orderedRuns],
+  );
+  const queuedDockIds = useMemo(() => new Set(queuedDockRuns.map((r) => r.id)), [queuedDockRuns]);
+  const steerableRun = useMemo(() => {
+    for (let i = orderedRuns.length - 1; i >= 0; i--) {
+      const r = orderedRuns[i]!;
+      if (r.status === 'running' && r.triggerKind === 'manual' && !r.taintedFromExternal) {
+        return r;
+      }
+    }
+    return undefined;
+  }, [orderedRuns]);
+  const canSteer = Boolean(steerableRun && !route.routing && bot.enabled);
+  const singleActiveRunId = activeRuns.length === 1 ? activeRuns[0]!.id : undefined;
+
   useBrowserAssist({
     enabled: active,
     filter: (ev) =>
@@ -329,19 +278,19 @@ const BotChatPanelInner: React.FC<BotChatPanelProps> = ({
   const timeline = useMemo(
     () =>
       [
-        ...orderedRuns.map((run) => ({ time: run.startedAt, run })),
+        ...orderedRuns
+          .filter((run) => !queuedDockIds.has(run.id))
+          .map((run) => ({ time: run.startedAt, run })),
         ...route.dialogue.map((turn) => ({ time: turn.createdAt, turn })),
       ].sort((a, b) => a.time - b.time),
-    [orderedRuns, route.dialogue],
+    [orderedRuns, queuedDockIds, route.dialogue],
   );
 
-  // 清理已出现在 runs 中的乐观消息
   const pendingOptimistic = useMemo(() => {
     const knownRunIds = new Set(orderedRuns.map((r) => r.id));
     return optimistic.filter((o) => !o.runId || !knownRunIds.has(o.runId));
   }, [optimistic, orderedRuns]);
 
-  // 自动拉取每个运行的检查点详情，运行中每 4s 兜底轮询更新（实时流已走 WS bot.runStream，后台暂停 + 防并发重入）
   useEffect(() => {
     let alive = true;
     let inflight = false;
@@ -353,9 +302,9 @@ const BotChatPanelInner: React.FC<BotChatPanelProps> = ({
     const fetchMissingOrActive = async () => {
       if (inflight || (typeof document !== 'undefined' && document.hidden)) return;
       const targets = orderedRuns.filter((r) => {
-        const active =
+        const isActive =
           r.status === 'queued' || r.status === 'running' || r.status === 'waiting_approval';
-        if (active) return true;
+        if (isActive) return true;
         return !loadedTerminalRef.current.has(r.id);
       });
       if (targets.length === 0) {
@@ -512,13 +461,24 @@ const BotChatPanelInner: React.FC<BotChatPanelProps> = ({
 
   const dragOver = useDragDrop(takeFiles, takeHostFiles, composerRef, composerDropTargetId);
 
-  const sendText = async (suggestion?: { message: string; workflowId: string }) => {
-    const trimmed = (suggestion?.message ?? input).trim();
-    if ((!trimmed && !suggestion && !attachments.length) || sending || busy || !bot.enabled) return;
+  const sendText = async (
+    suggestion?: { message: string; workflowId: string },
+    mode?: { steer?: boolean },
+  ) => {
+    const rawDraft = suggestion?.message ?? input;
+    const trimmed = rawDraft.trim();
+    const prevAttachments = suggestion ? [] : attachmentsRef.current;
+    if ((!trimmed && !suggestion && !prevAttachments.length) || busy || !bot.enabled) return;
+    if (sending && !canSteer) return;
     const workflowId = suggestion?.workflowId ?? route.selected?.id;
+    const shouldSteer =
+      !suggestion &&
+      Boolean(steerableRun && !route.routing) &&
+      (mode?.steer !== undefined ? mode.steer : true);
+    const steerRunId = shouldSteer ? steerableRun?.id : undefined;
     if (
       !suggestion &&
-      !attachments.length &&
+      !prevAttachments.length &&
       route.routing &&
       route.mode !== 'chat' &&
       isExampleRequest(trimmed)
@@ -529,14 +489,24 @@ const BotChatPanelInner: React.FC<BotChatPanelProps> = ({
       return;
     }
     example.close();
+    if (!suggestion) {
+      setInput('');
+      updateAttachments([]);
+    }
     setSending(true);
     setSendFailed(null);
     setBufferedAfter(null);
     let localId = '';
+    const restoreDraftIfEmpty = () => {
+      if (!suggestion && !inputLatestRef.current && attachmentsRef.current.length === 0) {
+        setInput(rawDraft);
+        if (prevAttachments.length > 0) updateAttachments(prevAttachments);
+      }
+    };
     try {
-      const prepared = attachments.length
-        ? await persistComposerAttachments(botAttachmentConversationId(botId), attachments, [])
-        : { files: attachments, images: [], imageNote: '' };
+      const prepared = prevAttachments.length
+        ? await persistComposerAttachments(botAttachmentConversationId(botId), prevAttachments, [])
+        : { files: prevAttachments, images: [], imageNote: '' };
       const message = joinFileAttachments(trimmed, prepared.files);
       const displayText =
         trimmed ||
@@ -546,38 +516,48 @@ const BotChatPanelInner: React.FC<BotChatPanelProps> = ({
           route.tasks.find((task) => task.id === suggestion?.workflowId)?.name ?? bot.name,
         );
       setThinking(route.routing && !workflowId);
-      localId = `opt_${++optSeqRef.current}`;
-      setOptimistic((prev) => [...prev, { localId, text: message, startedAt: Date.now() }]);
+      if (!steerRunId) {
+        localId = `opt_${++optSeqRef.current}`;
+        setOptimistic((prev) => [...prev, { localId, text: message, startedAt: Date.now() }]);
+      }
       if (route.routing && !workflowId) {
         const turn = await route.chat(message);
         setOptimistic((prev) => prev.filter((item) => item.localId !== localId));
-        setInput('');
-        updateAttachments([]);
         writeBotPreview(botId, turn.reply);
         return;
       }
-      const created = workflowId
-        ? await onSendMessage(message, workflowId)
-        : await onSendMessage(message);
+      const created = steerRunId
+        ? await onSendMessage(message, workflowId, { steerRunId })
+        : workflowId
+          ? await onSendMessage(message, workflowId)
+          : await onSendMessage(message);
       if (!created?.id) {
-        setOptimistic((prev) => prev.filter((item) => item.localId !== localId));
+        if (localId) setOptimistic((prev) => prev.filter((item) => item.localId !== localId));
         if (['batch', 'reactive'].includes(bot.schedulePolicy.mode)) {
           setBufferedAfter(latestId);
-          setInput('');
-          updateAttachments([]);
         } else {
           setSendFailed('');
+          restoreDraftIfEmpty();
         }
         return;
       }
-      setInput('');
-      updateAttachments([]);
+      if (steerRunId) {
+        if (created.id !== steerRunId) {
+          const fallbackLocalId = `opt_${++optSeqRef.current}`;
+          setOptimistic((prev) => [
+            ...prev,
+            { localId: fallbackLocalId, runId: created.id, text: message, startedAt: Date.now() },
+          ]);
+        }
+        return;
+      }
       if (botId) writeBotPreview(botId, displayText);
       setOptimistic((prev) =>
         prev.map((item) => (item.localId === localId ? { ...item, runId: created.id } : item)),
       );
     } catch (error) {
-      setOptimistic((prev) => prev.filter((item) => item.localId !== localId));
+      if (localId) setOptimistic((prev) => prev.filter((item) => item.localId !== localId));
+      restoreDraftIfEmpty();
       setSendFailed(error instanceof Error ? error.message : String(error));
       inputRef.current?.focus();
     } finally {
@@ -607,17 +587,22 @@ const BotChatPanelInner: React.FC<BotChatPanelProps> = ({
   const handleKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
     if (e.nativeEvent.isComposing || e.keyCode === 229) return;
     if (e.key !== 'Enter') return;
-    if (route.routing && (e.ctrlKey || e.metaKey)) {
+    if (e.ctrlKey || e.metaKey) {
       e.preventDefault();
       e.stopPropagation();
-      if (e.repeat || sending || busy || !bot.enabled) return;
-      if (e.shiftKey) runQuick();
-      else setQuickMode('select');
+      if (e.repeat || busy || !bot.enabled) return;
+      if (route.routing) {
+        if (sending) return;
+        if (e.shiftKey) runQuick();
+        else setQuickMode('select');
+      } else if (canSteer) {
+        void sendText(undefined, { steer: false });
+      }
       return;
     }
     if (!e.shiftKey) {
       e.preventDefault();
-      if (!e.repeat) void sendText();
+      if (!e.repeat) void sendText(undefined, canSteer ? { steer: true } : undefined);
     }
   };
 
@@ -708,7 +693,16 @@ const BotChatPanelInner: React.FC<BotChatPanelProps> = ({
                     const task = route.tasks.find((w) => w.id === turn.workflowId);
                     return (
                       <div key={turn.id} className={styles.turn}>
-                        <BotUserMessage text={turn.message} conversationId={attachmentOwnerId} />
+                        <BotUserMessage
+                          text={turn.message}
+                          conversationId={attachmentOwnerId}
+                          at={turn.createdAt}
+                          onEditRetry={
+                            bot.enabled && !sending && !busy
+                              ? () => fillDraft(turn.message)
+                              : undefined
+                          }
+                        />
                         <div className={styles.botRow}>
                           <div className={styles.botReply}>
                             <div className={styles.botMarkdown}>
@@ -734,6 +728,12 @@ const BotChatPanelInner: React.FC<BotChatPanelProps> = ({
                                   </Button>
                                 </div>
                               )}
+                            {turn.reply && (
+                              <div className={styles.metaFooter}>
+                                <span className={styles.metaSpacer} />
+                                <CopyIconAction text={turn.reply} />
+                              </div>
+                            )}
                           </div>
                         </div>
                       </div>
@@ -763,7 +763,16 @@ const BotChatPanelInner: React.FC<BotChatPanelProps> = ({
                       data-testid={`bot-chat-turn-${run.id}`}
                     >
                       {userPrompt && (
-                        <BotUserMessage text={userPrompt} conversationId={attachmentOwnerId} />
+                        <BotUserMessage
+                          text={userPrompt}
+                          conversationId={attachmentOwnerId}
+                          at={run.startedAt}
+                          onEditRetry={
+                            run.triggerKind === 'manual' && bot.enabled && !sending && !busy
+                              ? () => fillDraft(userPrompt)
+                              : undefined
+                          }
+                        />
                       )}
 
                       <div className={styles.botRow}>
@@ -775,6 +784,7 @@ const BotChatPanelInner: React.FC<BotChatPanelProps> = ({
                               text={liveText}
                               trace={liveTrace}
                               thinking={liveThinking}
+                              backend={botBackend}
                               onCancel={() => void onCancelRun(run.id)}
                             />
                           ) : isWaiting ? (
@@ -789,6 +799,8 @@ const BotChatPanelInner: React.FC<BotChatPanelProps> = ({
                                         text={waitingReply}
                                         trace={liveTrace}
                                         live={false}
+                                        backend={botBackend}
+                                        identity={botIdentity}
                                         durationMs={totalMs || undefined}
                                         minimalStateKey={run.id}
                                       />
@@ -815,27 +827,52 @@ const BotChatPanelInner: React.FC<BotChatPanelProps> = ({
                                   text=""
                                   trace={settledTrace}
                                   live={false}
+                                  backend={botBackend}
+                                  identity={botIdentity}
                                   endedAt={run.finishedAt ?? undefined}
                                   durationMs={totalMs || undefined}
                                   minimalStateKey={run.id}
                                 />
                               )}
-                              <div className={styles.errorBox}>
-                                {replyText ? (
-                                  <BotFailure
-                                    message={replyText}
-                                    onOpenConnectors={onOpenConnectors}
-                                    onOpenSettings={onOpenSettings}
-                                    onSwitchToDag={onSwitchToDag}
-                                  />
-                                ) : run.status === 'cancelled' ? (
-                                  t('ui.bots.chat-cancelled')
-                                ) : (
-                                  t('ui.bots.chat-run-failed')
-                                )}
-                              </div>
+                              {run.status === 'cancelled' && !replyText ? (
+                                <div className={styles.stoppedNote}>
+                                  <Icon icon={IconXboxX} size={13} />
+                                  <span>{t('ui.bots.chat-cancelled')}</span>
+                                </div>
+                              ) : (
+                                <div className={styles.errorBox}>
+                                  {replyText ? (
+                                    <BotFailure
+                                      message={replyText}
+                                      onOpenConnectors={onOpenConnectors}
+                                      onOpenSettings={onOpenSettings}
+                                      onSwitchToDag={onSwitchToDag}
+                                    />
+                                  ) : (
+                                    t('ui.bots.chat-run-failed')
+                                  )}
+                                </div>
+                              )}
                               <div className={styles.metaFooter}>
                                 <div className={styles.inlineActions}>
+                                  {(() => {
+                                    const replayNodeId =
+                                      onReplayFromStep && bot.enabled
+                                        ? resolveReplayNodeId(bot, detail)
+                                        : undefined;
+                                    return replayNodeId ? (
+                                      <Button
+                                        size="sm"
+                                        variant="secondary"
+                                        disabled={sending || busy}
+                                        data-testid="bot-continue-run"
+                                        onClick={() => void onReplayFromStep!(run.id, replayNodeId)}
+                                      >
+                                        <Icon icon={IconPlayerPlay} size={13} />
+                                        {t('ui.providers-schedule.task-conv-send-followup')}
+                                      </Button>
+                                    ) : null;
+                                  })()}
                                   {userPrompt && run.triggerKind === 'manual' && bot.enabled && (
                                     <Button
                                       size="sm"
@@ -851,6 +888,12 @@ const BotChatPanelInner: React.FC<BotChatPanelProps> = ({
                                     {t('ui.bots.open-studio')}
                                   </Button>
                                 </div>
+                                {replyText && (
+                                  <>
+                                    <span className={styles.metaSpacer} />
+                                    <CopyIconAction text={replyText} />
+                                  </>
+                                )}
                               </div>
                             </>
                           ) : (
@@ -869,6 +912,8 @@ const BotChatPanelInner: React.FC<BotChatPanelProps> = ({
                                   }
                                   trace={settledTrace}
                                   live={false}
+                                  backend={botBackend}
+                                  identity={botIdentity}
                                   endedAt={run.finishedAt ?? undefined}
                                   durationMs={totalMs || undefined}
                                   minimalStateKey={run.id}
@@ -904,6 +949,8 @@ const BotChatPanelInner: React.FC<BotChatPanelProps> = ({
                                     </>
                                   );
                                 })()}
+                                <span className={styles.metaSpacer} />
+                                {replyText && <CopyIconAction text={replyText} />}
                                 <Button
                                   size="sm"
                                   variant="ghost"
@@ -922,7 +969,11 @@ const BotChatPanelInner: React.FC<BotChatPanelProps> = ({
 
                 {pendingOptimistic.map((opt) => (
                   <div key={opt.localId} className={styles.turn}>
-                    <BotUserMessage text={opt.text} conversationId={attachmentOwnerId} />
+                    <BotUserMessage
+                      text={opt.text}
+                      conversationId={attachmentOwnerId}
+                      at={opt.startedAt}
+                    />
                     <div className={styles.botRow}>
                       <div className={styles.botReply}>
                         <StatusLine
@@ -957,226 +1008,65 @@ const BotChatPanelInner: React.FC<BotChatPanelProps> = ({
             )}
           </div>
 
-          <div className={styles.composerWrap}>
-            <div ref={confirmCtx?.setChatHost} className={styles.confirmDockSlot}>
-              {!confirmCtx?.hosted && <DesktopConfirmDock />}
-            </div>
-            {!bot.enabled ? (
-              <div className={styles.composerStatus} role="status">
-                {t('ui.bots.chat-paused')}
-                {onOpenSettings && (
-                  <Button size="sm" variant="secondary" onClick={onOpenSettings}>
-                    {t('ui.bots.bot-settings')}
-                  </Button>
-                )}
-              </div>
-            ) : sendFailed !== null ? (
-              <div className={styles.composerStatus} role="alert">
-                {t('ui.bots.chat-send-failed')}
-                <BotRecovery
-                  message={sendFailed}
-                  onOpenConnectors={onOpenConnectors}
-                  onOpenSettings={onOpenSettings}
-                  onSwitchToDag={onSwitchToDag}
-                />
-              </div>
-            ) : buffered ? (
-              <div className={styles.composerStatus} role="status">
-                {t('ui.bots.chat-buffered')}
-              </div>
-            ) : null}
-            {bot.enabled && (route.routing || onAddWorkflow) && (
-              <div className={styles.routeBar}>
-                {route.routing && (
-                  <Select
-                    size="sm"
-                    variant="ghost"
-                    className={styles.modeSelect}
-                    aria-label={t('ui.bots.route-label')}
-                    value={route.mode}
-                    disabled={sending || busy}
-                    onChange={(e) => selectMode(e.target.value)}
-                    options={[
-                      { value: 'auto', label: t('ui.bots.route-auto') },
-                      { value: 'chat', label: t('ui.bots.route-chat') },
-                      ...route.tasks.map((w) => ({ value: w.id, label: w.name })),
-                    ]}
-                  />
-                )}
-                {route.routing && (
-                  <Button
-                    size="sm"
-                    variant="ghost"
-                    aria-keyshortcuts="Control+Shift+Enter Meta+Shift+Enter"
-                    disabled={sending || busy}
-                    onClick={() => runQuick()}
-                    data-testid="bot-quick-run"
-                  >
-                    <Icon icon={IconPlayerPlay} size={14} />
-                    {t('ui.bots.quick-run')}
-                  </Button>
-                )}
-                {route.routing && !isEmpty && !example.preview && route.mode !== 'chat' && (
-                  <Button
-                    size="sm"
-                    variant="ghost"
-                    disabled={sending || busy}
-                    onClick={() => void example.show()}
-                  >
-                    <Icon icon={IconSparkles} size={14} />
-                    {t('ui.bots.chat-show-example')}
-                  </Button>
-                )}
-                {onAddWorkflow && (
-                  <Button
-                    size="sm"
-                    variant="ghost"
-                    disabled={sending || busy}
-                    onClick={onAddWorkflow}
-                  >
-                    <Icon icon={IconPlus} size={14} />
-                    {t('ui.bots.route-add')}
-                  </Button>
-                )}
-              </div>
-            )}
-            {quickMode && bot.enabled && route.routing && (
-              <div
-                className={styles.quickPicker}
-                onKeyDownCapture={(e) => {
-                  if (
-                    e.nativeEvent.isComposing ||
-                    e.keyCode === 229 ||
-                    (e.key === 'Enter' && e.repeat)
-                  )
-                    e.stopPropagation();
-                }}
-                onBlur={(e) => {
-                  if (!e.currentTarget.contains(e.relatedTarget)) setQuickMode(null);
-                }}
-              >
-                <Select
-                  inline
-                  searchable
-                  inlineMaxHeight={220}
-                  data-testid="quick-workflows"
-                  aria-label={t(
-                    quickMode === 'select' ? 'ui.bots.route-label' : 'ui.bots.quick-run',
-                  )}
-                  value={quickMode === 'select' ? (route.selected?.id ?? '') : ''}
-                  options={route.tasks.map((w) => ({
-                    value: w.id,
-                    label: quickMode === 'select' ? w.name : t('ui.bots.route-run', w.name),
-                  }))}
-                  onChange={(e) => {
-                    if (sending || busy) return;
-                    if (quickMode === 'select') selectMode(e.target.value);
-                    else runQuick(e.target.value);
-                  }}
-                  onOpenChange={(open) => {
-                    if (!open) {
-                      setQuickMode(null);
-                      inputRef.current?.focus();
-                    }
-                  }}
-                />
-              </div>
-            )}
-            <div
-              ref={composerRef}
-              className={styles.composerBox}
-              data-file-drop-target=""
-              data-nomi-composer-drop-target={composerDropTargetId}
-              data-drop-active={dragOver ? 'true' : undefined}
-            >
-              <div className={styles.composerMain}>
-                {attachments.length > 0 && (
-                  <div className={styles.attachmentRow} data-testid="bot-chat-attachments">
-                    {attachments.map((file) => (
-                      <span className={styles.attachmentChip} key={file.id}>
-                        <span className={styles.attachmentName}>{file.name}</span>
-                        <button
-                          type="button"
-                          className={styles.attachmentRemove}
-                          aria-label={t('ui.knowledge-local.remove-file', file.name)}
-                          onClick={() =>
-                            updateAttachments(
-                              attachmentsRef.current.filter((item) => item.id !== file.id),
-                            )
-                          }
-                        >
-                          <Icon icon={IconX} size={12} />
-                        </button>
-                      </span>
-                    ))}
-                  </div>
-                )}
-                {attachmentError && (
-                  <div className={styles.attachmentError} role="status">
-                    {attachmentError}
-                  </div>
-                )}
-                <textarea
-                  ref={inputRef}
-                  readOnly={sending}
-                  aria-keyshortcuts={
-                    route.routing
-                      ? 'Control+Enter Meta+Enter Control+Shift+Enter Meta+Shift+Enter'
-                      : undefined
-                  }
-                  className={styles.composerInput}
-                  aria-label={t('ui.bots.chat-placeholder', bot.name)}
-                  placeholder={
-                    route.selected
-                      ? t('ui.bots.chat-workflow-prompt')
-                      : t('ui.bots.chat-placeholder', bot.name)
-                  }
-                  rows={1}
-                  value={sending ? '' : input}
-                  onChange={(e) => {
-                    setInput(e.target.value);
-                    setSendFailed(null);
-                  }}
-                  onKeyDown={handleKeyDown}
-                  onPaste={(event) => {
-                    const files = Array.from(event.clipboardData.files);
-                    if (files.length && takeFiles(files)) event.preventDefault();
-                  }}
-                  data-testid="bot-chat-input"
-                />
-              </div>
-              {(onToggleDetails || onOpenSettings) && (
-                <Tooltip content={t('ui.bots.bot-settings')} placement="top">
-                  <button
-                    type="button"
-                    className={styles.composerToolBtn}
-                    aria-label={t('ui.bots.bot-settings')}
-                    aria-expanded={detailsOpen}
-                    data-active={detailsOpen || undefined}
-                    data-testid="bot-details-toggle"
-                    onClick={onToggleDetails ?? onOpenSettings}
-                  >
-                    <Icon icon={IconAdjustmentsHorizontal} size={16} />
-                    {dirty && <span className={styles.composerDirtyDot} aria-hidden="true" />}
-                  </button>
-                </Tooltip>
-              )}
-              <IconButton
-                size="md"
-                variant="primary"
-                className={styles.sendBtn}
-                label={
-                  route.selected
-                    ? t('ui.bots.route-run', route.selected.name)
-                    : t('ui.knowledge-local.send')
-                }
-                icon={<Icon icon={route.selected ? IconPlayerPlay : IconSend} size={16} />}
-                disabled={!bot.enabled || (!input.trim() && !attachments.length) || sending || busy}
-                onClick={() => void sendText()}
-                data-testid="bot-chat-send"
-              />
-            </div>
-          </div>
+          <BotComposer
+            bot={bot}
+            route={route}
+            input={input}
+            sending={sending}
+            busy={busy}
+            isEmpty={isEmpty}
+            hasExamplePreview={Boolean(example.preview)}
+            hasActiveRun={activeRuns.length > 0}
+            canSteer={canSteer}
+            singleActiveRunId={singleActiveRunId}
+            queuedRuns={queuedDockRuns}
+            canStopAndSend={liveBlockingRuns.length > 0}
+            buffered={buffered}
+            sendFailed={sendFailed}
+            attachments={attachments}
+            attachmentError={attachmentError}
+            dragOver={dragOver}
+            composerDropTargetId={composerDropTargetId}
+            quickMode={quickMode}
+            detailsOpen={detailsOpen}
+            dirty={dirty}
+            inputRef={inputRef}
+            composerRef={composerRef}
+            confirmSetChatHost={confirmCtx?.setChatHost}
+            confirmHosted={confirmCtx?.hosted}
+            onInputChange={(val) => {
+              setInput(val);
+              setSendFailed(null);
+            }}
+            onKeyDown={handleKeyDown}
+            onTakeFiles={takeFiles}
+            onRemoveAttachment={(id) =>
+              updateAttachments(attachmentsRef.current.filter((item) => item.id !== id))
+            }
+            onSelectMode={selectMode}
+            onRunQuick={runQuick}
+            onShowExample={() => void example.show()}
+            onAddWorkflow={onAddWorkflow}
+            onQuickModeChange={setQuickMode}
+            onSend={() => void sendText()}
+            onInsert={() => void sendText(undefined, { steer: true })}
+            onQueue={() => void sendText(undefined, { steer: false })}
+            onWithdrawQueued={(run, text) => {
+              fillDraft(text);
+              void onCancelRun(run.id);
+            }}
+            onCancelQueued={(runId) => void onCancelRun(runId)}
+            onStopAndSend={() => {
+              for (const r of liveBlockingRuns) {
+                void onCancelRun(r.id);
+              }
+            }}
+            onCancelActiveRun={(runId) => void onCancelRun(runId)}
+            onOpenConnectors={onOpenConnectors}
+            onOpenSettings={onOpenSettings}
+            onSwitchToDag={onSwitchToDag}
+            onToggleDetails={onToggleDetails}
+          />
         </div>
         <BotSideDrawer
           active={active}

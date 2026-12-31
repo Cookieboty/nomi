@@ -146,7 +146,7 @@ describe('browser_page.js runtime script', () => {
       text: 'Prepare Q4 review',
       submit: true,
     });
-    expect(typed).toEqual({ done: true });
+    expect(typed).toEqual({ done: true, actualValue: 'Prepare Q4 review' });
     expect(titleInput.value).toBe('Prepare Q4 review');
     expect(submits).toHaveBeenCalledTimes(1);
 
@@ -176,7 +176,7 @@ describe('browser_page.js runtime script', () => {
       text: 'High',
       submit: false,
     });
-    expect(selected).toEqual({ done: true });
+    expect(selected).toEqual({ done: true, actualValue: 'high' });
     expect(selectEl.value).toBe('high');
 
     const page3 = runPage({
@@ -249,8 +249,13 @@ describe('browser_page.js runtime script', () => {
       }),
     ).toEqual({
       url: 'https://example.com/tasks',
-      handoff: true,
-      transfer: 'download',
+      rect: { x: 10, y: 20, width: 100, height: 30 },
+      target: {
+        tag: 'a',
+        role: '',
+        label: 'Download Report',
+        destination: 'https://example.com/report.pdf',
+      },
     });
 
     // Obscured element check

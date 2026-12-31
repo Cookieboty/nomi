@@ -167,8 +167,8 @@ class _HomeShellState extends State<HomeShell> {
             (
               key: 'tab-bots',
               label: s.tabBots,
-              icon: NomiIconData.robot,
-              selected: NomiIconData.robot,
+              icon: NomiIconData.sparkles,
+              selected: NomiIconData.sparkles,
               badge: hasPendingBots,
             ),
           (
@@ -518,7 +518,7 @@ class WorkbenchTab extends StatelessWidget {
                 },
               ),
               ListTile(
-                leading: NomiIcon(NomiIconData.robot, color: c.accentText),
+                leading: NomiIcon(NomiIconData.sparkles, color: c.accentText),
                 title: Text(s.botsBotApprovalsCount(client.pendingBotInboxCount)),
                 onTap: () {
                   Navigator.of(ctx).pop();

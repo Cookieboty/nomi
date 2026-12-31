@@ -179,12 +179,16 @@ func wireFleet(router *contract.Router, userData string, ts *tasks.Service, chat
 		AbortTabWithPids: func(id string, pids []int) bool { return o != nil && o.ForceAbortTab(id, pids) },
 		TrimUnit: func(u fleet.ManagedUnit, descendantPids []int, r fleet.AbortReason) bool {
 			steerMsg, noticeMsg := fleet.FormatTrimSteerMessage(r), fleet.FormatTrimNotice(r)
+			detail := ""
+			if len(r.TopProcs) > 0 {
+				detail = fleet.FormatTopProcs(r.TopProcs)
+			}
 			if u.Kind == "tab" {
-				return o != nil && o.TrimTab(u.ID, descendantPids, steerMsg)
+				return o != nil && o.TrimTab(u.ID, descendantPids, steerMsg, noticeMsg, detail)
 			}
 			if u.Kind == "mainchat" {
 				if mc := worktreeMainchatRef.Load(); mc != nil {
-					return mc.TrimMemoryDescendants(u.ID, descendantPids, steerMsg, noticeMsg)
+					return mc.TrimMemoryDescendants(u.ID, descendantPids, steerMsg, noticeMsg, detail)
 				}
 			}
 			return false

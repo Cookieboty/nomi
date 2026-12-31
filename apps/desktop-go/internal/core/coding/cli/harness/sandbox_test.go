@@ -716,3 +716,44 @@ func TestSandboxGrantDoesNotResumeAfterTurn(t *testing.T) {
 		})
 	}
 }
+
+func TestLinkedWorktreeGitDirs(t *testing.T) {
+	tmp := t.TempDir()
+	realTmp := realDir(tmp)
+	commonGit := filepath.Join(realTmp, "repo", ".git")
+	wtGit := filepath.Join(commonGit, "worktrees", "bot-1")
+	wtDir := filepath.Join(realTmp, "repo", ".nomi-delegate", "bot-1")
+	if err := os.MkdirAll(filepath.Join(commonGit, "objects"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(wtGit, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(wtDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(commonGit, "HEAD"), []byte("ref: refs/heads/main\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(wtDir, ".git"), []byte("gitdir: "+wtGit+"\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	got := linkedWorktreeGitDirs(wtDir, nil, realTmp)
+	if len(got) != 2 || got[0] != wtGit || got[1] != commonGit {
+		t.Fatalf("unexpected linked worktree git dirs: %v (want [%s %s])", got, wtGit, commonGit)
+	}
+	// Protected common .git dir must be rejected.
+	if got := linkedWorktreeGitDirs(wtDir, []string{commonGit}, realTmp); len(got) != 0 {
+		t.Fatalf("protected common git dir must be denied, got %v", got)
+	}
+	// Forged gitdir pointing to ~/.ssh must never be allowed.
+	fakeSSH := filepath.Join(realTmp, ".ssh")
+	badWt := filepath.Join(realTmp, "bad-wt")
+	_ = os.MkdirAll(fakeSSH, 0o755)
+	_ = os.MkdirAll(badWt, 0o755)
+	_ = os.WriteFile(filepath.Join(badWt, ".git"), []byte("gitdir: "+fakeSSH+"\n"), 0o644)
+	if got := linkedWorktreeGitDirs(badWt, nil, realTmp); len(got) != 0 {
+		t.Fatalf("forged gitdir must be denied, got %v", got)
+	}
+}

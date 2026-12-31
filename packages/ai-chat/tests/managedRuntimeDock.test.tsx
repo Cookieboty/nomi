@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
 
 import {
@@ -294,4 +294,81 @@ it('collapses long approval preview by default and toggles expand/collapse', () 
   fireEvent.click(toggle);
   expect(preview.getAttribute('data-expanded')).toBe('false');
   expect(toggle.getAttribute('aria-expanded')).toBe('false');
+});
+
+it('renders standalone notice as dismissible pill, auto-hides after 8s, pauses on hover, and skips stale notice', () => {
+  vi.useFakeTimers();
+  try {
+    const now = Date.now();
+    const baseView: ManagedRuntimeView = {
+      supported: true,
+      managed: true,
+      backend: 'codex',
+      phase: 'running',
+      recovery: 'new',
+      generation: 16,
+      detail: '',
+      choices: [choice('codex', 'ready', true)],
+      busy: true,
+    };
+
+    // 1. 仅存在普通 notice 时渲染轻胶囊，悬停暂停倒计时，移出后到期自动消失
+    const { container, rerender } = render(
+      <ManagedRuntimePanel
+        view={{ ...baseView, notice: { tag: 'info', text: 'Sandbox active', at: now } }}
+        onResolve={vi.fn()}
+      />,
+    );
+    const pill = screen.getByTestId('managed-runtime-dock');
+    expect(pill.tagName).toBe('DIV');
+    expect(screen.getByTestId('managed-runtime-notice').textContent).toBe('Sandbox active');
+
+    act(() => {
+      vi.advanceTimersByTime(5_000);
+    });
+    expect(screen.queryByTestId('managed-runtime-notice')).not.toBeNull();
+
+    // 悬停暂停自动消失
+    fireEvent.mouseEnter(pill);
+    act(() => {
+      vi.advanceTimersByTime(10_000);
+    });
+    expect(screen.queryByTestId('managed-runtime-notice')).not.toBeNull();
+
+    // 移出后按剩余 ~3s 到期隐藏
+    fireEvent.mouseLeave(pill);
+    act(() => {
+      vi.advanceTimersByTime(2_900);
+    });
+    expect(screen.queryByTestId('managed-runtime-notice')).not.toBeNull();
+    act(() => {
+      vi.advanceTimersByTime(200);
+    });
+    expect(container.firstChild).toBeNull();
+
+    // 2. 新 notice 可点 × 手动关闭
+    rerender(
+      <ManagedRuntimePanel
+        view={{ ...baseView, notice: { tag: 'info', text: 'New notice', at: Date.now() } }}
+        onResolve={vi.fn()}
+      />,
+    );
+    expect(screen.getByTestId('managed-runtime-notice').textContent).toBe('New notice');
+    fireEvent.click(screen.getByTestId('managed-runtime-notice-dismiss'));
+    expect(container.firstChild).toBeNull();
+
+    // 3. 超过 8 秒的陈旧真实时间戳不再弹出
+    rerender(
+      <ManagedRuntimePanel
+        view={{
+          ...baseView,
+          notice: { tag: 'memory', text: 'Old notice', at: Date.now() - 10_000 },
+        }}
+        onResolve={vi.fn()}
+      />,
+    );
+    expect(container.firstChild).toBeNull();
+  } finally {
+    vi.useRealTimers();
+  }
 });

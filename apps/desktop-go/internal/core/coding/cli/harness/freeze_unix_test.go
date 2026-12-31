@@ -278,7 +278,22 @@ func TestTrimTabKillsOnlyDescendantProcess(t *testing.T) {
 	id := util.Str(o.CreateTab(util.NewObj("backend", "codex", "activate", false)).Get("id"))
 	o.trackProc(id, fakeChild{parent.Process.Pid})
 
-	if !o.TrimTab(id, []int{parent.Process.Pid, child.Process.Pid}, "") {
+	o.mu.Lock()
+	o.partial[id] = &partialTurn{}
+	o.mu.Unlock()
+	var gotSys *util.Obj
+	o.Events().On("event", func(v any) {
+		ev, _ := v.(*util.Obj)
+		if ev == nil || util.Str(ev.Get("tabId")) != id {
+			return
+		}
+		inner, _ := ev.Get("event").(*util.Obj)
+		if inner != nil && util.Str(inner.Get("type")) == "system" {
+			gotSys = inner
+		}
+	})
+
+	if !o.TrimTab(id, []int{parent.Process.Pid, child.Process.Pid}, "", "trimmed child", "sleep(1):8.6 GB") {
 		t.Fatal("TrimTab returned false")
 	}
 	select {
@@ -289,6 +304,9 @@ func TestTrimTabKillsOnlyDescendantProcess(t *testing.T) {
 	// 根进程必须仍然存活
 	if err := syscall.Kill(parent.Process.Pid, 0); err != nil {
 		t.Fatalf("root process %d must stay alive after TrimTab: %v", parent.Process.Pid, err)
+	}
+	if gotSys == nil || util.Str(gotSys.Get("tag")) != "memory" || util.Str(gotSys.Get("text")) != "trimmed child" || util.Str(gotSys.Get("detail")) != "sleep(1):8.6 GB" {
+		t.Fatalf("expected system memory event emitted, got %v", gotSys)
 	}
 }
 

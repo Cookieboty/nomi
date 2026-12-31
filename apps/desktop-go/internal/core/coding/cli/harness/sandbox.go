@@ -246,6 +246,9 @@ func (o *Orchestrator) buildSandboxSpec(tab *util.Obj, cwd string, env *util.Obj
 	// 项目的其余文件夹：与工作目录一样能写（「计划」只读）
 	if spec.CwdWritable {
 		spec.Writable = append(spec.Writable, o.extraDirs(tabSnap)...)
+		if cwd != "" {
+			spec.Writable = append(spec.Writable, linkedWorktreeGitDirs(cwd, spec.Protected, o.home)...)
+		}
 	}
 	for _, g := range o.grantedFor(id) {
 		switch g.Kind {

@@ -23,6 +23,20 @@ func TestIsWeakCommand(t *testing.T) {
 		`uniq input.txt`,
 		`sort input.txt`,
 		`/usr/bin/grep foo bar.txt`,
+		`gh pr checks 583 | cut -f1-2; gh pr view 583`,
+		`gh release view v2.6.16 --json url,isDraft`,
+		`gh run list -L 5`,
+		`gh workflow list`,
+		`gh auth status`,
+		`gh version`,
+		`git ls-remote origin HEAD refs/tags/v2.6.16`,
+		`git rev-list --left-right --count origin/main...HEAD`,
+		`git merge-base HEAD origin/main`,
+		`git --version`,
+		`sed -n '97,165p' backend/internal/migration/clickhouse.go`,
+		`sed -n '1,50p;80,90p' a.go`,
+		`uv --version`,
+		`docker --version`,
 	}
 	for _, cmd := range allowed {
 		if !IsWeakCommand(cmd) {
@@ -65,10 +79,38 @@ APP`,
 		`sh -c 'ls'`,
 		`grep foo bar.txt; rm -rf tmp`,
 		`node -e 'console.log(1)'`,
+		`gh pr merge 583`,
+		`gh pr create --title test`,
+		`gh pr view 583 -w`,
+		`gh auth status --show-token`,
+		`sed -i '' 's/a/b/' a.go`,
+		`sed -n 's/a/b/p' a.go`,
+		`gh api -X POST repos/org/repo/issues`,
+		`gh api -f title=hi repos/org/repo/issues`,
+		`gh api --field body=x repos/org/repo/issues/1/comments`,
 	}
 	for _, cmd := range denied {
 		if IsWeakCommand(cmd) {
 			t.Fatalf("expected command NOT weak: %q", cmd)
+		}
+	}
+}
+
+func TestIsWeakCommandExtendedReadOnly(t *testing.T) {
+	allowed := []string{
+		`git grep -n 'foo' -- '*.go'`,
+		`git --no-pager -C repo status`,
+		`git -P --no-optional-locks diff HEAD~1`,
+		`GIT_PAGER=cat git log -n 5`,
+		`LC_ALL=C sort foo.txt`,
+		`gh run watch 12345`,
+		`gh api repos/org/repo/actions/runs`,
+		`gh api -X GET repos/org/repo/releases`,
+		`shasum -a 256 dist.dmg`,
+	}
+	for _, cmd := range allowed {
+		if !IsWeakCommand(cmd) {
+			t.Fatalf("expected extended weak command allowed: %q", cmd)
 		}
 	}
 }

@@ -848,7 +848,10 @@ func (a *Runtime) runBotWork(ctx context.Context, c *facade.Chat, opts *facade.C
 	if state.Reopen && state.VerifyURL != "" {
 		call = igtools.WithBrowserResumeURL(call, state.VerifyURL)
 	}
-	resp, trace, err := a.streamBotAgentWithPrior(igtools.WithIdentityCheckpoint(call, w.identity), c, opts, meta.BotID, run, node, meta.Attempt, w.lease, meta.PriorTrace)
+	resp, trace, err := a.streamBotAgentWithSteer(igtools.WithIdentityCheckpoint(call, w.identity), c, opts, meta.BotID, run, node, meta.Attempt, w.lease, meta.PriorTrace, func(text string) bool {
+		ref, ok := w.latestRunningDelegation()
+		return ok && a.steerDelegation(ref, text)
+	})
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	if w.failure != nil {

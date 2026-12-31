@@ -276,6 +276,23 @@ function buildDraftTrace(
       }
       continue;
     }
+    if (tr.kind === 'system') {
+      const text = tr.summary || tr.detail;
+      if (text) {
+        const tag = tr.tool || undefined;
+        const detail = tr.detail && tr.detail !== text ? tr.detail : undefined;
+        const sig = `sys:${tag ?? ''}:${tr.at ?? ''}:${tr.textAt ?? ''}:${text}:${detail ?? ''}`;
+        pushCached(out, `sys:${idx}:${tr.id ?? ''}`, sig, () => ({
+          type: 'system',
+          ...(tag ? { tag } : {}),
+          text,
+          ...(detail ? { detail } : {}),
+          ...(tr.at ? { at: tr.at } : {}),
+          ...(tr.textAt !== undefined ? { textAt: tr.textAt } : {}),
+        }));
+      }
+      continue;
+    }
     if (tr.kind === 'plan') {
       if (!tr.detail) continue;
       const key = `pl:${idx}:${tr.id ?? ''}`;

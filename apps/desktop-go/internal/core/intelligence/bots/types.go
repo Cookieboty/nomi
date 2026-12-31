@@ -11,8 +11,8 @@ import (
 const (
 	SchemaVersion                    = 1
 	DefaultStepTimeoutMs       int64 = 120_000
-	DefaultInteractiveStepTimeout    = 30 * time.Minute
-	DefaultInteractiveMaxStepTimeout = 4 * time.Hour
+	DefaultInteractiveStepTimeout    = 2 * time.Hour
+	DefaultInteractiveMaxStepTimeout = 8 * time.Hour
 )
 
 // Node types supported by PlaybookDAG (4 categories, 12 canonical primitives).

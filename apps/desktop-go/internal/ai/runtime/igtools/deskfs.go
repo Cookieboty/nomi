@@ -273,6 +273,9 @@ func (k *deskKit) confirm(ctx context.Context, tool, summary string, args any, p
 
 // confirmFor：confirm 带上本轮用户说的话（命令自动审核判断授权用）
 func (k *deskKit) confirmFor(ctx context.Context, tool, summary string, args any, preview *string, force *struct{ Dialog bool }, ws desktop.Workspace, userText string) (string, error) {
+	if strings.TrimSpace(userText) == "" {
+		userText = turnUserText(ctx)
+	}
 	danger, ok := desktop.ToolDanger[tool]
 	if !ok {
 		danger = "write"

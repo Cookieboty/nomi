@@ -37,6 +37,15 @@ func (b *PermissionBroker) RequestScope(suggested, mode, reason string, signal c
 	if suggested != "" {
 		real = b.scopeCandidate(suggested)
 	}
+	if real != "" && !b.reviewTainted(signal) {
+		need := "read"
+		if mode == "read-write" {
+			need = "write"
+		}
+		if b.Guard(real, need, false).OK && b.WithinTaskPaths(signal, real) {
+			return "allowed", real
+		}
+	}
 	var path any
 	if suggested != "" {
 		path = suggested
@@ -79,7 +88,15 @@ func (b *PermissionBroker) ask(req ConfirmRequest, signal context.Context) (stri
 		return "denied", false, false, req
 	}
 	req.ID = randomUUID()
-	req.ExpiresAt = b.nowFn() + float64(b.timeout.Milliseconds())
+	noAutoExpire := false
+	if bg := BackgroundFrom(signal); bg != nil && bg.Autonomous && b.timeout >= time.Duration(ConfirmTimeoutMs)*time.Millisecond {
+		noAutoExpire = true
+	}
+	if noAutoExpire {
+		req.ExpiresAt = 0
+	} else {
+		req.ExpiresAt = b.nowFn() + float64(b.timeout.Milliseconds())
+	}
 	if req.ConversationID == "" {
 		req.ConversationID = tools.ConversationFrom(signal)
 	}
@@ -95,14 +112,18 @@ func (b *PermissionBroker) ask(req ConfirmRequest, signal context.Context) (stri
 	if signal != nil {
 		abort = signal.Done()
 	}
-	timer := time.NewTimer(b.timeout)
-	defer timer.Stop()
+	var timerC <-chan time.Time
+	if !noAutoExpire {
+		timer := time.NewTimer(b.timeout)
+		defer timer.Stop()
+		timerC = timer.C
+	}
 	var decision Decision
 	var mark any = false
 	select {
 	case r := <-pc.done:
 		decision, mark = r[0].(string), r[1]
-	case <-timer.C:
+	case <-timerC:
 		if b.takePending(req.ID) {
 			b.UI.Cancel(req.ID)
 			decision = "timeout"

@@ -334,6 +334,9 @@ func (b *PermissionBroker) authorizeBackground(run *BackgroundRun, i AuthorizeIn
 	conv := tools.ConversationFrom(i.Signal)
 	group := ToolGroup(i.Tool)
 	asksAlways := b.asksAlways(i)
+	if run.Autonomous && !tainted {
+		asksAlways = b.explicitAsksAlways(i)
+	}
 	browserConsent := mandatoryBrowserConsent(i)
 	detail := i.Summary
 	if i.Preview != nil {
@@ -386,8 +389,9 @@ func (b *PermissionBroker) authorizeBackground(run *BackgroundRun, i AuthorizeIn
 				if reviewedSafe && review.Outcome == "allow" && (run.autoJudge() || run.autoAll()) && !tainted && !manual && !asksAlways {
 					return "auto"
 				}
-				// 自主 Bot 对 AI 审核判为 low 的低风险弱命令直接放行（不受 user_authorization="low" 误拦）。
-				if review.Risk == "low" && run.Autonomous && (run.autoJudge() || run.autoAll()) && !tainted && !manual && !asksAlways {
+				// 自主 Bot 对 AI 审核判为 low，或与任务目标相关的 medium（authorization != "unknown"）的命令直接放行。
+				if (review.Risk == "low" || (review.Risk == "medium" && review.Authorization != "unknown")) &&
+					run.Autonomous && (run.autoJudge() || run.autoAll()) && !tainted && !manual && !asksAlways {
 					return "auto"
 				}
 				d := string(review.Risk)
@@ -515,6 +519,10 @@ func (b *PermissionBroker) markCloudAcked(providerID string) {
 }
 
 func (b *PermissionBroker) checkSendBackground(run *BackgroundRun, p *Provider, signal context.Context, what string) string {
+	if run != nil && run.Autonomous && !run.effectiveTainted(b, signal) && !b.LocalOnly() {
+		b.markCloudAcked(p.ID)
+		return ""
+	}
 	if run == nil || run.Ask == nil || (signal != nil && signal.Err() != nil) {
 		return "user_denied"
 	}

@@ -1558,7 +1558,7 @@ class _RuntimeTab extends StatelessWidget {
                 child: Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    AgentIcon(backend: option.id, fallback: NomiIconData.robot, size: 18),
+                    AgentIcon(backend: option.id, fallback: NomiIconData.sparkles, size: 18),
                     const SizedBox(width: 5),
                     Text(
                       name,

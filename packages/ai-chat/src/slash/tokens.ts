@@ -190,6 +190,7 @@ function splitMessage(m: ConvMessage): Record<'user' | 'assistant' | 'tools' | '
   for (const ev of m.trace ?? []) {
     if (ev.type === 'thinking') r.thinking += estimateTokens(ev.text);
     else if (ev.type === 'interject') r.user += estimateTokens(ev.text);
+    else if (ev.type === 'system') continue;
     else if (ev.type === 'plan') {
       const planText = ev.entries.map((e) => e.content).join(' ');
       r.tools += estimateTokens(`${planText} ${ev.markdown ?? ''}`);

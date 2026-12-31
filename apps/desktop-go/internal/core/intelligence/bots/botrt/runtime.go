@@ -3,6 +3,7 @@ package botrt
 import (
 	"context"
 	"io"
+	"sync"
 
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/ai/bundleigbase/tools"
 	aiproviders "github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/ai/providers"
@@ -86,8 +87,11 @@ type Runtime struct {
 	externalGitRepoBusy func(gitRoot, callerConvID, callerTabID, parentTaskID string) bool
 	appendContextFn     func([]tools.Definition)
 
-	computerBots *bots.Service
-	mcpSrv       *mcpserve.Server
+	computerBots   *bots.Service
+	mcpSrv         *mcpserve.Server
+	steerMu        sync.Mutex
+	steerSeq       int64
+	activeSteerers map[string]*botSteerEntry
 }
 
 // New constructs a Runtime with explicit dependencies.

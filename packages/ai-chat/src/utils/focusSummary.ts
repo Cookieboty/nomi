@@ -250,6 +250,12 @@ export function extractFocusTextFromCall(call: {
   return line.length > 80 ? `${line.slice(0, 79)}…` : line;
 }
 
+function isExternalDelegateName(name: string): boolean {
+  const parts = name.split(/__|\./).filter(Boolean);
+  const base = (parts[parts.length - 1] ?? name).toLowerCase();
+  return base === 'delegate_to_cli' || base === 'delegate_to_nomi';
+}
+
 /** 计算当前活跃阶段（跳过最后一次插话及前置 update_focus）在 entries 中的起始索引 */
 export function activeFocusSliceStart(
   entries: ReadonlyArray<
@@ -293,7 +299,7 @@ export function activeFocusSliceStart(
       }
       continue;
     }
-    if (c.name === 'delegate_to_cli') continue;
+    if (isExternalDelegateName(c.name)) continue;
     if (c.parentId && subIds.has(c.parentId) && c.id !== c.parentId) continue;
     seenTool = true;
   }

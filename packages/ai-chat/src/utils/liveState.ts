@@ -128,6 +128,7 @@ export function applyLiveEvents(
       case 'tool':
       case 'thinking':
       case 'interject':
+      case 'system':
       case 'plan':
       case 'agent-input':
       case 'agent-text': {

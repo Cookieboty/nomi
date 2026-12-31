@@ -122,7 +122,15 @@ func TestAutonomousCleanBotIgnoresLocalReadTaintAndAutoApprovesAuthorizedWork(t 
 		t.Fatalf("expected 0 UI prompts for authorized clean autonomous Bot work, got %d: %+v", ui.count(), ui.seen)
 	}
 
-	// Medium-risk with Outcome=ask must fail closed and prompt even for autonomous Bot.
+	// Medium-risk with Authorization=low auto-allows for clean autonomous Bot.
+	b.Reviewer = func(context.Context, CommandReviewInput) *CommandReview {
+		return &CommandReview{Risk: "medium", Authorization: "low", Outcome: "ask", Rationale: "prepares release version"}
+	}
+	if d := b.Authorize(AuthorizeInput{Tool: "workspace_run", Danger: "write", Summary: "bump", Args: json.RawMessage(`{"cwd":"/repo","command":"pnpm changelog"}`), Signal: ctx}); d != "auto" {
+		t.Fatalf("expected medium-risk Authorization=low command auto-allowed for autonomous clean Bot, got %s", d)
+	}
+
+	// Medium-risk with Outcome=ask and Authorization=unknown must fail closed and prompt even for autonomous Bot.
 	b.Reviewer = func(context.Context, CommandReviewInput) *CommandReview {
 		return &CommandReview{Risk: "medium", Authorization: "unknown", Outcome: "ask", Rationale: "runs build script"}
 	}
@@ -307,5 +315,46 @@ func TestAutonomousBotWeakCommandsLowRiskAndSessionBrowserDedup(t *testing.T) {
 		Signal:  ctx,
 	}); d != "allowed" {
 		t.Fatalf("browser_open after handoff revoke = %s, want allowed", d)
+	}
+}
+
+func TestAutonomousBotNoAutoExpireAndScopeIdempotentAndNonDestructiveCmd(t *testing.T) {
+	dir := t.TempDir()
+	b := NewPermissionBroker(filepath.Join(dir, "s.json"), GuardEnv{Platform: "darwin"}, BrokerOpts{TimeoutMs: ConfirmTimeoutMs})
+	ui := &autoAnswerUI{broker: b, allow: true}
+	b.UI = ui
+	b.PermissionMode = func() PermMode { return "acceptEdits" }
+	b.Grant(dir, "read-write", "folder", false)
+
+	ctx := newAutonomousBotCtx(t, b, "bot:manual:autonoexp", false)
+
+	// 1. Already-granted folder RequestScope returns allowed immediately with zero UI prompts.
+	dec, real := b.RequestScope(dir, "read-write", "already granted", ctx)
+	if dec != "allowed" || real == "" {
+		t.Fatalf("expected idempotent allowed scope, got dec=%q real=%q", dec, real)
+	}
+	if ui.count() != 0 {
+		t.Fatalf("expected 0 UI prompts for already-granted folder, got %d", ui.count())
+	}
+
+	// 2. PromptConfirm for non-high/non-hard workspace_run strips destructive badge and 1s dialog lock, and disables 120s auto-expire.
+	force := &struct{ Dialog bool }{Dialog: true}
+	got := b.PromptConfirm(AuthorizeInput{
+		Tool:    "workspace_run",
+		Danger:  "destructive",
+		Summary: "run script",
+		Force:   force,
+		Args:    json.RawMessage(`{"cwd":"` + dir + `","command":"npm run custom"}`),
+		Signal:  ctx,
+	}, &CommandReview{Risk: "medium", Authorization: "unknown", Outcome: "ask", Rationale: "custom script"})
+	if got != "allowed" {
+		t.Fatalf("expected allowed, got %s", got)
+	}
+	req := ui.last()
+	if req.Danger != "write" || req.Dialog {
+		t.Fatalf("expected non-destructive Danger=write Dialog=false, got danger=%q dialog=%v", req.Danger, req.Dialog)
+	}
+	if req.ExpiresAt != 0 {
+		t.Fatalf("expected autonomous Bot confirm request ExpiresAt=0 (no 120s auto-deny), got %v", req.ExpiresAt)
 	}
 }

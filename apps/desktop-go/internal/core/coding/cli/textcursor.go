@@ -42,7 +42,7 @@ func FoldAssistantEvent(prev string, breaks []float64, ev *util.Obj) (string, []
 		}
 		s, b := MergeAssistantText(prev, text, breaks, kind)
 		return s, b, ev
-	case (t == "tool" || t == "thinking" || t == "interject" || t == "agent-text" || t == "agent-input" || t == "plan") && isUndefined(ev, "textAt"):
+	case (t == "tool" || t == "thinking" || t == "interject" || t == "system" || t == "agent-text" || t == "agent-input" || t == "plan") && isUndefined(ev, "textAt"):
 		c := ev.Clone()
 		c.Set("textAt", float64(util.UTF16Len(prev)))
 		return prev, append([]float64{}, breaks...), c
@@ -95,7 +95,7 @@ func (c *TextCursor) Fold(ev *util.Obj) *util.Obj {
 			}
 		}
 		return ev
-	case (t == "tool" || t == "thinking" || t == "interject" || t == "agent-text" || t == "agent-input" || t == "plan") && isUndefined(ev, "textAt"):
+	case (t == "tool" || t == "thinking" || t == "interject" || t == "system" || t == "agent-text" || t == "agent-input" || t == "plan") && isUndefined(ev, "textAt"):
 		cl := ev.Clone()
 		cl.Set("textAt", float64(c.utf16Len))
 		return cl

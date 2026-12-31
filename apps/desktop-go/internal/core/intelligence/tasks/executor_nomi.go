@@ -101,7 +101,7 @@ const ToolHeartbeatMs = 60_000
 
 // DelegateIdleHeartbeatMaxMs：仅剩同步委派工具在等待且持续无任何子活动时，
 // 停止继续代发心跳的静默上限（超过后交由 TaskRuntime 的心跳看守终止并恢复）。
-const DelegateIdleHeartbeatMaxMs = 15 * 60_000
+const DelegateIdleHeartbeatMaxMs = 60 * 60_000
 
 // McpGrantsFor：派给 Nomi 的执行（高级权限）：已注册的 MCP 工具全部授权（只读的按只读跑，其它按对外动作）。
 // 按执行时的工具表算，派出后新装的 MCP 服务器也能用；服务器按首次出现的顺序
@@ -223,6 +223,8 @@ type nomiRun struct {
 	reqID string
 	// lastActivity：最近一次流输出或同步子委派真实活动时间戳（毫秒）
 	lastActivity atomic.Int64
+	// waitingApproval：当前正等待用户人工审批（心跳保活，防止被 5 分钟看守误杀）
+	waitingApproval atomic.Bool
 	// live：正在写的正文与进行中的工具（侧栏中途打开时用 tasks.trace 拿到同一份快照）
 	live liveBuf
 }
@@ -505,6 +507,8 @@ func (e *nomiExecutor) launchLocked(run *nomiRun) {
 	tools := ToolsForTask(t, registered)
 	elevated := t.Executor.Kind == "nomi" && t.Executor.Toolset != nil && *t.Executor.Toolset == "conversation"
 	ask := func(tool, summary, detail string) bool {
+		run.waitingApproval.Store(true)
+		defer run.waitingApproval.Store(false)
 		e.mu.Lock()
 		run.seq++
 		reqID := fmt.Sprintf("%s:%d", a.ID, run.seq)
@@ -513,14 +517,18 @@ func (e *nomiExecutor) launchLocked(run *nomiRun) {
 		e.mu.Unlock()
 		d := shortN(tool+"："+summary+"\n"+detail, 800)
 		rep.NeedsUser(EventWait{Kind: "approval", RequestID: &reqID, Detail: &d})
-		timer := time.NewTimer(e.d.ApprovalTimeout)
-		defer timer.Stop()
+		var timerC <-chan time.Time
+		if !(elevated && !a.Cause.FromExternalEvent() && e.d.ApprovalTimeout >= DefaultApprovalTimeout) {
+			timer := time.NewTimer(e.d.ApprovalTimeout)
+			defer timer.Stop()
+			timerC = timer.C
+		}
 		select {
 		case ok := <-ch:
 			return ok
 		case <-base.Done():
 			return false
-		case <-timer.C:
+		case <-timerC:
 			// 超时按拒绝处理：任务标成「因需批准而中断」，并停掉这次执行，不永久等人
 			e.mu.Lock()
 			_, still := run.waiting[reqID]
@@ -616,6 +624,10 @@ func (e *nomiExecutor) consume(ctx context.Context, run *nomiRun, tools []string
 	pending := map[string]string{}
 	var toolSteps []string
 	stopBeat := e.d.Every(ToolHeartbeatMs, func() {
+		if run.waitingApproval.Load() {
+			rep.Heartbeat()
+			return
+		}
 		pmu.Lock()
 		n := len(pending)
 		allDelegate := n > 0

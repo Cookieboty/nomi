@@ -33,6 +33,16 @@ export type TraceEntry =
   | { type: 'tool'; call: ToolCall; textAt?: number }
   /** 一轮进行中用户插入的消息 */
   | { type: 'interject'; id: string; text: string; at?: number; textAt?: number }
+  /** 运行时写入时间线的紧凑系统事件 */
+  | {
+      type: 'system';
+      id: string;
+      tag?: string;
+      text: string;
+      detail?: string;
+      at?: number;
+      textAt?: number;
+    }
   /** 结构化执行计划（同一 planId 就地覆盖为最新快照，保留首条位置） */
   | {
       type: 'plan';
@@ -61,6 +71,8 @@ export type TimelineItem =
   | { type: 'call'; call: ToolCall }
   /** 用户在这一轮中途插入的消息 */
   | { type: 'interject'; id: string; text: string; at?: number }
+  /** 运行时写入时间线的紧凑系统事件 */
+  | { type: 'system'; id: string; tag?: string; text: string; detail?: string; at?: number }
   /** 阶段焦点声明（来自 update_focus，用于切分多阶段折叠栏或展示焦点标题） */
   | { type: 'focus'; id: string; text: string; at?: number }
   /** 结构化执行计划卡片 */

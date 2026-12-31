@@ -136,16 +136,37 @@ func TestBotMcpToolsAndAntiRecursionAndReadOnly(t *testing.T) {
 		t.Fatalf("expected read-only MCP session to allow bot_list, isErr=%v raw=%s", isErr, raw)
 	}
 
-	// 8. Anti-recursion: delegated bot:* context cannot create/trigger/delete bots
+	// 8. Anti-recursion: delegated bot:* context cannot create/trigger/delete/approve bots
 	botCtx := tools.WithConversation(context.Background(), "bot:run:r1")
 	for _, def := range buildBotMcpTools(deps) {
-		if def.Name == "bot_create" || def.Name == "bot_trigger" || def.Name == "bot_delete" {
-			res, err := def.Execute(botCtx, u.NewObj("name", "X", "botId", created.Bot.ID), tools.ExecContext{})
+		if def.Name == "bot_create" || def.Name == "bot_trigger" || def.Name == "bot_delete" || def.Name == "bot_resolve_inbox" {
+			res, err := def.Execute(botCtx, u.NewObj("name", "X", "botId", created.Bot.ID, "inboxId", "ib1", "action", "approve"), tools.ExecContext{})
 			o := u.AsObj(res)
 			if err != nil || o == nil || o.Get("ok") != false {
 				t.Fatalf("expected anti-recursion block for %s, got res=%v err=%v", def.Name, res, err)
 			}
 		}
+	}
+
+	// 8b. bot_inbox read + bot_resolve_inbox approve via CLI/MCP
+	runItem := bots.BotRun{ID: "run-hitl-test-1", BotID: created.Bot.ID, Status: bots.RunWaitingApproval, TriggerKind: "manual", StartedAt: time.Now().UnixMilli()}
+	if _, err := svc.Store.CreateRun(runItem); err != nil {
+		t.Fatal(err)
+	}
+	if err := svc.Store.UpsertCheckpoint(bots.StepCheckpoint{RunID: runItem.ID, NodeID: "n_reply", Attempt: 1, Status: bots.StepWaitingApproval, StartedAt: time.Now().UnixMilli()}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := svc.Store.CreateInboxItem(bots.HITLInboxItem{ID: "ib-test-1", RunID: runItem.ID, BotID: created.Bot.ID, NodeID: "n_reply", Title: "Approve release", TargetAction: "bot.decision", AllowedActions: []string{bots.HITLActionApprove, bots.HITLActionRejectWithFeedback, bots.HITLActionAbort}, Status: bots.HITLPending, CreatedAt: time.Now().UnixMilli()}); err != nil {
+		t.Fatal(err)
+	}
+	if raw, isErr, connErr = callBotDaemon(context.Background(), roCreds, "bot_inbox", map[string]any{"botId": "Helper"}); connErr != nil || isErr || !strings.Contains(raw, "ib-test-1") {
+		t.Fatalf("read-only bot_inbox failed: isErr=%v connErr=%v raw=%s", isErr, connErr, raw)
+	}
+	if _, isErr, _ := callBotDaemon(context.Background(), roCreds, "bot_resolve_inbox", map[string]any{"inboxId": "ib-test-1", "action": "approve"}); !isErr {
+		t.Fatal("expected read-only MCP session to reject bot_resolve_inbox")
+	}
+	if raw, isErr, connErr = callBotDaemon(context.Background(), creds, "bot_resolve_inbox", map[string]any{"inboxId": "ib-test-1", "action": "approve"}); connErr != nil || isErr || !strings.Contains(raw, "run-hitl-test-1") || !strings.Contains(raw, `"ok":true`) {
+		t.Fatalf("bot_resolve_inbox failed: isErr=%v connErr=%v raw=%s", isErr, connErr, raw)
 	}
 
 	// 9. bot_delete

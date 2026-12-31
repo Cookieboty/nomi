@@ -173,17 +173,18 @@ function useDesktopConfirms(): DesktopConfirmRequest[] {
     const id = window.setInterval(() => setNow(Date.now()), 1000);
     return () => window.clearInterval(id);
   }, [list.length]);
-  return list.filter((r) => r.expiresAt > now - 1000);
+  return list.filter((r) => r.expiresAt <= 0 || r.expiresAt > now - 1000);
 }
 
 const secondsLeft = (r: DesktopConfirmRequest) =>
   Math.max(0, Math.ceil((r.expiresAt - Date.now()) / 1000));
 
-const Timer: React.FC<{ req: DesktopConfirmRequest }> = ({ req }) => (
-  <span className={styles.timer} data-testid="desktop-confirm-timer">
-    {t('ui.chat-settings.auto-deny-in-s', String(secondsLeft(req)))}
-  </span>
-);
+const Timer: React.FC<{ req: DesktopConfirmRequest }> = ({ req }) =>
+  req.expiresAt > 0 ? (
+    <span className={styles.timer} data-testid="desktop-confirm-timer">
+      {t('ui.chat-settings.auto-deny-in-s', String(secondsLeft(req)))}
+    </span>
+  ) : null;
 
 const ScopeCard: React.FC<{ req: DesktopConfirmRequest }> = ({ req }) => {
   const mode =
@@ -245,15 +246,24 @@ const ScopeCard: React.FC<{ req: DesktopConfirmRequest }> = ({ req }) => {
 };
 
 const ToolCard: React.FC<{ req: DesktopConfirmRequest }> = ({ req }) => {
-  // 必须看过详情的（破坏性 / 云端首次发送）：详情默认展开，出现 1 秒后才能点确认
+  // 必须看过详情的（破坏性 / 云端首次发送）：详情默认展开；有 AI 审核结论时按审核风险决定是否锁定 1 秒
+  const effectiveDanger: DesktopConfirmRequest['danger'] = req.review
+    ? req.review.risk === 'high' || req.review.risk === 'critical'
+      ? 'destructive'
+      : req.review.risk === 'medium'
+        ? 'write'
+        : 'read'
+    : req.danger;
+  const needArm =
+    req.dialog && (!req.review || req.review.risk === 'high' || req.review.risk === 'critical');
   const [detail, setDetail] = useState(req.dialog);
-  const [armed, setArmed] = useState(!req.dialog);
+  const [armed, setArmed] = useState(!needArm);
   useEffect(() => {
     if (armed) return;
     const id = window.setTimeout(() => setArmed(true), ARM_MS);
     return () => window.clearTimeout(id);
   }, [armed]);
-  const d = DANGER[req.danger];
+  const d = DANGER[effectiveDanger];
   const canAllow = armed;
   // 「始终允许」管多大范围（命令前缀 / 这个对话里的这类操作 / 这次运行里这个工具）：悬停提示里写明
   const alwaysScope = req.rememberRule
@@ -264,7 +274,7 @@ const ToolCard: React.FC<{ req: DesktopConfirmRequest }> = ({ req }) => {
   return (
     <div
       className={styles.card}
-      data-danger={req.danger}
+      data-danger={effectiveDanger}
       role="alertdialog"
       aria-label={t('ui.cli-monitor.tool-permission-required')}
       data-testid="desktop-confirm-card"
@@ -272,7 +282,7 @@ const ToolCard: React.FC<{ req: DesktopConfirmRequest }> = ({ req }) => {
       <div className={styles.head}>
         <Icon icon={ShieldAlert} size={16} />
         <span className={styles.title}>{t(req.summary)}</span>
-        <Badge tone={d.tone}>{t(d.label)}</Badge>
+        {!req.review && <Badge tone={d.tone}>{t(d.label)}</Badge>}
         <Timer req={req} />
       </div>
       {req.delegate && <DelegateNote meta={req.delegate} />}

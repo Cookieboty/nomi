@@ -6,7 +6,7 @@ import { t } from '@nomi-ai/ui';
 
 import type { ConvLive, ConvPhase } from '../types/conversation';
 
-import { describeCall, type TimelineItem, type ToolCall } from './toolTrace';
+import { baseToolName, describeCall, type TimelineItem, type ToolCall } from './toolTrace';
 
 export type StatusKind =
   | 'queued'
@@ -113,7 +113,7 @@ export function deriveStatus(args: {
     const d = describeCall(subagent);
     // Nomi 派给 agent 的子任务（delegate_to_cli）：不是 CLI 自己的子代理
     const label =
-      subagent.name === 'delegate_to_cli'
+      baseToolName(subagent.name) === 'delegate_to_cli'
         ? t('ui.session-workspace.coding-assistant-running')
         : t('ui.usage-tools.sub-agent-running');
     return { kind: 'subagent', label, detail: d.target };

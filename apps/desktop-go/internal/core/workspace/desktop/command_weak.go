@@ -24,6 +24,12 @@ var (
 		"jq": true, "yq": true, "cut": true, "tr": true, "diff": true, "cmp": true, "comm": true,
 		"realpath": true, "readlink": true, "dirname": true, "basename": true,
 		"echo": true, "printf": true, "true": true, "false": true, "test": true,
+		"shasum": true, "sha256sum": true, "md5": true, "md5sum": true, "column": true,
+	}
+
+	weakSafeEnvKeys = map[string]bool{
+		"LC_ALL": true, "LANG": true, "TZ": true, "GIT_PAGER": true,
+		"PAGER": true, "NO_COLOR": true, "CI": true, "TERM": true,
 	}
 
 	weakForbiddenPrograms = map[string]bool{
@@ -34,13 +40,19 @@ var (
 	weakVersionPrograms = map[string]bool{
 		"node": true, "npm": true, "pnpm": true, "yarn": true, "bun": true,
 		"python": true, "python3": true, "rustc": true, "cargo": true,
+		"gh": true, "git": true, "uv": true, "docker": true, "kubectl": true,
 	}
 
 	weakGitReadSubcommands = map[string]bool{
 		"status": true, "diff": true, "log": true, "show": true, "blame": true,
 		"ls-files": true, "ls-tree": true, "rev-parse": true, "describe": true,
 		"shortlog": true, "cat-file": true,
+		"ls-remote": true, "rev-list": true, "merge-base": true, "symbolic-ref": true,
+		"for-each-ref": true, "show-ref": true, "name-rev": true, "check-ignore": true,
+		"check-attr": true, "version": true, "grep": true,
 	}
+
+	weakSedRangeRE = regexp.MustCompile(`^[0-9,$;p[:space:]]+$`)
 
 	weakGitBranchWriteFlags = []string{
 		"-d", "-D", "-m", "-M", "-c", "-C", "-u",
@@ -74,7 +86,10 @@ func IsWeakCommand(command string) bool {
 	if !ok {
 		return false
 	}
-	segs := cmdSep.Split(cleaned, -1)
+	segs, ok := splitWeakSegments(cleaned)
+	if !ok {
+		return false
+	}
 	count := 0
 	for _, seg := range segs {
 		trimmed := strings.TrimSpace(seg)
@@ -87,6 +102,69 @@ func IsWeakCommand(command string) bool {
 		}
 	}
 	return count > 0
+}
+
+// splitWeakSegments 仅在单/双引号外按 &&、||、;、|、\n 分段，避免误拆 sed -n '1,50p;80,90p' 等带引号参数。
+func splitWeakSegments(command string) ([]string, bool) {
+	var segs []string
+	var quote rune
+	escaped := false
+	start := 0
+	for i := 0; i < len(command); i++ {
+		c := command[i]
+		if quote == '\'' {
+			if c == '\'' {
+				quote = 0
+			}
+			continue
+		}
+		if quote == '"' {
+			if escaped {
+				escaped = false
+				continue
+			}
+			if c == '\\' {
+				escaped = true
+				continue
+			}
+			if c == '"' {
+				quote = 0
+			}
+			continue
+		}
+		if escaped {
+			escaped = false
+			continue
+		}
+		switch c {
+		case '\\':
+			escaped = true
+		case '\'':
+			quote = '\''
+		case '"':
+			quote = '"'
+		case ';', '\n':
+			segs = append(segs, command[start:i])
+			start = i + 1
+		case '|':
+			segs = append(segs, command[start:i])
+			if i+1 < len(command) && command[i+1] == '|' {
+				i++
+			}
+			start = i + 1
+		case '&':
+			if i+1 < len(command) && command[i+1] == '&' {
+				segs = append(segs, command[start:i])
+				i++
+				start = i + 1
+			}
+		}
+	}
+	if quote != 0 || escaped {
+		return nil, false
+	}
+	segs = append(segs, command[start:])
+	return segs, true
 }
 
 // stripSafeRedirsAndCheckSyntax 扫描引号外语法，剔除安全的描述符重定向，拒绝命令/进程替换、heredoc、写重定向和后台 &。
@@ -291,6 +369,16 @@ func isWeakSegment(seg string) bool {
 	if !ok || len(words) == 0 {
 		return false
 	}
+	for len(words) > 0 && envAssign.MatchString(words[0]) {
+		k, v, found := strings.Cut(words[0], "=")
+		if !found || !weakSafeEnvKeys[k] || strings.ContainsAny(v, " \t\r\n'\"`$;&|<>") || hasSensitiveArg(v) {
+			return false
+		}
+		words = words[1:]
+	}
+	if len(words) == 0 {
+		return false
+	}
 	rawBin := words[0]
 	if envAssign.MatchString(rawBin) {
 		return false
@@ -350,6 +438,10 @@ func isWeakSegment(seg string) bool {
 		return true
 	case "git":
 		return isWeakGit(rest)
+	case "gh":
+		return isWeakGh(rest)
+	case "sed":
+		return isWeakSed(rest)
 	case "go":
 		return len(rest) >= 1 && (rest[0] == "version" || rest[0] == "list")
 	}
@@ -363,6 +455,26 @@ func isWeakGit(rest []string) bool {
 	if len(rest) == 0 {
 		return false
 	}
+	i := 0
+	for i < len(rest) {
+		a := rest[i]
+		if a == "--no-pager" || a == "-P" || a == "--no-optional-locks" {
+			i++
+			continue
+		}
+		if a == "-C" {
+			if i+1 >= len(rest) || unsafeRuleArg(rest[i+1]) || hasSensitiveArg(rest[i+1]) {
+				return false
+			}
+			i += 2
+			continue
+		}
+		break
+	}
+	rest = rest[i:]
+	if len(rest) == 0 {
+		return false
+	}
 	for _, a := range rest {
 		for _, bad := range weakGitBlockedFlags {
 			if a == bad || strings.HasPrefix(a, bad+"=") {
@@ -371,6 +483,9 @@ func isWeakGit(rest []string) bool {
 		}
 	}
 	sub := rest[0]
+	if sub == "--version" || sub == "-v" {
+		return len(rest) == 1
+	}
 	args := rest[1:]
 	if weakGitReadSubcommands[sub] {
 		return true
@@ -412,4 +527,99 @@ func isWeakGit(rest []string) bool {
 		return len(args) == 0 || (len(args) == 1 && (args[0] == "-v" || args[0] == "--verbose"))
 	}
 	return false
+}
+
+func isWeakGh(rest []string) bool {
+	if len(rest) == 0 {
+		return false
+	}
+	sub := rest[0]
+	if sub == "version" || sub == "--version" || sub == "-v" {
+		return len(rest) == 1
+	}
+	if len(rest) < 2 {
+		return false
+	}
+	action := rest[1]
+	args := rest[2:]
+	for _, a := range args {
+		if a == "-w" || a == "--web" {
+			return false
+		}
+	}
+	switch sub {
+	case "auth":
+		if action != "status" {
+			return false
+		}
+		for _, a := range args {
+			if a == "--show-token" || a == "-t" {
+				return false
+			}
+		}
+		return true
+	case "pr":
+		return slices.Contains([]string{"view", "list", "checks", "status", "diff"}, action)
+	case "release", "workflow", "repo":
+		return action == "view" || action == "list"
+	case "run":
+		return action == "view" || action == "list" || action == "watch"
+	case "issue":
+		return action == "view" || action == "list" || action == "status"
+	case "api":
+		apiArgs := rest[1:]
+		if len(apiArgs) == 0 {
+			return false
+		}
+		for i := 0; i < len(apiArgs); i++ {
+			a := apiArgs[i]
+			if hasSensitiveArg(a) {
+				return false
+			}
+			if a == "-f" || a == "-F" || a == "--field" || a == "--raw-field" || a == "--input" ||
+				strings.HasPrefix(a, "-f") && len(a) > 2 && !strings.HasPrefix(a, "--") ||
+				strings.HasPrefix(a, "-F") && len(a) > 2 && !strings.HasPrefix(a, "--") ||
+				strings.HasPrefix(a, "--field=") || strings.HasPrefix(a, "--raw-field=") || strings.HasPrefix(a, "--input=") {
+				return false
+			}
+			if a == "-X" || a == "--method" {
+				if i+1 >= len(apiArgs) || strings.ToUpper(apiArgs[i+1]) != "GET" {
+					return false
+				}
+				i++
+				continue
+			}
+			if strings.HasPrefix(a, "-X") && len(a) > 2 && !strings.HasPrefix(a, "--") {
+				if strings.ToUpper(strings.TrimPrefix(a, "-X")) != "GET" {
+					return false
+				}
+				continue
+			}
+			if strings.HasPrefix(a, "--method=") {
+				if strings.ToUpper(strings.TrimPrefix(a, "--method=")) != "GET" {
+					return false
+				}
+				continue
+			}
+		}
+		return true
+	}
+	return false
+}
+
+func isWeakSed(rest []string) bool {
+	if len(rest) < 2 || rest[0] != "-n" {
+		return false
+	}
+	if !weakSedRangeRE.MatchString(rest[1]) {
+		return false
+	}
+	for _, a := range rest[2:] {
+		if a == "-i" || strings.HasPrefix(a, "-i") || a == "--in-place" || strings.HasPrefix(a, "--in-place=") ||
+			a == "-f" || strings.HasPrefix(a, "-f") || a == "--file" || strings.HasPrefix(a, "--file=") ||
+			a == "-e" || strings.HasPrefix(a, "-e") || a == "--expression" || strings.HasPrefix(a, "--expression=") {
+			return false
+		}
+	}
+	return true
 }

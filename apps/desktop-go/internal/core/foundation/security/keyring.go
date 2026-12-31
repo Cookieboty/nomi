@@ -26,15 +26,23 @@ type KeyringBackend interface {
 	Delete(service, account string) error
 }
 
+var osKeyringMu sync.Mutex
+
 type osKeyringBackend struct{}
 
 func (osKeyringBackend) Get(service, account string) (string, error) {
+	osKeyringMu.Lock()
+	defer osKeyringMu.Unlock()
 	return keyring.Get(service, account)
 }
 func (osKeyringBackend) Set(service, account, value string) error {
+	osKeyringMu.Lock()
+	defer osKeyringMu.Unlock()
 	return keyring.Set(service, account, value)
 }
 func (osKeyringBackend) Delete(service, account string) error {
+	osKeyringMu.Lock()
+	defer osKeyringMu.Unlock()
 	return keyring.Delete(service, account)
 }
 

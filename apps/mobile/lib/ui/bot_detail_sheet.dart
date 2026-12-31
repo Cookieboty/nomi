@@ -158,7 +158,7 @@ class _BotDetailSheetState extends State<_BotDetailSheet> {
               children: [
                 GroupedRow(
                   title: s.botsEnabledLabel,
-                  icon: NomiIconData.robot,
+                  icon: NomiIconData.sparkles,
                   trailing: Switch(
                     key: const Key('bot-detail-enabled-switch'),
                     value: _enabled,
@@ -195,7 +195,7 @@ class _BotDetailSheetState extends State<_BotDetailSheet> {
                 children: [
                   GroupedRow(
                     title: s.runtimeSectionLabel,
-                    icon: NomiIconData.robot,
+                    icon: NomiIconData.sparkles,
                     value: runtime.kind == 'nomi' ? 'Nomi' : 'CLI',
                   ),
                   if (runtime.model.isNotEmpty)
