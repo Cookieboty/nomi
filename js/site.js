@@ -1,13 +1,16 @@
 /*
  * withnomi.app 前端交互脚本：
  * - 按访问者系统自动预选主下载按钮与高亮下载卡片；
- * - 从 GitHub Latest Release 刷新直链与版本号；
+ * - 优先从 download.withnomi.app (Cloudflare R2) 的 latest-go.json 刷新直链与版本号，失败自动回退 GitHub API；
  * - 窄屏导航抽屉、吸顶页头滚动状态、截图 Lightbox；
  * - 首页交互式 Showcase Tabs 与下载页命令行一键复制。
  */
 (function () {
   "use strict";
   var REPO = "nomi-agents/nomi";
+  var MIRROR_BASE = "https://download.withnomi.app/github/" + REPO + "/releases";
+  var MANIFEST_URL = MIRROR_BASE + "/latest/download/latest-go.json";
+  var GITHUB_API_URL = "https://api.github.com/repos/" + REPO + "/releases/latest";
   var lang = /^zh/i.test(document.documentElement.lang) ? "zh" : "en";
 
   var PATTERNS = {
@@ -18,6 +21,14 @@
     deb: /^nomi_\d+\.\d+\.\d+_amd64\.deb$/,
     android: /^Nomi-\d+\.\d+\.\d+-android-arm64\.apk$/,
     ios: /^Nomi-\d+\.\d+\.\d+-ios-unsigned\.ipa$/,
+  };
+
+  var PLATFORM_MAP = {
+    "mac-arm": "darwin-arm64",
+    "mac-intel": "darwin-amd64",
+    win: "windows-amd64",
+    appimage: "linux-amd64",
+    deb: "linux-amd64-deb",
   };
 
   var LABELS = {
@@ -37,13 +48,23 @@
   var os = detectOS();
   var primaryAsset = { mac: "mac-arm", win: "win", linux: "appimage" }[os];
 
-  function preselect(assets) {
+  function toMirrorUrl(url) {
+    if (!url || typeof url !== "string") return "";
+    if (url.indexOf(MIRROR_BASE + "/") === 0) return url;
+    var originPrefix = "https://github.com/" + REPO + "/releases/";
+    if (url.indexOf(originPrefix) === 0) {
+      return MIRROR_BASE + "/" + url.slice(originPrefix.length);
+    }
+    return url;
+  }
+
+  function preselect(assetUrls) {
     document.querySelectorAll("[data-download-primary]").forEach(function (btn) {
       if (!primaryAsset) return;
       var src = document.querySelector('[data-asset="' + primaryAsset + '"]');
-      var asset = assets && assets.find(function (item) { return PATTERNS[primaryAsset].test(item.name); });
-      if (!asset && !src) return;
-      btn.href = asset ? asset.browser_download_url : src.href;
+      var nextUrl = (assetUrls && assetUrls[primaryAsset]) || (src && src.href);
+      if (!nextUrl) return;
+      btn.href = nextUrl;
       var label = btn.querySelector("[data-download-label]");
       if (label) label.textContent = LABELS[lang][os];
     });
@@ -55,34 +76,82 @@
     if (cur) grid.insertBefore(cur, grid.firstChild);
   }
 
-  function refreshLatest() {
-    if (!window.fetch) return;
-    fetch("https://api.github.com/repos/" + REPO + "/releases/latest", { headers: { Accept: "application/vnd.github+json" } })
+  function applyRelease(version, tag, releaseUrl, assetUrls) {
+    if (!version || !tag) return;
+    document.querySelectorAll("[data-asset]").forEach(function (a) {
+      var key = a.getAttribute("data-asset");
+      if (assetUrls && assetUrls[key]) {
+        a.href = assetUrls[key];
+      }
+    });
+    document.querySelectorAll("[data-version]").forEach(function (el) {
+      el.textContent = version;
+    });
+    var targetReleaseUrl = releaseUrl || ("https://github.com/" + REPO + "/releases/tag/" + tag);
+    document.querySelectorAll("[data-release-link]").forEach(function (a) {
+      a.href = targetReleaseUrl;
+    });
+    preselect(assetUrls);
+  }
+
+  function refreshFromMirror() {
+    return fetch(MANIFEST_URL)
+      .then(function (r) {
+        return r.ok ? r.json() : null;
+      })
+      .then(function (data) {
+        if (!data || !data.version || !data.platforms) return false;
+        var version = String(data.version).replace(/^v/, "");
+        var tag = data.tag ? String(data.tag) : ("v" + version);
+        var assetUrls = {};
+        Object.keys(PLATFORM_MAP).forEach(function (key) {
+          var entry = data.platforms[PLATFORM_MAP[key]];
+          if (!entry) return;
+          var url = toMirrorUrl(entry.url);
+          if (!url && entry.file) {
+            url = MIRROR_BASE + "/download/" + tag + "/" + entry.file;
+          }
+          if (url) assetUrls[key] = url;
+        });
+        assetUrls.android = MIRROR_BASE + "/download/" + tag + "/Nomi-" + version + "-android-arm64.apk";
+        assetUrls.ios = MIRROR_BASE + "/download/" + tag + "/Nomi-" + version + "-ios-unsigned.ipa";
+        applyRelease(version, tag, data.releaseUrl, assetUrls);
+        return true;
+      });
+  }
+
+  function refreshFromGitHub() {
+    return fetch(GITHUB_API_URL, { headers: { Accept: "application/vnd.github+json" } })
       .then(function (r) {
         return r.ok ? r.json() : null;
       })
       .then(function (rel) {
         if (!rel || !rel.tag_name || !rel.assets) return;
-        var version = rel.tag_name.replace(/^v/, "");
-        document.querySelectorAll("[data-asset]").forEach(function (a) {
-          var re = PATTERNS[a.getAttribute("data-asset")];
-          if (!re) return;
+        var tag = String(rel.tag_name);
+        var version = tag.replace(/^v/, "");
+        var assetUrls = {};
+        Object.keys(PATTERNS).forEach(function (key) {
+          var re = PATTERNS[key];
           for (var i = 0; i < rel.assets.length; i++) {
             if (re.test(rel.assets[i].name)) {
-              a.href = rel.assets[i].browser_download_url;
+              assetUrls[key] = rel.assets[i].browser_download_url;
               break;
             }
           }
         });
-        document.querySelectorAll("[data-version]").forEach(function (el) {
-          el.textContent = version;
-        });
-        document.querySelectorAll("[data-release-link]").forEach(function (a) {
-          a.href = rel.html_url;
-        });
-        preselect(rel.assets);
+        applyRelease(version, tag, rel.html_url, assetUrls);
+      });
+  }
+
+  function refreshLatest() {
+    if (!window.fetch) return;
+    refreshFromMirror()
+      .then(function (ok) {
+        if (!ok) return refreshFromGitHub();
       })
-      .catch(function () {});
+      .catch(function () {
+        return refreshFromGitHub().catch(function () {});
+      });
   }
 
   /* 窄屏菜单 */
