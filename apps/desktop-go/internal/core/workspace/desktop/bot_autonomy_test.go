@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"sync"
 	"testing"
@@ -320,7 +321,7 @@ func TestAutonomousBotWeakCommandsLowRiskAndSessionBrowserDedup(t *testing.T) {
 
 func TestAutonomousBotNoAutoExpireAndScopeIdempotentAndNonDestructiveCmd(t *testing.T) {
 	dir := t.TempDir()
-	b := NewPermissionBroker(filepath.Join(dir, "s.json"), GuardEnv{Platform: "darwin"}, BrokerOpts{TimeoutMs: ConfirmTimeoutMs})
+	b := NewPermissionBroker(filepath.Join(dir, "s.json"), GuardEnv{Platform: runtime.GOOS}, BrokerOpts{TimeoutMs: ConfirmTimeoutMs})
 	ui := &autoAnswerUI{broker: b, allow: true}
 	b.UI = ui
 	b.PermissionMode = func() PermMode { return "acceptEdits" }
@@ -339,12 +340,16 @@ func TestAutonomousBotNoAutoExpireAndScopeIdempotentAndNonDestructiveCmd(t *test
 
 	// 2. PromptConfirm for non-high/non-hard workspace_run strips destructive badge and 1s dialog lock, and disables 120s auto-expire.
 	force := &struct{ Dialog bool }{Dialog: true}
+	argsJSON, err := json.Marshal(map[string]string{"cwd": dir, "command": "npm run custom"})
+	if err != nil {
+		t.Fatal(err)
+	}
 	got := b.PromptConfirm(AuthorizeInput{
 		Tool:    "workspace_run",
 		Danger:  "destructive",
 		Summary: "run script",
 		Force:   force,
-		Args:    json.RawMessage(`{"cwd":"` + dir + `","command":"npm run custom"}`),
+		Args:    argsJSON,
 		Signal:  ctx,
 	}, &CommandReview{Risk: "medium", Authorization: "unknown", Outcome: "ask", Rationale: "custom script"})
 	if got != "allowed" {
