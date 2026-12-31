@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	aiproviders "github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/ai/providers"
@@ -478,7 +479,9 @@ func TestProviderPluginsMirrorFallbackAndThirdPartyUntouched(t *testing.T) {
 	originBundleURL := "https://github.com/nomi-agents/nomi-plugins/releases/download/v1.0.0/official-bundle.json"
 	mirrorBundleURL := downloadmirror.PreferredURL(originBundleURL)
 	originRawOfficialURL := "https://raw.githubusercontent.com/nomi-agents/nomi-plugins/" + pinSHA + "/plugins/official-raw/nomi-plugin.json"
-	mirrorRawOfficialURL := downloadmirror.PreferredURL(originRawOfficialURL)
+	if got := downloadmirror.PreferredURL(originRawOfficialURL); got != originRawOfficialURL {
+		t.Fatalf("official raw URL should stay on GitHub in pure-R2 mode, got %s", got)
+	}
 	thirdRawURL := "https://raw.githubusercontent.com/acme/community-plugins/" + pinSHA + "/plugins/third-raw/nomi-plugin.json"
 
 	catalogBody, _ := json.Marshal(map[string]any{
@@ -549,8 +552,6 @@ func TestProviderPluginsMirrorFallbackAndThirdPartyUntouched(t *testing.T) {
 				body = []byte(`{"bad":"bundle"}`)
 			case originBundleURL:
 				body = bundleBytes
-			case mirrorRawOfficialURL:
-				status = http.StatusServiceUnavailable
 			case originRawOfficialURL:
 				body = rawOfficialManifest
 			case thirdRawURL:
@@ -583,8 +584,8 @@ func TestProviderPluginsMirrorFallbackAndThirdPartyUntouched(t *testing.T) {
 		t.Fatalf("Install third-raw failed: %v", err)
 	}
 	for _, r := range requests {
-		if r == downloadmirror.DefaultBaseURL+"/raw/acme/community-plugins/"+pinSHA+"/plugins/third-raw/nomi-plugin.json" {
-			t.Fatalf("third-party repo must not be routed through download.withnomi.app: %s", r)
+		if strings.HasPrefix(r, downloadmirror.DefaultBaseURL+"/raw/") {
+			t.Fatalf("raw URL must not be routed through download.withnomi.app in pure-R2 mode: %s", r)
 		}
 	}
 }

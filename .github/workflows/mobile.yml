@@ -325,12 +325,15 @@ jobs:
           aws s3 cp "dist/Nomi-$V-android-arm64.apk" \
             "s3://${R2_BUCKET}/github/${GH_REPO}/releases/download/${TAG}/Nomi-$V-android-arm64.apk" \
             --endpoint-url "$ENDPOINT" --content-type "application/vnd.android.package-archive" \
+            --cache-control "public, max-age=604800, immutable" \
             --metadata "origin=ci-release" --only-show-errors
           aws s3 cp "dist/Nomi-$V-ios-unsigned.ipa" \
             "s3://${R2_BUCKET}/github/${GH_REPO}/releases/download/${TAG}/Nomi-$V-ios-unsigned.ipa" \
             --endpoint-url "$ENDPOINT" --content-type "application/octet-stream" \
+            --cache-control "public, max-age=604800, immutable" \
             --metadata "origin=ci-release" --only-show-errors
           aws s3 cp "dist/Nomi-$V-ohos-unsigned.hap" \
             "s3://${R2_BUCKET}/github/${GH_REPO}/releases/download/${TAG}/Nomi-$V-ohos-unsigned.hap" \
             --endpoint-url "$ENDPOINT" --content-type "application/octet-stream" \
+            --cache-control "public, max-age=604800, immutable" \
             --metadata "origin=ci-release" --only-show-errors

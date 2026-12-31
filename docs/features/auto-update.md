@@ -16,7 +16,7 @@
 
 ## 实现
 
-- 更新源默认优先走 Cloudflare 加速域名 `https://download.withnomi.app`（代理本项目及 4 个官方插件仓 GitHub Releases 的 `latest-go.json`、`catalog.json`、安装包、插件包与预览图）；代理异常、超时或校验不匹配时自动静默回退至 GitHub 官方源。可通过环境变量 `NOMI_DOWNLOAD_MIRROR_URL` 覆盖镜像基址，或设为 `off` 强制仅用 GitHub 官方源。
+- 更新源默认优先走 Cloudflare R2 加速域名 `https://download.withnomi.app`（直连托管本项目最新 5 个正式版本安装包、全部历史 `latest-go.json` 以及 4 个官方插件仓的 `catalog.json`、插件包与预览图）；旧版本、异常、超时或校验不匹配时自动静默回退至 GitHub 官方源。可通过环境变量 `NOMI_DOWNLOAD_MIRROR_URL` 覆盖镜像基址，或设为 `off` 强制仅用 GitHub 官方源。
 - `latest-go.json` 包含各平台安装包的地址（`url` 优先加速域名，`originUrl` 保留 GitHub 原地址）、大小、SHA-256 和更新说明；macOS 条目另有 `macUpdate`，指向原地替换用的 `-mac.zip`。下载后校验 SHA-256。旧版 Go 客户端找不到原来的 `update` 字段时会选择 DMG，因此跳过多个版本的用户也能迁移。
 - macOS 原地替换（`swap_unix.go`）：zip 解压到 Nomi.app 旁边的隐藏暂存目录，校验签名有效、Bundle ID 一致、与当前应用同一个 Team ID，
   然后由一个独立的小脚本等 Nomi 退出、把新 Nomi.app 换进原位置（换失败就恢复旧的）并重新打开。

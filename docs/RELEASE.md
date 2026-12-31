@@ -113,15 +113,20 @@ Windows 仍在有证书时签署 `Nomi.exe` 与安装器，无证书时跳过签
 与 2.0.4 的 Info.plist 对比都已去掉）：`latest*.yml` 照常生成，但不保证 2.0.4 能升级成功。`verify` 只验证新安装包本身
 （安装、启动、桌面角色窗口），`manifest` 只校验应用自己读的 `latest-go.json`。
 
-## 下载加速代理（`download.withnomi.app` + R2）
+## 下载加速（`download.withnomi.app` · Cloudflare R2）
 
-应用更新、更新日志与官方插件市场（`nomi-characters`、`nomi-themes`、`nomi-workbench`、`nomi-plugins`）默认优先通过 Cloudflare Worker + 私有 R2 桶 `nomi-downloads`（`APAC`）提供服务，失败时自动回退至 GitHub Releases。
+应用更新、更新日志、官网下载页与官方插件市场（`nomi-characters`、`nomi-themes`、`nomi-workbench`、`nomi-plugins`）默认优先通过 Cloudflare R2 公开自定义域名 `https://download.withnomi.app`（直连桶 `nomi-downloads`，`APAC`，无需 Worker）提供服务，失败时自动静默回退至 GitHub Releases。
 
-- 发版前确认 [`infra/download-proxy`](../infra/download-proxy/README.md) 已部署并绑定自定义域名 `download.withnomi.app` 与 R2 桶 `nomi-downloads`。
-- 不可变版本安装包与插件包在首次 `GET 200` 请求后会自动流式写穿缓存进 R2（`X-Nomi-Proxy: cf-r2`）；可变元数据（`latest-go.json`、`catalog.json`）在写穿模式下 TTL 60 秒，回源失败时自动降级返回 R2 旧副本（`X-Nomi-Proxy: cf-r2-stale`）。
-- 要让 `desktop-go-package.yml` 和 `mobile.yml` 发版时自动将权威资产推送到 R2（跳过冷启动回源），在仓库 Secrets 中配置：`CLOUDFLARE_ACCOUNT_ID`、`R2_ACCESS_KEY_ID`、`R2_SECRET_ACCESS_KEY`（未配置时自动跳过，不阻塞 GitHub Release）。可选 Repository Variable `R2_BUCKET` 默认 `nomi-downloads`。
+- **保留策略**：R2 桶保留主仓最新 **5 个正式版本**（`v*`）的完整安装包（可通过 Repository Variable `R2_KEEP_RELEASES` 调整）、**全部历史版本的 `latest-go.json`**（供应用内更新日志弹窗读取）、`releases/latest/download/*` 以及 4 个官方插件仓库的全量 `catalog` 资产；旧版本安装包在 GitHub Releases 永久保留，且客户端遇到 404 时会自动回退 GitHub。
+- **缓存头（对象级 `Cache-Control`）**：清单元数据（`latest-go.json`、`latest*.yml`、`SHA256SUMS`、`catalog.json`）设为 `public, max-age=60, s-maxage=60`；插件包与预览图（`catalog/` 下原地覆盖）设为 `public, max-age=300, s-maxage=300`；带版本号安装包设为 `public, max-age=604800, immutable`。
+- **自动同步入口**：
+  - 主仓 [`desktop-go-package.yml`](../.github/workflows/desktop-go-package.yml)：发版时上传完整安装包与清单、刷新 `releases/latest/download/*`，并自动清理超出 `R2_KEEP_RELEASES` 的旧安装包（保留各版本 `latest-go.json`）。
+  - 主仓 [`mobile.yml`](../.github/workflows/mobile.yml)：同步 Android APK、iOS 无签名 IPA、HarmonyOS 无签名 HAP。
+  - 4 个官方插件仓库各自的 `.github/workflows/publish-catalog.yml`：先传插件包与预览图，最后覆盖 `catalog.json` 保证原子性。
+  - 主仓 [`r2-backfill.yml`](../.github/workflows/r2-backfill.yml)：`workflow_dispatch` 手动补传最新 N 个正式版本安装包、全部历史 `latest-go.json` 与 4 个插件仓全量 `catalog` 资产，并支持预览（`dry_run`）和裁剪旧安装包。
+- **Secrets 配置**：推荐在 `nomi-agents` 组织级 Secrets 中配置 `CLOUDFLARE_ACCOUNT_ID`、`R2_ACCESS_KEY_ID`、`R2_SECRET_ACCESS_KEY`（共享给主仓与 4 个插件仓；未配置时自动跳过 R2 同步，不阻塞 GitHub Release）。可选 Repository Variables：`R2_BUCKET`（默认 `nomi-downloads`）、`R2_KEEP_RELEASES`（默认 `5`）。
 - `update-manifest.py` 对官方仓库 `nomi-agents/nomi` 默认将 `latest-go.json` 中的 `url` 写入加速域名并在 `originUrl` 保留 GitHub 原地址；如需临时应急切回纯 GitHub 清单，在 GitHub Repository Variables 中设置 `NOMI_DOWNLOAD_MIRROR_BASE=off` 后重新生成清单即可。
-- 客户端可通过环境变量 `NOMI_DOWNLOAD_MIRROR_URL` 覆盖加速基址或设为 `off` 禁用代理。
+- 客户端可通过环境变量 `NOMI_DOWNLOAD_MIRROR_URL` 覆盖加速基址或设为 `off` 强制仅用 GitHub 官方源。
 
 ## 手机端（Android / iOS）
 

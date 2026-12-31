@@ -1,0 +1,338 @@
+# 一键将主仓最新 N 个正式版本的安装包、全部历史版本的 latest-go.json、
+# 以及 4 个官方插件仓库的 catalog 资产补传至 Cloudflare R2（nomi-downloads），
+# 并按保留策略清理超出最新 N 个版本的旧安装包（保留各版本 latest-go.json 供更新日志读取）。
+name: r2-backfill
+
+on:
+  workflow_dispatch:
+    inputs:
+      keep_releases:
+        description: Number of latest stable v* releases to keep full installers for
+        type: string
+        default: '5'
+      sync_all_release_notes:
+        description: Sync latest-go.json for all historical releases
+        type: boolean
+        default: true
+      sync_plugins:
+        description: Sync catalog release assets for all 4 official plugin repositories
+        type: boolean
+        default: true
+      prune_old:
+        description: Prune installers older than keep_releases (preserving latest-go.json)
+        type: boolean
+        default: true
+      dry_run:
+        description: Preview actions without writing or deleting objects in R2
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: r2-backfill
+  cancel-in-progress: false
+
+jobs:
+  backfill:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    defaults:
+      run:
+        shell: bash
+    env:
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      AWS_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+      AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+      R2_BUCKET: ${{ vars.R2_BUCKET || 'nomi-downloads' }}
+      AWS_DEFAULT_REGION: auto
+      AWS_REQUEST_CHECKSUM_CALCULATION: when_required
+      AWS_RESPONSE_CHECKSUM_VALIDATION: when_required
+      GH_TOKEN: ${{ github.token }}
+      MAIN_REPO: ${{ github.repository }}
+      KEEP_RELEASES: ${{ inputs.keep_releases }}
+      SYNC_ALL_RELEASE_NOTES: ${{ inputs.sync_all_release_notes }}
+      SYNC_PLUGINS: ${{ inputs.sync_plugins }}
+      PRUNE_OLD: ${{ inputs.prune_old }}
+      DRY_RUN: ${{ inputs.dry_run }}
+    steps:
+      - name: Backfill release & plugin assets to Cloudflare R2
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import json
+          import os
+          import subprocess
+          import tempfile
+
+          account_id = os.environ.get("CLOUDFLARE_ACCOUNT_ID", "").strip()
+          access_key = os.environ.get("AWS_ACCESS_KEY_ID", "").strip()
+          secret_key = os.environ.get("AWS_SECRET_ACCESS_KEY", "").strip()
+          if not account_id or not access_key or not secret_key:
+              raise SystemExit(
+                  "Missing R2 secrets: CLOUDFLARE_ACCOUNT_ID, R2_ACCESS_KEY_ID, R2_SECRET_ACCESS_KEY"
+              )
+
+          bucket = os.environ["R2_BUCKET"].strip() or "nomi-downloads"
+          endpoint = f"https://{account_id}.r2.cloudflarestorage.com"
+          main_repo = os.environ["MAIN_REPO"]
+          keep = max(1, int((os.environ.get("KEEP_RELEASES") or "5").strip()))
+          sync_all_notes = os.environ.get("SYNC_ALL_RELEASE_NOTES", "true").lower() == "true"
+          sync_plugins = os.environ.get("SYNC_PLUGINS", "true").lower() == "true"
+          prune_old = os.environ.get("PRUNE_OLD", "true").lower() == "true"
+          dry_run = os.environ.get("DRY_RUN", "false").lower() == "true"
+
+          plugin_repos = [
+              "nomi-agents/nomi-characters",
+              "nomi-agents/nomi-themes",
+              "nomi-agents/nomi-workbench",
+              "nomi-agents/nomi-plugins",
+          ]
+          latest_names = {
+              "latest-go.json",
+              "SHA256SUMS",
+              "latest.yml",
+              "latest-mac.yml",
+              "latest-linux.yml",
+          }
+          short_cache_names = latest_names | {"catalog.json"}
+
+          def content_type_for(name: str) -> str:
+              low = name.lower()
+              if low.endswith(".json"):
+                  return "application/json"
+              if low.endswith((".yml", ".yaml")):
+                  return "text/yaml; charset=utf-8"
+              if name == "SHA256SUMS":
+                  return "text/plain; charset=utf-8"
+              if low.endswith(".dmg"):
+                  return "application/x-apple-diskimage"
+              if low.endswith((".zip", ".nomiplugin")):
+                  return "application/zip"
+              if low.endswith(".exe"):
+                  return "application/vnd.microsoft.portable-executable"
+              if low.endswith(".deb"):
+                  return "application/vnd.debian.binary-package"
+              if low.endswith(".apk"):
+                  return "application/vnd.android.package-archive"
+              if low.endswith(".webp"):
+                  return "image/webp"
+              if low.endswith(".png"):
+                  return "image/png"
+              if low.endswith((".jpg", ".jpeg")):
+                  return "image/jpeg"
+              if low.endswith(".svg"):
+                  return "image/svg+xml"
+              return "application/octet-stream"
+
+          def cache_control_for(name: str, is_catalog: bool = False, is_latest: bool = False) -> str:
+              if is_latest or name in short_cache_names:
+                  return "public, max-age=60, s-maxage=60"
+              if is_catalog:
+                  return "public, max-age=300, s-maxage=300"
+              return "public, max-age=604800, immutable"
+
+          def list_existing_objects() -> dict[str, int]:
+              result: dict[str, int] = {}
+              token = None
+              while True:
+                  cmd = [
+                      "aws", "s3api", "list-objects-v2",
+                      "--bucket", bucket,
+                      "--endpoint-url", endpoint,
+                  ]
+                  if token:
+                      cmd += ["--continuation-token", token]
+                  raw = subprocess.check_output(cmd, text=True)
+                  data = json.loads(raw or "{}")
+                  for obj in data.get("Contents", []):
+                      key = obj.get("Key")
+                      if key:
+                          result[key] = int(obj.get("Size", -1))
+                  if not data.get("IsTruncated"):
+                      break
+                  token = data.get("NextContinuationToken")
+                  if not token:
+                      break
+              return result
+
+          def fetch_all_releases(repo: str) -> list[dict]:
+              items: list[dict] = []
+              page = 1
+              while True:
+                  raw = subprocess.check_output(
+                      ["gh", "api", f"repos/{repo}/releases?per_page=100&page={page}"],
+                      text=True,
+                  )
+                  batch = json.loads(raw)
+                  if not batch:
+                      break
+                  items.extend(batch)
+                  if len(batch) < 100:
+                      break
+                  page += 1
+              return items
+
+          stats = {"uploaded": 0, "skipped": 0, "pruned": 0, "bytes": 0}
+          existing = list_existing_objects()
+          print(f"Loaded {len(existing)} existing object(s) from s3://{bucket} (dry_run={dry_run})")
+
+          def sync_asset(url: str, key: str, name: str, size: int, cc: str, always_overwrite: bool) -> None:
+              if not always_overwrite and existing.get(key) == size:
+                  stats["skipped"] += 1
+                  return
+              if dry_run:
+                  print(f"[DRY-RUN] upload {key} ({size} bytes, cc={cc})")
+                  stats["uploaded"] += 1
+                  stats["bytes"] += size
+                  return
+              ct = content_type_for(name)
+              fd, tmp_path = tempfile.mkstemp(prefix="nomi-r2-")
+              os.close(fd)
+              try:
+                  subprocess.check_call([
+                      "curl", "-fsSL", "--retry", "3", "--retry-delay", "2",
+                      "-o", tmp_path, url,
+                  ])
+                  subprocess.check_call([
+                      "aws", "s3", "cp", tmp_path, f"s3://{bucket}/{key}",
+                      "--endpoint-url", endpoint,
+                      "--content-type", ct,
+                      "--cache-control", cc,
+                      "--metadata", "origin=ci-backfill",
+                      "--only-show-errors",
+                  ])
+                  existing[key] = size
+                  stats["uploaded"] += 1
+                  stats["bytes"] += size
+                  print(f"uploaded {key} ({size} bytes)")
+              finally:
+                  if os.path.exists(tmp_path):
+                      os.remove(tmp_path)
+
+          releases = fetch_all_releases(main_repo)
+          stable = [
+              r for r in releases
+              if not r.get("draft") and not r.get("prerelease") and (r.get("tag_name") or "").startswith("v")
+          ]
+          stable.sort(key=lambda r: r.get("published_at") or r.get("created_at") or "", reverse=True)
+          kept = stable[:keep]
+          keep_tags = {r["tag_name"] for r in kept}
+          print(f"Keeping full installers for top {len(kept)} stable releases: {', '.join(r['tag_name'] for r in kept)}")
+
+          # 1. 最新 N 个正式版本的全部资产
+          for rel in kept:
+              tag = rel["tag_name"]
+              for asset in rel.get("assets", []):
+                  name = asset["name"]
+                  url = asset["browser_download_url"]
+                  size = int(asset.get("size", 0))
+                  key = f"github/{main_repo}/releases/download/{tag}/{name}"
+                  is_meta = name in latest_names
+                  sync_asset(
+                      url=url,
+                      key=key,
+                      name=name,
+                      size=size,
+                      cc=cache_control_for(name, is_catalog=False, is_latest=False),
+                      always_overwrite=is_meta,
+                  )
+
+          # 2. 最新正式版本的 releases/latest/download/* 指针
+          if kept:
+              latest_rel = kept[0]
+              for asset in latest_rel.get("assets", []):
+                  name = asset["name"]
+                  if name not in latest_names:
+                      continue
+                  key = f"github/{main_repo}/releases/latest/download/{name}"
+                  sync_asset(
+                      url=asset["browser_download_url"],
+                      key=key,
+                      name=name,
+                      size=int(asset.get("size", 0)),
+                      cc=cache_control_for(name, is_catalog=False, is_latest=True),
+                      always_overwrite=True,
+                  )
+
+          # 3. 全部历史版本的 latest-go.json（供更新日志弹窗使用）
+          if sync_all_notes:
+              for rel in stable[keep:]:
+                  tag = rel["tag_name"]
+                  for asset in rel.get("assets", []):
+                      if asset["name"] != "latest-go.json":
+                          continue
+                      key = f"github/{main_repo}/releases/download/{tag}/latest-go.json"
+                      sync_asset(
+                          url=asset["browser_download_url"],
+                          key=key,
+                          name="latest-go.json",
+                          size=int(asset.get("size", 0)),
+                          cc=cache_control_for("latest-go.json"),
+                          always_overwrite=True,
+                      )
+
+          # 4. 4 个官方插件仓的 catalog Release（先资产后 catalog.json，保证原子性）
+          if sync_plugins:
+              for repo in plugin_repos:
+                  raw = subprocess.check_output(
+                      ["gh", "api", f"repos/{repo}/releases/tags/catalog"],
+                      text=True,
+                  )
+                  rel = json.loads(raw)
+                  assets = rel.get("assets", [])
+                  non_catalog = [a for a in assets if a["name"] != "catalog.json"]
+                  catalog_only = [a for a in assets if a["name"] == "catalog.json"]
+                  for asset in non_catalog + catalog_only:
+                      name = asset["name"]
+                      key = f"github/{repo}/releases/download/catalog/{name}"
+                      sync_asset(
+                          url=asset["browser_download_url"],
+                          key=key,
+                          name=name,
+                          size=int(asset.get("size", 0)),
+                          cc=cache_control_for(name, is_catalog=True, is_latest=False),
+                          always_overwrite=True,
+                      )
+
+          # 5. 清理超出保留窗口的旧版本安装包（保留全部 latest-go.json 与 releases/latest/download/*）
+          if prune_old:
+              prefix = f"github/{main_repo}/releases/download/"
+              for key in list(existing.keys()):
+                  if not key.startswith(prefix):
+                      continue
+                  parts = key[len(prefix):].split("/")
+                  if len(parts) != 2:
+                      continue
+                  tag, filename = parts
+                  if tag in keep_tags or filename == "latest-go.json":
+                      continue
+                  if dry_run:
+                      print(f"[DRY-RUN] delete {key}")
+                  else:
+                      subprocess.check_call([
+                          "aws", "s3", "rm", f"s3://{bucket}/{key}",
+                          "--endpoint-url", endpoint,
+                          "--only-show-errors",
+                      ])
+                      print(f"deleted {key}")
+                  stats["pruned"] += 1
+
+          gib = stats["bytes"] / (1024 ** 3)
+          mib = stats["bytes"] / (1024 ** 2)
+          kept_tags_md = ", ".join(f"`{r['tag_name']}`" for r in kept)
+          summary = "\n".join([
+              "### R2 Backfill Summary",
+              f"- Bucket: `{bucket}` (dry_run=`{dry_run}`)",
+              f"- Kept full installers ({len(kept)}): {kept_tags_md}",
+              f"- Uploaded: **{stats['uploaded']}** ({mib:.1f} MiB / {gib:.2f} GiB)",
+              f"- Skipped (already matched): **{stats['skipped']}**",
+              f"- Pruned old installers (latest-go.json preserved): **{stats['pruned']}**",
+          ])
+          print(summary)
+          summary_path = os.environ.get("GITHUB_STEP_SUMMARY")
+          if summary_path:
+              with open(summary_path, "a", encoding="utf-8") as fh:
+                  fh.write(summary + "\n")
+          PY

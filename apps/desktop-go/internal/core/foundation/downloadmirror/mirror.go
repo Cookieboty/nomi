@@ -1,5 +1,5 @@
-// Package downloadmirror maps Nomi's own official GitHub release/raw/codeload
-// asset URLs onto the Cloudflare proxy domain (https://download.withnomi.app)
+// Package downloadmirror maps Nomi's own official GitHub release asset URLs
+// onto the Cloudflare R2 custom domain (https://download.withnomi.app)
 // while keeping the canonical GitHub origin URL as an automatic fallback.
 package downloadmirror
 
@@ -11,7 +11,7 @@ import (
 )
 
 const (
-	// DefaultBaseURL is the default Cloudflare download proxy origin for Nomi's own assets.
+	// DefaultBaseURL is the default Cloudflare R2 download domain for Nomi's own release assets.
 	DefaultBaseURL = "https://download.withnomi.app"
 	// BaseURLEnv overrides DefaultBaseURL; setting it to off/none/disabled/0/false forces direct GitHub origin URLs.
 	BaseURLEnv = "NOMI_DOWNLOAD_MIRROR_URL"
@@ -26,7 +26,7 @@ var officialRepos = map[string]bool{
 }
 
 type officialAsset struct {
-	route string // "github" | "raw" | "codeload"
+	route string // "github"
 	repo  string // e.g. "nomi-agents/nomi"
 	rest  string // escaped path suffix after repo
 	query string // raw query without leading '?'
@@ -151,23 +151,6 @@ func isAllowedRest(route, escapedRest, decodedRest string) bool {
 			return len(segs) == 2 && segs[0] != "" && segs[1] != ""
 		}
 		return false
-	case "raw":
-		segs := strings.Split(decodedRest, "/")
-		if len(segs) < 2 {
-			return false
-		}
-		for _, s := range segs {
-			if s == "" || s == "." || s == ".." {
-				return false
-			}
-		}
-		return true
-	case "codeload":
-		if !strings.HasPrefix(decodedRest, "zip/") {
-			return false
-		}
-		ref := strings.TrimPrefix(decodedRest, "zip/")
-		return ref != "" && !strings.Contains(ref, "/")
 	default:
 		return false
 	}
@@ -207,15 +190,8 @@ func splitOfficialAsset(rawURL string) (officialAsset, bool) {
 	host := strings.ToLower(u.Hostname())
 	scheme := strings.ToLower(u.Scheme)
 
-	if scheme == "https" {
-		switch host {
-		case "github.com":
-			return splitRoutePath("github", escapedPath, u.Path, u.RawQuery)
-		case "raw.githubusercontent.com":
-			return splitRoutePath("raw", escapedPath, u.Path, u.RawQuery)
-		case "codeload.github.com":
-			return splitRoutePath("codeload", escapedPath, u.Path, u.RawQuery)
-		}
+	if scheme == "https" && host == "github.com" {
+		return splitRoutePath("github", escapedPath, u.Path, u.RawQuery)
 	}
 
 	bases := []string{DefaultBaseURL}
@@ -236,32 +212,21 @@ func splitOfficialAsset(rawURL string) (officialAsset, bool) {
 			}
 			relDecoded = strings.TrimPrefix(relDecoded, baseDecPath)
 		}
-		for _, route := range []string{"github", "raw", "codeload"} {
-			prefix := "/" + route + "/"
-			if strings.HasPrefix(relEscaped, prefix) && strings.HasPrefix(relDecoded, prefix) {
-				return splitRoutePath(
-					route,
-					strings.TrimPrefix(relEscaped, "/"+route),
-					strings.TrimPrefix(relDecoded, "/"+route),
-					u.RawQuery,
-				)
-			}
+		const prefix = "/github/"
+		if strings.HasPrefix(relEscaped, prefix) && strings.HasPrefix(relDecoded, prefix) {
+			return splitRoutePath(
+				"github",
+				strings.TrimPrefix(relEscaped, "/github"),
+				strings.TrimPrefix(relDecoded, "/github"),
+				u.RawQuery,
+			)
 		}
 	}
 	return officialAsset{}, false
 }
 
 func (a officialAsset) originURL() string {
-	var host string
-	switch a.route {
-	case "github":
-		host = "https://github.com/"
-	case "raw":
-		host = "https://raw.githubusercontent.com/"
-	case "codeload":
-		host = "https://codeload.github.com/"
-	}
-	out := host + a.repo + "/" + a.rest
+	out := "https://github.com/" + a.repo + "/" + a.rest
 	if a.query != "" {
 		out += "?" + a.query
 	}

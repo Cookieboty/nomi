@@ -44,18 +44,6 @@ func TestCandidatesOfficialReposAndReverseMapping(t *testing.T) {
 			wantMirror: "https://download.withnomi.app/github/nomi-agents/nomi-workbench/releases/download/catalog/nomi.studio.canvas-preview.webp",
 			wantOrigin: "https://github.com/nomi-agents/nomi-workbench/releases/download/catalog/nomi.studio.canvas-preview.webp",
 		},
-		{
-			name:       "provider plugin raw file",
-			input:      "https://raw.githubusercontent.com/nomi-agents/nomi-plugins/0123456789abcdef0123456789abcdef01234567/plugins/demo/nomi-plugin.json",
-			wantMirror: "https://download.withnomi.app/raw/nomi-agents/nomi-plugins/0123456789abcdef0123456789abcdef01234567/plugins/demo/nomi-plugin.json",
-			wantOrigin: "https://raw.githubusercontent.com/nomi-agents/nomi-plugins/0123456789abcdef0123456789abcdef01234567/plugins/demo/nomi-plugin.json",
-		},
-		{
-			name:       "codeload zip",
-			input:      "https://codeload.github.com/nomi-agents/nomi-workbench/zip/main",
-			wantMirror: "https://download.withnomi.app/codeload/nomi-agents/nomi-workbench/zip/main",
-			wantOrigin: "https://codeload.github.com/nomi-agents/nomi-workbench/zip/main",
-		},
 	}
 
 	for _, tc := range cases {
@@ -91,6 +79,8 @@ func TestNonOfficialAndUnsafeURLsStayUntouched(t *testing.T) {
 		"https://github.com/nomi-agents/nomi/releases/tag/v2.6.16",
 		"https://github.com/nomi-agents/nomi/releases/download/v2.6.16/../secret",
 		"https://github.com/nomi-agents/nomi/releases/download/v2.6.16/%2e%2e/secret",
+		"https://raw.githubusercontent.com/nomi-agents/nomi-plugins/0123456789abcdef0123456789abcdef01234567/plugins/demo/nomi-plugin.json",
+		"https://codeload.github.com/nomi-agents/nomi-workbench/zip/main",
 		"https://raw.githubusercontent.com/acme/demo/0123456789abcdef0123456789abcdef01234567/nomi-plugin.json",
 		"http://127.0.0.1:8080/catalog.json",
 		"https://codeload.github.com/acme/demo/zip/HEAD",
