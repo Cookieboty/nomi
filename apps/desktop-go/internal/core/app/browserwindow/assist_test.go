@@ -550,3 +550,31 @@ func TestAcquireBackgroundLoadFailureClosesLeakedPage(t *testing.T) {
 		t.Fatalf("expected failed state event, got %+v", events)
 	}
 }
+
+func TestBrowserDownloadTrackingAndWait(t *testing.T) {
+	host := &backgroundEvalHost{}
+	m := New(func() shell.BrowserHost { return host }, func(event string, data any) {
+		if event == "browserWindow.assist" {
+			msg := data.(map[string]any)
+			if msg["action"] == "open" {
+				host.opened[len(host.opened)-1].events.Loaded(msg["url"].(string), true, "")
+			}
+		}
+	})
+	id, release, err := m.AcquireBackground(context.Background(), "run:dl", "Bot", "https://example.com/export")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer release()
+	ev := host.opened[0].events
+	startedAt := time.Now().UnixMilli()
+	ev.DownloadStarted("/tmp/report.csv", "report.csv")
+	go func() {
+		time.Sleep(80 * time.Millisecond)
+		ev.Downloaded("/tmp/report.csv", "report.csv", 128, true, "")
+	}()
+	recs := m.WaitBrowserDownloads(context.Background(), id, startedAt, time.Second)
+	if len(recs) != 1 || recs[0].Status != "completed" || recs[0].Size != 128 || recs[0].Path != "/tmp/report.csv" {
+		t.Fatalf("unexpected tracked downloads: %+v", recs)
+	}
+}

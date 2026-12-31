@@ -1345,6 +1345,7 @@ type BotsCreateInputWorkflowsItemCapabilities struct {
 	ScheduledPage       *string                                                   `json:"scheduledPage,omitempty"`
 	ProjectOps          *bool                                                     `json:"projectOps,omitempty"`
 	Delegation          *bool                                                     `json:"delegation,omitempty"`
+	Browser             *bool                                                     `json:"browser,omitempty"`
 	Computer            *BotsCreateInputWorkflowsItemCapabilitiesComputer         `json:"computer,omitempty"`
 	AllowedTools        []string                                                  `json:"allowedTools,omitempty"`
 	AllowedCustomAgents []string                                                  `json:"allowedCustomAgents,omitempty"`
@@ -1440,6 +1441,7 @@ type BotsCreateInputCapabilities struct {
 	ScheduledPage       *string                                      `json:"scheduledPage,omitempty"`
 	ProjectOps          *bool                                        `json:"projectOps,omitempty"`
 	Delegation          *bool                                        `json:"delegation,omitempty"`
+	Browser             *bool                                        `json:"browser,omitempty"`
 	Computer            *BotsCreateInputCapabilitiesComputer         `json:"computer,omitempty"`
 	AllowedTools        []string                                     `json:"allowedTools,omitempty"`
 	AllowedCustomAgents []string                                     `json:"allowedCustomAgents,omitempty"`
@@ -1523,6 +1525,7 @@ type BotsCreateOutputWorkflowsItemCapabilities struct {
 	ScheduledPage       *string                                                    `json:"scheduledPage,omitempty"`
 	ProjectOps          *bool                                                      `json:"projectOps,omitempty"`
 	Delegation          *bool                                                      `json:"delegation,omitempty"`
+	Browser             *bool                                                      `json:"browser,omitempty"`
 	Computer            *BotsCreateOutputWorkflowsItemCapabilitiesComputer         `json:"computer,omitempty"`
 	AllowedTools        []string                                                   `json:"allowedTools,omitempty"`
 	AllowedCustomAgents []string                                                   `json:"allowedCustomAgents,omitempty"`
@@ -1614,6 +1617,7 @@ type BotsCreateOutputCapabilities struct {
 	ScheduledPage       *string                                       `json:"scheduledPage,omitempty"`
 	ProjectOps          *bool                                         `json:"projectOps,omitempty"`
 	Delegation          *bool                                         `json:"delegation,omitempty"`
+	Browser             *bool                                         `json:"browser,omitempty"`
 	Computer            *BotsCreateOutputCapabilitiesComputer         `json:"computer,omitempty"`
 	AllowedTools        []string                                      `json:"allowedTools,omitempty"`
 	AllowedCustomAgents []string                                      `json:"allowedCustomAgents,omitempty"`
@@ -1744,6 +1748,7 @@ type BotsGenerateFromPromptOutputBotWorkflowsItemCapabilities struct {
 	ScheduledPage       *string                                                                   `json:"scheduledPage,omitempty"`
 	ProjectOps          *bool                                                                     `json:"projectOps,omitempty"`
 	Delegation          *bool                                                                     `json:"delegation,omitempty"`
+	Browser             *bool                                                                     `json:"browser,omitempty"`
 	Computer            *BotsGenerateFromPromptOutputBotWorkflowsItemCapabilitiesComputer         `json:"computer,omitempty"`
 	AllowedTools        []string                                                                  `json:"allowedTools,omitempty"`
 	AllowedCustomAgents []string                                                                  `json:"allowedCustomAgents,omitempty"`
@@ -1835,6 +1840,7 @@ type BotsGenerateFromPromptOutputBotCapabilities struct {
 	ScheduledPage       *string                                                      `json:"scheduledPage,omitempty"`
 	ProjectOps          *bool                                                        `json:"projectOps,omitempty"`
 	Delegation          *bool                                                        `json:"delegation,omitempty"`
+	Browser             *bool                                                        `json:"browser,omitempty"`
 	Computer            *BotsGenerateFromPromptOutputBotCapabilitiesComputer         `json:"computer,omitempty"`
 	AllowedTools        []string                                                     `json:"allowedTools,omitempty"`
 	AllowedCustomAgents []string                                                     `json:"allowedCustomAgents,omitempty"`
@@ -1963,6 +1969,7 @@ type BotsGetOutputWorkflowsItemCapabilities struct {
 	ScheduledPage       *string                                                 `json:"scheduledPage,omitempty"`
 	ProjectOps          *bool                                                   `json:"projectOps,omitempty"`
 	Delegation          *bool                                                   `json:"delegation,omitempty"`
+	Browser             *bool                                                   `json:"browser,omitempty"`
 	Computer            *BotsGetOutputWorkflowsItemCapabilitiesComputer         `json:"computer,omitempty"`
 	AllowedTools        []string                                                `json:"allowedTools,omitempty"`
 	AllowedCustomAgents []string                                                `json:"allowedCustomAgents,omitempty"`
@@ -2054,6 +2061,7 @@ type BotsGetOutputCapabilities struct {
 	ScheduledPage       *string                                    `json:"scheduledPage,omitempty"`
 	ProjectOps          *bool                                      `json:"projectOps,omitempty"`
 	Delegation          *bool                                      `json:"delegation,omitempty"`
+	Browser             *bool                                      `json:"browser,omitempty"`
 	Computer            *BotsGetOutputCapabilitiesComputer         `json:"computer,omitempty"`
 	AllowedTools        []string                                   `json:"allowedTools,omitempty"`
 	AllowedCustomAgents []string                                   `json:"allowedCustomAgents,omitempty"`
@@ -2234,6 +2242,7 @@ type BotsInstantiateTemplateOutputItemWorkflowsItemCapabilities struct {
 	ScheduledPage       *string                                                                     `json:"scheduledPage,omitempty"`
 	ProjectOps          *bool                                                                       `json:"projectOps,omitempty"`
 	Delegation          *bool                                                                       `json:"delegation,omitempty"`
+	Browser             *bool                                                                       `json:"browser,omitempty"`
 	Computer            *BotsInstantiateTemplateOutputItemWorkflowsItemCapabilitiesComputer         `json:"computer,omitempty"`
 	AllowedTools        []string                                                                    `json:"allowedTools,omitempty"`
 	AllowedCustomAgents []string                                                                    `json:"allowedCustomAgents,omitempty"`
@@ -2325,6 +2334,7 @@ type BotsInstantiateTemplateOutputItemCapabilities struct {
 	ScheduledPage       *string                                                        `json:"scheduledPage,omitempty"`
 	ProjectOps          *bool                                                          `json:"projectOps,omitempty"`
 	Delegation          *bool                                                          `json:"delegation,omitempty"`
+	Browser             *bool                                                          `json:"browser,omitempty"`
 	Computer            *BotsInstantiateTemplateOutputItemCapabilitiesComputer         `json:"computer,omitempty"`
 	AllowedTools        []string                                                       `json:"allowedTools,omitempty"`
 	AllowedCustomAgents []string                                                       `json:"allowedCustomAgents,omitempty"`
@@ -2400,6 +2410,7 @@ type BotsListOutputItemWorkflowsItemCapabilities struct {
 	ScheduledPage       *string                                                      `json:"scheduledPage,omitempty"`
 	ProjectOps          *bool                                                        `json:"projectOps,omitempty"`
 	Delegation          *bool                                                        `json:"delegation,omitempty"`
+	Browser             *bool                                                        `json:"browser,omitempty"`
 	Computer            *BotsListOutputItemWorkflowsItemCapabilitiesComputer         `json:"computer,omitempty"`
 	AllowedTools        []string                                                     `json:"allowedTools,omitempty"`
 	AllowedCustomAgents []string                                                     `json:"allowedCustomAgents,omitempty"`
@@ -2491,6 +2502,7 @@ type BotsListOutputItemCapabilities struct {
 	ScheduledPage       *string                                         `json:"scheduledPage,omitempty"`
 	ProjectOps          *bool                                           `json:"projectOps,omitempty"`
 	Delegation          *bool                                           `json:"delegation,omitempty"`
+	Browser             *bool                                           `json:"browser,omitempty"`
 	Computer            *BotsListOutputItemCapabilitiesComputer         `json:"computer,omitempty"`
 	AllowedTools        []string                                        `json:"allowedTools,omitempty"`
 	AllowedCustomAgents []string                                        `json:"allowedCustomAgents,omitempty"`
@@ -2751,6 +2763,7 @@ type BotsListTemplatesOutputItemBotsItemWorkflowsItemCapabilities struct {
 	ScheduledPage       *string                                                                       `json:"scheduledPage,omitempty"`
 	ProjectOps          *bool                                                                         `json:"projectOps,omitempty"`
 	Delegation          *bool                                                                         `json:"delegation,omitempty"`
+	Browser             *bool                                                                         `json:"browser,omitempty"`
 	Computer            *BotsListTemplatesOutputItemBotsItemWorkflowsItemCapabilitiesComputer         `json:"computer,omitempty"`
 	AllowedTools        []string                                                                      `json:"allowedTools,omitempty"`
 	AllowedCustomAgents []string                                                                      `json:"allowedCustomAgents,omitempty"`
@@ -2842,6 +2855,7 @@ type BotsListTemplatesOutputItemBotsItemCapabilities struct {
 	ScheduledPage       *string                                                          `json:"scheduledPage,omitempty"`
 	ProjectOps          *bool                                                            `json:"projectOps,omitempty"`
 	Delegation          *bool                                                            `json:"delegation,omitempty"`
+	Browser             *bool                                                            `json:"browser,omitempty"`
 	Computer            *BotsListTemplatesOutputItemBotsItemCapabilitiesComputer         `json:"computer,omitempty"`
 	AllowedTools        []string                                                         `json:"allowedTools,omitempty"`
 	AllowedCustomAgents []string                                                         `json:"allowedCustomAgents,omitempty"`
@@ -3105,6 +3119,7 @@ type BotsUpdateInputWorkflowsItemCapabilities struct {
 	ScheduledPage       *string                                                   `json:"scheduledPage,omitempty"`
 	ProjectOps          *bool                                                     `json:"projectOps,omitempty"`
 	Delegation          *bool                                                     `json:"delegation,omitempty"`
+	Browser             *bool                                                     `json:"browser,omitempty"`
 	Computer            *BotsUpdateInputWorkflowsItemCapabilitiesComputer         `json:"computer,omitempty"`
 	AllowedTools        []string                                                  `json:"allowedTools,omitempty"`
 	AllowedCustomAgents []string                                                  `json:"allowedCustomAgents,omitempty"`
@@ -3196,6 +3211,7 @@ type BotsUpdateInputCapabilities struct {
 	ScheduledPage       *string                                      `json:"scheduledPage,omitempty"`
 	ProjectOps          *bool                                        `json:"projectOps,omitempty"`
 	Delegation          *bool                                        `json:"delegation,omitempty"`
+	Browser             *bool                                        `json:"browser,omitempty"`
 	Computer            *BotsUpdateInputCapabilitiesComputer         `json:"computer,omitempty"`
 	AllowedTools        []string                                     `json:"allowedTools,omitempty"`
 	AllowedCustomAgents []string                                     `json:"allowedCustomAgents,omitempty"`
@@ -3271,6 +3287,7 @@ type BotsUpdateOutputWorkflowsItemCapabilities struct {
 	ScheduledPage       *string                                                    `json:"scheduledPage,omitempty"`
 	ProjectOps          *bool                                                      `json:"projectOps,omitempty"`
 	Delegation          *bool                                                      `json:"delegation,omitempty"`
+	Browser             *bool                                                      `json:"browser,omitempty"`
 	Computer            *BotsUpdateOutputWorkflowsItemCapabilitiesComputer         `json:"computer,omitempty"`
 	AllowedTools        []string                                                   `json:"allowedTools,omitempty"`
 	AllowedCustomAgents []string                                                   `json:"allowedCustomAgents,omitempty"`
@@ -3362,6 +3379,7 @@ type BotsUpdateOutputCapabilities struct {
 	ScheduledPage       *string                                       `json:"scheduledPage,omitempty"`
 	ProjectOps          *bool                                         `json:"projectOps,omitempty"`
 	Delegation          *bool                                         `json:"delegation,omitempty"`
+	Browser             *bool                                         `json:"browser,omitempty"`
 	Computer            *BotsUpdateOutputCapabilitiesComputer         `json:"computer,omitempty"`
 	AllowedTools        []string                                      `json:"allowedTools,omitempty"`
 	AllowedCustomAgents []string                                      `json:"allowedCustomAgents,omitempty"`
@@ -3441,6 +3459,7 @@ type BotsValidateDagInputCapabilities struct {
 	ScheduledPage       *string                                           `json:"scheduledPage,omitempty"`
 	ProjectOps          *bool                                             `json:"projectOps,omitempty"`
 	Delegation          *bool                                             `json:"delegation,omitempty"`
+	Browser             *bool                                             `json:"browser,omitempty"`
 	Computer            *BotsValidateDagInputCapabilitiesComputer         `json:"computer,omitempty"`
 	AllowedTools        []string                                          `json:"allowedTools,omitempty"`
 	AllowedCustomAgents []string                                          `json:"allowedCustomAgents,omitempty"`
@@ -20478,8 +20497,24 @@ const (
 	NavTakePendingOutputEventNavVoiceSettingsRequested NavTakePendingOutputEvent = "nav.voiceSettingsRequested"
 )
 
+// NavTakePendingOutputOpenItemTarget 枚举：task | tab | nomi | bot
+type NavTakePendingOutputOpenItemTarget = string
+
+const (
+	NavTakePendingOutputOpenItemTargetTask NavTakePendingOutputOpenItemTarget = "task"
+	NavTakePendingOutputOpenItemTargetTab  NavTakePendingOutputOpenItemTarget = "tab"
+	NavTakePendingOutputOpenItemTargetNomi NavTakePendingOutputOpenItemTarget = "nomi"
+	NavTakePendingOutputOpenItemTargetBot  NavTakePendingOutputOpenItemTarget = "bot"
+)
+
+type NavTakePendingOutputOpenItem struct {
+	Target NavTakePendingOutputOpenItemTarget `json:"target"`
+	Id     string                             `json:"id"`
+}
+
 type NavTakePendingOutput struct {
-	Event NavTakePendingOutputEvent `json:"event"`
+	Event    *NavTakePendingOutputEvent    `json:"event,omitempty"`
+	OpenItem *NavTakePendingOutputOpenItem `json:"openItem,omitempty"`
 }
 
 type OnboardingCompleteInput struct {
@@ -35541,13 +35576,14 @@ func (x EventMobileCpChanged) MarshalJSON() ([]byte, error) {
 	return marshalLooseJSON(plain(x), x.Extra)
 }
 
-// EventNavOpenItemRequestedTarget 枚举：task | tab | nomi
+// EventNavOpenItemRequestedTarget 枚举：task | tab | nomi | bot
 type EventNavOpenItemRequestedTarget = string
 
 const (
 	EventNavOpenItemRequestedTargetTask EventNavOpenItemRequestedTarget = "task"
 	EventNavOpenItemRequestedTargetTab  EventNavOpenItemRequestedTarget = "tab"
 	EventNavOpenItemRequestedTargetNomi EventNavOpenItemRequestedTarget = "nomi"
+	EventNavOpenItemRequestedTargetBot  EventNavOpenItemRequestedTarget = "bot"
 )
 
 type EventNavOpenItemRequested struct {

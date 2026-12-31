@@ -1934,6 +1934,7 @@ export type TranslationKey =
   | 'ui.chat-settings.computer-shortcut-off'
   | 'ui.chat-settings.sandbox-browser-open-page'
   | 'ui.chat-settings.sandbox-browser-read-page'
+  | 'ui.chat-settings.sandbox-browser-scroll'
   | 'ui.chat-settings.sandbox-browser-type-text'
   | 'ui.chat-settings.schedule'
   | 'ui.chat-settings.scheduling-requires-the-desktop-app'

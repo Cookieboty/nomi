@@ -17,6 +17,9 @@ var ChatNavEvents = []string{"providers.openPanel", "nav.desktopPanelRequested",
 // CoreGroups：内核的 pending 分组（顺序固定）
 var CoreGroups = []Group{{"nav", ChatNavEvents}, {"summary", []string{"desktop.summary"}}}
 
+// NavGroups：nav.takePending 覆盖的分组（面板导航与灵动岛打开条目）
+var NavGroups = []Group{{"nav", ChatNavEvents}, {"openItem", []string{"nav.openItemRequested"}}}
+
 // IsChatNavEvent = isChatNavEvent
 func IsChatNavEvent(name any) bool {
 	s, ok := name.(string)

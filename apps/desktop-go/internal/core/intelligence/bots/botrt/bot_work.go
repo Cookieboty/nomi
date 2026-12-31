@@ -170,13 +170,15 @@ func (w *botWork) grantedInput(name string, in any) bool {
 	}
 	if isPersonal {
 		liveOK := slices.Contains(live.Capabilities.AllowedTools, name) ||
-			(name == "office_create" && r.TriggerKind == "manual" && !r.TaintedFromExternal && live.Capabilities.ProjectOpsEnabled())
+			(name == "office_create" && r.TriggerKind == "manual" && !r.TaintedFromExternal && live.Capabilities.ProjectOpsEnabled()) ||
+			(bots.IsBrowserTool(name) && r.TriggerKind == "manual" && !r.TaintedFromExternal && live.Capabilities.BrowserToolGranted(name))
 		if !liveOK {
 			return false
 		}
 		if snapshot != nil {
 			snapOK := slices.Contains(snapshot.Capabilities.AllowedTools, name) ||
-				(name == "office_create" && r.TriggerKind == "manual" && !r.TaintedFromExternal && snapshot.Capabilities.ProjectOpsEnabled())
+				(name == "office_create" && r.TriggerKind == "manual" && !r.TaintedFromExternal && snapshot.Capabilities.ProjectOpsEnabled()) ||
+				(bots.IsBrowserTool(name) && r.TriggerKind == "manual" && !r.TaintedFromExternal && snapshot.Capabilities.BrowserToolGranted(name))
 			if !snapOK {
 				return false
 			}

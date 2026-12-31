@@ -46,6 +46,7 @@ var Accounts = &clisdk.AccountCapability{
 	Shared: []clisdk.SharedEntry{
 		{Name: "sessions", Dir: true, CreateIfMissing: true}, {Name: "archived_sessions", Dir: true},
 		{Name: "skills", Dir: true}, {Name: "prompts", Dir: true}, {Name: "AGENTS.md"},
+		{Name: "plugins", Dir: true}, {Name: "rules", Dir: true},
 	},
 	LoginArgs:   append([]string{"login", "--device-auth"}, fileStore...),
 	LogoutArgs:  []string{"logout"},

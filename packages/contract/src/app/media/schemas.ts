@@ -443,10 +443,11 @@ export const NavRequest = z.looseObject({});
 
 /**
  * 灵动岛上点「打开」/ 点岛：对话窗口跳到这一条所在的地方。target：task = 任务详情（id = 任务 id），
- * tab = agent 标签（id = 标签 id），nomi = Nomi 主对话（Nomi 自己的确认卡片在那里）
+ * tab = agent 标签（id = 标签 id），nomi = Nomi 主对话（Nomi 自己的确认卡片在那里），
+ * bot = 持久 Bot 工作台（id = botId，为空时打开总览）
  */
 export const NavOpenItem = z.object({
-  target: z.enum(['task', 'tab', 'nomi']),
+  target: z.enum(['task', 'tab', 'nomi', 'bot']),
   id: z.string(),
 });
 

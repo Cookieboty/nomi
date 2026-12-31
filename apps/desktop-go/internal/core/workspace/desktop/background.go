@@ -324,6 +324,13 @@ func (b *PermissionBroker) authorizeBackground(run *BackgroundRun, i AuthorizeIn
 	}
 	mode := b.PermissionMode()
 	manual := mode == "manual"
+	if run.Autonomous {
+		if managedMode, ok := managedPermissionModeFrom(i.Signal); ok {
+			manual = managedMode == "manual"
+		} else {
+			manual = false
+		}
+	}
 	conv := tools.ConversationFrom(i.Signal)
 	group := ToolGroup(i.Tool)
 	asksAlways := b.asksAlways(i)
@@ -357,7 +364,14 @@ func (b *PermissionBroker) authorizeBackground(run *BackgroundRun, i AuthorizeIn
 			return "auto"
 		}
 	}
+	if !tainted && !manual && conv != "" && !b.explicitAsksAlways(i) && b.convOpApproved(conv, i) {
+		return "auto"
+	}
 	var review *CommandReview
+	if !hard && command && !tainted && !manual && !asksAlways && run.Autonomous && IsWeakCommand(cmdText) {
+		// 确定性纯只读 / 检查类弱命令：自主 Bot 在干净上下文下零延迟直通放行
+		return "auto"
+	}
 	if !hard && command && !tainted && !manual && !asksAlways && (run.autoJudge() || run.autoAll() || run.Autonomous) && b.commandRuleFor(i) != "" {
 		// 命令白名单：与前台一致，读过外部内容时不认
 		return "auto"
@@ -370,6 +384,10 @@ func (b *PermissionBroker) authorizeBackground(run *BackgroundRun, i AuthorizeIn
 				reviewedSafe = review.Risk == "low" || review.Risk == "medium"
 				// 任务关掉自动判断时，全局审核只能补充风险说明，不能替用户批准。
 				if reviewedSafe && review.Outcome == "allow" && (run.autoJudge() || run.autoAll()) && !tainted && !manual && !asksAlways {
+					return "auto"
+				}
+				// 自主 Bot 对 AI 审核判为 low 的低风险弱命令直接放行（不受 user_authorization="low" 误拦）。
+				if review.Risk == "low" && run.Autonomous && (run.autoJudge() || run.autoAll()) && !tainted && !manual && !asksAlways {
 					return "auto"
 				}
 				d := string(review.Risk)

@@ -141,6 +141,7 @@ const KIND_TABLE: Record<ToolKind, readonly string[]> = {
     'browser',
     'browser_open',
     'browser_read',
+    'browser_scroll',
     'browser_click',
     'browser_type',
     'browser_close',

@@ -99,4 +99,43 @@ func TestContextMcpHostInjectionAndBridges(t *testing.T) {
 	if b.Knowledge.Status != "bridged" {
 		t.Fatalf("expected Knowledge bridged after toggle, got %+v", b.Knowledge)
 	}
+
+	// ExtraMcps injects computer-use and shared plugin MCP servers across claude/codex/acp,
+	// deduplicates against nomi-context, chains OnRelease, and updates LaunchSig + Computer bridge.
+	var released []string
+	deps.ComputerBridgeStatus = func() bool { return true }
+	deps.ExtraMcps = func(convID, backend, label string, readOnly bool) []*McpServerSpec {
+		return []*McpServerSpec{
+			{Name: "nomi-context", Command: "/dup", OnRelease: func() { released = append(released, "dup") }},
+			{Name: "nomi-computer", Command: "/nomi", Args: []string{"--computer-mcp", "c.json"}, OnRelease: func() { released = append(released, "comp") }},
+			{Name: "plugin-demo", Command: "/usr/bin/node", Args: []string{"srv.js"}, OnRelease: func() { released = append(released, "plug") }},
+		}
+	}
+	cx2, err := codexConfigFor(conv, projs, codexrt.Config{Executable: "/usr/bin/codex", ConfigDir: ud}, mainchat.RuntimeConfig{PermissionMode: "ask"}, "c1", deps, cache)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(cx2.McpServers) != 3 || cx2.McpServers[1].Name != "nomi-computer" || cx2.McpServers[2].Name != "plugin-demo" {
+		t.Fatalf("unexpected codex ExtraMcps: %+v", cx2.McpServers)
+	}
+	if cx2.LaunchSig == cx.LaunchSig {
+		t.Fatal("expected LaunchSig to change when extra MCP servers are attached")
+	}
+	if cx2.OnRelease != nil {
+		cx2.OnRelease()
+	}
+	if len(released) < 2 {
+		t.Fatalf("expected chained OnRelease callbacks, got %v", released)
+	}
+	cc2, err := claudeConfigFor(conv, projs, claudert.Config{Executable: "/usr/bin/claude", ConfigDir: ud}, mainchat.RuntimeConfig{}, "c1", deps, cache)
+	if err != nil || len(cc2.ExtraMcp) != 3 {
+		t.Fatalf("unexpected claude ExtraMcp: %+v %v", cc2.ExtraMcp, err)
+	}
+	ac2, err := acpConfigFor(conv, projs, acprt.Config{BackendID: "gemini", Executable: "/usr/bin/gemini", ConfigDir: ud}, mainchat.RuntimeConfig{}, "c1", deps, cache)
+	if err != nil || len(ac2.McpServers) != 3 {
+		t.Fatalf("unexpected acp ExtraMcp: %+v %v", ac2.McpServers, err)
+	}
+	if liveBridgesFor("codex", deps).Computer.Status != "bridged" {
+		t.Fatalf("expected Computer bridge to be marked bridged")
+	}
 }

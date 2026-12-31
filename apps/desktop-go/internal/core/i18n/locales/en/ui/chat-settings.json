@@ -550,6 +550,7 @@
   "ui.chat-settings.computer-shortcut-off": "No shortcut",
   "ui.chat-settings.sandbox-browser-open-page": "Built-in browser: open page",
   "ui.chat-settings.sandbox-browser-read-page": "Built-in browser: read page",
+  "ui.chat-settings.sandbox-browser-scroll": "Built-in browser: scroll page",
   "ui.chat-settings.sandbox-browser-type-text": "Built-in browser: type text",
   "ui.chat-settings.schedule": "Schedule",
   "ui.chat-settings.scheduling-requires-the-desktop-app": "Scheduling requires the desktop app",

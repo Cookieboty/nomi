@@ -203,12 +203,25 @@ func (a *bootstrapApp) initHandlers() {
 	}
 	cliImageStore := &cli.MessageImageStore{ChatRoot: filepath.Join(a.userData, "chat"), DirOK: cliImageDirectoryAllowed}
 	refreshManagedCLI := mainchathost.WireManagedCLIs(a.bundle.ConversationRuntime, a.bundle.Conversations, projs, mainchathost.Deps{
-		Gateway:             a.gatewaySvc,
-		Accounts:            harnessAccounts,
-		AskBroker:           askBroker,
-		ContextMcp:          mainchatContextMcp(a.bundle.ConversationRuntime),
-		ContextBridgeStatus: mainchatContextBridgeStatus,
-		ImageStore:          cliImageStore,
+		Gateway:              a.gatewaySvc,
+		Accounts:             harnessAccounts,
+		AskBroker:            askBroker,
+		ContextMcp:           mainchatContextMcp(a.bundle.ConversationRuntime),
+		ContextBridgeStatus:  mainchatContextBridgeStatus,
+		ComputerBridgeStatus: computerBridgeReady,
+		ExtraMcps: func(convID, backend, label string, readOnly bool) []*mainchathost.McpServerSpec {
+			var out []*mainchathost.McpServerSpec
+			if spec := mainchatComputerMcp(a.bundle.ConversationRuntime, convID, backend, label, readOnly); spec != nil {
+				out = append(out, spec)
+			}
+			if !readOnly && a.b8 != nil && a.b8.Ext != nil && a.bundle.Plugins != nil {
+				for _, sp := range a.b8.Ext.ActiveCliPluginMcpSpecs(backend, a.bundle.Plugins.IsSharedWithCli) {
+					out = append(out, &mainchathost.McpServerSpec{Name: harness.SanitizePluginMcpName(sp.PluginID, sp.ServerID), Command: sp.Command, Args: sp.Args, URL: sp.URL})
+				}
+			}
+			return out
+		},
+		ImageStore: cliImageStore,
 		OnModelCatalog: func(backend, source string, catalog *util.Obj) {
 			if harnessOrch != nil {
 				harnessOrch.CacheOfficialModelCatalog(backend, source, catalog)
@@ -342,9 +355,11 @@ func (a *bootstrapApp) initHandlers() {
 	a.addCleanup("agents", wireAgents(a.router, a.userData, a.desktopSvc))
 	a.addCleanup("fleet", wireFleet(a.router, a.userData, a.b8.Tasks, a.chatHandlers, a.toolRegistry, a.bootTasksReady, lr.CrashLoopDetected))
 	islHub, stopIslPending := islandpending.Wire(a.isl, islandpending.Sources{
-		Orch:      islandHarnessOf(harnessOrch),
-		Tasks:     a.b8.Tasks,
-		Desktop:   a.desktopSvc,
+		Orch:       islandHarnessOf(harnessOrch),
+		Tasks:      a.b8.Tasks,
+		Bots:       a.b8.Bots,
+		BotsEvents: a.b8,
+		Desktop:    a.desktopSvc,
 		AskBroker: askBroker,
 		OnWire:    func() { trackIslandActiveTab(harnessOrch) },
 		Open:      func(target, id string) { islandOpenItem(a.sh, a.router, target, id) },

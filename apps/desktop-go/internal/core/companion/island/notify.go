@@ -24,8 +24,11 @@ type Notice struct {
 	OpenID     string `json:"openId,omitempty"`
 }
 
-// NoticeOpenID：把通知所属会话（标签 id 或 MainSession）换算成与 islandNavOf 一致的打开 id
+// NoticeOpenID：把通知所属会话（标签 id、bot:<id> 或 MainSession）换算成与 islandNavOf 一致的打开 id
 func NoticeOpenID(session string) string {
+	if id, ok := strings.CutPrefix(session, "bot:"); ok {
+		return "bot\x1f" + id
+	}
 	switch session {
 	case "":
 		return ""

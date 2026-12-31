@@ -229,6 +229,7 @@ type CapabilityGrant struct {
 	AllowedPaths        []string          `json:"allowedPaths,omitempty"`
 	ProjectOps          *bool             `json:"projectOps,omitempty"`
 	Delegation          *bool             `json:"delegation,omitempty"`
+	Browser             *bool             `json:"browser,omitempty"`
 	Computer            *ComputerPolicy   `json:"computer,omitempty"`
 	AllowedTools        []string          `json:"allowedTools,omitempty"`
 	AllowedCustomAgents []string          `json:"allowedCustomAgents,omitempty"`

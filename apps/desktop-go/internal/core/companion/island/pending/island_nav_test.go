@@ -12,8 +12,11 @@ func TestIslandNavOf(t *testing.T) {
 		"perm\x1ftab_3\x1freq9": {"tab", "tab_3"},
 		"sbx\x1ftab_1\x1fs2":    {"tab", "tab_1"},
 		"tab\x1ftab_3":          {"tab", "tab_3"},
-		"task\x1ftk_7":          {"task", "tk_7"},
-		"confirm\x1fc1":         {"nomi", ""},
+		"task\x1ftk_7":               {"task", "tk_7"},
+		"bot\x1fb_1\x1finb_9":        {"bot", "b_1"},
+		"bot\x1f\x1finb_9":           {"bot", ""},
+		"confirm\x1fbot\x1fb_2\x1fc": {"bot", "b_2"},
+		"confirm\x1fc1":              {"nomi", ""},
 		"nomi":                  {"nomi", ""},
 		"nomi\x1fconv_1":        {"nomi", "conv_1"},
 	} {

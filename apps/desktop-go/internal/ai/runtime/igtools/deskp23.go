@@ -287,7 +287,8 @@ func WrapCodeOutput(text string) string {
 var (
 	selectorS = func() z { return str(1, 500) }
 	openIn    = aifacade.ObjOf('S', "url", aifacade.Opt(str(1, 2000)))
-	bReadIn   = aifacade.ObjOf('S', "tab", aifacade.Opt(str(36, 36)), "offset", aifacade.Opt(num(f(0), f(1000000), true)), "handoff", aifacade.Opt(aifacade.Bool), "maxChars", aifacade.Default(num(f(500), f(40_000), true), func() any { return float64(12_000) }))
+	bReadIn   = aifacade.ObjOf('S', "tab", aifacade.Opt(str(36, 36)), "offset", aifacade.Opt(num(f(0), f(1000000), true)), "elementOffset", aifacade.Opt(num(f(0), f(10000), true)), "handoff", aifacade.Opt(aifacade.Bool), "maxChars", aifacade.Default(num(f(500), f(40_000), true), func() any { return float64(12_000) }))
+	bScrollIn = aifacade.ObjOf('S', "tab", aifacade.Opt(str(36, 36)), "direction", aifacade.Default(aifacade.Enum("down", "up", "top", "bottom"), func() any { return "down" }), "amount", aifacade.Opt(num(f(50), f(10_000), true)), "selector", aifacade.Opt(selectorS()), "dismissPopup", aifacade.Default(aifacade.Bool, func() any { return false }))
 	clickIn   = aifacade.ObjOf('S', "selector", selectorS())
 	typeIn    = aifacade.ObjOf('S', "selector", selectorS(), "text", str(0, 2000), "submit", aifacade.Default(aifacade.Bool, func() any { return false }))
 	codeIn    = aifacade.ObjOf('S', "language", aifacade.Default(aifacade.Enum("javascript", "python"), func() any { return "javascript" }),
@@ -302,6 +303,7 @@ func (k *deskKit) p3Tools() []tools.Definition {
 	return []tools.Definition{
 		k.browserTool("browser_open", openIn),
 		k.browserTool("browser_read", bReadIn),
+		k.browserTool("browser_scroll", bScrollIn),
 		k.browserTool("browser_click", clickIn),
 		k.browserTool("browser_type", typeIn),
 		k.browserTool("browser_close", emptyIn),

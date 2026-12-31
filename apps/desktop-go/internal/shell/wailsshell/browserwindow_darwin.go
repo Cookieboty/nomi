@@ -232,6 +232,45 @@ func nomiBrowserDidLoad(handle C.int, ok C.int, message *C.char) {
 	b.events.Loaded(ok != 0, msg)
 }
 
+//export nomiBrowserDownloadStarted
+func nomiBrowserDownloadStarted(handle C.int, path *C.char, name *C.char) {
+	darwinBrowsersMu.Lock()
+	b := darwinBrowsers[handle]
+	darwinBrowsersMu.Unlock()
+	if b == nil || b.events.DownloadStarted == nil {
+		return
+	}
+	goPath, goName := "", ""
+	if path != nil {
+		goPath = C.GoString(path)
+	}
+	if name != nil {
+		goName = C.GoString(name)
+	}
+	b.events.DownloadStarted(goPath, goName)
+}
+
+//export nomiBrowserDidDownload
+func nomiBrowserDidDownload(handle C.int, path *C.char, name *C.char, size C.longlong, ok C.int, message *C.char) {
+	darwinBrowsersMu.Lock()
+	b := darwinBrowsers[handle]
+	darwinBrowsersMu.Unlock()
+	if b == nil || b.events.Downloaded == nil {
+		return
+	}
+	goPath, goName, goMsg := "", "", ""
+	if path != nil {
+		goPath = C.GoString(path)
+	}
+	if name != nil {
+		goName = C.GoString(name)
+	}
+	if message != nil {
+		goMsg = C.GoString(message)
+	}
+	b.events.Downloaded(goPath, goName, int64(size), ok != 0, goMsg)
+}
+
 var evaluationID atomic.Uint64
 var evaluations sync.Map
 

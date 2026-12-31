@@ -19,6 +19,7 @@ import (
 
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/contract"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/contract/gen"
+	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/workspace/desktop"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/shell"
 )
 
@@ -75,6 +76,7 @@ type state struct {
 	// 免得视图重载 / 热更新留下的原生视图没人认领。0 = 不限（测试与内部调用）。
 	owner     int
 	hideTimer *time.Timer
+	downloads []desktop.BrowserDownload
 }
 
 // New：opener 用函数取（外壳在契约注册之后才建），返回 nil 时 show 报 unsupported；emit 推给 chat 面
@@ -141,10 +143,7 @@ func (m *Manager) ShowOwned(id, rawURL string, region Region, owner int) ShowRes
 	if host == nil {
 		return showResult("unsupported", "")
 	}
-	events := shell.BrowserEvents{
-		Loaded: func(u string, ok bool, message string) { m.loaded(id, u, ok, message) },
-		Closed: func() { m.closed(id) },
-	}
+	events := m.browserEvents(id)
 	hasRecovered := m.hasRecovered(id)
 	m.mu.Lock()
 	cur := m.open[id]

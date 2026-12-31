@@ -502,8 +502,9 @@ const AiChatContent: React.FC = () => {
   useEffect(() => {
     mainPagesRef.current = mainPages;
   }, [mainPages]);
-  const { openPage, leave: leavePage, openTask } = mainPages;
-  useBrowserAssist();
+  const { openPage, leave: leavePage, openTask, openBot } = mainPages;
+  const mainHidden = openPage !== null;
+  useBrowserAssist({ enabled: !mainHidden });
   const leaveSettingsPage = useCallback(() => {
     closeSettings();
     leavePage();
@@ -514,6 +515,13 @@ const AiChatContent: React.FC = () => {
       openTask?.(id);
     },
     [closeSettings, openTask],
+  );
+  const openIslandBot = useCallback(
+    (id: string) => {
+      closeSettings();
+      openBot?.(id);
+    },
+    [closeSettings, openBot],
   );
   const openIslandConversation = useCallback(
     (id: string) => {
@@ -544,7 +552,6 @@ const AiChatContent: React.FC = () => {
     },
     [ipcClient],
   );
-  const mainHidden = openPage !== null;
   const auraPhase = useSemanticAura(
     Boolean(isLoading || busyHere || activeCliTab?.status === 'running'),
   );
@@ -552,8 +559,14 @@ const AiChatContent: React.FC = () => {
   useEffect(() => {
     setHostSuspended?.(mainHidden);
   }, [setHostSuspended, mainHidden]);
-  // 灵动岛上点「打开」/ 点某一条：跳到任务详情 / agent 标签 / 主对话（含指定会话）
-  useIslandOpenItem(openIslandTask, leaveSettingsPage, openIslandConversation, openIslandTab);
+  // 灵动岛上点「打开」/ 点某一条：跳到任务详情 / Bot 页面 / agent 标签 / 主对话（含指定会话）
+  useIslandOpenItem(
+    openIslandTask,
+    leaveSettingsPage,
+    openIslandConversation,
+    openIslandTab,
+    openIslandBot,
+  );
   // 「回到原会话」：切到预览所属的那个 Nomi 会话；预览就属于当前会话（只是工作区换了）或不是 Nomi 会话时，
   // 切过去也解不开，只能关掉这些对不上的预览
   const returnToPreviewScope = useCallback(() => {

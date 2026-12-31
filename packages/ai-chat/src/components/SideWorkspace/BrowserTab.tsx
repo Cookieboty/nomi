@@ -18,10 +18,12 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 
 import {
   browserWindowHost,
+  hasVisibleWindowOwner,
   observeRegion,
   releaseWindow,
   retainWindow,
   resumeBrowser,
+  setWindowVisibleOwner,
   watchBrowserAssist,
   type AssistEvent,
   useBrowserWindowEvents,
@@ -114,6 +116,7 @@ export const BrowserTab: React.FC<{
   const [failed, setFailed] = useState<{ message?: string } | null>(null);
   const [urlFor, setUrlFor] = useState(url);
   const surface = useRef<HTMLDivElement>(null);
+  const ownerRef = useRef({});
   const region = useRef<BrowserRegion>(emptyRegion);
   const liveUrl = useRef(url);
   const liveHidden = useRef(Boolean(hidden));
@@ -140,13 +143,20 @@ export const BrowserTab: React.FC<{
   useEffect(() => {
     if (!hostAvailable) return;
     if (!url) {
-      browserWindowHost.close(id);
+      setWindowVisibleOwner(id, ownerRef.current, false);
+      if (!hasVisibleWindowOwner(id, ownerRef.current)) {
+        browserWindowHost.close(id);
+      }
       return;
     }
     if (hidden) {
-      browserWindowHost.setRegion(id, measure(), false);
+      setWindowVisibleOwner(id, ownerRef.current, false);
+      if (!hasVisibleWindowOwner(id, ownerRef.current)) {
+        browserWindowHost.setRegion(id, measure(), false);
+      }
       return;
     }
+    setWindowVisibleOwner(id, ownerRef.current, true);
     let alive = true;
     queueMicrotask(() => {
       if (alive) setLoading(true);
@@ -183,9 +193,12 @@ export const BrowserTab: React.FC<{
   // 后者才是兜底：视图重建、id 对不上、上一条 close 打空，都不会再留下一个浮在屏幕上的原生视图。
   useEffect(() => {
     if (!hostAvailable) return;
+    const owner = ownerRef.current;
     retainWindow(id);
     return () => {
+      setWindowVisibleOwner(id, owner, false);
       releaseWindow(id);
+      if (hasVisibleWindowOwner(id, owner)) return;
       if (backgroundAssistRef.current) {
         browserWindowHost.setRegion(id, region.current, false);
         return;

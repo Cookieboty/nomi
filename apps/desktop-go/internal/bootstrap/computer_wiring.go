@@ -11,6 +11,8 @@ import (
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/ai/runtime/airouter"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/ai/runtime/igtools"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/contract"
+	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/chat/mainchat"
+	mainchathost "github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/chat/mainchat/host"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/coding/cli"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/coding/cli/harness"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/provider/gwstore"
@@ -173,7 +175,9 @@ func wireComputerHarness(o *harness.Orchestrator) {
 			}
 		}
 		mu.Unlock()
-		srv.RevokeExcept(alive)
+		srv.RevokeWhere(func(tabID string) bool {
+			return !strings.HasPrefix(tabID, "mainchat-comp:") && !alive[tabID]
+		})
 	})
 }
 
@@ -238,6 +242,9 @@ func wireComputer(router *contract.Router, userData string, d *desktop.Service) 
 		Version: hostports.AppVersion,
 		// 计划模式（只读）按标签此刻的权限模式判断：长驻的 Codex / ACP 进程切了模式也跟着变
 		ReadOnly: func(tabID string) bool {
+			if strings.HasPrefix(tabID, "mainchat-comp:") {
+				return mainchatScopeReadOnly(tabID)
+			}
 			o := harnessOrch
 			if o == nil {
 				return false
@@ -339,6 +346,27 @@ func wireComputerHotkey(sh shell.Shell) {
 	}
 	apply(computerSvc.Settings())
 	computerSvc.OnSettingsChange(apply)
+}
+
+func computerBridgeReady() bool {
+	return computerSvc != nil && computerMcpSrv != nil && computerSvc.Settings().CliEnabled && computerSvc.Available()
+}
+
+func revokeMainchatComputer(id string) {
+	revokeScopedMcp(computerMcpSrv, "mainchat-comp:"+id)
+}
+
+func mainchatComputerMcp(reg *mainchat.Registry, convID, backend, label string, readOnly bool) *mainchathost.McpServerSpec {
+	scopeID := "mainchat-comp:" + convID + "\x00" + backend
+	launch := computerMcpLaunch(scopeID, label, readOnly)
+	if launch == nil {
+		return nil
+	}
+	bindMainchatReadOnly(reg, scopeID, convID, backend)
+	return &mainchathost.McpServerSpec{
+		Name: launch.Name, Command: launch.Command, Args: launch.Args, URL: launch.URL, BearerToken: launch.BearerToken,
+		OnRelease: func() { setMainchatContextReadOnly(scopeID, nil); computerMcpSrv.Revoke(scopeID) },
+	}
 }
 
 // computerHotkeyStatus：设置页显示的快捷键（注册上的）与失败原因

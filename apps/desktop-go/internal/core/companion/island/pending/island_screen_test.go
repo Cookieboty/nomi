@@ -14,6 +14,8 @@ func TestIslandSessionOf(t *testing.T) {
 		"ask\x1ftab\x1ftab_2\x1fq1":    "tab_2",
 		"ask\x1fnomi\x1fconv_1\x1fq1":  island.MainSession,
 		"confirm\x1fc1":                island.MainSession,
+		"confirm\x1fbot\x1fb_2\x1fc_1": "",
+		"bot\x1fb_1\x1finb_9":          "",
 		"task\x1ftk_7\x1f1\x1fapprove": "",
 	} {
 		if got := islandSessionOf(id); got != want {

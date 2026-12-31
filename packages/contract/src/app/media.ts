@@ -428,7 +428,12 @@ export const mediaProcedures = {
   'nav.takePending': {
     kind: 'mutation',
     input: z.void(),
-    output: z.object({ event: ChatNavEvent }).nullable(),
+    output: z
+      .object({
+        event: ChatNavEvent.optional(),
+        openItem: NavOpenItem.optional(),
+      })
+      .nullable(),
     surfaces: ['chat', 'settings'],
   },
 } as const satisfies ProcedureMap;

@@ -36,6 +36,7 @@ import (
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/foundation/security"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/i18n"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/intelligence/bots"
+	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/intelligence/bots/botrt"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/intelligence/connections"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/intelligence/extensions"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/intelligence/local"
@@ -322,6 +323,9 @@ func (a *bootstrapApp) initDomains() {
 	}
 	registerIgTools(a.browsers, a.toolRegistry, userProfile, &a.aiFacade, a.b8.KB, a.b8.Mem, a.b8.Ext, a.desktopSvc,
 		imgDeps, vidDeps, a.b8.Tasks, a.b8.Conns, a.bundle.Conversations.Assets(), a.userData, a.bundle.Conversations)
+	appendContextMcpTools(botrt.WrapBrowserContextMcpTools(a.toolRegistry, a.b8.Bots, a.desktopSvc, func(ctx context.Context) (string, string, error) {
+		return resolveContextScope(ctx, convStoreGetter(a.userData, a.bundle.Conversations))
+	}))
 	for _, def := range markExternalReads(a.bundle.Conversations.Assets().Definitions(attachmentToolOptions(a.userData, a.desktopSvc, a.bundle.Conversations)), a.desktopSvc.Broker.MarkRead) {
 		a.toolRegistry.Register(def)
 	}
@@ -524,6 +528,7 @@ func (a *bootstrapApp) initDomains() {
 			}
 		}
 		revokeMainchatContext(id)
+		revokeMainchatComputer(id)
 		a.chatHandlers.AbortConversation(id)
 		if askBroker != nil {
 			askBroker.CancelConversation(id)

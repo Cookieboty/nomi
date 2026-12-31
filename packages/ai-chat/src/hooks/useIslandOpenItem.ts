@@ -5,14 +5,16 @@ import { desktopClient } from '../services/desktopClient';
 import { MAIN_TAB_ID } from '../services/harnessClient';
 
 /**
- * 灵动岛上点「打开」/ 点某一条（`nav.openItemRequested`）：任务 → 任务详情；agent 的请求 → 切到工坊里那个标签；
- * Nomi 的确认 / 通知 → 主对话（或指定会话）。openTask / leavePage 来自主区整页与设置页。
+ * 灵动岛上点「打开」/ 点某一条（`nav.openItemRequested`）：任务 → 任务详情；Bot → Bot 对话/工作台；
+ * agent 的请求 → 切到工坊里那个标签；Nomi 的确认 / 通知 → 主对话（或指定会话）。
+ * openTask / openBot / leavePage 来自主区整页与设置页。
  */
 export function useIslandOpenItem(
   openTask: ((id: string) => void) | undefined,
   leavePage: () => void,
   openConversation?: (id: string) => void,
   onOpenTab?: (tabId: string) => void,
+  openBot?: (id: string) => void,
 ): void {
   const tabs = useHarnessTabsCore();
   useEffect(
@@ -20,6 +22,10 @@ export function useIslandOpenItem(
       desktopClient.onOpenItem(({ target, id }) => {
         if (target === 'task') {
           if (openTask) openTask(id);
+          return;
+        }
+        if (target === 'bot') {
+          openBot?.(id);
           return;
         }
         leavePage();
@@ -34,6 +40,6 @@ export function useIslandOpenItem(
         if (target === 'nomi' && id) openConversation?.(id);
         if (tabs.isCliTab) void tabs.activate(MAIN_TAB_ID);
       }),
-    [openTask, leavePage, openConversation, onOpenTab, tabs],
+    [openTask, leavePage, openConversation, onOpenTab, openBot, tabs],
   );
 }

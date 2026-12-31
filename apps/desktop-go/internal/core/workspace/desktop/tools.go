@@ -7,13 +7,24 @@ import (
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/foundation/prompts"
 )
 
+// BrowserDownload tracks a file download initiated inside the built-in browser.
+type BrowserDownload struct {
+	Path      string `json:"path"`
+	Name      string `json:"name"`
+	Size      int64  `json:"size,omitempty"`
+	Status    string `json:"status"` // "downloading" | "completed" | "failed"
+	Error     string `json:"error,omitempty"`
+	StartedAt int64  `json:"startedAt"`
+	UpdatedAt int64  `json:"updatedAt"`
+}
+
 // 工具危险等级表与可复用的纯函数。工具定义本体在 internal/ai/runtime/igtools。
 
 // ToolDangerKeys 保持 TOOL_DANGER 的插入顺序（基础 → P2 → P3 → WORKSPACE → COMPUTER）
 var ToolDangerKeys = []string{
 	"desktop_permissions", "desktop_request_scope", "fs_list", "fs_stat", "fs_search", "fs_read_text", "fs_summarize", "fs_write_text", "fs_edit", "fs_mkdir", "fs_move", "fs_copy", "fs_trash", "undo_last",
 	"reminder_create", "reminder_list", "reminder_cancel", "reminder_snooze", "clipboard_read", "clipboard_write",
-	"browser_open", "browser_read", "browser_click", "browser_type", "browser_close", "code_run",
+	"browser_open", "browser_read", "browser_scroll", "browser_click", "browser_type", "browser_close", "code_run",
 	"workspace_run",
 	"computer_status", "computer_list_apps", "computer_snapshot", "computer_click", "computer_type", "computer_set_value",
 	"computer_press", "computer_scroll", "computer_wait", "computer_screenshot", "computer_locate", "computer_click_xy",
@@ -24,7 +35,7 @@ var ToolDanger = map[string]Danger{
 	"office_create": "write", "fs_read_text": "read", "fs_summarize": "read", "fs_write_text": "write", "fs_edit": "write", "fs_mkdir": "write", "fs_move": "write", "fs_copy": "write", "fs_trash": "destructive", "undo_last": "write",
 	"reminder_create": "write", "reminder_list": "read", "reminder_cancel": "write", "reminder_snooze": "write",
 	"clipboard_read": "read", "clipboard_write": "write",
-	"browser_open": "write", "browser_read": "read", "browser_click": "write", "browser_type": "write", "browser_close": "write", "code_run": "destructive",
+	"browser_open": "write", "browser_read": "read", "browser_scroll": "read", "browser_click": "write", "browser_type": "write", "browser_close": "write", "code_run": "destructive",
 	"workspace_run": "destructive",
 	// computer_*：读界面算 read（首次使用确认），操作应用算 write，坐标点击是物理输入算 destructive。
 	// 对话里点过允许或开了始终允许之后，敏感动作和坐标点击也不再问（见 PermissionBroker.Authorize）。

@@ -686,6 +686,11 @@ describe('确认框与弹出菜单层级', () => {
     expect(ruleBody(shared, '.cd-floating-tip--top-layer')).toContain(
       'z-index: calc(var(--cd-z-modal-top) + 10)',
     );
+
+    const datefieldCss = readFileSync(repoPath('packages/ui/src/styles/datefield.css'), 'utf8');
+    expect(ruleBody(datefieldCss, '.cd-datefield__pop--top-layer')).toContain(
+      'z-index: calc(var(--cd-z-modal-top) + 10)',
+    );
   });
 });
 

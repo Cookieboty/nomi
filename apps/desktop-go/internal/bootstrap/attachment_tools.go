@@ -4,9 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"io"
-	"os"
-	"path/filepath"
 
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/ai/bundleigbase/tools"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/ai/runtime/igtools"
@@ -49,27 +46,11 @@ func attachmentToolOptions(userData string, d *desktop.Service, sharedConv ...*c
 		if err = tools.CheckDataSend(ctx, ec.Provider); err != nil {
 			return "", nil, err
 		}
-		f, err := os.Open(g.Real)
+		name, b, err := convassets.ReadRegularFile(g.Real)
 		if err != nil {
 			return "", nil, err
 		}
-		defer f.Close()
-		st, err := f.Stat()
-		if err != nil {
-			return "", nil, err
-		}
-		ls, err := os.Lstat(g.Real)
-		if err != nil {
-			return "", nil, err
-		}
-		if !st.Mode().IsRegular() || ls.Mode()&os.ModeSymlink != 0 || !os.SameFile(st, ls) || st.Size() > convassets.MaxBytes {
-			return "", nil, convassets.ErrIntegrity
-		}
-		b := make([]byte, st.Size())
-		if _, err = io.ReadFull(f, b); err != nil {
-			return "", nil, err
-		}
-		return filepath.Base(g.Real), b, ctx.Err()
+		return name, b, ctx.Err()
 	}}
 }
 

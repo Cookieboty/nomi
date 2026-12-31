@@ -24,5 +24,5 @@ func wireScreenAndPending(router *contract.Router, userData string, rootLog *ser
 		CheckSend:   d.Broker.CheckSend,
 	})
 	screen.Register(router, func() *screen.Service { return svc })
-	pendingevents.Register(router, pendingevents.New(pendingevents.Options{Groups: pendingevents.CoreGroups[:1]}))
+	pendingevents.Register(router, pendingevents.New(pendingevents.Options{Groups: pendingevents.NavGroups}))
 }

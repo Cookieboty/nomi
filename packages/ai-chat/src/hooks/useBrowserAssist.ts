@@ -6,15 +6,26 @@ import {
   subscribeBrowserAssist,
   syncWindowsNow,
   watchBrowserAssist,
+  type AssistEvent,
 } from '../services/browserWindow';
 
-export function useBrowserAssist() {
+export interface UseBrowserAssistOptions {
+  enabled?: boolean;
+  filter?: (event: AssistEvent) => boolean;
+}
+
+export function useBrowserAssist(options?: UseBrowserAssistOptions) {
+  const enabled = options?.enabled ?? true;
+  const filterRef = useRef(options?.filter);
   const pane = useSubagentPane();
   const handlersRef = useRef({
     open: pane?.openBrowser,
     close: pane?.closeTabAllScopes ?? pane?.closeTab,
     focus: pane?.activate,
   });
+  useEffect(() => {
+    filterRef.current = options?.filter;
+  }, [options?.filter]);
   useEffect(() => {
     handlersRef.current = {
       open: pane?.openBrowser,
@@ -24,7 +35,10 @@ export function useBrowserAssist() {
   }, [pane?.openBrowser, pane?.closeTabAllScopes, pane?.closeTab, pane?.activate]);
   const handledRef = useRef<Set<string>>(new Set());
   useEffect(() => {
-    const off = watchBrowserAssist((event) => {
+    if (!enabled) return;
+    const handle = (event: AssistEvent) => {
+      const filter = filterRef.current;
+      if (filter && event.action !== 'close' && !filter(event)) return;
       const { open, close, focus } = handlersRef.current;
       const handledKey = `${event.id}:${event.action}:${event.request ?? ''}`;
       if (event.action === 'open' && event.url && open) {
@@ -47,11 +61,12 @@ export function useBrowserAssist() {
         }
         close?.('browser:' + event.id);
       }
-    });
+    };
+    const off = watchBrowserAssist(handle);
     // Ask the host to replay durable handoffs after a chat reconnect.
     syncWindowsNow();
     return off;
-  }, []);
+  }, [enabled]);
 }
 
 export function useBrowserAssistStates() {

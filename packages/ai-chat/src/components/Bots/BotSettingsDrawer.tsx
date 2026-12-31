@@ -59,7 +59,14 @@ const personalTools = [
   ],
   [
     'ui.bots.grant-browser',
-    ['browser_open', 'browser_read', 'browser_click', 'browser_type', 'browser_close'],
+    [
+      'browser_open',
+      'browser_read',
+      'browser_scroll',
+      'browser_click',
+      'browser_type',
+      'browser_close',
+    ],
   ],
 ] as const;
 
@@ -674,30 +681,42 @@ export const BotSettingsDrawer: React.FC<BotSettingsDrawerProps> = ({
                       }
                       return null;
                     })()}
-                  {personalTools.map(([label, names]) => (
-                    <div className={styles.switchRow} key={label}>
-                      <span>{t(label)}</span>
-                      <Switch
-                        aria-label={t(label)}
-                        checked={names.every((name) =>
+                  {personalTools.map(([label, names]) => {
+                    const isBrowserGroup = label === 'ui.bots.grant-browser';
+                    const checked = isBrowserGroup
+                      ? (draftBot.capabilities.browser ??
+                        (names.every((name) =>
                           draftBot.capabilities.allowedTools?.includes(name),
-                        )}
-                        onChange={(checked) =>
-                          onUpdateDraft((prev) => {
-                            const tools = new Set(prev.capabilities.allowedTools);
-                            for (const name of names) {
-                              if (checked) tools.add(name);
-                              else tools.delete(name);
-                            }
-                            return {
-                              ...prev,
-                              capabilities: { ...prev.capabilities, allowedTools: [...tools] },
-                            };
-                          })
-                        }
-                      />
-                    </div>
-                  ))}
+                        ) ||
+                          draftBot.capabilities.projectOps !== false))
+                      : names.every((name) => draftBot.capabilities.allowedTools?.includes(name));
+                    return (
+                      <div className={styles.switchRow} key={label}>
+                        <span>{t(label)}</span>
+                        <Switch
+                          aria-label={t(label)}
+                          checked={checked}
+                          onChange={(nextChecked) =>
+                            onUpdateDraft((prev) => {
+                              const tools = new Set(prev.capabilities.allowedTools);
+                              for (const name of names) {
+                                if (nextChecked) tools.add(name);
+                                else tools.delete(name);
+                              }
+                              return {
+                                ...prev,
+                                capabilities: {
+                                  ...prev.capabilities,
+                                  allowedTools: [...tools],
+                                  ...(isBrowserGroup ? { browser: nextChecked } : {}),
+                                },
+                              };
+                            })
+                          }
+                        />
+                      </div>
+                    );
+                  })}
                   <span className={styles.muted}>{t('ui.bots.grant-hint')}</span>
                 </div>
               </SettingsGroup>

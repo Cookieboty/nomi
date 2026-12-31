@@ -88,6 +88,7 @@ export const BotCapabilityGrant = z.object({
   scheduledPage: z.string().max(2000).optional(),
   projectOps: z.boolean().optional(),
   delegation: z.boolean().optional(),
+  browser: z.boolean().optional(),
   computer: BotComputerPolicy.optional(),
   allowedTools: z.array(z.string()).optional(),
   allowedCustomAgents: z.array(z.string()).optional(),

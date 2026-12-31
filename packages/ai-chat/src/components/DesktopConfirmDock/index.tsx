@@ -138,20 +138,32 @@ function useDesktopConfirms(): DesktopConfirmRequest[] {
     let alive = true;
     const add = (r: DesktopConfirmRequest) =>
       setList((l) => (l.some((x) => x.id === r.id) ? l : [...l, r]));
+    const pull = () => {
+      void api.desktop
+        .state()
+        .then((s) => {
+          if (alive) for (const r of (s.pending ?? []) as DesktopConfirmRequest[]) add(r);
+        })
+        .catch(() => undefined);
+    };
+    const onVisibility = () => {
+      if (document.visibilityState === 'visible') pull();
+    };
     const offReq = api.on('desktop.confirmRequest', (r) => add(r as DesktopConfirmRequest));
     const offCancel = api.on('desktop.confirmCancel', (id) =>
       setList((l) => l.filter((x) => x.id !== id)),
     );
-    void api.desktop
-      .state()
-      .then((s) => {
-        if (alive) for (const r of (s.pending ?? []) as DesktopConfirmRequest[]) add(r);
-      })
-      .catch(() => undefined);
+    const offOpenItem = api.on('nav.openItemRequested', () => pull());
+    window.addEventListener('focus', pull);
+    document.addEventListener('visibilitychange', onVisibility);
+    pull();
     return () => {
       alive = false;
       offReq();
       offCancel();
+      offOpenItem();
+      window.removeEventListener('focus', pull);
+      document.removeEventListener('visibilitychange', onVisibility);
     };
   }, []);
   // 过期的在内核自动拒绝时也会收到取消；这里再按截止时间兜底，避免漏掉事件时卡片一直挂着
@@ -265,7 +277,9 @@ const ToolCard: React.FC<{ req: DesktopConfirmRequest }> = ({ req }) => {
       </div>
       {req.delegate && <DelegateNote meta={req.delegate} />}
       {req.review && <ReviewNote review={req.review} />}
-      {REASON[req.reason] && <p className={styles.hint}>{t(REASON[req.reason]!)}</p>}
+      {REASON[req.reason] && (req.reason !== 'destructive' || req.tool === 'fs_trash') && (
+        <p className={styles.hint}>{t(REASON[req.reason]!)}</p>
+      )}
       {detail && (
         <div className={styles.detail} data-testid="desktop-confirm-detail">
           <code className={styles.tool}>{req.tool}</code>

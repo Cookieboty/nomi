@@ -2,6 +2,8 @@ package igtools
 
 import (
 	"context"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -265,5 +267,69 @@ func TestChatBrowserReadReusesConsentUntilHandoffOrSiteChange(t *testing.T) {
 	}
 	if ui.asked != 5 {
 		t.Fatalf("expected 5 total approvals (same-site click reused, cross-site asked), got %d", ui.asked)
+	}
+}
+
+type downloadTrackingBrowser struct {
+	scriptedBrowser
+	recs []desktop.BrowserDownload
+}
+
+func (b *downloadTrackingBrowser) BrowserDownloads(string) []desktop.BrowserDownload {
+	return b.recs
+}
+func (b *downloadTrackingBrowser) WaitBrowserDownloads(_ context.Context, _ string, _ int64, _ time.Duration) []desktop.BrowserDownload {
+	return b.recs
+}
+
+func TestBrowserScrollAndDownloadAutoGrant(t *testing.T) {
+	e := newCuEnv(t)
+	tmpFile := filepath.Join(t.TempDir(), "export-2016-01.csv")
+	if err := os.WriteFile(tmpFile, []byte("date,tokens\n2016-01-01,42\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	b := &downloadTrackingBrowser{
+		scriptedBrowser: scriptedBrowser{
+			pages: []string{
+				normalPage,
+				`{"done":true,"scrollTop":600,"maxScroll":1800,"clientHeight":700,"dismissed":true}`,
+				normalPage,
+				`{"url":"https://8.8.8.8/","target":{"tag":"a","label":"Export CSV"}}`,
+				`{"done":true}`,
+				normalPage,
+			},
+		},
+		recs: []desktop.BrowserDownload{{Path: tmpFile, Name: "export-2016-01.csv", Size: 26, Status: "completed"}},
+	}
+	k := &deskKit{DeskDeps{Broker: e.svc.Broker, Audit: e.svc.Audit, Browser: b}}
+	ctx := desktop.WithBackground(context.Background(), &desktop.BackgroundRun{Level: 3, Ask: func(string, string, string) bool { return true }})
+	ctx = WithBotBrowser(ctx, "bot", "Helper", "run", "node", []string{"browser_scroll", "browser_click"}, nil, nil)
+	ec := tools.ExecContext{Provider: &tools.ToolCallProvider{ID: "p1", BaseURL: "http://localhost:9000"}}
+
+	scrolled, err := k.browserTool("browser_scroll", bScrollIn).Execute(ctx, u.NewObj("direction", "down", "dismissPopup", true), ec)
+	if err != nil || !strings.Contains(u.Stringify(scrolled), `"scrolled":true`) || !strings.Contains(u.Stringify(scrolled), `"dismissed":true`) {
+		t.Fatalf("unexpected scroll result: %s %v", u.Stringify(scrolled), err)
+	}
+	clicked, err := k.browserTool("browser_click", clickIn).Execute(ctx, u.NewObj("selector", "@abcdef012345-1"), ec)
+	raw := u.Stringify(clicked)
+	if err != nil || !strings.Contains(raw, `"dispatched":true`) || !strings.Contains(raw, `"readable":true`) || !strings.Contains(raw, "export-2016-01.csv") {
+		t.Fatalf("unexpected click download result: %s %v", raw, err)
+	}
+	g := e.svc.Broker.Guard(tmpFile, "read", false)
+	if !g.OK {
+		t.Fatalf("expected downloaded file to be auto-granted for session read, got %+v", g)
+	}
+}
+
+func TestBrowserStreakHintAfterRepeatedFailures(t *testing.T) {
+	owner := "turn:streak-test"
+	recordBrowserOutcome(owner, false)
+	defer recordBrowserOutcome(owner, false)
+	var err error
+	for i := 0; i < 3; i++ {
+		err = withBrowserStreakHint(owner, browserFailure("obscured"))
+	}
+	if err == nil || !strings.Contains(err.Error(), "browser_scroll") {
+		t.Fatalf("expected streak guidance mentioning browser_scroll, got %v", err)
 	}
 }

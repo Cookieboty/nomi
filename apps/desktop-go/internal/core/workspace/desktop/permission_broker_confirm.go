@@ -6,6 +6,7 @@ import (
 	"slices"
 	"time"
 
+	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/ai/bundleigbase/tools"
 	tr "github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/i18n"
 )
 
@@ -79,6 +80,9 @@ func (b *PermissionBroker) ask(req ConfirmRequest, signal context.Context) (stri
 	}
 	req.ID = randomUUID()
 	req.ExpiresAt = b.nowFn() + float64(b.timeout.Milliseconds())
+	if req.ConversationID == "" {
+		req.ConversationID = tools.ConversationFrom(signal)
+	}
 	if fn := managedConfirmFrom(signal); fn != nil {
 		return fn(signal, req)
 	}

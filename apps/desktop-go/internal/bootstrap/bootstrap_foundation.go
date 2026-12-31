@@ -408,7 +408,7 @@ func desktopWindows(shp *shell.Shell, router *contract.Router, st *startup.Servi
 			if n.Kind == "agent" && n.Status == "attention" && n.Endpoint != "" && isl.Accepts(notice, false) {
 				go func() {
 					time.Sleep(400 * time.Millisecond)
-					if !islandListsEndpoint(isl, n.Endpoint) {
+					if !isl.ListsEndpoint(n.Endpoint) {
 						isl.Notify(notice, false)
 					}
 				}()

@@ -65,6 +65,19 @@ func (s *Service) Pending() []Pending {
 	return slices.Clone(s.all)
 }
 
+// ListsEndpoint：等你处理的列表里有这个 agent 标签的条目
+func (s *Service) ListsEndpoint(endpoint string) bool {
+	if endpoint == "" {
+		return false
+	}
+	for _, p := range s.Pending() {
+		if p.Endpoint == endpoint {
+			return true
+		}
+	}
+	return false
+}
+
 // Dismiss：用户按 Esc / 点关闭（nomi:island:dismiss）：现在列表里的先不显示，岛收起；有新的一条进来时再连同它们一起显示。
 // 这些事没有被处理，对话里、任务页里照样能处理
 func (s *Service) Dismiss() {

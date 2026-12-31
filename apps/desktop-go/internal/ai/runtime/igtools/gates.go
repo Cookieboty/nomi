@@ -104,7 +104,7 @@ var toolGates = map[string]func(tools.Turn) bool{
 	"reminder_create": said(gateReminder), "reminder_list": said(gateReminder),
 	"reminder_cancel": said(gateReminder), "reminder_snooze": said(gateReminder),
 	"clipboard_read": said(gateClipboard), "clipboard_write": said(gateClipboard),
-	"browser_open": said(gateBrowser), "browser_read": said(gateBrowser), "browser_click": said(gateBrowser),
+	"browser_open": said(gateBrowser), "browser_read": said(gateBrowser), "browser_scroll": said(gateBrowser), "browser_click": said(gateBrowser),
 	"browser_type": said(gateBrowser), "browser_close": said(gateBrowser), "http_get_readonly": said(gateBrowser),
 	"code_run":            said(gateCode),
 	"set_user_preference": said(gatePreference), "get_user_preference": said(gatePreference),

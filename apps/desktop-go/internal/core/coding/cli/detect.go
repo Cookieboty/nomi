@@ -451,7 +451,7 @@ func withCliPathFor(base *util.Obj, platform string, exists func(string) bool) *
 	}
 	out := base.Clone()
 	out.Set(key, strings.Join(all, delim))
-	return WithShellProxy(out)
+	return WithShellToolEnv(WithShellProxy(out))
 }
 
 var (

@@ -17,6 +17,52 @@ func (c CapabilityGrant) DelegationEnabled() bool {
 	return c.Delegation == nil || *c.Delegation
 }
 
+// BuiltinBrowserToolNames lists Nomi's cross-platform built-in browser tools.
+var BuiltinBrowserToolNames = []string{
+	"browser_open",
+	"browser_read",
+	"browser_scroll",
+	"browser_click",
+	"browser_type",
+	"browser_close",
+}
+
+// IsBrowserTool identifies built-in browser automation tools.
+func IsBrowserTool(name string) bool {
+	return slices.Contains(BuiltinBrowserToolNames, name)
+}
+
+// BrowserEnabled reports whether built-in browser tools are enabled by default on clean manual runs.
+func (c CapabilityGrant) BrowserEnabled() bool {
+	if c.Browser != nil {
+		return *c.Browser
+	}
+	if slices.ContainsFunc(c.AllowedTools, IsBrowserTool) {
+		return true
+	}
+	return c.ProjectOpsEnabled()
+}
+
+// BrowserToolGranted reports whether a specific browser_* tool is granted on a clean manual run.
+// When AllowedTools explicitly lists a subset of browser_* tools (e.g. only browser_read),
+// honor that exact subset unless Browser is explicitly set to true.
+func (c CapabilityGrant) BrowserToolGranted(name string) bool {
+	if !IsBrowserTool(name) {
+		return false
+	}
+	if c.Browser != nil && !*c.Browser {
+		return false
+	}
+	hasExplicitBrowserSubset := slices.ContainsFunc(c.AllowedTools, IsBrowserTool)
+	if hasExplicitBrowserSubset {
+		return slices.Contains(c.AllowedTools, name)
+	}
+	if c.Browser != nil {
+		return *c.Browser
+	}
+	return c.ProjectOpsEnabled()
+}
+
 // IsDelegationTool identifies cross-session / coding CLI delegation tools.
 func IsDelegationTool(name string) bool {
 	if strings.HasPrefix(name, "swarm_") {

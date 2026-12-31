@@ -72,6 +72,15 @@ const PREVIEW_STORAGE_KEY = 'nomi.bots.preview.v1';
 
 const memoryPreviews = new Map<string, string>();
 
+export const BUILTIN_BROWSER_TOOLS = [
+  'browser_open',
+  'browser_read',
+  'browser_scroll',
+  'browser_click',
+  'browser_type',
+  'browser_close',
+] as const;
+
 export const GENERAL_ASSISTANT_TOOLS = [
   'office_create',
   'kb_search',
@@ -80,6 +89,7 @@ export const GENERAL_ASSISTANT_TOOLS = [
   'reminder_create',
   'reminder_snooze',
   'reminder_cancel',
+  ...BUILTIN_BROWSER_TOOLS,
 ] as const;
 
 export const DIGEST_ASSISTANT_TOOLS = ['office_create', 'kb_search', 'memory_search'] as const;

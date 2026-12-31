@@ -13,6 +13,7 @@ import React, { useCallback, useContext, useEffect, useId, useMemo, useRef, useS
 
 import { SubagentOutboxProvider } from '../../contexts/SubagentOutboxContext';
 import { SubagentPaneProvider, useSubagentPane } from '../../contexts/SubagentPaneContext';
+import { useBrowserAssist } from '../../hooks/useBrowserAssist';
 import type { HostDroppedFile } from '../../services/api';
 import {
   botAttachmentConversationId,
@@ -273,6 +274,14 @@ const BotChatPanelInner: React.FC<BotChatPanelProps> = ({
         .sort((a, b) => a.startedAt - b.startedAt),
     [botId, runs],
   );
+  useBrowserAssist({
+    enabled: active,
+    filter: (ev) =>
+      Boolean(ev.runId) &&
+      (orderedRuns.some((r) => r.id === ev.runId) ||
+        (Boolean(botId) && ev.runId === `cli-${botId}`) ||
+        (bot.name ? ev.actor === bot.name : false)),
+  });
   const handleNeedRehydrate = useCallback(
     (runId: string) => {
       if (!runId || rehydratingRef.current.has(runId)) return;

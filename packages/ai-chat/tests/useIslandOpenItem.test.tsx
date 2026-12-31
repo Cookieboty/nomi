@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { useIslandOpenItem } from '../src/hooks/useIslandOpenItem';
 
-type OpenItemPayload = { target: 'task' | 'tab' | 'nomi'; id: string };
+type OpenItemPayload = { target: 'task' | 'tab' | 'nomi' | 'bot'; id: string };
 
 const state = vi.hoisted(() => ({
   handler: null as ((e: OpenItemPayload) => void) | null,
@@ -52,6 +52,7 @@ describe('useIslandOpenItem', () => {
   it('routes task, tab, and nomi navigation events to the expected targets', () => {
     const order: string[] = [];
     const openTask = vi.fn((id: string) => order.push(`task:${id}`));
+    const openBot = vi.fn((id: string) => order.push(`bot:${id}`));
     const leavePage = vi.fn(() => order.push('leave'));
     const openConversation = vi.fn((id: string) => order.push(`convo:${id}`));
     const onOpenTab = vi.fn((id: string) => order.push(`onTab:${id}`));
@@ -60,7 +61,7 @@ describe('useIslandOpenItem', () => {
     });
 
     const Host = () => {
-      useIslandOpenItem(openTask, leavePage, openConversation, onOpenTab);
+      useIslandOpenItem(openTask, leavePage, openConversation, onOpenTab, openBot);
       return null;
     };
 
@@ -72,6 +73,18 @@ describe('useIslandOpenItem', () => {
       state.handler!({ target: 'task', id: 'tk_42' });
     });
     expect(openTask).toHaveBeenCalledWith('tk_42');
+    expect(leavePage).not.toHaveBeenCalled();
+    expect(state.tabs.activate).not.toHaveBeenCalled();
+
+    // 1b. target = bot：直接进对应 Bot 页面（为空时进总览），不调用 leavePage 或切回 main 标签
+    act(() => {
+      state.handler!({ target: 'bot', id: 'bot_9' });
+    });
+    act(() => {
+      state.handler!({ target: 'bot', id: '' });
+    });
+    expect(openBot).toHaveBeenNthCalledWith(1, 'bot_9');
+    expect(openBot).toHaveBeenNthCalledWith(2, '');
     expect(leavePage).not.toHaveBeenCalled();
     expect(state.tabs.activate).not.toHaveBeenCalled();
 

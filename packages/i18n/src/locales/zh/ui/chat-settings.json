@@ -550,6 +550,7 @@
   "ui.chat-settings.computer-shortcut-off": "不使用快捷键",
   "ui.chat-settings.sandbox-browser-open-page": "内置浏览器：打开网页",
   "ui.chat-settings.sandbox-browser-read-page": "内置浏览器：读取页面",
+  "ui.chat-settings.sandbox-browser-scroll": "内置浏览器：滚动页面",
   "ui.chat-settings.sandbox-browser-type-text": "内置浏览器：输入文字",
   "ui.chat-settings.schedule": "日程",
   "ui.chat-settings.scheduling-requires-the-desktop-app": "日程功能需要在桌面应用中使用",

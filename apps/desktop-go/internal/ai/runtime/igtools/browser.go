@@ -4,9 +4,12 @@ import (
 	"context"
 	_ "embed"
 	"encoding/json"
+	"os"
+	"path/filepath"
 	"regexp"
 	"slices"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/ai/bundleigbase/tools"
@@ -30,6 +33,85 @@ type AgentBrowser interface {
 
 type browserStateReporter interface {
 	AgentState(string, string, string, string)
+}
+
+type browserDownloadTracker interface {
+	BrowserDownloads(string) []desktop.BrowserDownload
+	WaitBrowserDownloads(context.Context, string, int64, time.Duration) []desktop.BrowserDownload
+}
+
+var browserFailStreaks = struct {
+	sync.Mutex
+	n map[string]int
+}{n: map[string]int{}}
+
+func recordBrowserOutcome(owner string, failed bool) int {
+	browserFailStreaks.Lock()
+	defer browserFailStreaks.Unlock()
+	if !failed {
+		delete(browserFailStreaks.n, owner)
+		return 0
+	}
+	browserFailStreaks.n[owner]++
+	return browserFailStreaks.n[owner]
+}
+
+func withBrowserStreakHint(owner string, err error) error {
+	if err == nil {
+		return nil
+	}
+	te, ok := err.(*desktop.ToolError)
+	if !ok {
+		return err
+	}
+	if te.Code != "stale" && te.Code != "obscured" && te.Code != "unsupported_field" {
+		return err
+	}
+	if count := recordBrowserStreakOnly(owner, true); count >= 3 {
+		return &desktop.ToolError{
+			Code:    te.Code,
+			Message: te.Message + "（已连续失败多次：请先调用 browser_scroll 的 dismissPopup=true 关闭遮挡浮层，或滚动页面后重新 browser_read；如果是日期/下拉控件，请点击浮层中的具体选项或单元格；仍无法操作时改用 handoff=true 或向用户说明，勿重复打开新标签循环重试。）",
+		}
+	}
+	return err
+}
+
+func recordBrowserStreakOnly(owner string, failed bool) int {
+	return recordBrowserOutcome(owner, failed)
+}
+
+func (k *deskKit) authorizeDownloads(recs []desktop.BrowserDownload) []*u.Obj {
+	if len(recs) == 0 {
+		return nil
+	}
+	out := make([]*u.Obj, 0, len(recs))
+	for _, rec := range recs {
+		authorized := false
+		path := rec.Path
+		if rec.Status == "completed" && path != "" && k.d.Broker != nil {
+			realPath := path
+			if r, err := filepath.EvalSymlinks(path); err == nil {
+				realPath = r
+			}
+			if st, err := os.Stat(realPath); err == nil && st.Mode().IsRegular() && k.d.Broker.CheckProtectedDir(realPath) == "" {
+				k.d.Broker.Grant(realPath, "read", "file", true)
+				path = realPath
+				authorized = true
+			}
+		}
+		o := u.NewObj("path", path, "name", rec.Name, "status", rec.Status)
+		if rec.Size > 0 {
+			o.Set("size", rec.Size)
+		}
+		if rec.Error != "" {
+			o.Set("error", rec.Error)
+		}
+		if authorized {
+			o.Set("readable", true)
+		}
+		out = append(out, o)
+	}
+	return out
 }
 
 type browserReadConsent struct {
@@ -93,9 +175,17 @@ func WithBotBrowser(ctx context.Context, bot, name, run, node string, grants []s
 
 type pageResult struct {
 	URL, Title, Text, Error, Transfer string
+	ActualValue                       string `json:"actualValue,omitempty"`
 	Done, Handoff, Truncated          bool
+	TotalElements                     int  `json:"totalElements,omitempty"`
+	HasMoreElements                   bool `json:"hasMoreElements,omitempty"`
+	ScrollTop                         int  `json:"scrollTop,omitempty"`
+	MaxScroll                         int  `json:"maxScroll,omitempty"`
+	ClientHeight                      int  `json:"clientHeight,omitempty"`
+	Dismissed                         bool `json:"dismissed,omitempty"`
 	Elements                          []struct {
 		Ref, Tag, Role, Label, Href, Transfer string
+		Value                                 string   `json:"value,omitempty"`
 		Checked                               *bool    `json:"checked,omitempty"`
 		Options                               []string `json:"options,omitempty"`
 	}
@@ -266,7 +356,8 @@ func (k *deskKit) browserTool(name string, input z) tools.Definition {
 		owner, actor, source := "chat:"+ec.ConversationID, i18n.T("ui.bots.browser-chat"), sourceOf(ctx)
 		if scoped {
 			owner, actor, source = bot.owner, bot.actor, bot.source
-		} else if k.d.Broker != nil {
+		}
+		if k.d.Broker != nil {
 			convID := ec.ConversationID
 			if convID == "" {
 				convID = tools.ConversationFrom(ctx)
@@ -414,7 +505,7 @@ func (k *deskKit) browserTool(name string, input z) tools.Definition {
 				}
 				return p, err
 			}
-			if name == "browser_read" {
+			if name == "browser_read" || name == "browser_scroll" {
 				if err = k.beforeSend(ctx, ec.Provider); err != nil {
 					return nil, "", err
 				}
@@ -443,9 +534,35 @@ func (k *deskKit) browserTool(name string, input z) tools.Definition {
 				if !liveBotGrant(ctx, name) {
 					return nil, "", browserFailure("not_granted")
 				}
+				if name == "browser_scroll" {
+					op := map[string]any{
+						"action":       "scroll",
+						"url":          cu.Href,
+						"direction":    str0(i, "direction"),
+						"dismissPopup": i.Get("dismissPopup") == true,
+					}
+					if ref := str0(i, "selector"); browserRef.MatchString(ref) {
+						op["ref"] = ref
+					}
+					if amt := num0(i, "amount"); amt > 0 {
+						op["amount"] = amt
+					}
+					p, err := execute(op)
+					if err != nil {
+						return nil, "", withBrowserStreakHint(owner, err)
+					}
+					recordBrowserOutcome(owner, false)
+					out := u.NewObj("scrolled", true, "scrollTop", p.ScrollTop, "maxScroll", p.MaxScroll, "clientHeight", p.ClientHeight, "dismissed", p.Dismissed, "next", "browser_read")
+					if dt, ok := b.(browserDownloadTracker); ok {
+						if dls := k.authorizeDownloads(dt.BrowserDownloads(id)); len(dls) > 0 {
+							out.Set("downloads", dls)
+						}
+					}
+					return out, decision, nil
+				}
 				limit := int(num0(i, "maxChars"))
 				snapshot := strings.ReplaceAll(uuid.NewString(), "-", "")[:12]
-				p, err := execute(map[string]any{"action": "read", "offset": num0(i, "offset"), "limit": limit, "url": cu.Href, "snapshot": snapshot})
+				p, err := execute(map[string]any{"action": "read", "offset": num0(i, "offset"), "elementOffset": num0(i, "elementOffset"), "limit": limit, "url": cu.Href, "snapshot": snapshot})
 				if err != nil {
 					return nil, "", err
 				}
@@ -453,25 +570,36 @@ func (k *deskKit) browserTool(name string, input z) tools.Definition {
 					return nil, "", browserFailure("stale")
 				}
 				k.markRead(ctx)
-				if len(p.Elements) > 100 {
-					p.Elements = p.Elements[:100]
+				if len(p.Elements) > 200 {
+					p.Elements = p.Elements[:200]
 				}
-				payload, _ := json.Marshal(map[string]any{"title": p.Title, "text": u.UTF16Slice0(p.Text, limit), "elements": p.Elements})
-				return u.NewObj("content", WrapWeb(cu.Host, string(payload)), "truncated", p.Truncated, "nextOffset", num0(i, "offset")+u.UTF16Len(p.Text)), decision, nil
+				body := map[string]any{"title": p.Title, "text": u.UTF16Slice0(p.Text, limit), "elements": p.Elements}
+				if p.TotalElements > 0 {
+					body["totalElements"] = p.TotalElements
+					body["hasMoreElements"] = p.HasMoreElements
+				}
+				payload, _ := json.Marshal(body)
+				out := u.NewObj("content", WrapWeb(cu.Host, string(payload)), "truncated", p.Truncated, "nextOffset", num0(i, "offset")+u.UTF16Len(p.Text))
+				if dt, ok := b.(browserDownloadTracker); ok {
+					if dls := k.authorizeDownloads(dt.BrowserDownloads(id)); len(dls) > 0 {
+						out.Set("downloads", dls)
+					}
+				}
+				return out, decision, nil
 			}
 			ref := str0(i, "selector")
 			if resumed || !browserRef.MatchString(ref) {
-				return nil, "", browserFailure("stale")
+				return nil, "", withBrowserStreakHint(owner, browserFailure("stale"))
 			}
 			audit.Set("ref", ref)
 			op := map[string]any{"action": "inspect", "url": cu.Href, "ref": ref}
 			p, err := execute(op)
 			if err != nil {
-				return nil, "", err
+				return nil, "", withBrowserStreakHint(owner, err)
 			}
 			var el struct{ Tag, Label, Destination string }
 			if p.URL != cu.Href || json.Unmarshal(p.Target, &el) != nil || el.Tag == "" {
-				return nil, "", browserFailure("stale")
+				return nil, "", withBrowserStreakHint(owner, browserFailure("stale"))
 			}
 			action := "ui.bots.browser-click"
 			if name == "browser_type" {
@@ -520,13 +648,15 @@ func (k *deskKit) browserTool(name string, input z) tools.Definition {
 					return nil, decision, err
 				}
 			}
+			startedAt := time.Now().UnixMilli()
 			p, err = execute(op)
 			if err != nil {
-				return nil, "", err
+				return nil, "", withBrowserStreakHint(owner, err)
 			}
 			if !p.Done {
-				return nil, "", browserFailure("stale")
+				return nil, "", withBrowserStreakHint(owner, browserFailure("stale"))
 			}
+			recordBrowserOutcome(owner, false)
 			if reporter, ok := b.(browserStateReporter); ok {
 				reporter.AgentState(id, "verifying", str0(i, "selector"), cu.Host)
 			}
@@ -535,19 +665,28 @@ func (k *deskKit) browserTool(name string, input z) tools.Definition {
 					return nil, decision, err
 				}
 			}
-			// A click or submit may itself open a sign-in screen. Probe without
-			// reading page contents, then require a fresh read to verify the result.
+			out := u.NewObj("dispatched", true, "next", "browser_read")
+			if p.ActualValue != "" {
+				out.Set("actualValue", p.ActualValue)
+			}
+			// A click or submit may itself open a sign-in screen or trigger a download.
 			if name == "browser_click" || submit {
-				select {
-				case <-ctx.Done():
-					return nil, decision, ctx.Err()
-				case <-time.After(300 * time.Millisecond):
+				if dt, ok := b.(browserDownloadTracker); ok {
+					if dls := k.authorizeDownloads(dt.WaitBrowserDownloads(ctx, id, startedAt, 4*time.Second)); len(dls) > 0 {
+						out.Set("downloads", dls)
+					}
+				} else {
+					select {
+					case <-ctx.Done():
+						return nil, decision, ctx.Err()
+					case <-time.After(300 * time.Millisecond):
+					}
 				}
 				if _, _, err = readyPage(ctx, b, owner, id, bot, ""); err != nil {
 					return nil, decision, err
 				}
 			}
-			return u.NewObj("dispatched", true, "next", "browser_read"), decision, nil
+			return out, decision, nil
 		}), nil
 	})
 }

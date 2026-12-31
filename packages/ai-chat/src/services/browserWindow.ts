@@ -28,11 +28,11 @@ function fire<T>(call: Promise<T> | undefined): void {
 }
 
 export const browserWindowHost = {
-  available: () => hasTransport(),
+  available: () => hasTransport() && Boolean(api.browserWindow?.show),
 
   /** 把 url 打开在贴着 region 的原生窗口里（同一个 id 已开着时换地址并重新贴位） */
   async show(id: string, url: string, region: BrowserRegion): Promise<BrowserShowResult> {
-    if (!hasTransport()) return unsupported;
+    if (!hasTransport() || !api.browserWindow?.show) return unsupported;
     try {
       const r = await api.browserWindow.show({ id, url, region });
       return r ?? unsupported;
@@ -43,23 +43,23 @@ export const browserWindowHost = {
 
   /** 重新贴位；visible=false 时先藏起来（切标签、收面板） */
   setRegion(id: string, region: BrowserRegion, visible: boolean): void {
-    if (!hasTransport()) return;
+    if (!hasTransport() || !api.browserWindow?.setRegion) return;
     fire(api.browserWindow.setRegion({ id, region, visible }));
   },
 
   navigate(id: string, url: string): void {
-    if (!hasTransport()) return;
+    if (!hasTransport() || !api.browserWindow?.navigate) return;
     fire(api.browserWindow.navigate({ id, url }));
   },
 
   /** 重新加载当前页：用户可能已经在窗口里点进别的页面了 */
   reload(id: string): void {
-    if (!hasTransport()) return;
+    if (!hasTransport() || !api.browserWindow?.reload) return;
     fire(api.browserWindow.reload({ id }));
   },
 
   close(id: string): void {
-    if (!hasTransport()) return;
+    if (!hasTransport() || !api.browserWindow?.close) return;
     fire(api.browserWindow.close({ id }));
   },
 
@@ -71,7 +71,7 @@ export const browserWindowHost = {
    */
   closeAll(): void {
     liveIds.clear();
-    if (!hasTransport()) return;
+    if (!hasTransport() || !api.browserWindow?.closeAll) return;
     fire(api.browserWindow.closeAll({}));
   },
 
@@ -83,7 +83,7 @@ export const browserWindowHost = {
    * 哪一次通知送出成功，只看「它现在还在不在清单里」。
    */
   sync(ids: readonly string[]): void {
-    if (!hasTransport()) return;
+    if (!hasTransport() || !api.browserWindow?.sync) return;
     fire(api.browserWindow.sync({ ids: [...ids] }));
   },
 };
@@ -94,7 +94,8 @@ export const browserWindowHost = {
  * 上报走一个短去抖，并且**到点才读集合**：切会话时是「旧实例卸载 + 新实例挂载」一起发生，
  * 快照 Old 集合会把刚挂上的新标签当成「不该开」。
  */
-const liveIds = new Set<string>();
+const liveIds = new Map<string, number>();
+const visibleOwners = new Map<string, Set<object>>();
 let syncTimer: number | null = null;
 
 function flushSync(): void {
@@ -102,7 +103,7 @@ function flushSync(): void {
     window.clearTimeout(syncTimer);
     syncTimer = null;
   }
-  browserWindowHost.sync([...liveIds]);
+  browserWindowHost.sync([...liveIds.keys()]);
 }
 
 function scheduleSync(): void {
@@ -110,20 +111,51 @@ function scheduleSync(): void {
   if (syncTimer !== null) return;
   syncTimer = window.setTimeout(() => {
     syncTimer = null;
-    browserWindowHost.sync([...liveIds]);
+    browserWindowHost.sync([...liveIds.keys()]);
   }, 80);
 }
 
-/** 浏览标签挂上：记进全集（多一个不该被收的窗口） */
+/** 浏览标签挂上：引用计数 +1（多一个不该被收的窗口） */
 export function retainWindow(id: string): void {
-  liveIds.add(id);
+  liveIds.set(id, (liveIds.get(id) ?? 0) + 1);
   scheduleSync();
 }
 
-/** 浏览标签卸下：从全集里去掉，宿主随即把它的窗口收走 */
+/** 浏览标签卸下：引用计数 -1，归零后从全集去掉 */
 export function releaseWindow(id: string): void {
-  if (!liveIds.delete(id)) return;
+  const cur = liveIds.get(id);
+  if (!cur) return;
+  if (cur <= 1) liveIds.delete(id);
+  else liveIds.set(id, cur - 1);
   scheduleSync();
+}
+
+/** 登记某个 BrowserTab 实例此刻是否正在可见区域展示该原生窗口 */
+export function setWindowVisibleOwner(id: string, owner: object, visible: boolean): void {
+  if (!visible) {
+    const owners = visibleOwners.get(id);
+    if (!owners) return;
+    owners.delete(owner);
+    if (owners.size === 0) visibleOwners.delete(id);
+    return;
+  }
+  let owners = visibleOwners.get(id);
+  if (!owners) {
+    owners = new Set();
+    visibleOwners.set(id, owners);
+  }
+  owners.add(owner);
+}
+
+/** 判断除 exclude 外是否仍有其它可见 BrowserTab 实例正在展示该原生窗口 */
+export function hasVisibleWindowOwner(id: string, exclude?: object): boolean {
+  const owners = visibleOwners.get(id);
+  if (!owners || owners.size === 0) return false;
+  if (!exclude) return true;
+  for (const owner of owners) {
+    if (owner !== exclude) return true;
+  }
+  return false;
 }
 
 /** 立刻对一次账（页面卸载 / 热更新时用，不等去抖） */

@@ -102,16 +102,6 @@ const islandBridge = `<script>(() => {
   try { (window.webkit && webkit.messageHandlers.external || window.chrome && chrome.webview).postMessage('wails:runtime:ready'); } catch (e) {}
 })();</script>`
 
-// islandListsEndpoint：等你处理的列表里有这个 agent 标签的条目
-func islandListsEndpoint(isl *island.Service, endpoint string) bool {
-	for _, p := range isl.Pending() {
-		if p.Endpoint == endpoint && endpoint != "" {
-			return true
-		}
-	}
-	return false
-}
-
 // islandPageMessage：岛页面的 nomi:island:size:<高度> / nomi:island:act:{id, action}
 func islandPageMessage(isl *island.Service, msg string) {
 	if v, ok := strings.CutPrefix(msg, "nomi:island:size:"); ok {
