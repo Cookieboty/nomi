@@ -13,10 +13,10 @@ import (
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/chat/convstore"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/coding/cli/harness"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/codinghandlers"
+	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/foundation/sshremote"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/foundation/utils"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/intelligence/tasks"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/projects"
-	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/foundation/sshremote"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/workspace/desktop"
 )
 
@@ -33,11 +33,8 @@ func wireProjects(router *contract.Router, userData string, b *desktop.Permissio
 // 还在就说明上次迁移中途失败，启动时整套重来（每一步都可以重复做）
 const migrationPendingFile = "projects-migration.pending"
 
-// migrateToProjects：迁移到项目。以前侧栏按会话的目录分组（Nomi 对话 meta.cwd、agent 标签的 cwd）：
-// 每个目录建一个单文件夹项目，Nomi 对话的 meta 改成 projectId（去掉 cwd），标签与后台任务补上 projectId。
-//   - 全套（对话 + 标签 + 任务）在 projects.json 还不存在、或上次没做完（有 pending 标记）时跑，全部成功才删标记；
-//   - 对话只在迁上项目后才去掉 cwd。目录此刻不能用（外接盘没挂、网络目录离线）的保留 cwd，
-//     之后每次启动都再试（现在的对话不再写 meta.cwd，留着 cwd 又没有 projectId 的只会是没迁完的）
+// migrateToProjects：迁移到项目。以前侧栏按会话的目录分组（Nomi 对话 meta.cwd、agent 标签的 cwd）：每个目录建一个单文件夹项目，Nomi 对话的 meta 改成 projectId（去掉 cwd），标签与后台任务补上 projectId。
+// 全套（对话 + 标签 + 任务）在 projects.json 还不存在、或上次没做完（有 pending 标记）时跑，全部成功才删标记。对话只在迁上项目后才去掉 cwd；目录此刻不能用（外接盘没挂、网络目录离线）的保留 cwd，之后每次启动都再试（现在的对话不再写 meta.cwd，留着 cwd 又没有 projectId 的只会是没迁完的）。
 func migrateToProjects(s *projects.Store, userData string, conv *convstore.Store, o *harness.Orchestrator, rt *tasks.Runtime) {
 	pending := filepath.Join(userData, migrationPendingFile)
 	doneMark := filepath.Join(userData, "projects-migration.done")
@@ -83,14 +80,16 @@ func migrateToProjects(s *projects.Store, userData string, conv *convstore.Store
 		return
 	}
 	ok := true
+	left := false
 	if conv != nil {
 		n, err := conv.RewriteMetas(func(m map[string]any) bool {
-			id := byDir[unmigratedCwd(m)]
-			if id == "" {
+			c := unmigratedCwd(m)
+			if id := byDir[c]; id == "" {
+				left = left || c != ""
 				return false
 			}
 			delete(m, "cwd")
-			m["projectId"] = id
+			m["projectId"] = byDir[c]
 			return true
 		})
 		if err != nil {
@@ -122,7 +121,9 @@ func migrateToProjects(s *projects.Store, userData string, conv *convstore.Store
 	if err := os.Remove(pending); err != nil && !os.IsNotExist(err) {
 		log.Printf("[projects] WARN clear migration mark: %v", err)
 	}
-	_ = utils.WritePrivateFileAtomic(doneMark, []byte("1\n"))
+	if !left {
+		_ = utils.WritePrivateFileAtomic(doneMark, []byte("1\n"))
+	}
 	log.Printf("[projects] migrated %d previous workspaces into %d projects", len(byDir), len(s.List()))
 }
 

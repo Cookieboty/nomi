@@ -1,7 +1,7 @@
 {
-  "modelVersion": "5.1.0",
-  "name": "entry",
-  "version": "1.0.0",
-  "description": "Nomi HarmonyOS NEXT entry module",
-  "dependencies": {}
+  modelVersion: '5.1.0',
+  name: 'entry',
+  version: '1.0.0',
+  description: 'Nomi HarmonyOS NEXT entry module',
+  dependencies: {},
 }

@@ -60,6 +60,9 @@ func (b *EventBatcher) Push(ev *util.Obj) {
 		b.queue = append(b.queue, cloned)
 		goto timer
 	}
+	// 非可合并事件会打断流：先落盘已合并的 delta，避免 status/tool 等之后的
+	// 后续 text-delta 被拼进打断前的那一段（同窗口多 agent 交替吐字仍按 key 合并）。
+	b.settleTailLocked()
 	b.queue = append(b.queue, ev)
 timer:
 	if b.timer == nil {

@@ -699,10 +699,7 @@ export function useHarnessTabById(tabId: string | null | undefined): HarnessTabM
 /** 不触发重渲染的按需读取器：只在事件回调里查标签元数据，避免根组件订阅完整列表 */
 export function useHarnessTabsLookup(): (tabId: string) => HarnessTabMeta | undefined {
   const store = useContext(StateStoreCtx);
-  return useCallback(
-    (tabId: string) => store.get()?.tabs.find((x) => x.id === tabId),
-    [store],
-  );
+  return useCallback((tabId: string) => store.get()?.tabs.find((x) => x.id === tabId), [store]);
 }
 
 /**

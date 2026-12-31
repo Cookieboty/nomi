@@ -153,13 +153,17 @@ export function resolveRemoteScope(
   return 'control';
 }
 
-/** 为应用契约里的每个过程补齐显式 remotePolicy 与 remoteScope（保持原有类型不变）。 */
-export function withRemotePolicies<P extends ProcedureMap>(procedures: P): P {
+/** 为应用契约里的每个过程补齐显式 remotePolicy 与 remoteScope。 */
+export function withRemotePolicies<P extends ProcedureMap>(
+  procedures: P,
+): { [K in keyof P]: P[K] & { remotePolicy: RemotePolicy; remoteScope?: RemoteScope } } {
   const out: Record<string, ProcedureDef> = {};
   for (const [name, def] of Object.entries(procedures)) {
     const remotePolicy = resolveRemotePolicy(name, def);
     const remoteScope = resolveRemoteScope(name, def, remotePolicy);
     out[name] = remoteScope ? { ...def, remotePolicy, remoteScope } : { ...def, remotePolicy };
   }
-  return out as P;
+  return out as {
+    [K in keyof P]: P[K] & { remotePolicy: RemotePolicy; remoteScope?: RemoteScope };
+  };
 }

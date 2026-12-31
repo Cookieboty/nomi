@@ -608,7 +608,7 @@
   padding: 1px var(--cd-space-2);
   border-radius: var(--cd-radius-full);
   border: 1px solid var(--cd-color-border);
-  background: var(--cd-color-surface-sunken);
+  background: var(--cd-panel-surface);
   color: var(--cd-color-text-muted);
   font-family: var(--cd-font-sans);
   font-size: var(--cd-font-size-xs);

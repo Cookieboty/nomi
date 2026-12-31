@@ -1,8 +1,8 @@
 {
-  "string": [
+  string: [
     {
-      "name": "enable_impeller",
-      "value": "true"
-    }
-  ]
+      name: 'enable_impeller',
+      value: 'true',
+    },
+  ],
 }

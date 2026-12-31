@@ -57,6 +57,7 @@ import { CenterChangesHost, useChangesUi } from '../SessionWorkspace';
 import { SideChatPane } from '../SideChat';
 import { InTabStripProvider } from '../SubagentPane/chrome';
 
+import { ChangesTab } from './ChangesTab';
 import { NewTabPage } from './NewTabPage';
 import { OpenFileTab } from './OpenFileTab';
 import styles from './SideWorkspace.module.css';
@@ -64,9 +65,6 @@ import { SideTabStrip } from './TabStrip';
 
 const LazySubagentPane = React.lazy(() =>
   import('../SubagentPane').then((m) => ({ default: m.SubagentPane })),
-);
-const LazyChangesTab = React.lazy(() =>
-  import('./ChangesTab').then((m) => ({ default: m.ChangesTab })),
 );
 
 const LazyDocumentTab = React.lazy(() =>
@@ -671,25 +669,21 @@ export const SideWorkspace: React.FC<{
               );
             if (page.kind === 'changes')
               return (
-                <React.Suspense
+                <ChangesTab
                   key={scopedPageKey}
-                  fallback={<div className={styles.terminalLoading} hidden={hidden} />}
-                >
-                  <LazyChangesTab
-                    hidden={hidden}
-                    messages={messages}
-                    cwd={cwd}
-                    roots={roots}
-                    busy={busy}
-                    renderPreview={model.files.render}
-                    expanded={model.maximized}
-                    onExpanded={model.setExpanded}
-                    controlRef={model.diffControl}
-                    railSplit={model.files.railSplit}
-                    treeOpen={model.treeOpen}
-                    onToggleTree={model.toggleTree}
-                  />
-                </React.Suspense>
+                  hidden={hidden}
+                  messages={messages}
+                  cwd={cwd}
+                  roots={roots}
+                  busy={busy}
+                  renderPreview={model.files.render}
+                  expanded={model.maximized}
+                  onExpanded={model.setExpanded}
+                  controlRef={model.diffControl}
+                  railSplit={model.files.railSplit}
+                  treeOpen={model.treeOpen}
+                  onToggleTree={model.toggleTree}
+                />
               );
             if (page.kind === 'side-chat')
               return (

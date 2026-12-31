@@ -1,15 +1,15 @@
 {
-  "apiType": "stageMode",
-  "buildOption": {
-    "arkOptions": {
-      "runtimeOnly": {
-        "sources": []
-      }
-    }
+  apiType: 'stageMode',
+  buildOption: {
+    arkOptions: {
+      runtimeOnly: {
+        sources: [],
+      },
+    },
   },
-  "targets": [
+  targets: [
     {
-      "name": "default"
-    }
-  ]
+      name: 'default',
+    },
+  ],
 }

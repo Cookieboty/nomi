@@ -187,7 +187,7 @@ export const RiveCanvas: React.FC<RiveCanvasProps> = ({
           if (settled) return;
           settled = true;
           clearTimeout(loadTimer);
-          setError(null);
+          setErrorState(null);
           // The first load must initialize the drawing surface even though the
           // CSS viewport was measured before Rive existed.
           place(true);
