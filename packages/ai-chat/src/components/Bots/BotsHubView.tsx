@@ -6,8 +6,8 @@ import {
   IconMessageCircle,
   IconPlayerPlay,
   IconPlus,
-  IconRobot,
   IconSearch,
+  IconSparkles,
 } from '@tabler/icons-react';
 import React, { useMemo, useState } from 'react';
 
@@ -113,7 +113,7 @@ export const BotsHubView: React.FC<BotsHubViewProps> = ({
     <div className={styles.hubPage} data-testid="bots-hub">
       <header className={styles.hubHead}>
         <div className={styles.headIcon} aria-hidden="true">
-          <Icon icon={IconRobot} size={20} />
+          <Icon icon={IconSparkles} size={20} />
         </div>
         <div className={styles.headText}>
           <h1 className={styles.headTitle}>{t('ui.bots.nav-title')}</h1>
@@ -194,7 +194,7 @@ export const BotsHubView: React.FC<BotsHubViewProps> = ({
           {data.bots.length === 0 ? (
             <>
               <EmptyState
-                icon={IconRobot}
+                icon={IconSparkles}
                 title={t('ui.bots.empty-bots')}
                 description={t('ui.bots.welcome-desc')}
                 action={

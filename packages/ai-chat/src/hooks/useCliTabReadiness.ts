@@ -76,7 +76,7 @@ export function cliTabReadiness({
       if (hasThirdParty || (!tpOnly && (hasSignedInOfficial || hasLocalLogin))) {
         return {
           status: 'needs-model',
-          reason: t('electron.common.this-tab-has-no-third-party-model-yet'),
+          reason: t('ui.cli-monitor.this-tab-has-no-third-party-model-yet'),
           thirdPartyOnly: tpOnly,
         };
       }
@@ -94,7 +94,7 @@ export function cliTabReadiness({
         return hasThirdParty
           ? {
               status: 'needs-model',
-              reason: t('electron.common.only-third-party-models', backendName),
+              reason: t('ui.cli-monitor.only-third-party-models', backendName),
               thirdPartyOnly: true,
             }
           : {
@@ -109,7 +109,7 @@ export function cliTabReadiness({
       if (hasSignedInOfficial || hasThirdParty) {
         return {
           status: 'needs-model',
-          reason: t('electron.common.no-local-login-detected-for', backendName),
+          reason: t('ui.cli-monitor.no-local-login-detected-for', backendName),
           thirdPartyOnly: false,
         };
       }
@@ -124,7 +124,7 @@ export function cliTabReadiness({
         return hasThirdParty
           ? {
               status: 'needs-model',
-              reason: t('electron.common.only-third-party-models', backendName),
+              reason: t('ui.cli-monitor.only-third-party-models', backendName),
               thirdPartyOnly: true,
             }
           : {
@@ -139,7 +139,7 @@ export function cliTabReadiness({
       if (hasLocalLogin || hasThirdParty) {
         return {
           status: 'needs-model',
-          reason: t('electron.common.no-official-account-signed-in-for', backendName),
+          reason: t('ui.cli-monitor.no-official-account-signed-in-for', backendName),
           thirdPartyOnly: false,
         };
       }

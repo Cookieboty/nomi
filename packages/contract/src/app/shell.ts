@@ -31,6 +31,11 @@ import { conversationAttachmentProcedures } from './shell/conversationAttachment
 import * as H from './shell/hooks';
 import { managedConversationProcedures, RuntimeState } from './shell/managedConversations';
 import * as P from './shell/plugins';
+import {
+  remotePeersEvents,
+  remotePeersEventSurfaces,
+  remotePeersProcedures,
+} from './shell/remotePeers';
 import * as S from './shell/schemas';
 import * as ST from './shell/sideTerminal';
 import { studioEvents, studioEventSurfaces, studioProcedures } from './shell/studio';
@@ -1053,6 +1058,7 @@ export const shellProcedures = {
     dangerous: true,
   },
   ...studioProcedures,
+  ...remotePeersProcedures,
 } as const satisfies ProcedureMap;
 
 export const shellEvents = {
@@ -1117,6 +1123,7 @@ export const shellEvents = {
   'extAgents.changed': z.array(A.ExternalAgentDriver),
   'hooks.changed': z.array(H.HookRule),
   ...studioEvents,
+  ...remotePeersEvents,
 } as const satisfies EventMap;
 
 /** 只推给对话窗口的事件 */
@@ -1140,6 +1147,7 @@ export const shellEventSurfaces = {
   'extAgents.changed': ['chat'],
   'hooks.changed': ['chat'],
   ...studioEventSurfaces,
+  ...remotePeersEventSurfaces,
 } as const;
 
 /** 业务错误码（UPPER_SNAKE_CASE，不得与其他域重名）；处理函数用 `ctx.fail(code, message)` 抛出 */

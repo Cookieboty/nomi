@@ -27,6 +27,15 @@ export interface BrandIconProps {
 }
 
 const RUNTIME_BRAND_ICONS = new Map<string, { svg: string; mono: boolean }>();
+const svgUriCache = new Map<string, string>();
+function cachedSvgUri(svg: string): string {
+  let uri = svgUriCache.get(svg);
+  if (!uri) {
+    uri = `url("data:image/svg+xml;utf8,${encodeURIComponent(svg)}")`;
+    svgUriCache.set(svg, uri);
+  }
+  return uri;
+}
 
 const SAFE_SVG_FORBIDDEN_RE =
   /<\s*(script|foreignObject|iframe|object|embed|style|link|meta|base|animate|animateTransform|set)\b|\bon[a-z]+\s*=|javascript:|data:|https?:\/\/(?!www\.w3\.org\/2000\/svg\b)/i;
@@ -118,7 +127,7 @@ export function BrandIcon({
       </span>
     );
   }
-  const uri = `url("data:image/svg+xml;utf8,${encodeURIComponent(icon.svg)}")`;
+  const uri = cachedSvgUri(icon.svg);
   // 行内：与文字同高满幅渲染，避免偶数容器内缩成奇数像素产生半像素偏移
   const inner = inline ? size : Math.round(size * 0.62);
   const mono = icon.mono;
@@ -144,7 +153,7 @@ export function BrandIcon({
             width: inner,
             height: inner,
             zIndex: 1,
-            backgroundImage: `url("data:image/svg+xml;utf8,${encodeURIComponent(icon.colorSvg)}")`,
+            backgroundImage: cachedSvgUri(icon.colorSvg),
             backgroundColor: 'transparent',
           }}
         />

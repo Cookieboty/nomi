@@ -9,7 +9,7 @@
  *   implement(appContract, handlers);                     // 内核
  */
 
-import { defineContract, type Contract } from '../contract';
+import { defineContract, type Contract, type RemotePolicy, type RemoteScope } from '../contract';
 
 import { aiEventSurfaces, aiEvents, aiProcedures } from './ai';
 import { codingErrors, codingEvents, codingEventSurfaces, codingProcedures } from './coding';
@@ -21,6 +21,7 @@ import {
 } from './knowledge';
 import { mascotErrors, mascotEvents, mascotEventSurfaces, mascotProcedures } from './mascot';
 import { mediaErrors, mediaEvents, mediaEventSurfaces, mediaProcedures } from './media';
+import { withRemotePolicies } from './remotePolicy';
 import { shellErrors, shellEvents, shellEventSurfaces, shellProcedures } from './shell';
 
 /**
@@ -85,12 +86,19 @@ assertDisjoint(
   Object.fromEntries(Object.entries(parts).map(([k, v]) => [k, v.errors as readonly string[]])),
 );
 
-type AppProcedures = typeof aiProcedures &
+type AppProceduresBase = typeof aiProcedures &
   typeof mediaProcedures &
   typeof shellProcedures &
   typeof codingProcedures &
   typeof knowledgeProcedures &
   typeof mascotProcedures;
+/** withRemotePolicies 为每个过程补齐的显式远程路由字段 */
+type AppProcedures = {
+  [K in keyof AppProceduresBase]: AppProceduresBase[K] & {
+    remotePolicy: RemotePolicy;
+    remoteScope?: RemoteScope;
+  };
+};
 type AppEvents = typeof aiEvents &
   typeof mediaEvents &
   typeof shellEvents &
@@ -107,14 +115,14 @@ type AppError =
 
 export const appContract: Contract<AppProcedures, AppEvents, AppError> = defineContract({
   version: { major: 3, minor: 0 },
-  procedures: {
+  procedures: withRemotePolicies({
     ...aiProcedures,
     ...mediaProcedures,
     ...shellProcedures,
     ...codingProcedures,
     ...knowledgeProcedures,
     ...mascotProcedures,
-  },
+  }),
   events: {
     ...aiEvents,
     ...mediaEvents,
@@ -186,6 +194,8 @@ export const APP_HIGH_FREQUENCY_EVENTS = [
   'mascot.body',
   // 每轮结束推一整条消息（含这一轮全部工具调用）
   'harness.tabMessage',
+  // 终端 PTY 持续输出流
+  'sideTerminal.data',
 ] as const satisfies readonly (keyof AppContract['events'])[];
 
 /**
@@ -288,6 +298,12 @@ export {
   type MediaEventName,
   type MediaProcedureName,
 } from './media';
+export {
+  LOCAL_ONLY_EVENT_PREFIXES,
+  resolveRemotePolicy,
+  resolveRemoteScope,
+  withRemotePolicies,
+} from './remotePolicy';
 export {
   shellEvents,
   shellEventSurfaces,

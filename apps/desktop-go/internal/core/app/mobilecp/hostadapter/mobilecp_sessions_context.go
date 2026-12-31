@@ -571,6 +571,7 @@ func parseTabObjContextMsg(o *util.Obj) parsedContextMsg {
 				out.traceCounts.thinking += estimateContextTokens(util.Str(ev.Get("text")))
 			case "interject":
 				out.traceCounts.user += estimateContextTokens(util.Str(ev.Get("text")))
+			case "system":
 			case "plan":
 				var sb strings.Builder
 				if ents, ok := ev.Get("entries").([]any); ok {

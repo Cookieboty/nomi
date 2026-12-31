@@ -154,3 +154,26 @@ func TestWithShellProxyFallsBackToSystemProxy(t *testing.T) {
 		t.Fatal("must continue injecting system proxy when SetUseShellProxy(false) is called")
 	}
 }
+
+func TestParseAndInjectShellToolEnv(t *testing.T) {
+	t.Cleanup(func() { SetShellToolEnv(nil) })
+	out := envStart +
+		"HOME=/Users/x\n" +
+		"BROWSER_USE_ACCESS_EXECUTOR_ID=exec-1\n" +
+		"BROWSER_USE_ACCESS_PIPE_PATH=/tmp/pipe\n" +
+		"BROWSER_USE_ACCESS_VERIFYING_IDENTITY=id-1\n" +
+		"OPENAI_API_KEY=sk-secret\n" +
+		envEnd
+	parsed := ParseShellToolEnv(out)
+	if len(parsed) != 3 || parsed["BROWSER_USE_ACCESS_EXECUTOR_ID"] != "exec-1" {
+		t.Fatalf("unexpected parsed tool env: %v", parsed)
+	}
+	SetShellToolEnv(parsed)
+	env := WithCliPath(util.NewObj("PATH", "/usr/bin", "BROWSER_USE_ACCESS_EXECUTOR_ID", "override"))
+	if env.Get("BROWSER_USE_ACCESS_EXECUTOR_ID") != "override" {
+		t.Fatalf("must not override preset tool env: %v", env.Get("BROWSER_USE_ACCESS_EXECUTOR_ID"))
+	}
+	if env.Get("BROWSER_USE_ACCESS_PIPE_PATH") != "/tmp/pipe" || env.Get("BROWSER_USE_ACCESS_VERIFYING_IDENTITY") != "id-1" {
+		t.Fatalf("missing injected tool env: %s", util.Stringify(env))
+	}
+}

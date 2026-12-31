@@ -12,7 +12,6 @@ import ReactDOM from 'react-dom/client';
 
 import '@nomi-ai/ui/styles.css';
 import '@nomi-ai/voice/styles.css';
-import App from './App';
 import { BootScreen, type BootScreenState } from './components/BootScreen';
 import { onboardingClient } from './components/Onboarding/client';
 import { preloadOnboarding } from './components/Onboarding/host';
@@ -23,6 +22,7 @@ import { prepareConversationStore, withTimeout } from './services/conversationBo
 import { initCustomAgents } from './services/customAgents';
 import { initExtAgents } from './services/extAgents';
 import { initHooks } from './services/hooks';
+import { useHostMountState } from './services/hostSwitch';
 import { initPlugins } from './services/plugins';
 import { initWorkbench } from './services/workbench';
 import { parseDetachSpec } from './utils/detachedTabs';
@@ -39,11 +39,63 @@ installTitleTooltips();
 installContextMenuGuard();
 initChatBackground();
 initWorkbench();
-initPlugins();
-initCustomAgents();
-initExtAgents();
-initHooks();
 dropRetiredPrefs();
+
+const ONBOARDING_DONE_KEY = 'nomi:onboarding-done';
+function readOnboardingDoneHint(): boolean {
+  try {
+    return window.localStorage.getItem(ONBOARDING_DONE_KEY) === '1';
+  } catch {
+    return false;
+  }
+}
+function writeOnboardingDoneHint(done: boolean): void {
+  try {
+    if (done) window.localStorage.setItem(ONBOARDING_DONE_KEY, '1');
+    else window.localStorage.removeItem(ONBOARDING_DONE_KEY);
+  } catch {
+    /* ignore storage errors */
+  }
+}
+
+let deferredStarted = false;
+function startDeferredInitializers(): void {
+  if (deferredStarted) return;
+  deferredStarted = true;
+  const run = () => {
+    initPlugins();
+    initCustomAgents();
+    initExtAgents();
+    initHooks();
+  };
+  if (typeof requestIdleCallback === 'function') {
+    requestIdleCallback(run, { timeout: 250 });
+  } else {
+    setTimeout(run, 0);
+  }
+}
+
+function notifyFirstPaint(): void {
+  try {
+    const w = window as unknown as {
+      webkit?: { messageHandlers?: { external?: { postMessage: (m: string) => void } } };
+      chrome?: { webview?: { postMessage: (m: string) => void } };
+    };
+    const bridge = w.webkit?.messageHandlers?.external ?? w.chrome?.webview;
+    if (!bridge) return;
+    requestAnimationFrame(() => {
+      requestAnimationFrame(() => {
+        try {
+          bridge.postMessage('nomi:first-paint');
+        } catch {
+          /* ignore */
+        }
+      });
+    });
+  } catch {
+    /* ignore */
+  }
+}
 
 // 一体化标题栏：主进程用 hiddenInset（mac）/ titleBarOverlay（Win·Linux）创建窗口，
 // 页面顶部留出可拖动的标题栏区域（见 App.css .app-titlebar）
@@ -81,6 +133,7 @@ const root = ReactDOM.createRoot(document.getElementById('root')!);
  * 单独一个 chunk，主窗口不加载。
  */
 const detachSpec = parseDetachSpec(window.location.search);
+const App = React.lazy(() => import('./App'));
 const DetachedApp = React.lazy(() =>
   import('./detached/DetachedApp').then((m) => ({ default: m.DetachedApp })),
 );
@@ -103,18 +156,21 @@ function renderBoot(state: BootScreenState, onRetry?: () => void): void {
   renderRoot(<BootScreen state={state} {...(onRetry ? { onRetry } : {})} />);
 }
 
+const HostSwitchRoot: React.FC<{ children: React.ReactNode }> = ({ children }) => {
+  const { mountKey } = useHostMountState();
+  return <AIProvider key={mountKey}>{children}</AIProvider>;
+};
+
 function renderApp(): void {
   renderRoot(
-    <AIProvider>
-      {detachSpec ? (
-        <React.Suspense fallback={null}>
-          <DetachedApp spec={detachSpec} />
-        </React.Suspense>
-      ) : (
-        <App />
-      )}
-    </AIProvider>,
+    <HostSwitchRoot>
+      <React.Suspense fallback={null}>
+        {detachSpec ? <DetachedApp spec={detachSpec} /> : <App />}
+      </React.Suspense>
+    </HostSwitchRoot>,
   );
+  notifyFirstPaint();
+  startDeferredInitializers();
 }
 
 const ONBOARDING_BOOT_TIMEOUT_MS = 5000;
@@ -126,8 +182,21 @@ async function bootConversations(): Promise<void> {
   } catch {
     storage = undefined;
   }
+  const onboardingHintDone = readOnboardingDoneHint();
   // 确保宿主 WebSocket 就绪或已自愈，避免首次握手失败/关闭后点击重试直接报错
   await recoverHostTransport(3000).catch(() => false);
+  const onboardingPromise = withTimeout(
+    onboardingClient.prepareInitial(),
+    ONBOARDING_BOOT_TIMEOUT_MS,
+  )
+    .then((res) => {
+      if (res) writeOnboardingDoneHint(Boolean(res.done));
+      return res;
+    })
+    .catch((error: unknown) => {
+      log.warn('读取引导状态失败或超时，跳过阻塞', error);
+      return null;
+    });
   const [r, onboarding] = await Promise.all([
     prepareConversationStore({
       api,
@@ -138,12 +207,7 @@ async function bootConversations(): Promise<void> {
       },
       onProgress: (p) => renderBoot({ kind: 'migrating', done: p.done, total: p.total }),
     }).catch((error: unknown) => ({ ok: false as const, error })),
-    withTimeout(onboardingClient.prepareInitial(), ONBOARDING_BOOT_TIMEOUT_MS).catch(
-      (error: unknown) => {
-        log.warn('读取引导状态失败或超时，跳过阻塞', error);
-        return null;
-      },
-    ),
+    onboardingHintDone ? Promise.resolve(null) : onboardingPromise,
   ]);
   if (r.ok) {
     if (onboarding && !onboarding.done) {

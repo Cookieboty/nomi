@@ -50,9 +50,13 @@
   - **多模态图片与历史分页**：支持在输入框选图分片上传（`sessions.image.start/chunk/finish`）发送，对话与 Markdown 渲染通过 `sessions.image.get` 拉取 `chat-asset://` 图片并支持全屏缩放预览；长对话支持上滑到底端（记录最早端）向上分页加载更早消息；
   - **结构化 Trace 与快捷输入**：直出后端结构化 `thinking` / `tool` / `agent` / `plan` 轨迹及耗时统计；会话列表支持关键词搜索与项目胶囊筛选；输入栏支持 `/` 快捷斜杠指令面板、`nomi/speech` 原生语音听写与克制触觉反馈；`ArtImage` 统一改用 `assets/brand/nomi-halfbody.webp` 透明立绘 + 柔和径向光晕；
   - **灵动岛与系统实时状态**：`lib/platform/live_activity.dart` + `lib/ui/live_island.dart` + iOS Widget Extension（`ios/NomiLiveActivity/`，ActivityKit 灵动岛与锁屏实时活动）+ Android API 36 Live Updates（`MainActivity.kt` 的 `ProgressStyle` 胶囊通知及快捷批准/拒绝广播），支持顶部灵动岛切换会话与一键批准（设置页 `prefs.liveIsland` 控制）。
-- `lib/ui/md/math.dart` + `markdown.dart`：新增 GFM Alerts（`[!NOTE]` 等）、`diff` 围栏逐行高亮、超长代码块折叠与自动换行、原位复制反馈、桌面级纯横线表格、轻量 LaTeX 数学公式与会话内 `💭` / `🔧` 轨迹折叠块，并修复了单段定稿消息未命中 AST 缓存的问题。
-- `assets/placeholder/`：**占位素材**，从设计稿裁出（欢迎页插画、三个小人物、头像），自带桃色底，不是透明图；
-  正式发布前必须换成正式稿。人物插画默认只在欢迎页显示，其余页面由「通用设置 → 显示诺米形象」开关控制（默认关闭，存在 `prefs.json`）。Logo 已换成正式品牌标，不再用占位图。
+- `lib/ui/md/math.dart` + `mermaid_diagram.dart` + `markdown.dart`：新增 GFM Alerts（`[!NOTE]` 等）、`diff` 围栏逐行高亮、超长代码块折叠与自动换行、原位复制反馈、桌面级纯横线表格、轻量 LaTeX 数学公式、纯 Dart Mermaid 流程图/时序图渲染与源码切换、以及会话内 `💭` / `🔧` 轨迹折叠块，并修复了单段定稿消息未命中 AST 缓存的问题。
+- **第七版（桌面端功能补全与纯血鸿蒙适配）**：
+  - **会话全生命周期管理与恢复/重生成**：支持会话重命名、真实置顶、归档与「已归档」筛选、安全删除（复用桌面端删除围栏）；恢复失败卡（`pending-plan`）支持直接三选一处理（新开会话/回滚切换/放弃恢复）；支持消息回滚编辑重发与助手回复重新生成（`sessions.rewind`）；
+  - **工作区文件树、源码预览与离线待发队列**：支持授权项目文件树浏览与关键词搜索（`workspace.files`）、只读语法高亮预览（`workspace.readFile`）、`@file` 引用与小型文本/代码附件随消息发送；新增 `OutboxQueue` 持久化离线待发队列；
+  - **全量只读可观测性与知识域**：工作台接入「记忆与知识库」（`memory.*` / `kb.*`），配额面板新增统一网关 API 供应商余额与今日请求数（`gateway.balances`，零密钥暴露），设备详情页接入主机实时 CPU/内存压力/磁盘/运行时长（`host.metrics`），Bot 详情支持编辑与删除（`bots.updateMeta` / `bots.delete`）；
+  - **平板双栏自适应 & 去占位图**：宽度 `>= 720pt` 自动切换 `NavigationRail` + 双栏 Master-Detail 布局；彻底移除 `assets/placeholder/*.png` 占位裁图，统一使用 `assets/brand/nomi-halfbody.webp` 透明官方立绘；
+  - **HarmonyOS NEXT（纯血鸿蒙）**：新增完整 Stage 模型原生工程 `ohos/` 与 6 大 ArkTS 系统 Kit 桥接模块（`@kit.AssetStoreKit`、`@kit.ScanKit`、`@kit.CoreFileKit`/`MediaLibraryKit`、`@kit.NetworkKit`、`@kit.AudioKit` 16kHz WAV 录音、`@kit.BackgroundTasksKit`+`NotificationKit`+`LiveViewKit` 实况窗），Dart 层统一用 `Platform.operatingSystem == 'ohos'`（`lib/platform/platform_env.dart`），并配套 `scripts/mobile/sync-version.mjs`、`scripts/mobile/prepare-ohos.mjs` 与 `scripts/mobile/build-ohos.sh`（详见下文）。
 - `lib/ui/brand_svgs.dart`：**生成文件**（`scripts/brand/build-mobile-icons.py`），内含 Nomi 标 / 字标（`docs/brand`，MIT）
   与 Agent 图标 SVG。Agent 图标取自 `packages/ui/src/brand/icons.ts`（@lobehub/icons-static-svg，MIT，
   Copyright (c) 2023 LobeHub），和桌面端同一套，映射同 `endpointGlyphs.ts`：claude → claudecode、codex → codex-color、
@@ -117,3 +121,13 @@ microtask，所以核心代码里取消订阅不去 `await`（`Rpc.close`、`Nom
 取消本身是立即生效的。
 
 iOS 只能在 macOS + Xcode 上构建与签名，Linux 上没有验证。
+
+## HarmonyOS NEXT（纯血鸿蒙）构建
+
+使用 DevEco Studio 5 + `openharmony-tpc/flutter_flutter`（支持 `3.44+ohos` 或 `3.47-dev`）：
+
+```bash
+bash scripts/mobile/build-ohos.sh
+```
+
+脚本会自动执行版本同步（`scripts/mobile/sync-version.mjs`）、切换 `material_ui` ↔ `flutter/material.dart` 兼容层（`scripts/mobile/prepare-ohos.mjs --apply`），调用 `flutter build hap --release`，并在退出时自动还原上游 Flutter 3.50 状态。

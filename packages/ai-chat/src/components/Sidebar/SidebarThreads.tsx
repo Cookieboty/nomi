@@ -145,8 +145,14 @@ export const SidebarThreads: React.FC<SidebarThreadsProps> = ({
       />
     ) : null;
   // 合并列表：置顶的会话已经在顶部「已置顶」里列过，不再在下面的平铺列表里重复
-  const pinnedIds = new Set(pinnedOpen ? (wsGroups.pinned ?? []).map((c) => c.id) : []);
-  const flatRows = pinnedIds.size ? ordered.filter((c) => !pinnedIds.has(c.id)) : ordered;
+  const pinnedIds = React.useMemo(
+    () => new Set(pinnedOpen ? (wsGroups.pinned ?? []).map((c) => c.id) : []),
+    [pinnedOpen, wsGroups.pinned],
+  );
+  const flatRows = React.useMemo(
+    () => (pinnedIds.size ? ordered.filter((c) => !pinnedIds.has(c.id)) : ordered),
+    [pinnedIds, ordered],
+  );
   const flatRowProps = React.useMemo(
     () =>
       pinnedIds.size ? { ...rowsWithStudio, items: flatRows, current: activeId } : rowsWithStudio,

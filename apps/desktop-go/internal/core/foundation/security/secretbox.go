@@ -67,7 +67,7 @@ func (b *keyringBox) masterKey(create bool) ([]byte, error) {
 		b.key = cp
 		return cp, nil
 	}
-	if v, err := keyring.Get(b.service, masterKeyAccount); err == nil {
+	if v, err := KeyringGetFor(b.service, masterKeyAccount); err == nil {
 		if k, err := base64.StdEncoding.DecodeString(v); err == nil && len(k) == 32 {
 			cachedMasterKeys[b.service] = append([]byte(nil), k...)
 			b.key = k
@@ -81,7 +81,7 @@ func (b *keyringBox) masterKey(create bool) ([]byte, error) {
 	if _, err := rand.Read(k); err != nil {
 		return nil, err
 	}
-	if err := keyring.Set(b.service, masterKeyAccount, base64.StdEncoding.EncodeToString(k)); err != nil {
+	if err := KeyringSetFor(b.service, masterKeyAccount, base64.StdEncoding.EncodeToString(k)); err != nil {
 		return nil, err
 	}
 	cachedMasterKeys[b.service] = append([]byte(nil), k...)
@@ -170,7 +170,7 @@ func (b *keyringBox) Decrypt(value string) string {
 		return pt
 	}
 	// 旧格式：钥匙串引用 id
-	plain, err := keyring.Get(b.service, string(raw))
+	plain, err := KeyringGetFor(b.service, string(raw))
 	if err != nil {
 		return ""
 	}
@@ -229,6 +229,7 @@ func (m *MemoryBox) Decrypt(value string) string {
 
 // UseMockKeyring 启用 zalando/go-keyring 的进程内后端（单测）
 func UseMockKeyring() {
+	SetKeyringBackend(nil)
 	masterMu.Lock()
 	cachedMasterKeys = map[string][]byte{}
 	masterMu.Unlock()
@@ -236,9 +237,6 @@ func UseMockKeyring() {
 }
 
 // Set / Get / Delete 暴露给 migrate 把明文 API Key 直接写入钥匙串（按稳定 id）
-func KeyringSet(account, secret string) error   { return keyring.Set(keyringService, account, secret) }
-func KeyringGet(account string) (string, error) { return keyring.Get(keyringService, account) }
-func KeyringDelete(account string) error {
-	err := keyring.Delete(keyringService, account)
-	return err
-}
+func KeyringSet(account, secret string) error   { return KeyringSetFor(keyringService, account, secret) }
+func KeyringGet(account string) (string, error) { return KeyringGetFor(keyringService, account) }
+func KeyringDelete(account string) error        { return KeyringDeleteFor(keyringService, account) }

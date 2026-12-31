@@ -183,3 +183,52 @@ func TestAgentToolsAttachmentReadRequiresAttachmentsAndCleanManual(t *testing.T)
 		t.Fatalf("expected clean manual run with attachments to allow fs_read_text, got %v err=%v", got, err)
 	}
 }
+
+func TestBuiltinBrowserDefaultAndOverrides(t *testing.T) {
+	// Default legacy Bot ({}) enables all built-in browser tools on clean manual runs.
+	var empty CapabilityGrant
+	if !empty.BrowserEnabled() {
+		t.Fatal("expected empty CapabilityGrant to enable built-in browser by default")
+	}
+	for _, tool := range BuiltinBrowserToolNames {
+		if !empty.BrowserToolGranted(tool) {
+			t.Fatalf("expected %s granted by default", tool)
+		}
+	}
+
+	// Explicit browser=false disables built-in browser even when AllowedTools contains browser_*.
+	off := false
+	disabled := CapabilityGrant{Browser: &off, AllowedTools: []string{"browser_open", "browser_read"}}
+	if disabled.BrowserEnabled() || disabled.BrowserToolGranted("browser_open") {
+		t.Fatal("expected explicit browser=false to disable built-in browser")
+	}
+
+	// Explicit browser_* subset without Browser flag honors exact subset.
+	subset := CapabilityGrant{AllowedTools: []string{"browser_read"}}
+	if !subset.BrowserEnabled() || !subset.BrowserToolGranted("browser_read") || subset.BrowserToolGranted("browser_click") {
+		t.Fatal("expected explicit browser_* subset to stay narrowed")
+	}
+
+	// execLLM populates DefaultBrowserTools without mutating req.Tools.
+	var gotLLM LLMRequest
+	deps := NodeExecutorDeps{
+		LLM: func(_ context.Context, req LLMRequest) (LLMResponse, error) {
+			gotLLM = req
+			return LLMResponse{Output: "ok"}, nil
+		},
+	}
+	node := DAGNode{ID: "n_reply", Type: NodeLLM, Config: map[string]any{"prompt": "{{ trigger.payload.message }}"}}
+	if _, err := execLLM(context.Background(), deps, NodeExecContext{
+		Bot:  BotSpec{ID: "b-default", Name: "Analyst", Playbook: PlaybookDAG{Nodes: []DAGNode{{ID: "tr", Type: NodeTrigger}, node}}},
+		Run:  &BotRun{ID: "r1", TriggerKind: "manual", TriggerPayload: map[string]any{"message": "open page"}},
+		Node: node,
+	}, node.Config); err != nil {
+		t.Fatalf("execLLM failed: %v", err)
+	}
+	if !slices.Equal(gotLLM.DefaultBrowserTools, BuiltinBrowserToolNames) {
+		t.Fatalf("expected DefaultBrowserTools=%v, got %v", BuiltinBrowserToolNames, gotLLM.DefaultBrowserTools)
+	}
+	if len(gotLLM.Tools) != 0 {
+		t.Fatalf("expected explicit Tools untouched, got %v", gotLLM.Tools)
+	}
+}

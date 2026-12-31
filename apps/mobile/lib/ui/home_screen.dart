@@ -14,6 +14,7 @@ import 'devices_screen.dart';
 import 'features_screen.dart';
 import 'format.dart';
 import 'icons.dart';
+import 'memory_kb_screen.dart';
 import 'model_sheet.dart';
 import 'push_settings_screen.dart';
 import 'scope.dart';
@@ -57,6 +58,8 @@ class _HomeShellState extends State<HomeShell> {
   int _tab = 0;
   bool? _lastSupportsBots;
   AgentFilter _filter = AgentFilter.all;
+  SessionSummary? _selectedSession;
+  BotSummary? _selectedBot;
   Timer? _poll;
   AppLifecycleListener? _lifecycle;
   bool _foreground = true;
@@ -149,55 +152,142 @@ class _HomeShellState extends State<HomeShell> {
         final safeIndex = _tab.clamp(0, hasBots ? 3 : 2);
         final hasPendingSessions = client.sessions.any((x) => x.needsYou);
         final hasPendingBots = client.pendingBotInboxCount > 0 || client.openBotDlqCount > 0;
+        final isWide = MediaQuery.sizeOf(context).width >= 720;
+        final c = context.colors;
+
+        final navItems = [
+          (
+            key: 'tab-sessions',
+            label: s.tabSessions,
+            icon: NomiIconData.messageCircle,
+            selected: NomiIconData.messageCircle,
+            badge: hasPendingSessions,
+          ),
+          if (hasBots)
+            (
+              key: 'tab-bots',
+              label: s.tabBots,
+              icon: NomiIconData.sparkles,
+              selected: NomiIconData.sparkles,
+              badge: hasPendingBots,
+            ),
+          (
+            key: 'tab-workbench',
+            label: s.tabWorkbench,
+            icon: NomiIconData.layoutGrid,
+            selected: NomiIconData.layoutGrid,
+            badge: false,
+          ),
+          (
+            key: 'tab-settings',
+            label: s.tabSettings,
+            icon: NomiIconData.adjustmentsHorizontal,
+            selected: NomiIconData.adjustmentsHorizontal,
+            badge: false,
+          ),
+        ];
+
+        final sessionsContent = isWide
+            ? Row(
+                children: [
+                  SizedBox(
+                    width: 340,
+                    child: SessionsTab(
+                      filter: _filter,
+                      onFilterChanged: (f) => setState(() => _filter = f),
+                      selectedSessionId: _selectedSession?.id,
+                      onSelectSession: (sess) => setState(() => _selectedSession = sess),
+                    ),
+                  ),
+                  VerticalDivider(width: 1, thickness: Sizes.hairline, color: c.separator),
+                  Expanded(
+                    child: _selectedSession != null
+                        ? SessionScreen(
+                            key: ValueKey('pane-${_selectedSession!.id}'),
+                            summary: _selectedSession!,
+                            embedded: true,
+                          )
+                        : Center(
+                            child: Text(s.selectSessionPrompt, style: context.type.subhead),
+                          ),
+                  ),
+                ],
+              )
+            : SessionsTab(
+                filter: _filter,
+                onFilterChanged: (f) => setState(() => _filter = f),
+              );
+
+        final botsContent = isWide
+            ? Row(
+                children: [
+                  SizedBox(
+                    width: 340,
+                    child: BotsTab(
+                      selectedBotId: _selectedBot?.id,
+                      onSelectBot: (bot) => setState(() => _selectedBot = bot),
+                    ),
+                  ),
+                  VerticalDivider(width: 1, thickness: Sizes.hairline, color: c.separator),
+                  Expanded(
+                    child: _selectedBot != null
+                        ? BotChatScreen(
+                            key: ValueKey('bot-pane-${_selectedBot!.id}'),
+                            botId: _selectedBot!.id,
+                            initialBot: _selectedBot,
+                            embedded: true,
+                          )
+                        : Center(
+                            child: Text(s.selectBotPrompt, style: context.type.subhead),
+                          ),
+                  ),
+                ],
+              )
+            : const BotsTab();
+
+        final stack = IndexedStack(
+          index: safeIndex,
+          children: [
+            sessionsContent,
+            if (hasBots) botsContent,
+            WorkbenchTab(onOpenSessions: _openSessions),
+            const SettingsTab(),
+          ],
+        );
+
+        if (isWide) {
+          return WarmScaffold(
+            key: const Key('home'),
+            body: Row(
+              children: [
+                NavigationRail(
+                  selectedIndex: safeIndex,
+                  onDestinationSelected: _go,
+                  backgroundColor: c.surface,
+                  labelType: NavigationRailLabelType.all,
+                  destinations: [
+                    for (final item in navItems)
+                      NavigationRailDestination(
+                        icon: NomiIcon(item.icon, size: IconSizes.md, color: c.textSecondary),
+                        selectedIcon: NomiIcon(item.selected, size: IconSizes.md, color: c.accentText),
+                        label: Text(item.label),
+                      ),
+                  ],
+                ),
+                VerticalDivider(width: 1, thickness: Sizes.hairline, color: c.separator),
+                Expanded(child: stack),
+              ],
+            ),
+          );
+        }
 
         return WarmScaffold(
           key: const Key('home'),
-          body: IndexedStack(
-            index: safeIndex,
-            children: [
-              SessionsTab(
-                filter: _filter,
-                onFilterChanged: (f) => setState(() => _filter = f),
-              ),
-              if (hasBots) const BotsTab(),
-              WorkbenchTab(onOpenSessions: _openSessions),
-              const SettingsTab(),
-            ],
-          ),
+          body: stack,
           bottom: BottomTabs(
             index: safeIndex,
             onTap: _go,
-            items: [
-              (
-                key: 'tab-sessions',
-                label: s.tabSessions,
-                icon: NomiIconData.messageCircle,
-                selected: NomiIconData.messageCircle,
-                badge: hasPendingSessions,
-              ),
-              if (hasBots)
-                (
-                  key: 'tab-bots',
-                  label: s.tabBots,
-                  icon: NomiIconData.robot,
-                  selected: NomiIconData.robot,
-                  badge: hasPendingBots,
-                ),
-              (
-                key: 'tab-workbench',
-                label: s.tabWorkbench,
-                icon: NomiIconData.layoutGrid,
-                selected: NomiIconData.layoutGrid,
-                badge: false,
-              ),
-              (
-                key: 'tab-settings',
-                label: s.tabSettings,
-                icon: NomiIconData.adjustmentsHorizontal,
-                selected: NomiIconData.adjustmentsHorizontal,
-                badge: false,
-              ),
-            ],
+            items: navItems,
           ),
         );
       },
@@ -340,6 +430,14 @@ class WorkbenchTab extends StatelessWidget {
                       ),
                       const SizedBox(height: Space.x2),
                       _ToolCard(
+                        key: const Key('quick-memory-kb'),
+                        icon: NomiIconData.brain,
+                        title: s.memoryKbTitle,
+                        subtitle: s.memoryKbCardSub,
+                        onTap: () => push(context, const MemoryKbScreen()),
+                      ),
+                      const SizedBox(height: Space.x2),
+                      _ToolCard(
                         key: const Key('quick-transfer'),
                         icon: NomiIconData.fileUpload,
                         title: s.quickTransfer,
@@ -420,7 +518,7 @@ class WorkbenchTab extends StatelessWidget {
                 },
               ),
               ListTile(
-                leading: NomiIcon(NomiIconData.robot, color: c.accentText),
+                leading: NomiIcon(NomiIconData.sparkles, color: c.accentText),
                 title: Text(s.botsBotApprovalsCount(client.pendingBotInboxCount)),
                 onTap: () {
                   Navigator.of(ctx).pop();

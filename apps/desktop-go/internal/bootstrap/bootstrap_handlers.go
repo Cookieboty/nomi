@@ -13,6 +13,7 @@ import (
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/ai/sdk/facade"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/app/browserwindow"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/app/mobilecp"
+	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/app/remotepeers"
 	mobilecphost "github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/app/mobilecp/hostadapter"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/app/tabwindows"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/chat/chatassets"
@@ -202,12 +203,25 @@ func (a *bootstrapApp) initHandlers() {
 	}
 	cliImageStore := &cli.MessageImageStore{ChatRoot: filepath.Join(a.userData, "chat"), DirOK: cliImageDirectoryAllowed}
 	refreshManagedCLI := mainchathost.WireManagedCLIs(a.bundle.ConversationRuntime, a.bundle.Conversations, projs, mainchathost.Deps{
-		Gateway:             a.gatewaySvc,
-		Accounts:            harnessAccounts,
-		AskBroker:           askBroker,
-		ContextMcp:          mainchatContextMcp(a.bundle.ConversationRuntime),
-		ContextBridgeStatus: mainchatContextBridgeStatus,
-		ImageStore:          cliImageStore,
+		Gateway:              a.gatewaySvc,
+		Accounts:             harnessAccounts,
+		AskBroker:            askBroker,
+		ContextMcp:           mainchatContextMcp(a.bundle.ConversationRuntime),
+		ContextBridgeStatus:  mainchatContextBridgeStatus,
+		ComputerBridgeStatus: computerBridgeReady,
+		ExtraMcps: func(convID, backend, label string, readOnly bool) []*mainchathost.McpServerSpec {
+			var out []*mainchathost.McpServerSpec
+			if spec := mainchatComputerMcp(a.bundle.ConversationRuntime, convID, backend, label, readOnly); spec != nil {
+				out = append(out, spec)
+			}
+			if !readOnly && a.b8 != nil && a.b8.Ext != nil && a.bundle.Plugins != nil {
+				for _, sp := range a.b8.Ext.ActiveCliPluginMcpSpecs(backend, a.bundle.Plugins.IsSharedWithCli) {
+					out = append(out, &mainchathost.McpServerSpec{Name: harness.SanitizePluginMcpName(sp.PluginID, sp.ServerID), Command: sp.Command, Args: sp.Args, URL: sp.URL})
+				}
+			}
+			return out
+		},
+		ImageStore: cliImageStore,
 		OnModelCatalog: func(backend, source string, catalog *util.Obj) {
 			if harnessOrch != nil {
 				harnessOrch.CacheOfficialModelCatalog(backend, source, catalog)
@@ -218,7 +232,7 @@ func (a *bootstrapApp) initHandlers() {
 		a.bundle.Plugins.RegisterConsumer(cli.NewAcpCliPluginConsumer(a.bundle.Plugins, cliPlugins, func() {
 			refreshManagedCLI("")
 		}))
-		a.bundle.Plugins.SyncConsumers()
+		go a.bundle.Plugins.SyncConsumers()
 	}
 
 	// External agent drivers (user + plugin) register into managed mainchat as ext.<id>.
@@ -275,7 +289,9 @@ func (a *bootstrapApp) initHandlers() {
 	// 且用户还没同意过发送（不为审核额外弹窗）时不审，照旧交给人确认
 	a.desktopSvc.Broker.AIReview = harnessOrch.AiReviewEnabled
 	a.desktopSvc.Broker.Reviewer = func(ctx context.Context, in desktop.CommandReviewInput) *desktop.CommandReview {
-		if !a.desktopSvc.Broker.CanSendQuietly(a.desktopSvc.ProviderFor("summary")) {
+		bg := desktop.BackgroundFrom(ctx)
+		if !a.desktopSvc.Broker.CanSendQuietly(a.desktopSvc.ProviderFor("summary")) &&
+			!(bg != nil && bg.Autonomous && !bg.Tainted && !a.desktopSvc.Broker.LocalOnly()) {
 			return nil
 		}
 		return desktop.ReviewCommand(ctx, in, func(c context.Context, msgs []map[string]string) (string, error) {
@@ -341,9 +357,11 @@ func (a *bootstrapApp) initHandlers() {
 	a.addCleanup("agents", wireAgents(a.router, a.userData, a.desktopSvc))
 	a.addCleanup("fleet", wireFleet(a.router, a.userData, a.b8.Tasks, a.chatHandlers, a.toolRegistry, a.bootTasksReady, lr.CrashLoopDetected))
 	islHub, stopIslPending := islandpending.Wire(a.isl, islandpending.Sources{
-		Orch:      islandHarnessOf(harnessOrch),
-		Tasks:     a.b8.Tasks,
-		Desktop:   a.desktopSvc,
+		Orch:       islandHarnessOf(harnessOrch),
+		Tasks:      a.b8.Tasks,
+		Bots:       a.b8.Bots,
+		BotsEvents: a.b8,
+		Desktop:    a.desktopSvc,
 		AskBroker: askBroker,
 		OnWire:    func() { trackIslandActiveTab(harnessOrch) },
 		Open:      func(target, id string) { islandOpenItem(a.sh, a.router, target, id) },
@@ -401,12 +419,9 @@ func (a *bootstrapApp) initHandlers() {
 	// 用 getter 拿到稍后填好的实例（没填好时回 UNAVAILABLE）。
 	var phoneCtlHolder atomic.Pointer[mobilecp.Service]
 	shellhandlers.InstallMobileCp(a.router, func() *mobilecp.Service { return phoneCtlHolder.Load() })
+	shellhandlers.InstallRemotePeers(a.router, func() *remotepeers.Service { return a.remotePeers })
 	log.Printf("[desktop-go] %d contract procedures stubbed (not implemented yet)", procs.Install(a.router))
 
-	// 开关是 settings.json 的 mobileCp.allowPhone。关着也只听 127.0.0.1；不依赖任何窗口，
-	// 也不与契约 WebSocket 共用端口。设置页（mobileCp.*）读写同一个开关；状态变化经
-	// mobileCp.changed 推给对话窗口与设置页（只带状态：没有配对链接、没有 token）。
-	// 会话真相源：对话 = convstore + 主会话运行时，CLI = harness 标签。
 	sessions := mobilecphost.NewSessionSource(a.bundle.Conversations, a.bundle.ConversationRuntime,
 		func() *harness.Orchestrator { return harnessOrch })
 	sessions.SetWorkspace(projs, func(ids []string) {
@@ -418,20 +433,16 @@ func (a *bootstrapApp) initHandlers() {
 	sessions.SetBoardServices(a.b8.Tasks, func() *fleet.Service { return fleetSvc.Load() })
 	sessions.SetSwarmService(func() *swarm.Service { return swarmSvcRef.Load() })
 	sessions.SetBots(a.b8.Bots, a.b8.Complete)
-	sessions.SetBotsCompleteFor(func(bot *bots.BotSpec) deps.CompleteFunc {
-		return a.ensureBotRT().CompleteForSpec(bot, a.b8.Complete)
-	})
+	sessions.SetBotsCompleteFor(func(bot *bots.BotSpec) deps.CompleteFunc { return a.ensureBotRT().CompleteForSpec(bot, a.b8.Complete) })
 	sessions.SetVoice(voiceSvc)
-	phoneCtl := mobilecp.New(mobilecp.Options{
-		UserData:     a.userData,
-		SettingsFile: filepath.Join(a.userData, "settings.json"),
-		Sessions:     sessions,
+	sessions.SetIntelligence(a.b8.Mem, a.b8.KB, a.userData)
+	phoneCtl, remoteSvc := remotepeers.Wire(remotepeers.WireConfig{
+		UserData: a.userData, HomeDir: a.home, Router: a.router, Sessions: sessions, BootstrapLink: a.opts.BootstrapLink,
+		ServeConvAsset: a.bundle.Conversations.Assets().ServeRequest, ChatBgPreset: chatBgPresetFile,
+		OnPhoneCtlReady: a.opts.OnPhoneCtlReady, AddCleanup: a.addCleanup,
 	})
+	a.remotePeers = remoteSvc
 	phoneCtlHolder.Store(phoneCtl)
-	phoneCtl.OnChanged(func() {
-		a.router.EmitTo("mobileCp.changed", phoneCtl.State(), "chat")
-		a.router.EmitTo("mobileCp.changed", phoneCtl.State(), "settings")
-	})
 	mobilecphost.WireSessions(sessions, phoneCtl, a.bundle.RuntimeListeners, harnessOrch, func(fn func()) {
 		mobilecpAskListener.Store(&fn)
 	})
@@ -443,11 +454,12 @@ func (a *bootstrapApp) initHandlers() {
 		sessions.SetUnmanagedChatAborter(a.chatHandlers.AbortConversation)
 		a.chatHandlers.OnStreamEvent(sessions.HandleUnmanagedStream)
 	}
-	if err := phoneCtl.Start(); err != nil {
-		log.Printf("[mobilecp] start failed: %v", err)
-	}
+	go func() {
+		if err := phoneCtl.Start(); err != nil {
+			log.Printf("[mobilecp] start failed: %v", err)
+		}
+	}()
 	a.addCleanup("mobilecp-sessions", sessions.Close)
-	a.addCleanup("mobilecp", phoneCtl.Stop)
 	a.handlersReady.Store(true)
 	a.maybeWakeTasks()
 }

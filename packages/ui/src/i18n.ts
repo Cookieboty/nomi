@@ -9,8 +9,8 @@ import {
   isLocalePref,
   resolveLocale,
   spaceAround,
-  type LocalePref as CatalogLocalePref,
 } from '@nomi-ai/i18n';
+import type { LocalePref as CatalogLocalePref } from '@nomi-ai/i18n';
 import {
   Fragment,
   createElement,

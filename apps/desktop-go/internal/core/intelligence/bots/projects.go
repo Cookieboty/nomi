@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"path/filepath"
 	"slices"
+	"sort"
 	"strings"
 )
 
@@ -210,7 +211,9 @@ func BuildProjectsPromptContextWithScratch(projects []ProjectSummary, active *Pr
 	return sb.String()
 }
 
-// LoadRecentManualHistory retrieves recent completed manual conversation turns for continuity across runs.
+// LoadRecentManualHistory retrieves recent manual conversation turns (including
+// interrupted/failed/cancelled turns with branch/progress notes and general dialogue)
+// for continuity across runs.
 func LoadRecentManualHistory(store *Store, botID, excludeRunID string, limit int) []DialogueTurnSummary {
 	if store == nil || strings.TrimSpace(botID) == "" {
 		return nil
@@ -218,35 +221,80 @@ func LoadRecentManualHistory(store *Store, botID, excludeRunID string, limit int
 	if limit <= 0 {
 		limit = 6
 	}
+	type histEntry struct {
+		at        int64
+		user      string
+		assistant string
+	}
+	var entries []histEntry
 	runs, err := store.ListRuns(botID, limit*4)
-	if err != nil || len(runs) == 0 {
+	if err == nil {
+		for _, r := range runs {
+			if r.ID == excludeRunID || r.TriggerKind != "manual" {
+				continue
+			}
+			switch r.Status {
+			case RunCompleted, RunFailed, RunDeadLettered, RunCancelled:
+			default:
+				continue
+			}
+			userText := extractTriggerUserText(r.TriggerPayload)
+			cps, cerr := store.ListCheckpoints(r.ID)
+			if cerr != nil {
+				cps = nil
+			}
+			assistantText := ""
+			if r.Status == RunCompleted {
+				assistantText = extractRunReplyOutput(cps)
+			} else {
+				assistantText = formatInterruptedRunSummary(store, r, cps)
+			}
+			if userText == "" && assistantText == "" {
+				continue
+			}
+			at := r.StartedAt
+			if r.FinishedAt != nil && *r.FinishedAt > at {
+				at = *r.FinishedAt
+			}
+			entries = append(entries, histEntry{
+				at:        at,
+				user:      userText,
+				assistant: assistantText,
+			})
+		}
+	}
+	if dialogues, derr := store.Dialogue(botID, limit*2); derr == nil {
+		for _, d := range dialogues {
+			if strings.TrimSpace(d.Message) == "" && strings.TrimSpace(d.Reply) == "" {
+				continue
+			}
+			entries = append(entries, histEntry{
+				at:        d.CreatedAt,
+				user:      strings.TrimSpace(d.Message),
+				assistant: strings.TrimSpace(d.Reply),
+			})
+		}
+	}
+	if len(entries) == 0 {
 		return nil
 	}
+	sort.SliceStable(entries, func(i, j int) bool {
+		return entries[i].at < entries[j].at
+	})
 
 	const maxTotalChars = 8000
 	totalChars := 0
 	var reversed []DialogueTurnSummary
-	for _, r := range runs {
-		if r.ID == excludeRunID || r.TriggerKind != "manual" || r.Status != RunCompleted {
-			continue
-		}
-		userText := extractTriggerUserText(r.TriggerPayload)
-		cps, cerr := store.ListCheckpoints(r.ID)
-		if cerr != nil {
-			continue
-		}
-		assistantText := extractRunReplyOutput(cps)
-		if userText == "" && assistantText == "" {
-			continue
-		}
-		turnChars := len([]rune(userText)) + len([]rune(assistantText))
+	for i := len(entries) - 1; i >= 0; i-- {
+		e := entries[i]
+		turnChars := len([]rune(e.user)) + len([]rune(e.assistant))
 		if len(reversed) > 0 && totalChars+turnChars > maxTotalChars {
 			break
 		}
 		totalChars += turnChars
 		reversed = append(reversed, DialogueTurnSummary{
-			User:      userText,
-			Assistant: assistantText,
+			User:      e.user,
+			Assistant: e.assistant,
 		})
 		if len(reversed) >= limit {
 			break
@@ -254,6 +302,73 @@ func LoadRecentManualHistory(store *Store, botID, excludeRunID string, limit int
 	}
 	slices.Reverse(reversed)
 	return reversed
+}
+
+func formatInterruptedRunSummary(store *Store, r BotRun, cps []StepCheckpoint) string {
+	var parts []string
+	parts = append(parts, fmt.Sprintf("[Interrupted previous turn (status=%s)]", r.Status))
+	if out := extractRunReplyOutput(cps); out != "" {
+		if rs := []rune(out); len(rs) > 600 {
+			out = string(rs[:600]) + "…"
+		}
+		parts = append(parts, "Partial output: "+out)
+	} else if tail := extractTraceTailDigest(cps); tail != "" {
+		parts = append(parts, "Last tool steps: "+tail)
+	}
+	if errMsg := strings.TrimSpace(r.Error); errMsg != "" {
+		if rs := []rune(errMsg); len(rs) > 300 {
+			errMsg = string(rs[:300]) + "…"
+		}
+		parts = append(parts, "Reason: "+errMsg)
+	}
+	var branches []string
+	seen := map[string]bool{}
+	for _, cp := range cps {
+		if cp.NodeID == "n_trigger" {
+			continue
+		}
+		prog, err := store.LoadProgress(r.ID, cp.NodeID)
+		if err != nil {
+			continue
+		}
+		for _, tx := range prog.ProjectTxs {
+			b := strings.TrimSpace(tx.BranchName)
+			if b == "" || tx.Status == "applied" || tx.Status == "aborted" || seen[b] {
+				continue
+			}
+			seen[b] = true
+			branches = append(branches, b)
+		}
+	}
+	if len(branches) > 0 {
+		parts = append(parts, "Preserved isolated branches: "+strings.Join(branches, ", "))
+	}
+	return strings.Join(parts, "\n")
+}
+
+func extractTraceTailDigest(cps []StepCheckpoint) string {
+	var steps []string
+	for i := len(cps) - 1; i >= 0 && len(steps) < 3; i-- {
+		cp := cps[i]
+		for j := len(cp.Trace) - 1; j >= 0 && len(steps) < 3; j-- {
+			ev := cp.Trace[j]
+			if ev["type"] != "tool" {
+				continue
+			}
+			name, _ := ev["name"].(string)
+			status, _ := ev["status"].(string)
+			if name == "" {
+				continue
+			}
+			if status != "" {
+				steps = append(steps, name+"("+status+")")
+			} else {
+				steps = append(steps, name)
+			}
+		}
+	}
+	slices.Reverse(steps)
+	return strings.Join(steps, " -> ")
 }
 
 func extractTriggerUserText(payload any) string {

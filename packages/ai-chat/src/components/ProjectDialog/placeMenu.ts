@@ -11,7 +11,6 @@ export interface MenuBox {
   left: number;
   width: number;
   maxHeight: number;
-  zIndex: number;
   top?: number;
   bottom?: number;
 }
@@ -33,8 +32,6 @@ export function placeAddFolderMenu(
     left,
     width,
     maxHeight,
-    // 挂到 body 上，要盖过对话框（--cd-z-modal: 100000）
-    zIndex: 100010,
   };
   if (below) box.top = anchor.bottom + GAP;
   else box.bottom = viewport.height - anchor.top + GAP;

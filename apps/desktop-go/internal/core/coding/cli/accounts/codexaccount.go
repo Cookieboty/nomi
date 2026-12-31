@@ -17,7 +17,7 @@ import (
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/nodeproc"
 )
 
-var codexAppServerArgs = []string{"-s", "read-only", "-a", "never", "-c", "analytics.enabled=false", "app-server"}
+var codexAppServerArgs = []string{"-s", "read-only", "-a", "never", "-c", "analytics.enabled=false", "-c", `model_provider="openai"`, "app-server"}
 
 const codexAccountTimeoutMs = 15_000
 
@@ -47,6 +47,9 @@ func MapCodexAccount(result any) *CodexAccountInfo {
 		return nil
 	}
 	if v, ok := r.Lookup("account"); ok && v == nil {
+		if req, hasReq := r.Lookup("requiresOpenaiAuth"); hasReq && req == false {
+			return nil
+		}
 		return &CodexAccountInfo{LoggedIn: false}
 	}
 	a := rec(r.Get("account"))

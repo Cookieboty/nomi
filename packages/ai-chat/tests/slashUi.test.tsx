@@ -245,8 +245,8 @@ describe('斜杠命令面板（接线到 MessageInput + ConversationView）', ()
     expect((await findByTestId('slash-card-notice')).textContent).toContain('已把命令展开');
   });
 
-  it('↑↓ 移动高亮，Tab 补全，Esc 清空', async () => {
-    const { getByTestId, container } = render(<Host backend="claude" />);
+  it('↑↓ 移动高亮，Tab 补全，Esc 收起面板并保留输入', async () => {
+    const { getByTestId, container, queryByTestId } = render(<Host backend="claude" />);
     const input = getByTestId('chat-input') as HTMLTextAreaElement;
     typeIn(input, '/');
     const active = () =>
@@ -263,8 +263,11 @@ describe('斜杠命令面板（接线到 MessageInput + ConversationView）', ()
     expect(input.value).toBe('/model ');
     expect(send).not.toHaveBeenCalled();
     typeIn(input, '/co');
+    expect(getByTestId('slash-menu')).toBeTruthy();
     key(input, 'Escape');
-    expect(input.value).toBe('');
+    // 与 agent/model 补全一致：Esc 只收起面板，保留已输入内容
+    expect(input.value).toBe('/co');
+    expect(queryByTestId('slash-menu')).toBeNull();
   });
 
   it('输入框自带的界面命令仍在面板里（/providers /settings），/model 属于原生命令', async () => {

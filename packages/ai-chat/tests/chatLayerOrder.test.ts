@@ -666,6 +666,32 @@ describe('确认框与弹出菜单层级', () => {
       );
     }
   });
+
+  it('ProjectDialog 与其内部 portal 子菜单/悬停提示高于底座浮层且低于 toast', () => {
+    const projectDialog = read('src/components/ProjectDialog/index.tsx');
+    expect(projectDialog).toMatch(/<Modal[\s\S]*?layer="top"/);
+
+    const projectCss = read('src/components/ProjectDialog/index.module.css');
+    expect(ruleBody(projectCss, '.menu')).toContain('z-index: calc(var(--cd-z-modal-top) + 10)');
+
+    const placeMenu = read('src/components/ProjectDialog/placeMenu.ts');
+    expect(placeMenu).not.toContain('100010');
+
+    const selectCss = readFileSync(repoPath('packages/ui/src/styles/select.css'), 'utf8');
+    expect(ruleBody(selectCss, '.cd-dropdown__menu--top-layer')).toContain(
+      'z-index: calc(var(--cd-z-modal-top) + 10)',
+    );
+
+    const shared = readFileSync(repoPath('packages/ui/src/styles/base.css'), 'utf8');
+    expect(ruleBody(shared, '.cd-floating-tip--top-layer')).toContain(
+      'z-index: calc(var(--cd-z-modal-top) + 10)',
+    );
+
+    const datefieldCss = readFileSync(repoPath('packages/ui/src/styles/datefield.css'), 'utf8');
+    expect(ruleBody(datefieldCss, '.cd-datefield__pop--top-layer')).toContain(
+      'z-index: calc(var(--cd-z-modal-top) + 10)',
+    );
+  });
 });
 
 describe('workspace-card 与侧栏圆角及非全屏左右留白', () => {

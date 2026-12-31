@@ -91,6 +91,18 @@ class _NomiAppState extends State<NomiApp> {
         prefs: widget.prefs,
         onQuickAction: (action, sid) =>
             _handleNotificationQuickAction(action, sid),
+        onOpenSession: (sid) {
+          if (widget.client.phase == Phase.online) {
+            return _openSessionById(sid);
+          }
+          _pendingSessionLink = Uri(
+            scheme: 'nomi-phone',
+            host: 'session',
+            queryParameters: {'sessionId': sid},
+          );
+          widget.client.resume();
+          return null;
+        },
       );
       _ownsLiveActivity = true;
     }
@@ -168,7 +180,11 @@ class _NomiAppState extends State<NomiApp> {
   }
 
   static bool _isLaunchLink(Uri? u) {
-    if (u == null || u.scheme != 'nomi-phone') return false;
+    if (u == null) return false;
+    if (u.scheme == 'nomi-link' && u.host == 'v1') {
+      return tryStaticLink(u.toString()) != null;
+    }
+    if (u.scheme != 'nomi-phone') return false;
     if (u.host == 'needs-you' ||
         u.host == 'open' ||
         u.host == 'pair' ||
@@ -179,7 +195,7 @@ class _NomiAppState extends State<NomiApp> {
         u.host == 'quick-reject') {
       return true;
     }
-    return tryPairLink(u.toString()) != null;
+    return isConnectLink(u.toString());
   }
 
   void _dismissSplash() {
@@ -495,7 +511,7 @@ class _NomiAppState extends State<NomiApp> {
       }
       return;
     }
-    if (tryPairLink(raw) == null) return;
+    if (!isConnectLink(raw)) return;
     final c = widget.client;
     if (c.phase == Phase.loading) {
       _pendingLink = raw;
@@ -535,8 +551,9 @@ class _NomiAppState extends State<NomiApp> {
     );
     if (ok != true) return;
     _nav.currentState?.popUntil((r) => r.isFirst);
-    final link = tryPairLink(raw);
-    if (link == null) return;
+    final staticLink = tryStaticLink(raw);
+    final pairLink = staticLink == null ? tryPairLink(raw) : null;
+    if (staticLink == null && pairLink == null) return;
     messenger?.hideCurrentSnackBar();
     messenger?.showSnackBar(
       SnackBar(
@@ -546,7 +563,11 @@ class _NomiAppState extends State<NomiApp> {
       ),
     );
     try {
-      await c.pair(link);
+      if (staticLink != null) {
+        await c.importStaticLink(staticLink);
+      } else {
+        await c.pair(pairLink!);
+      }
       if (!mounted) return;
       messenger?.hideCurrentSnackBar();
     } on RpcError catch (e) {

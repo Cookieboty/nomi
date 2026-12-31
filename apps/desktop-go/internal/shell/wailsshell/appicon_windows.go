@@ -45,6 +45,16 @@ func windowIconInUseLocked(key [32]byte) bool {
 	return false
 }
 
+func nativeReleaseWindowIcon(hwnd unsafe.Pointer) {
+	if hwnd == nil {
+		return
+	}
+	h := w32.HWND(uintptr(hwnd))
+	windowIconMu.Lock()
+	delete(windowIconByHWND, h)
+	windowIconMu.Unlock()
+}
+
 // 设窗口图标（Win32：WM_SETICON 大 / 小图标），按 SHA-256 缓存 HICON 并限量淘汰释放 GDI 句柄。
 func nativeSetWindowIcon(hwnd unsafe.Pointer, png []byte) {
 	h := w32.HWND(uintptr(hwnd))

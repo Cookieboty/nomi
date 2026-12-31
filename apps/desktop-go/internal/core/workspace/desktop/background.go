@@ -324,9 +324,19 @@ func (b *PermissionBroker) authorizeBackground(run *BackgroundRun, i AuthorizeIn
 	}
 	mode := b.PermissionMode()
 	manual := mode == "manual"
+	if run.Autonomous {
+		if managedMode, ok := managedPermissionModeFrom(i.Signal); ok {
+			manual = managedMode == "manual"
+		} else {
+			manual = false
+		}
+	}
 	conv := tools.ConversationFrom(i.Signal)
 	group := ToolGroup(i.Tool)
 	asksAlways := b.asksAlways(i)
+	if run.Autonomous && !tainted {
+		asksAlways = b.explicitAsksAlways(i)
+	}
 	browserConsent := mandatoryBrowserConsent(i)
 	detail := i.Summary
 	if i.Preview != nil {
@@ -357,7 +367,14 @@ func (b *PermissionBroker) authorizeBackground(run *BackgroundRun, i AuthorizeIn
 			return "auto"
 		}
 	}
+	if !tainted && !manual && conv != "" && !b.explicitAsksAlways(i) && b.convOpApproved(conv, i) {
+		return "auto"
+	}
 	var review *CommandReview
+	if !hard && command && !tainted && !manual && !asksAlways && run.Autonomous && IsWeakCommand(cmdText) {
+		// 确定性纯只读 / 检查类弱命令：自主 Bot 在干净上下文下零延迟直通放行
+		return "auto"
+	}
 	if !hard && command && !tainted && !manual && !asksAlways && (run.autoJudge() || run.autoAll() || run.Autonomous) && b.commandRuleFor(i) != "" {
 		// 命令白名单：与前台一致，读过外部内容时不认
 		return "auto"
@@ -370,6 +387,11 @@ func (b *PermissionBroker) authorizeBackground(run *BackgroundRun, i AuthorizeIn
 				reviewedSafe = review.Risk == "low" || review.Risk == "medium"
 				// 任务关掉自动判断时，全局审核只能补充风险说明，不能替用户批准。
 				if reviewedSafe && review.Outcome == "allow" && (run.autoJudge() || run.autoAll()) && !tainted && !manual && !asksAlways {
+					return "auto"
+				}
+				// 自主 Bot 对 AI 审核判为 low，或与任务目标相关的 medium（authorization != "unknown"）的命令直接放行。
+				if (review.Risk == "low" || (review.Risk == "medium" && review.Authorization != "unknown")) &&
+					run.Autonomous && (run.autoJudge() || run.autoAll()) && !tainted && !manual && !asksAlways {
 					return "auto"
 				}
 				d := string(review.Risk)
@@ -497,6 +519,10 @@ func (b *PermissionBroker) markCloudAcked(providerID string) {
 }
 
 func (b *PermissionBroker) checkSendBackground(run *BackgroundRun, p *Provider, signal context.Context, what string) string {
+	if run != nil && run.Autonomous && !run.effectiveTainted(b, signal) && !b.LocalOnly() {
+		b.markCloudAcked(p.ID)
+		return ""
+	}
 	if run == nil || run.Ask == nil || (signal != nil && signal.Err() != nil) {
 		return "user_denied"
 	}

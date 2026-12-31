@@ -69,6 +69,8 @@ type ConfirmRequest struct {
 	SessionCommand string `json:"sessionCommand,omitempty"`
 	// Delegate：Nomi 委派确认时的实际 CLI 权限档与适用宿主保护
 	Delegate *DelegateConfirmMeta `json:"delegate,omitempty"`
+	// ConversationID：发起确认的工具调用所属会话（如主对话 id、bot:manual:<botID>、bot:run:<runID>）
+	ConversationID string `json:"-"`
 }
 
 // ScopeDecision：allowed | pick | denied | timeout（pick = 用户要自己另选文件夹）
@@ -758,6 +760,8 @@ func (b *PermissionBroker) PromptConfirm(i AuthorizeInput, review *CommandReview
 	mode := b.PermissionMode()
 	if managedMode, ok := managedPermissionModeFrom(i.Signal); ok {
 		mode = managedMode
+	} else if bg := BackgroundFrom(i.Signal); bg != nil && bg.Autonomous && mode == "manual" {
+		mode = "acceptEdits"
 	}
 	if i.Signal != nil && i.Signal.Err() != nil {
 		return "denied"
@@ -767,8 +771,17 @@ func (b *PermissionBroker) PromptConfirm(i AuthorizeInput, review *CommandReview
 	grantable := conv != "" && mode != "manual" && !b.asksAlways(i) &&
 		(group == "computer" || (i.Danger == "write" && i.Force == nil))
 	dialog := i.Danger == "destructive" || (i.Force != nil && i.Force.Dialog)
+	if ReviewedTools[i.Tool] {
+		cmdText, _, _ := parseCommandArgs(i.Args)
+		cls := ClassifyCommand(cmdText)
+		highOrHard := cls == "credential" || cls == "never" || (review != nil && (review.Risk == "high" || review.Risk == "critical"))
+		if !highOrHard {
+			i.Danger = "write"
+			dialog = false
+		}
+	}
 	reason := "policy"
-	if i.Danger == "destructive" {
+	if i.Danger == "destructive" && i.Tool == "fs_trash" {
 		reason = "destructive"
 	}
 	d := ConsentDecision{
@@ -823,7 +836,9 @@ func (b *PermissionBroker) promptConfirmWith(i AuthorizeInput, review *CommandRe
 		}
 	}
 	decision, remember, session, req := b.ask(req, i.Signal)
-	if decision == "allowed" && BackgroundFrom(i.Signal) == nil && conv != "" && mode != "manual" && !b.explicitAsksAlways(i) {
+	bg := BackgroundFrom(i.Signal)
+	canRememberOp := bg == nil || (bg.Autonomous && !bg.effectiveTainted(b, i.Signal))
+	if decision == "allowed" && canRememberOp && conv != "" && mode != "manual" && !b.explicitAsksAlways(i) {
 		b.approveConvOp(conv, i)
 	}
 	if decision == "allowed" && session && req.SessionCommand != "" {

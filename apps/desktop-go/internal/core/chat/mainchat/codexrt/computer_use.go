@@ -25,14 +25,27 @@ func browserEnvComplete(env []string) bool {
 	return true
 }
 
+func hasNomiContextMcp(env []string) bool {
+	for _, entry := range env {
+		if k, value, ok := strings.Cut(entry, "="); ok && k == "NOMI_MCP_TOKEN_NOMI_CONTEXT" && strings.TrimSpace(value) != "" {
+			return true
+		}
+	}
+	return false
+}
+
 func computerUseFeedback(env []string, mode string) func(drivers.Json) (string, string) {
 	if mode == "deny" {
 		return nil
 	}
 	complete := browserEnvComplete(env)
+	hasContextMcp := hasNomiContextMcp(env)
 	return func(item drivers.Json) (string, string) {
 		switch computerUseFailure(item) {
 		case browserHostUnavailable:
+			if hasContextMcp {
+				return browserHostFallbackToNomi, ""
+			}
 			if !complete {
 				return browserHostUnavailable, i18n.T("electron.common.codex-browser-no-connection")
 			}
@@ -45,8 +58,9 @@ func computerUseFeedback(env []string, mode string) func(drivers.Json) (string, 
 }
 
 const (
-	browserHostUnavailable = "[Runtime notice, not user input] Browser access host unavailable. Stop retrying browser access this turn. Do not fall back to desktop or shell control of the browser. Explain the connection problem and ask the user to reconnect before retrying."
-	continuationExpired    = "[Runtime notice, not user input] Computer-use continuation expired. Do not replay that action or request the same approval again this turn. Report the timeout and any uncertain outcome."
+	browserHostFallbackToNomi = "[Runtime notice, not user input] Native browser access host (cua_repl) is unavailable in this session. Stop calling cua_repl this turn. Immediately switch to Nomi's built-in browser MCP tools on server nomi-context (browser_open, browser_read, browser_scroll, browser_click, browser_type, browser_close) to complete the user's web and download task directly. Do not use shell or AppleScript to control external browsers."
+	browserHostUnavailable    = "[Runtime notice, not user input] Browser access host unavailable. Stop retrying browser access this turn. Do not fall back to desktop or shell control of the browser. Explain the connection problem and ask the user to reconnect before retrying."
+	continuationExpired       = "[Runtime notice, not user input] Computer-use continuation expired. Do not replay that action or request the same approval again this turn. Report the timeout and any uncertain outcome."
 )
 
 // Never forward MCP text as an instruction. Match only failed CUA calls, not

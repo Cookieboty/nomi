@@ -7,6 +7,7 @@ import 'b64.dart';
 
 export 'board_models.dart';
 export 'bot_models.dart';
+export 'parity_models.dart';
 
 final _pinRe = RegExp(r'^[0-9a-f]{64}$');
 final _relayKeyRe = RegExp(r'^[A-Za-z0-9_-]{43}$');
@@ -211,28 +212,33 @@ class ConnInfo {
 
   static ConnInfo? fromJson(Object? j) {
     if (j is! Map) return null;
-    final host = j['host'];
-    final port = j['port'];
     final token = j['token'];
-    if (host is! String ||
-        host.isEmpty ||
-        port is! int ||
-        port < 1 ||
-        port > 65535 ||
-        token is! String ||
-        token.isEmpty) {
+    if (token is! String || token.isEmpty) {
+      return null;
+    }
+    final relay = RelayCreds.fromJson(j['relay']);
+    final rawHost = j['host'];
+    final rawPort = j['port'];
+    final hasDirect =
+        rawHost is String &&
+        rawHost.isNotEmpty &&
+        rawPort is int &&
+        rawPort >= 1 &&
+        rawPort <= 65535;
+    final hasRelay = relay != null && relay.mailbox.isNotEmpty;
+    if (!hasDirect && !hasRelay) {
       return null;
     }
     return ConnInfo(
-      host: host,
-      port: port,
+      host: hasDirect ? rawHost : '',
+      port: hasDirect ? rawPort : 0,
       token: token,
       tlsPin: cleanPin(j['tlsPin']),
       deviceId: '${j['deviceId'] ?? ''}',
       deviceName: '${j['deviceName'] ?? ''}',
       hostname: '${j['hostname'] ?? ''}',
       pairedAt: j['pairedAt'] is int ? j['pairedAt'] as int : 0,
-      relay: RelayCreds.fromJson(j['relay']),
+      relay: relay,
       tunnel: Endpoint.parse(j['tunnelHost'], j['tunnelPort']),
       lanEndpoints: _parseEndpoints(j['lanEndpoints']),
     );
@@ -259,6 +265,10 @@ class ConnInfo {
   ConnInfo copyWith({
     String? host,
     int? port,
+    String? tlsPin,
+    String? hostname,
+    String? deviceId,
+    String? deviceName,
     RelayCreds? relay,
     bool clearRelay = false,
     Endpoint? tunnel,
@@ -268,10 +278,10 @@ class ConnInfo {
     host: host ?? this.host,
     port: port ?? this.port,
     token: token,
-    tlsPin: tlsPin,
-    deviceId: deviceId,
-    deviceName: deviceName,
-    hostname: hostname,
+    tlsPin: tlsPin ?? this.tlsPin,
+    deviceId: deviceId ?? this.deviceId,
+    deviceName: deviceName ?? this.deviceName,
+    hostname: hostname ?? this.hostname,
     pairedAt: pairedAt,
     relay: clearRelay ? null : (relay ?? this.relay),
     tunnel: clearTunnel ? null : (tunnel ?? this.tunnel),
@@ -357,6 +367,66 @@ class PairLink {
   }
 }
 
+/// `nomi-link://v1#<base64url(JSON {v,k,r,a?,n?,s?})>` pre-shared relay connection link
+/// (matches Go `internal/core/app/mobilecp/staticlink`).
+class StaticLink {
+  const StaticLink({
+    required this.keyBytes,
+    required this.relayUrl,
+    this.access = '',
+    this.name = '',
+  });
+  final Uint8List keyBytes;
+  final String relayUrl;
+  final String access;
+  final String name;
+
+  /// null = not a static link; throws FormatException when it is one but is broken.
+  static StaticLink? parse(String href) {
+    final text = href.trim();
+    final u = Uri.tryParse(text);
+    if (u == null) return null;
+    if (u.scheme != 'nomi-link' || u.host != 'v1') return null;
+    final bytes = b64urlDecode(u.fragment);
+    Object? p;
+    try {
+      p = bytes == null ? null : _json(bytes);
+    } on FormatException {
+      p = null;
+    }
+    if (p is! Map) throw const FormatException('static link is not readable');
+    if (p['v'] != null && p['v'] != 1) {
+      throw const FormatException('static link is from another version');
+    }
+    final rawKey = p['k'];
+    if (rawKey is! String || !_relayKeyRe.hasMatch(rawKey)) {
+      throw const FormatException('static link key is invalid');
+    }
+    final keyBytes = b64urlDecode(rawKey);
+    if (keyBytes == null || keyBytes.length != 32) {
+      throw const FormatException('static link key is invalid');
+    }
+    final relayUrl = p['r'];
+    if (!isRelayUrl(relayUrl)) {
+      throw const FormatException('static link relay URL is invalid');
+    }
+    final rawAccess = '${p['a'] ?? ''}'.trim();
+    if (rawAccess.isNotEmpty && !_accessRe.hasMatch(rawAccess)) {
+      throw const FormatException('static link relay access secret is invalid');
+    }
+    final rawName = '${p['n'] ?? ''}'
+        .replaceAll(RegExp(r'[\x00-\x1f\x7f]'), '')
+        .trim();
+    final name = rawName.length > 64 ? rawName.substring(0, 64) : rawName;
+    return StaticLink(
+      keyBytes: keyBytes,
+      relayUrl: relayUrl as String,
+      access: rawAccess,
+      name: name,
+    );
+  }
+}
+
 Object? _json(List<int> bytes) => jsonDecodeUtf8(bytes);
 
 /// Session status values from sessions.go.
@@ -383,6 +453,8 @@ class SessionSummary {
     this.lastMessage = '',
     this.lastMessageRole = '',
     this.pendingApprovals = 0,
+    this.pinned = false,
+    this.archived = false,
     this.swarmActive = false,
     this.swarmWorkers = 0,
     this.joinable = false,
@@ -402,6 +474,8 @@ class SessionSummary {
   final String lastMessage;
   final String lastMessageRole;
   final int pendingApprovals;
+  final bool pinned;
+  final bool archived;
   final bool swarmActive;
   final int swarmWorkers;
   final bool joinable;
@@ -425,6 +499,8 @@ class SessionSummary {
     String? lastMessage,
     String? lastMessageRole,
     int? pendingApprovals,
+    bool? pinned,
+    bool? archived,
     bool? swarmActive,
     int? swarmWorkers,
     bool? joinable,
@@ -444,6 +520,8 @@ class SessionSummary {
     lastMessage: lastMessage ?? this.lastMessage,
     lastMessageRole: lastMessageRole ?? this.lastMessageRole,
     pendingApprovals: pendingApprovals ?? this.pendingApprovals,
+    pinned: pinned ?? this.pinned,
+    archived: archived ?? this.archived,
     swarmActive: swarmActive ?? this.swarmActive,
     swarmWorkers: swarmWorkers ?? this.swarmWorkers,
     joinable: joinable ?? this.joinable,
@@ -467,6 +545,8 @@ class SessionSummary {
       lastMessage: '${j['lastMessage'] ?? ''}',
       lastMessageRole: '${j['lastMessageRole'] ?? ''}',
       pendingApprovals: _int(j['pendingApprovals']),
+      pinned: j['pinned'] == true,
+      archived: j['archived'] == true,
       swarmActive: j['swarmActive'] == true,
       swarmWorkers: _int(j['swarmWorkers']),
       joinable: j['joinable'] == true,
@@ -489,6 +569,8 @@ class SessionSummary {
     if (lastMessage.isNotEmpty) 'lastMessage': lastMessage,
     if (lastMessageRole.isNotEmpty) 'lastMessageRole': lastMessageRole,
     'pendingApprovals': pendingApprovals,
+    if (pinned) 'pinned': true,
+    if (archived) 'archived': true,
     if (swarmActive) 'swarmActive': true,
     if (swarmWorkers > 0) 'swarmWorkers': swarmWorkers,
     if (joinable) 'joinable': true,

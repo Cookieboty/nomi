@@ -18,6 +18,9 @@ export function revealCodeLine(view: EditorView, number: number) {
   const line = view.state.doc.line(Math.min(view.state.doc.lines, Math.max(1, number)));
   view.dispatch({ effects: EditorView.scrollIntoView(line.from, { y: 'start' }) });
 }
+export function scrollCodeTo(view: EditorView, pos: number) {
+  return EditorView.scrollIntoView(Math.min(pos, view.state.doc.length), { y: 'center' });
+}
 export const codeFindEffect = StateEffect.define<{
   matches: readonly TextMatch[];
   current: number;

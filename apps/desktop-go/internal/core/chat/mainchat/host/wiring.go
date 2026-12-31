@@ -38,13 +38,15 @@ type McpServerSpec struct {
 }
 
 type Deps struct {
-	Gateway             *gwstore.Service
-	Accounts            *accounts.AccountService
-	AskBroker           *askuser.Broker
-	ContextMcp          func(convID, backend, label string, readOnly bool) *McpServerSpec
-	ContextBridgeStatus func() (memEnabled, kbEnabled bool)
-	OnModelCatalog      func(backend, source string, catalog *util.Obj)
-	ImageStore          *cli.MessageImageStore
+	Gateway              *gwstore.Service
+	Accounts             *accounts.AccountService
+	AskBroker            *askuser.Broker
+	ContextMcp           func(convID, backend, label string, readOnly bool) *McpServerSpec
+	ExtraMcps            func(convID, backend, label string, readOnly bool) []*McpServerSpec
+	ContextBridgeStatus  func() (memEnabled, kbEnabled bool)
+	ComputerBridgeStatus func() bool
+	OnModelCatalog       func(backend, source string, catalog *util.Obj)
+	ImageStore           *cli.MessageImageStore
 }
 
 func imageStoreFor(base *cli.MessageImageStore, cwd string) *cli.MessageImageStore {
@@ -620,11 +622,16 @@ func claudeConfigAt(cwd string, base claudert.Config, pref mainchat.RuntimeConfi
 	cfg.LaunchSig = res.LaunchSig
 	cfg.OnRelease = res.OnRelease
 	cfg.ImageStore = imageStoreFor(deps.ImageStore, cfg.Cwd)
-	if spec := contextMcpFor(deps, id, "claude", cfg.PermissionMode); spec != nil {
-		cfg.ExtraMcp = append(append([]claudert.ComputerMcpConfig(nil), cfg.ExtraMcp...), claudert.ComputerMcpConfig{
-			Name: spec.Name, Command: spec.Command, Args: spec.Args,
-		})
-		cfg.OnRelease = chainRelease(cfg.OnRelease, spec.OnRelease)
+	if specs, sig, rel := managedMcpsFor(deps, id, "claude", cfg.PermissionMode); len(specs) > 0 {
+		extra := append([]claudert.ComputerMcpConfig(nil), cfg.ExtraMcp...)
+		for _, spec := range specs {
+			if spec.Command != "" {
+				extra = append(extra, claudert.ComputerMcpConfig{Name: spec.Name, Command: spec.Command, Args: spec.Args})
+			}
+		}
+		cfg.ExtraMcp = extra
+		cfg.LaunchSig += sig
+		cfg.OnRelease = chainRelease(cfg.OnRelease, rel)
 	}
 	return cfg, nil
 }
@@ -661,11 +668,16 @@ func codexConfigAt(cwd string, base codexrt.Config, pref mainchat.RuntimeConfig,
 	cfg.LaunchSig = res.LaunchSig
 	cfg.OnRelease = res.OnRelease
 	cfg.ImageStore = imageStoreFor(deps.ImageStore, cfg.Cwd)
-	if spec := contextMcpFor(deps, id, "codex", cfg.PermissionMode); spec != nil {
-		cfg.McpServers = append(append([]codexrt.McpServerConfig(nil), cfg.McpServers...), codexrt.McpServerConfig{
-			Name: spec.Name, Command: spec.Command, Args: spec.Args, URL: spec.URL, BearerToken: spec.BearerToken,
-		})
-		cfg.OnRelease = chainRelease(cfg.OnRelease, spec.OnRelease)
+	if specs, sig, rel := managedMcpsFor(deps, id, "codex", cfg.PermissionMode); len(specs) > 0 {
+		extra := append([]codexrt.McpServerConfig(nil), cfg.McpServers...)
+		for _, spec := range specs {
+			extra = append(extra, codexrt.McpServerConfig{
+				Name: spec.Name, Command: spec.Command, Args: spec.Args, URL: spec.URL, BearerToken: spec.BearerToken,
+			})
+		}
+		cfg.McpServers = extra
+		cfg.LaunchSig += sig
+		cfg.OnRelease = chainRelease(cfg.OnRelease, rel)
 	}
 	return cfg, nil
 }
@@ -724,11 +736,16 @@ func acpConfigAt(roots projects.Roots, base acprt.Config, pref mainchat.RuntimeC
 	cfg.OnRelease = res.OnRelease
 	cfg.ImageStore = imageStoreFor(deps.ImageStore, cfg.Cwd)
 	cfg.OnModelCatalog = deps.OnModelCatalog
-	if spec := contextMcpFor(deps, id, base.BackendID, cfg.PermissionMode); spec != nil {
-		cfg.McpServers = append(append([]acprt.McpServerConfig(nil), cfg.McpServers...), acprt.McpServerConfig{
-			Name: spec.Name, Command: spec.Command, Args: spec.Args,
-		})
-		cfg.OnRelease = chainRelease(cfg.OnRelease, spec.OnRelease)
+	if specs, sig, rel := managedMcpsFor(deps, id, base.BackendID, cfg.PermissionMode); len(specs) > 0 {
+		extra := append([]acprt.McpServerConfig(nil), cfg.McpServers...)
+		for _, spec := range specs {
+			if spec.Command != "" {
+				extra = append(extra, acprt.McpServerConfig{Name: spec.Name, Command: spec.Command, Args: spec.Args})
+			}
+		}
+		cfg.McpServers = extra
+		cfg.LaunchSig += sig
+		cfg.OnRelease = chainRelease(cfg.OnRelease, rel)
 	}
 	if deps.AskBroker != nil {
 		cfg.OnQuestion = func(qid string, params *util.Obj, reply func(body *util.Obj, cancel bool)) {
@@ -830,6 +847,7 @@ func applyContextBridges(backend string, bridges *cr.CapabilityBridges, deps Dep
 			Detail: "Nomi local knowledge base is bridged via nomi-context MCP (kb_search)",
 		}
 	}
+	applyExtraBridges(&b, deps)
 	return &b
 }
 

@@ -235,6 +235,28 @@ func projectTrace(entries []cr.TraceEntry) []map[string]any {
 				item["textAt"] = *tr.TextAt
 			}
 			out = append(out, item)
+		case "system":
+			text := tr.Summary
+			if text == "" {
+				text = tr.Detail
+			}
+			if text == "" {
+				continue
+			}
+			item := map[string]any{"type": "system", "text": text}
+			if tr.Tool != "" {
+				item["tag"] = tr.Tool
+			}
+			if tr.Detail != "" && tr.Detail != text {
+				item["detail"] = tr.Detail
+			}
+			if tr.At != 0 {
+				item["at"] = tr.At
+			}
+			if tr.TextAt != nil {
+				item["textAt"] = *tr.TextAt
+			}
+			out = append(out, item)
 		case "plan":
 			var payload struct {
 				PlanID   string           `json:"planId"`

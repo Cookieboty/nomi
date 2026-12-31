@@ -25,7 +25,8 @@ export function useFileDropSummarize(elementId = 'mascot-canvas'): void {
       if (e.dataTransfer) e.dataTransfer.dropEffect = 'copy';
       document.documentElement.dataset.mascotDropHover = '1';
     };
-    const leave = () => {
+    const leave = (e?: DragEvent) => {
+      if (e?.relatedTarget instanceof Node && el.contains(e.relatedTarget)) return;
       document.documentElement.dataset.mascotDropHover = '0';
     };
     const drop = (e: DragEvent) => {

@@ -11,7 +11,7 @@
 #include "_cgo_export.h"
 
 // 导航事件回传给 Go（Go 侧按 handle 找到对应的 browser）
-@interface NomiBrowserDelegate : NSObject <WKNavigationDelegate, WKUIDelegate>
+@interface NomiBrowserDelegate : NSObject <WKNavigationDelegate, WKUIDelegate, WKDownloadDelegate>
 @property(nonatomic, assign) int handle;
 @end
 
@@ -51,6 +51,120 @@ int nomiBrowserURLAllowed(const char *raw) {
 
 - (void)webView:(WKWebView *)view didFailProvisionalNavigation:(WKNavigation *)navigation withError:(NSError *)error {
 	[self reportFinished:NO error:error];
+}
+
+// 拦截 download 属性或无法直接预览 / attachment 响应，交给 WKDownload 原生落盘到用户下载目录。
+- (void)webView:(WKWebView *)view
+	decidePolicyForNavigationAction:(WKNavigationAction *)action
+					decisionHandler:(void (^)(WKNavigationActionPolicy))decisionHandler {
+	if (@available(macOS 11.3, *)) {
+		if (action.shouldPerformDownload) {
+			decisionHandler(WKNavigationActionPolicyDownload);
+			return;
+		}
+	}
+	decisionHandler(WKNavigationActionPolicyAllow);
+}
+
+- (void)webView:(WKWebView *)view
+	decidePolicyForNavigationResponse:(WKNavigationResponse *)navigationResponse
+					  decisionHandler:(void (^)(WKNavigationResponsePolicy))decisionHandler {
+	if (@available(macOS 11.3, *)) {
+		BOOL isAttachment = NO;
+		if ([navigationResponse.response isKindOfClass:[NSHTTPURLResponse class]]) {
+			NSHTTPURLResponse *http = (NSHTTPURLResponse *)navigationResponse.response;
+			NSString *disp = nil;
+			for (NSString *key in http.allHeaderFields) {
+				if ([[key lowercaseString] isEqualToString:@"content-disposition"]) {
+					id val = http.allHeaderFields[key];
+					if ([val isKindOfClass:[NSString class]]) disp = (NSString *)val;
+					break;
+				}
+			}
+			if (disp != nil) {
+				NSString *trimmed = [[disp stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]] lowercaseString];
+				if ([trimmed hasPrefix:@"attachment"]) isAttachment = YES;
+			}
+		}
+		if (!navigationResponse.canShowMIMEType || isAttachment) {
+			decisionHandler(WKNavigationResponsePolicyDownload);
+			return;
+		}
+	}
+	decisionHandler(WKNavigationResponsePolicyAllow);
+}
+
+- (void)webView:(WKWebView *)view
+	navigationAction:(WKNavigationAction *)navigationAction
+   didBecomeDownload:(WKDownload *)download API_AVAILABLE(macos(11.3)) {
+	download.delegate = self;
+}
+
+- (void)webView:(WKWebView *)view
+	navigationResponse:(WKNavigationResponse *)navigationResponse
+	 didBecomeDownload:(WKDownload *)download API_AVAILABLE(macos(11.3)) {
+	download.delegate = self;
+}
+
+static char nomiDownloadPathKey;
+
+- (void)download:(WKDownload *)download
+	decideDestinationUsingResponse:(NSURLResponse *)response
+				 suggestedFilename:(NSString *)suggestedFilename
+				 completionHandler:(void (^)(NSURL *destination))completionHandler API_AVAILABLE(macos(11.3)) {
+	NSArray<NSString *> *paths = NSSearchPathForDirectoriesInDomains(NSDownloadsDirectory, NSUserDomainMask, YES);
+	NSString *dir = paths.count > 0 ? paths[0] : [NSHomeDirectory() stringByAppendingPathComponent:@"Downloads"];
+	NSString *clean = suggestedFilename != nil ? [suggestedFilename lastPathComponent] : @"";
+	clean = [clean stringByReplacingOccurrencesOfString:@"\\" withString:@"_"];
+	clean = [clean stringByReplacingOccurrencesOfString:@"/" withString:@"_"];
+	clean = [clean stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
+	if (clean.length == 0 || [clean isEqualToString:@"."] || [clean isEqualToString:@".."]) {
+		clean = @"download";
+	}
+	NSFileManager *fm = [NSFileManager defaultManager];
+	NSString *dest = [dir stringByAppendingPathComponent:clean];
+	if ([fm fileExistsAtPath:dest]) {
+		NSString *ext = [clean pathExtension];
+		NSString *base = [clean stringByDeletingPathExtension];
+		if (base.length == 0) base = @"download";
+		for (NSUInteger i = 1; i < 10000; i++) {
+			NSString *candidateName = ext.length > 0
+				? [NSString stringWithFormat:@"%@ (%lu).%@", base, (unsigned long)i, ext]
+				: [NSString stringWithFormat:@"%@ (%lu)", base, (unsigned long)i];
+			NSString *candidate = [dir stringByAppendingPathComponent:candidateName];
+			if (![fm fileExistsAtPath:candidate]) {
+				dest = candidate;
+				break;
+			}
+		}
+	}
+	objc_setAssociatedObject(download, &nomiDownloadPathKey, dest, OBJC_ASSOCIATION_COPY_NONATOMIC);
+	nomiBrowserDownloadStarted(self.handle, (char *)[dest UTF8String], (char *)[[dest lastPathComponent] UTF8String]);
+	completionHandler([NSURL fileURLWithPath:dest]);
+}
+
+- (void)downloadDidFinish:(WKDownload *)download API_AVAILABLE(macos(11.3)) {
+	NSString *dest = objc_getAssociatedObject(download, &nomiDownloadPathKey);
+	long long size = 0;
+	if (dest.length > 0) {
+		NSDictionary *attrs = [[NSFileManager defaultManager] attributesOfItemAtPath:dest error:nil];
+		if (attrs != nil) {
+			size = [[attrs objectForKey:NSFileSize] longLongValue];
+		}
+	}
+	const char *path = dest != nil ? [dest UTF8String] : NULL;
+	const char *name = dest != nil ? [[dest lastPathComponent] UTF8String] : NULL;
+	nomiBrowserDidDownload(self.handle, (char *)path, (char *)name, size, 1, NULL);
+}
+
+- (void)download:(WKDownload *)download
+	didFailWithError:(NSError *)error
+		  resumeData:(NSData *)resumeData API_AVAILABLE(macos(11.3)) {
+	NSString *dest = objc_getAssociatedObject(download, &nomiDownloadPathKey);
+	const char *path = dest != nil ? [dest UTF8String] : NULL;
+	const char *name = dest != nil ? [[dest lastPathComponent] UTF8String] : NULL;
+	const char *message = error != nil ? [[error localizedDescription] UTF8String] : NULL;
+	nomiBrowserDidDownload(self.handle, (char *)path, (char *)name, 0, 0, (char *)message);
 }
 
 // target=_blank / window.open：按内置浏览器导航策略在当前视图里导航，不弹新窗口（弹出来就没法嵌回来了）

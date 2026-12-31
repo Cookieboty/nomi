@@ -22,13 +22,15 @@ export interface AvatarCanvasProps {
  */
 export const AvatarCanvas: React.FC<AvatarCanvasProps> = ({ character, resolveAsset }) => {
   const { runtime } = useAvatarContext();
-  const [riveFailed, setRiveFailed] = useState(false);
   const { mode, assets } = character;
+  const riveSrcKey = `${character.id}:${assets.rive ?? ''}`;
+  const [failedRiveKey, setFailedRiveKey] = useState<string | null>(null);
+  const riveFailed = failedRiveKey === riveSrcKey;
   const staticFallback = !!assets.static;
   const onRiveFailure = useCallback(() => {
     runtime.flag('mascotRenderer', staticFallback ? 'static-fallback' : 'sprite-fallback');
-    setRiveFailed(true);
-  }, [runtime, staticFallback]);
+    setFailedRiveKey(riveSrcKey);
+  }, [runtime, staticFallback, riveSrcKey]);
 
   let canvas: React.ReactElement;
   if (mode === 'static' || (riveFailed && staticFallback)) {

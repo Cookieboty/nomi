@@ -27,6 +27,9 @@ const infoAuth = 'nomi-mobilecp-relay/v1/auth';
 const infoD2p = 'nomi-mobilecp-relay/v1/d2p';
 const infoP2d = 'nomi-mobilecp-relay/v1/p2d';
 const infoPairKey = 'nomi-mobilecp-relay/v1/pair-key';
+const infoStaticLinkRelayKey = 'nomi-link/v1/relay-key';
+const infoStaticLinkDeviceToken = 'nomi-link/v1/device-token';
+const staticDeviceTokenPrefix = 'nomi-dev-';
 const _handshakeSize = 2 + saltSize;
 const _header = 9;
 const _tag = 16;
@@ -69,6 +72,34 @@ Future<Uint8List> derivePairingKey(String secret) async {
   final k = await DartHkdf(hmac: _hmac, outputLength: keySize)
       .deriveKey(secretKey: SecretKey(utf8.encode(secret)), nonce: const [], info: utf8.encode(infoPairKey));
   return Uint8List.fromList(await k.extractBytes());
+}
+
+class StaticLinkDerived {
+  const StaticLinkDerived({
+    required this.deviceId,
+    required this.deviceToken,
+    required this.relayKeyB64,
+    required this.mailboxId,
+  });
+  final String deviceId;
+  final String deviceToken;
+  final String relayKeyB64;
+  final String mailboxId;
+}
+
+/// Deterministic credential derivation for `nomi-link://v1` (matches Go `staticlink.Derive`).
+Future<StaticLinkDerived> deriveStaticLinkCreds(List<int> linkKey) async {
+  final relayKey = await _hkdf(linkKey, const [], infoStaticLinkRelayKey, keySize);
+  final tokBytes = await _hkdf(linkKey, const [], infoStaticLinkDeviceToken, 32);
+  final ids = await deriveRelayIds(relayKey);
+  final prefix = ids.mailboxId.length > 12 ? ids.mailboxId.substring(0, 12) : ids.mailboxId;
+  final hexTok = tokBytes.map((b) => b.toRadixString(16).padLeft(2, '0')).join();
+  return StaticLinkDerived(
+    deviceId: 'lnk-$prefix',
+    deviceToken: '$staticDeviceTokenPrefix$hexTok',
+    relayKeyB64: b64urlEncode(relayKey),
+    mailboxId: ids.mailboxId,
+  );
 }
 
 class Handshake {

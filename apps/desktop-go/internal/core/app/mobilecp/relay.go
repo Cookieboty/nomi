@@ -29,9 +29,8 @@ import (
 	"time"
 
 	"github.com/coder/websocket"
-	"github.com/zalando/go-keyring"
-
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/app/mobilecp/relaycrypto"
+	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/foundation/security"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/hostports"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/mobilecprelay"
 )
@@ -155,22 +154,25 @@ type relayTarget struct {
 func (s *Service) refreshRelay() {
 	want := map[string]relayTarget{}
 	s.mu.Lock()
-	desired := s.enabled && !s.stopped && s.relay.Enabled && s.relay.URL != ""
+	allowPhone := s.enabled
+	desired := !s.stopped && s.relay.Enabled && s.relay.URL != ""
 	s.mu.Unlock()
 	if desired {
 		for _, dev := range s.devices.list() {
-			if dev.ID != "" && dev.RelayMailbox != "" {
+			if dev.ID != "" && dev.RelayMailbox != "" && (allowPhone || dev.StaticLink) {
 				want[dev.ID] = relayTarget{id: dev.ID, dev: dev}
 			}
 		}
-		if k := s.pairing.relayKeyIfActive(s.now()); len(k) > 0 {
-			if mailbox, _, err := relaycrypto.Derive(k); err == nil {
-				pid := pairingWorkerPrefix + mailbox
-				want[pid] = relayTarget{
-					id:      pid,
-					dev:     Device{ID: pid, RelayMailbox: mailbox},
-					pairing: true,
-					key:     k,
+		if allowPhone {
+			if k := s.pairing.relayKeyIfActive(s.now()); len(k) > 0 {
+				if mailbox, _, err := relaycrypto.Derive(k); err == nil {
+					pid := pairingWorkerPrefix + mailbox
+					want[pid] = relayTarget{
+						id:      pid,
+						dev:     Device{ID: pid, RelayMailbox: mailbox},
+						pairing: true,
+						key:     k,
+					}
 				}
 			}
 		}
@@ -195,7 +197,14 @@ func (s *Service) refreshRelay() {
 	// records were being read. Recheck at the same scheduler boundary that
 	// protects WaitGroup.Add so no worker can be registered after shutdown.
 	s.mu.Lock()
-	stillDesired := s.enabled && !s.stopped && s.relay.Enabled && s.relay.URL != ""
+	hasStatic := false
+	for _, dev := range s.devices.list() {
+		if dev.StaticLink && dev.RelayMailbox != "" {
+			hasStatic = true
+			break
+		}
+	}
+	stillDesired := (s.enabled || hasStatic) && !s.stopped && s.relay.Enabled && s.relay.URL != ""
 	s.mu.Unlock()
 	if !stillDesired || sch.closed {
 		want = nil
@@ -343,7 +352,7 @@ func (s *Service) relaySettingsSnapshot() (bool, string) {
 
 // relayKey：这台设备的 relayKey（钥匙串里的 base64url）。读不到 / 解不开 = nil。
 func relayKey(devID string) []byte {
-	enc, err := keyring.Get(hostports.GoProductName, keyringRelayAccount(devID))
+	enc, err := security.KeyringGetFor(hostports.GoProductName, keyringRelayAccount(devID))
 	if err != nil || enc == "" {
 		return nil
 	}
@@ -761,6 +770,11 @@ func (t *relayTransport) Write(ctx context.Context, msg []byte) error {
 		return err
 	}
 	return nil
+}
+
+// WriteBinary sends an already-framed binary message (framechunk.v1) inside the E2EE session.
+func (t *relayTransport) WriteBinary(ctx context.Context, msg []byte) error {
+	return t.Write(ctx, msg)
 }
 
 func (t *relayTransport) Close() {

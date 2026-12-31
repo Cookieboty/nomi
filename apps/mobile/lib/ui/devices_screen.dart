@@ -150,8 +150,34 @@ class ComputerCard extends StatelessWidget {
 }
 
 /// "My devices": the paired computers, "+ Add device", and the pairing guide.
-class MyDevicesScreen extends StatelessWidget {
+class MyDevicesScreen extends StatefulWidget {
   const MyDevicesScreen({super.key});
+
+  @override
+  State<MyDevicesScreen> createState() => _MyDevicesScreenState();
+}
+
+class _MyDevicesScreenState extends State<MyDevicesScreen> {
+  String? _switchingId;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) unawaited(AppScope.of(context).client.refreshHostReach());
+    });
+  }
+
+  Future<void> _switchTo(String id) async {
+    if (_switchingId != null) return;
+    final client = AppScope.of(context).client;
+    setState(() => _switchingId = id);
+    try {
+      await client.switchTo(id);
+    } finally {
+      if (mounted) setState(() => _switchingId = null);
+    }
+  }
 
   Future<void> _add(BuildContext context) async {
     final s = S.of(context);
@@ -195,9 +221,13 @@ class MyDevicesScreen extends StatelessWidget {
               ],
             ),
             Expanded(
-              child: ListView(
-                padding: const EdgeInsets.fromLTRB(Space.page, Space.x2, Space.page, Space.x8),
-                children: [
+              child: RefreshIndicator(
+                onRefresh: () => AppScope.of(context).client.refreshHostReach(),
+                color: c.accent,
+                backgroundColor: c.surface,
+                child: ListView(
+                  padding: const EdgeInsets.fromLTRB(Space.page, Space.x2, Space.page, Space.x8),
+                  children: [
                   const ComputerCard(showLastActive: true),
                   SignalBuilder(
                     signal: AppScope.of(context).client.changed,
@@ -219,6 +249,7 @@ class MyDevicesScreen extends StatelessWidget {
                                 padding: const EdgeInsets.only(bottom: Space.x3),
                                 child: AppCard(
                                   key: Key('paired-host-${hostId(h)}'),
+                                  onTap: _switchingId != null ? null : () => unawaited(_switchTo(hostId(h))),
                                   padding: const EdgeInsets.fromLTRB(Space.x4, Space.x3_5, Space.x2, Space.x3_5),
                                   child: Row(
                                     children: [
@@ -239,6 +270,11 @@ class MyDevicesScreen extends StatelessWidget {
                                             ),
                                           ],
                                         ),
+                                      ),
+                                      TextButton(
+                                        key: Key('switch-host-${hostId(h)}'),
+                                        onPressed: _switchingId != null ? null : () => unawaited(_switchTo(hostId(h))),
+                                        child: Text(_switchingId == hostId(h) ? s.connectingShort : s.switchComputer),
                                       ),
                                       TextButton(
                                         onPressed: () async {
@@ -315,6 +351,7 @@ class MyDevicesScreen extends StatelessWidget {
                     ),
                   ),
                 ],
+                ),
               ),
             ),
           ],
@@ -413,6 +450,13 @@ class _DeviceDetailScreenState extends State<DeviceDetailScreen> {
                         ),
                       ),
                       const SizedBox(height: Space.x5),
+                      if (client.phase == Phase.online) ...[
+                        Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: Space.page),
+                          child: _HostMetricsCard(client: client),
+                        ),
+                        const SizedBox(height: Space.x5),
+                      ],
                       Padding(
                         padding: const EdgeInsets.symmetric(horizontal: Space.page),
                         child: SectionHeader(title: s.quickActions),
@@ -666,6 +710,7 @@ class _DeviceSheetState extends State<DeviceSheet> {
 
   bool _enabled(NomiClient client, ConnInfo host, bool current) {
     if (current) return client.phase == Phase.online;
+    if (client.phase != Phase.online) return true;
     final reach = client.hostReach[hostId(host)];
     return reach == 'online' || reach == 'relay';
   }
@@ -845,6 +890,146 @@ class _DeviceOption extends StatelessWidget {
           ),
         ),
       ),
+    );
+  }
+}
+
+class _HostMetricsCard extends StatefulWidget {
+  const _HostMetricsCard({required this.client});
+  final NomiClient client;
+
+  @override
+  State<_HostMetricsCard> createState() => _HostMetricsCardState();
+}
+
+class _HostMetricsCardState extends State<_HostMetricsCard> {
+  HostMetrics? _metrics;
+  bool _loading = false;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) => _load());
+  }
+
+  Future<void> _load() async {
+    if (!mounted || _loading) return;
+    setState(() => _loading = true);
+    try {
+      final m = await widget.client.getHostMetrics();
+      if (mounted) {
+        setState(() {
+          _metrics = m;
+          _loading = false;
+        });
+      }
+    } on Object {
+      if (mounted) setState(() => _loading = false);
+    }
+  }
+
+  String _fmtBytes(int bytes) {
+    if (bytes <= 0) return '—';
+    final gb = bytes / (1024 * 1024 * 1024);
+    if (gb >= 1) return '${gb.toStringAsFixed(1)} GB';
+    return '${(bytes / (1024 * 1024)).toStringAsFixed(0)} MB';
+  }
+
+  String _fmtUptime(int sec) {
+    if (sec <= 0) return '—';
+    final h = sec ~/ 3600;
+    final m = (sec % 3600) ~/ 60;
+    if (h > 0) return '${h}h ${m}m';
+    return '${m}m';
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final s = S.of(context);
+    final c = context.colors;
+    final t = context.type;
+    final m = _metrics;
+    return AppCard(
+      key: const Key('host-metrics-card'),
+      padding: const EdgeInsets.all(Space.x3_5),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              NomiIcon(NomiIconData.cpu, size: IconSizes.sm, color: c.accentText),
+              const SizedBox(width: Space.x2),
+              Expanded(child: Text(s.hostMetricsTitle, style: t.rowTitle.copyWith(fontWeight: FontWeight.w600))),
+              Pressable(
+                onTap: _loading ? () {} : () => unawaited(_load()),
+                borderRadius: BorderRadius.circular(Radii.pill),
+                child: Padding(
+                  padding: const EdgeInsets.all(4),
+                  child: _loading
+                      ? const SizedBox(width: 14, height: 14, child: CircularProgressIndicator(strokeWidth: 1.8))
+                      : NomiIcon(NomiIconData.refresh, size: IconSizes.sm, color: c.textSecondary),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: Space.x3),
+          Row(
+            children: [
+              Expanded(
+                child: _MetricStat(
+                  label: s.metricCpu,
+                  value: m == null || m.cpuPercent < 0 ? '—' : '${m.cpuPercent.toStringAsFixed(1)}%',
+                ),
+              ),
+              Expanded(
+                child: _MetricStat(
+                  label: s.metricMemory,
+                  value: m == null || m.memAvailPercent < 0 ? '—' : '${m.memAvailPercent.toStringAsFixed(0)}%',
+                ),
+              ),
+              Expanded(
+                child: _MetricStat(
+                  label: s.metricDisk,
+                  value: m == null ? '—' : _fmtBytes(m.diskFreeBytes),
+                ),
+              ),
+              Expanded(
+                child: _MetricStat(
+                  label: s.metricUptime,
+                  value: m == null ? '—' : _fmtUptime(m.uptimeSec),
+                ),
+              ),
+            ],
+          ),
+          if (m != null && m.os.isNotEmpty) ...[
+            const SizedBox(height: Space.x2_5),
+            Text(
+              '${m.os}/${m.arch} · ${m.numCpu} CPU',
+              style: t.caption.copyWith(color: c.textTertiary),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+class _MetricStat extends StatelessWidget {
+  const _MetricStat({required this.label, required this.value});
+  final String label;
+  final String value;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.colors;
+    final t = context.type;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(value, style: t.callout.copyWith(fontWeight: FontWeight.w700, fontFeatures: const [FontFeature.tabularFigures()])),
+        const SizedBox(height: 1),
+        Text(label, maxLines: 1, overflow: TextOverflow.ellipsis, style: t.caption.copyWith(color: c.textSecondary)),
+      ],
     );
   }
 }

@@ -96,7 +96,7 @@ export function useManagedSteerSupport(
 
   return useMemo(() => {
     if (!conversationId) return null;
-    if (mountedHere) {
+    if (mountedHere && (mountedActive || isManagedStore)) {
       return {
         hosted: true,
         canSteer: mountedCanSteer,

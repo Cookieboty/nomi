@@ -9,9 +9,12 @@ import 'package:path_provider/path_provider.dart';
 
 import 'core/discovery.dart';
 import 'core/log.dart';
+import 'core/outbox.dart';
 import 'core/sync_store.dart';
 import 'core/transfer_log.dart';
 import 'platform/bootstrap.dart';
+import 'platform/ohos_bridges.dart';
+import 'platform/platform_env.dart';
 import 'platform/transfer_picker.dart';
 import 'ui/app.dart';
 import 'ui/prefs.dart';
@@ -28,7 +31,9 @@ Future<void> main() async {
     multicastLockRelease = () async => ch.invokeMethod<void>('release');
   }
   final client = await createClient();
-  final support = await getApplicationSupportDirectory();
+  final support = isOhosPlatform
+      ? await ohosSupportDirectory()
+      : await getApplicationSupportDirectory();
   final prefs = Prefs(
     FilePrefsStore(File('${support.path}${Platform.pathSeparator}prefs.json')),
   );
@@ -41,29 +46,44 @@ Future<void> main() async {
     path: '${support.path}${Platform.pathSeparator}sync.json',
   );
   await syncStore.load();
+  final outbox = OutboxQueue(
+    path: '${support.path}${Platform.pathSeparator}outbox.json',
+    client: client,
+  );
+  await outbox.load();
   Directory? receiveDir;
   try {
     receiveDir = await defaultReceiveDir();
   } catch (_) {
     receiveDir = null;
   }
-  final links = AppLinks();
   Uri? initial;
-  try {
-    initial = await links.getInitialLink();
-  } catch (_) {
-    initial = null;
+  Stream<Uri>? linkStream;
+  OhosDeepLinkSource? ohosLinks;
+  if (isOhosPlatform) {
+    ohosLinks = OhosDeepLinkSource();
+    initial = await ohosLinks.getInitialLink();
+    linkStream = ohosLinks.uriLinkStream;
+  } else {
+    final links = AppLinks();
+    try {
+      initial = await links.getInitialLink();
+    } catch (_) {
+      initial = null;
+    }
+    linkStream = links.uriLinkStream;
   }
   runApp(
     TransferScope(
-      picker: FilePickerTransferPicker(),
+      picker: isOhosPlatform ? OhosTransferPicker() : FilePickerTransferPicker(),
       log: transferLog,
       syncStore: syncStore,
+      outbox: outbox,
       receiveDir: receiveDir,
       child: NomiApp(
         client: client,
         prefs: prefs,
-        links: links.uriLinkStream,
+        links: linkStream,
         initialLink: initial,
       ),
     ),

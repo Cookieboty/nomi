@@ -1,6 +1,7 @@
 package convassets
 
 import (
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
@@ -81,4 +82,29 @@ func (s *Store) VerifyFile(conversation, id, path string) error {
 		return validatePayload(a, b)
 	}
 	return ErrNotFound
+}
+
+// ReadRegularFile reads a verified non-symlink regular file up to MaxBytes.
+func ReadRegularFile(path string) (string, []byte, error) {
+	f, err := os.Open(path)
+	if err != nil {
+		return "", nil, err
+	}
+	defer f.Close()
+	st, err := f.Stat()
+	if err != nil {
+		return "", nil, err
+	}
+	ls, err := os.Lstat(path)
+	if err != nil {
+		return "", nil, err
+	}
+	if !st.Mode().IsRegular() || ls.Mode()&os.ModeSymlink != 0 || !os.SameFile(st, ls) || st.Size() > MaxBytes {
+		return "", nil, ErrIntegrity
+	}
+	b := make([]byte, st.Size())
+	if _, err = io.ReadFull(f, b); err != nil {
+		return "", nil, err
+	}
+	return filepath.Base(path), b, nil
 }

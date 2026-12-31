@@ -1,4 +1,4 @@
-import { createLogger, Icon } from '@nomi-ai/ui';
+import { createLogger, Icon, t } from '@nomi-ai/ui';
 import { IconUserCircle as UserRound } from '@tabler/icons-react';
 import React from 'react';
 
@@ -43,6 +43,7 @@ export class CanvasBoundary extends React.Component<
       return (
         <div
           data-testid="mascot-canvas-fallback"
+          data-mascot-ui=""
           style={{
             position: 'absolute',
             inset: 0,
@@ -51,7 +52,22 @@ export class CanvasBoundary extends React.Component<
             color: 'var(--cd-color-text-subtle, #94a3b8)',
           }}
         >
-          <Icon icon={UserRound} size={56} />
+          <button
+            type="button"
+            data-mascot-ui=""
+            aria-label={t('ui.foundation.retry')}
+            onClick={() => this.setState({ failed: false, failedKey: undefined })}
+            style={{
+              background: 'transparent',
+              border: 'none',
+              color: 'inherit',
+              cursor: 'pointer',
+              padding: 12,
+              borderRadius: '50%',
+            }}
+          >
+            <Icon icon={UserRound} size={56} />
+          </button>
         </div>
       );
     }

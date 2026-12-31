@@ -7,9 +7,12 @@ import 'package:markdown/markdown.dart' as md;
 import 'package:material_ui/material_ui.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import '../platform/ohos_bridges.dart';
+import '../platform/platform_env.dart';
 import 'icons.dart';
 import 'md/highlight.dart';
 import 'md/math.dart';
+import 'md/mermaid_diagram.dart';
 import 'md/policy.dart';
 import 'scope.dart';
 import 'strings.dart';
@@ -23,6 +26,10 @@ import 'theme.dart';
 
 /// Opens an allowed link outside the app. Tests replace it.
 Future<void> Function(Uri uri) openExternalLink = (uri) async {
+  if (isOhosPlatform) {
+    await ohosLaunchExternalUrl(uri);
+    return;
+  }
   await launchUrl(uri, mode: LaunchMode.externalApplication);
 };
 
@@ -1053,6 +1060,7 @@ class _CodeBlockState extends State<CodeBlock> {
   bool _copied = false;
   bool _wrap = false;
   bool _expanded = false;
+  bool _showDiagram = true;
   Timer? _copyTimer;
 
   @override
@@ -1080,12 +1088,16 @@ class _CodeBlockState extends State<CodeBlock> {
     final lowerLang = lang.toLowerCase();
     final isDiff = widget.highlight && (lowerLang == 'diff' || lowerLang == 'patch');
     final isMermaid = lowerLang == 'mermaid';
+    final hasMermaidDiagram = isMermaid && canRenderMermaidDiagram(widget.code);
+    final renderDiagram = hasMermaidDiagram && _showDiagram;
     final lines = widget.code.isEmpty ? 0 : '\n'.allMatches(widget.code).length + 1;
-    final collapsible = widget.highlight && lines > _collapseLineLimit;
+    final collapsible = !renderDiagram && widget.highlight && lines > _collapseLineLimit;
     final mono = t.mono;
 
     Widget body;
-    if (isDiff) {
+    if (renderDiagram) {
+      body = MermaidDiagramView(source: widget.code);
+    } else if (isDiff) {
       body = _DiffCodeBody(code: widget.code, style: mono, wrap: _wrap);
     } else {
       final tokens = widget.highlight ? highlightTokens(lang, widget.code) : null;
@@ -1106,16 +1118,18 @@ class _CodeBlockState extends State<CodeBlock> {
             );
     }
 
-    Widget content = _wrap
-        ? Padding(
-            padding: const EdgeInsets.fromLTRB(Space.x3, Space.x2_5, Space.x3, Space.x3),
-            child: SizedBox(width: double.infinity, child: body),
-          )
-        : SingleChildScrollView(
-            scrollDirection: Axis.horizontal,
-            padding: const EdgeInsets.fromLTRB(Space.x3, Space.x2_5, Space.x3, Space.x3),
-            child: body,
-          );
+    Widget content = renderDiagram
+        ? body
+        : (_wrap
+              ? Padding(
+                  padding: const EdgeInsets.fromLTRB(Space.x3, Space.x2_5, Space.x3, Space.x3),
+                  child: SizedBox(width: double.infinity, child: body),
+                )
+              : SingleChildScrollView(
+                  scrollDirection: Axis.horizontal,
+                  padding: const EdgeInsets.fromLTRB(Space.x3, Space.x2_5, Space.x3, Space.x3),
+                  child: body,
+                ));
 
     if (collapsible && !_expanded) {
       content = Stack(
@@ -1187,8 +1201,22 @@ class _CodeBlockState extends State<CodeBlock> {
                     ],
                   ),
                 ),
-                InkWell(
-                  key: const Key('md-wrap'),
+                if (hasMermaidDiagram)
+                  InkWell(
+                    key: const Key('md-mermaid-toggle'),
+                    borderRadius: BorderRadius.circular(Radii.xs),
+                    onTap: () => setState(() => _showDiagram = !_showDiagram),
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: Space.x2, vertical: Space.x1),
+                      child: Text(
+                        _showDiagram ? s.sourceView : s.diagramView,
+                        style: t.caption.copyWith(color: c.accentText, fontWeight: FontWeight.w600),
+                      ),
+                    ),
+                  ),
+                if (!renderDiagram)
+                  InkWell(
+                    key: const Key('md-wrap'),
                   borderRadius: BorderRadius.circular(Radii.xs),
                   onTap: () => setState(() => _wrap = !_wrap),
                   child: Padding(

@@ -54,8 +54,17 @@
                 <data android:scheme="nomi-phone" android:host="needs-you"/>
                 <data android:scheme="nomi-phone" android:host="open"/>
                 <data android:scheme="nomi-phone" android:host="session"/>
+                <data android:scheme="nomi-phone" android:host="bot"/>
+                <data android:scheme="nomi-phone" android:host="bot-inbox"/>
                 <data android:scheme="nomi-phone" android:host="quick-approve"/>
                 <data android:scheme="nomi-phone" android:host="quick-reject"/>
+            </intent-filter>
+            <!-- nomi-link://v1#<base64url> static link for headless nomi-daemon / relay hosts -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW"/>
+                <category android:name="android.intent.category.DEFAULT"/>
+                <category android:name="android.intent.category.BROWSABLE"/>
+                <data android:scheme="nomi-link" android:host="v1"/>
             </intent-filter>
         </activity>
         <service

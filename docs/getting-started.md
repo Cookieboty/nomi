@@ -48,6 +48,10 @@ Windows 若弹出 SmartScreen，点「更多信息 → 仍要运行」。
 
 本机装了 agent（Claude Code、Codex、Gemini CLI、Grok、dsh、Kimi Code、MiniMax Code、Antigravity CLI、Cursor Agent 等）时，窗口右上角可以在 **Agents 模式**（默认：只有 Nomi，底座可以自由切换，由 Nomi 派出 agent）和 **CLI 模式**（CLI 的图形界面：直接开 Claude Code、Codex 等会话）之间切换，见 [AI 对话](features/chat.md#agents-模式与-cli-模式)；没装就只有和 Nomi 的对话。agent 的三栏布局、改动审查与提交见 [agents](features/coding-agents.md)。看板上的终端或 IDE 会话是只读的。
 
+### 连接另一台电脑或无头服务器
+
+点左下角用户菜单 → **连接另一台电脑…**，可通过固定连接串（`nomi-link://v1#...`）、SSH 一键连接（复用 `~/.ssh/config`）或配对码接入另一台 Nomi 桌面端或 Linux 无头服务端（`nomi-daemon`）。接入后在底部「电脑」分区切换，全部业务面板会面向目标主机运行，并可随时点顶部「切回本机」。详见 [跨机连接与无头服务器](features/remote-computers.md)。
+
 ### 常用快捷键
 
 | 快捷键       | 作用                           |
@@ -109,6 +113,10 @@ Pick one:
 ### Two modes
 
 When agents are installed (Claude Code, Codex, Gemini CLI, Grok, dsh, Kimi Code, MiniMax Code, Antigravity CLI, Cursor Agent, etc.), you can switch between **Agents mode** (default: chat with Nomi, swap base models freely, and let Nomi dispatch agents) and **CLI mode** (GUI tabs directly for Claude Code, Codex, and other CLIs). The workbench layout, change review and commits are described in [Agents](features/coding-agents.md).
+
+### Connect another computer or headless server
+
+Open the bottom-left user menu → **Connect another computer…** to add another Nomi desktop or a headless Linux server (`nomi-daemon`) via a static link (`nomi-link://v1#...`), one-click SSH bootstrap (`~/.ssh/config`), or pairing code. Switch hosts from the **Computers** section at the bottom of the menu to route every workbench panel to the selected host, and click **Back to local** in the top banner any time. See [Remote computers & headless](features/remote-computers.md).
 
 ### Common shortcuts
 

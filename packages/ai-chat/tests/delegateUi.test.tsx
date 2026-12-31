@@ -4,13 +4,14 @@ import React from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import {
-  balanceCutFence,
   DelegateCard,
   DelegateGroup,
+  balanceCutFence,
   delegateFiles,
   delegateView,
   plainSummary,
 } from '../src/components/Conversation/DelegateCard';
+import { ToolTimeline } from '../src/components/Conversation/ToolTimeline';
 import { DelegateSettings } from '../src/components/ProvidersPage/DelegateSettings';
 import { resetDelegateResultsCache } from '../src/components/SessionDetails/useDelegateResults';
 import { HarnessTabsProvider } from '../src/contexts/HarnessTabsContext';
@@ -25,6 +26,7 @@ import {
 } from '../src/services/delegateClient';
 import type { HarnessTabMeta, HarnessTabsState } from '../src/services/harnessClient';
 import { nomiAdapter } from '../src/slash/adapters/nomi';
+import { deriveStatus } from '../src/utils/convStatus';
 import type { ToolCall } from '../src/utils/toolTrace';
 
 import { installFakeApi, resetFakeApi } from './helpers/fakeApi';
@@ -842,5 +844,35 @@ describe('delegate error -> manual continue synchronization', () => {
         optionId: 'allow_session',
       }),
     );
+  });
+
+  it('groups consecutive MCP-prefixed delegate_to_cli calls and derives coding-assistant status', () => {
+    const first = call({
+      id: 'm1',
+      name: 'mcp__nomi__delegate_to_cli',
+      input: JSON.stringify({ goal: '任务 A' }),
+    });
+    const second = call({
+      id: 'm2',
+      name: 'mcp__nomi__delegate_to_cli',
+      input: JSON.stringify({ goal: '任务 B' }),
+    });
+    const r = render(
+      <ToolTimeline
+        rawOrder
+        items={[
+          { type: 'subagent', call: first, children: [] },
+          { type: 'subagent', call: second, children: [] },
+        ]}
+      />,
+    );
+    expect(r.getByTestId('delegate-group')).toBeTruthy();
+
+    const st = deriveStatus({
+      phase: 'running',
+      items: [{ type: 'subagent', call: first, children: [] }],
+    });
+    expect(st?.kind).toBe('subagent');
+    expect(st?.label).toBe('agent 运行中');
   });
 });

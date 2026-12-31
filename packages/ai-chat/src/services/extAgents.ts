@@ -1,6 +1,7 @@
 import { createLogger } from '@nomi-ai/ui';
 
 import { api, hasTransport } from './api';
+import { onHostTransportReconnect } from './hostReconnect';
 
 const log = createLogger('extAgents');
 
@@ -65,6 +66,9 @@ export function initExtAgents(): void {
     .catch((err) => log.warn('extAgents.list failed', { err: String(err) }));
 
   api.on('extAgents.changed', emit);
+  onHostTransportReconnect(() => {
+    void refreshExternalDrivers().catch(() => undefined);
+  });
 }
 
 export async function saveExternalAgentDriver(

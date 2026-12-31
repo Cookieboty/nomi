@@ -147,6 +147,23 @@ describe('desktopClient', () => {
     off();
     offs.forEach((o) => o());
   });
+
+  it('冷启动挂载时通过 nav.takePending 拉取灵动岛 openItem（含 bot 目标）', async () => {
+    __resetPendingNavForTest();
+    const takeNav = vi.fn(() => ({ openItem: { target: 'bot' as const, id: 'bot_1' } }));
+    const t = install({ 'nav.takePending': takeNav });
+    const openItem = vi.fn();
+    const off = desktopClient.onOpenItem(openItem);
+    await tick();
+    await tick();
+    expect(takeNav).toHaveBeenCalledTimes(1);
+    expect(openItem).toHaveBeenCalledWith({ target: 'bot', id: 'bot_1' });
+
+    t.router.events.publish('nav.openItemRequested', { target: 'bot', id: 'bot_2' });
+    await tick();
+    expect(openItem).toHaveBeenLastCalledWith({ target: 'bot', id: 'bot_2' });
+    off();
+  });
 });
 
 describe('ttsConfigClient', () => {

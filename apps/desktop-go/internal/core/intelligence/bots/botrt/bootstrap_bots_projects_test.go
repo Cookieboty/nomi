@@ -9,6 +9,7 @@ import (
 
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/ai/bundleigbase/tools"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/ai/runtime/igtools"
+	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/intelligence/bots"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/projects"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/workspace/desktop"
 	u "github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/jsutil"
@@ -100,8 +101,16 @@ func TestRegisterProjectToolsAndManualBotInteractiveRun(t *testing.T) {
 	}
 
 	bgRun := buildBotManualInteractiveRun(context.Background(), []string{realRepoDir, realOtherDir}, []string{p1.ID, p2.ID}, broker)
-	if bgRun.Level != 3 || bgRun.Trusted || !bgRun.AutoJudge {
-		t.Fatalf("unexpected manual interactive run grant: level=%d trusted=%v autoJudge=%v", bgRun.Level, bgRun.Trusted, bgRun.AutoJudge)
+	if bgRun.Level != 3 || bgRun.Trusted || !bgRun.AutoJudge || !bgRun.IgnoreLocalTaint {
+		t.Fatalf("unexpected manual interactive run grant: level=%d trusted=%v autoJudge=%v ignoreLocalTaint=%v", bgRun.Level, bgRun.Trusted, bgRun.AutoJudge, bgRun.IgnoreLocalTaint)
+	}
+	cleanAgentBg := buildBotAgentBackgroundRun(bots.AgentRequest{Tainted: false, AllowedPaths: []string{realRepoDir}})
+	if !cleanAgentBg.IgnoreLocalTaint {
+		t.Fatal("expected clean agent BackgroundRun IgnoreLocalTaint=true")
+	}
+	taintedAgentBg := buildBotAgentBackgroundRun(bots.AgentRequest{Tainted: true, AllowedPaths: []string{realRepoDir}})
+	if taintedAgentBg.IgnoreLocalTaint {
+		t.Fatal("expected tainted agent BackgroundRun IgnoreLocalTaint=false")
 	}
 	if !slices.Equal(bgRun.Paths, []string{realRepoDir, realOtherDir}) {
 		t.Fatalf("unexpected confined paths: %v", bgRun.Paths)

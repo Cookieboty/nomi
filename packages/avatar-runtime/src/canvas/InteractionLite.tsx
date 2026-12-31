@@ -91,6 +91,34 @@ const InteractionLite: FC<InteractionLiteProps> = ({ canvasRef, geometry, regist
     let tainted = false;
     const ctx = () => (ctx2d ??= canvas.getContext('2d'));
 
+    let alphaMask: Uint8Array | null = null;
+    let alphaMaskW = 0;
+    let alphaMaskH = 0;
+    let alphaMaskKey = '';
+    const ensureAlphaMask = (
+      g: CanvasRenderingContext2D,
+      seq: number | undefined,
+    ): Uint8Array | null => {
+      const w = canvas.width;
+      const h = canvas.height;
+      if (w <= 0 || h <= 0) return null;
+      const key = `${w}x${h}@${seq ?? 'live'}`;
+      if (alphaMask && alphaMaskKey === key) return alphaMask;
+      try {
+        const d = g.getImageData(0, 0, w, h).data;
+        const m = new Uint8Array(w * h);
+        for (let i = 0, p = 3; i < m.length; i += 1, p += 4) m[i] = d[p];
+        alphaMask = m;
+        alphaMaskW = w;
+        alphaMaskH = h;
+        alphaMaskKey = key;
+        return m;
+      } catch {
+        tainted = true; // cross-origin pixels: fall back to the geometric silhouette
+        return null;
+      }
+    };
+
     const alphaAt = (x: number, y: number, rad: number): number => {
       const r = canvas.getBoundingClientRect();
       const g = ctx();
@@ -100,6 +128,24 @@ const InteractionLite: FC<InteractionLiteProps> = ({ canvasRef, geometry, regist
       const py = Math.round((y - r.top) * k);
       const n = Math.max(0, Math.round(rad * k));
       if (px < 0 || py < 0 || px >= canvas.width || py >= canvas.height) return 0;
+      const seq = geometry.current?.paintSeq;
+      if (seq !== undefined) {
+        const m = ensureAlphaMask(g, seq);
+        if (!m) return -1;
+        const x0 = Math.max(0, px - n);
+        const y0 = Math.max(0, py - n);
+        const x1 = Math.min(alphaMaskW - 1, px + n);
+        const y1 = Math.min(alphaMaskH - 1, py + n);
+        let a = 0;
+        for (let yy = y0; yy <= y1; yy += 1) {
+          const row = yy * alphaMaskW;
+          for (let xx = x0; xx <= x1; xx += 1) {
+            const v = m[row + xx];
+            if (v > a) a = v;
+          }
+        }
+        return a;
+      }
       try {
         const x0 = Math.max(0, px - n);
         const y0 = Math.max(0, py - n);
@@ -199,9 +245,9 @@ const InteractionLite: FC<InteractionLiteProps> = ({ canvasRef, geometry, regist
       lastMoveKey = key;
       s.cursor = { x: e.clientX, y: e.clientY, inside: true, fresh: true };
       wake();
-      // Prefer our own held flag: under setPointerCapture / click-through toggles,
-      // Chromium on Windows frequently delivers move events with buttons=0.
-      const buttons = s.buttonHeld ? e.buttons | 1 : e.buttons;
+      // Only synthesize held button bit for untrusted/synthetic events so real
+      // moves with buttons === 0 still trigger DragGate 'cancel' when pointerup is lost.
+      const buttons = !e.isTrusted && s.buttonHeld ? e.buttons | 1 : e.buttons;
       if (host && s.dragging && buttons & 1)
         host.dragMove({ screenX: e.screenX, screenY: e.screenY });
       const r = gate.move(e.clientX, e.clientY, performance.now(), buttons);
@@ -250,6 +296,7 @@ const InteractionLite: FC<InteractionLiteProps> = ({ canvasRef, geometry, regist
     // pointerup, or on the next move without the button held (DragGate 'cancel').
     const onCancel = (e: Event) => {
       if (s.dragging) {
+        s.buttonHeld = false;
         dataset.mascotDragIgnored = e.type;
         return;
       }
@@ -313,12 +360,18 @@ const InteractionLite: FC<InteractionLiteProps> = ({ canvasRef, geometry, regist
     const IDLE_STEP_MS = 80;
     function schedule(): void {
       if (document.hidden || raf || timer || disposed) return;
-      if (s.cursor.fresh || hyst.leaving || s.dragging || s.down) raf = requestAnimationFrame(run);
-      else
-        timer = window.setTimeout(() => {
-          timer = 0;
-          if (!disposed && !document.hidden) raf = requestAnimationFrame(run);
-        }, IDLE_STEP_MS);
+      if (s.cursor.fresh || hyst.leaving || s.dragging || s.down) {
+        raf = requestAnimationFrame(run);
+        return;
+      }
+      const b = registry.current();
+      const kind = (b as { kind?: string } | null)?.kind;
+      // 静态 SVG 与 Rive 无需永久 12.5 Hz 空转轮询，仅在事件到来（wake）时调度
+      if (kind === 'static' || kind === 'rive') return;
+      timer = window.setTimeout(() => {
+        timer = 0;
+        if (!disposed && !document.hidden) raf = requestAnimationFrame(run);
+      }, IDLE_STEP_MS);
     }
     /** 有输入了：取消空闲定时，下一帧就跑 */
     function wake(): void {
@@ -394,10 +447,12 @@ const InteractionLite: FC<InteractionLiteProps> = ({ canvasRef, geometry, regist
           dataset.mascotBox = s.lastGeom;
         }
       }
-      // look-at relative to the head
+      // look-at relative to the head (skip when backend does not support lookAt)
       const b = registry.current();
       const c = s.cursor;
-      if (b && g?.head) {
+      const capFn = (b as { capabilities?: () => { lookAt?: boolean } } | null)?.capabilities;
+      const canLookAt = capFn ? (capFn.call(b).lookAt ?? true) : true;
+      if (b && canLookAt && g?.head) {
         if (s.dragging) b.lookAt(0, 0);
         else if ((cfg.globalLook || c.inside) && c.x > -1e5) {
           const hx = (g.head.left + g.head.right) / 2;

@@ -1,6 +1,6 @@
 import { brand } from '@nomi-ai/types';
 import { Button, EmptyState, Icon, Input, Select, t } from '@nomi-ai/ui';
-import { IconPlus, IconRobot, IconTrash } from '@tabler/icons-react';
+import { IconPlus, IconSparkles, IconTrash } from '@tabler/icons-react';
 import React, { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 import { providerOverrideActive } from '../../services/providerClient';
@@ -209,7 +209,7 @@ export const BotWorkspacePanel: React.FC<BotWorkspacePanelProps> = ({
     return (
       <div className={styles.content}>
         <EmptyState
-          icon={IconRobot}
+          icon={IconSparkles}
           title={t('ui.bots.welcome-title', brand.appName)}
           description={t('ui.bots.welcome-desc')}
           action={
@@ -377,7 +377,7 @@ export const BotWorkspacePanel: React.FC<BotWorkspacePanelProps> = ({
           runs={botRuns}
           inbox={data.inbox}
           busy={busy}
-          onSendMessage={async (text, workflow) => {
+          onSendMessage={async (text, workflow, opts) => {
             if (!draftBot.id) return null;
             const targetWorkflow = workflow && workflow !== 'primary' ? workflow : undefined;
             const sourceBot = activeBot ?? draftBot;
@@ -390,10 +390,14 @@ export const BotWorkspacePanel: React.FC<BotWorkspacePanelProps> = ({
               const saved = await data.updateBot(repaired);
               if (!dirty && saved?.id) onClearDraft(saved.id);
             }
+            const payload = opts?.steerRunId
+              ? { message: text, text, steerRunId: opts.steerRunId }
+              : { message: text, text };
             return targetWorkflow
-              ? data.triggerManual(draftBot.id, { message: text, text }, targetWorkflow)
-              : data.triggerManual(draftBot.id, { message: text, text });
+              ? data.triggerManual(draftBot.id, payload, targetWorkflow)
+              : data.triggerManual(draftBot.id, payload);
           }}
+          onReplayFromStep={data.replayFromStep}
           onGetRunDetail={data.getRunDetail}
           onCancelRun={data.cancelRun}
           onResolveInbox={data.resolveInbox}

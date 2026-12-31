@@ -25,8 +25,7 @@ import (
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/shell/viewpage"
 )
 
-// islandPagePath：Wails 窗口只能加载资产服务器上的页面，
-// 这里按当前几何现场生成同一份 HTML（页面自带 meta CSP）
+// islandPagePath：Wails 窗口只能加载资产服务器上的页面，按当前几何现场生成 HTML。
 const islandPagePath = "/__island.html"
 
 // viewPageMiddleware：视图页面按 Go 宿主改写 CSP、插入 Wails 运行时（viewpage）
@@ -35,23 +34,18 @@ func viewPageMiddleware(assets fs.FS, next func(http.Handler) http.Handler) func
 	return func(h http.Handler) http.Handler { return page(next(h)) }
 }
 
-// devViewsMiddleware：设置了 NOMI_DEV_VIEWS（dev.mjs）时，视图页改由 Vite 开发服务器提供（热更新）
+// devViewsMiddleware：NOMI_DEV_VIEWS 非空时由 Vite 开发服务器提供视图页。
 func devViewsMiddleware(next func(http.Handler) http.Handler) func(http.Handler) http.Handler {
 	v := os.Getenv(devviews.Env)
-	if v == "" {
-		return next
-	}
+	if v == "" { return next }
 	targets, err := devviews.Parse(v)
-	if err != nil {
-		log.Fatal(err)
-	}
+	if err != nil { log.Fatal(err) }
 	log.Printf("[dev] views from %s", v)
 	dev := devviews.Middleware(targets)
 	return func(h http.Handler) http.Handler { return dev(next(h)) }
 }
 
-// 视图里内置角色包的地址：renderer 的 ./character/…（整包）、ai-chat 的 ./character/onboarding/…（引导插画，
-// 对应包内 assets.onboardingDir）。frontend/build.mjs 不把它们嵌进程序，这里从内核读的同一份内置包目录提供
+// 内置角色包地址由 Go 从内核目录直接提供，不重复嵌进程序。
 const (
 	mascotPackPrefix     = "/mascot/character/"
 	chatOnboardingPrefix = "/chat/character/onboarding/"
@@ -108,16 +102,6 @@ const islandBridge = `<script>(() => {
   try { (window.webkit && webkit.messageHandlers.external || window.chrome && chrome.webview).postMessage('wails:runtime:ready'); } catch (e) {}
 })();</script>`
 
-// islandListsEndpoint：等你处理的列表里有这个 agent 标签的条目
-func islandListsEndpoint(isl *island.Service, endpoint string) bool {
-	for _, p := range isl.Pending() {
-		if p.Endpoint == endpoint && endpoint != "" {
-			return true
-		}
-	}
-	return false
-}
-
 // islandPageMessage：岛页面的 nomi:island:size:<高度> / nomi:island:act:{id, action}
 func islandPageMessage(isl *island.Service, msg string) {
 	if v, ok := strings.CutPrefix(msg, "nomi:island:size:"); ok {
@@ -172,17 +156,7 @@ func islandOpenItem(sh shell.Shell, router *contract.Router, target, id string) 
 		}
 	}
 	revealChat(sh)
-	emit := func() { router.EmitTo("nav.openItemRequested", map[string]any{"target": target, "id": id}, "chat") }
-	if l, ok := sh.(interface {
-		ShowOnceLoaded(shell.WindowKind) func(func())
-	}); ok {
-		if after := l.ShowOnceLoaded(shell.Chat); after != nil {
-			// 刚建的窗口：页面加载完还要等视图订阅上，晚一点再发
-			after(func() { time.Sleep(800 * time.Millisecond); emit() })
-			return
-		}
-	}
-	emit()
+	router.EmitTo("nav.openItemRequested", map[string]any{"target": target, "id": id}, "chat")
 }
 
 // islandHost = IslandService 的窗口操作：显示 / 隐藏 / 释放岛窗口，点击打开对话，免打扰来自日程

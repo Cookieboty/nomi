@@ -233,6 +233,9 @@ func Middleware(assets fs.FS, pages ...string) func(http.Handler) http.Handler {
 				return
 			}
 			if !want[r.URL.Path] {
+				if servePrecompressed(assets, w, r) {
+					return
+				}
 				next.ServeHTTP(w, r)
 				return
 			}

@@ -217,7 +217,13 @@ export function createSpriteBackend(manifest: SpriteManifest, baseUrl: string): 
       }
     },
     snapshot(): SpriteFrame {
-      const bob = Math.sin((performance.now() / 1000) * 1.4) * (manifest.idleBobPx ?? 3);
+      const reduced =
+        typeof window !== 'undefined' &&
+        typeof window.matchMedia === 'function' &&
+        window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+      const bob = reduced
+        ? 0
+        : Math.sin((performance.now() / 1000) * 1.4) * (manifest.idleBobPx ?? 3);
       let blinkOpacity = 0;
       if (blinkT >= 0) {
         const d = 0.16;

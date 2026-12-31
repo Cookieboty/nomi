@@ -9,7 +9,7 @@
 Every AI capability, working for you.
 
 Run Claude Code, Codex, Gemini CLI, and Antigravity CLI in parallel on one board.\
-Let agents in a **swarm** work in isolated Git worktrees and review each other's changes. Review diffs on your **phone** and automate recurring tasks with **Bots**.\
+Let agents in a **swarm** work in isolated Git worktrees and review each other's changes. Review diffs on your **phone**, switch to **another computer or headless Linux server**, and automate recurring tasks with **Bots**.\
 Connect official, third-party, or local models through one gateway. No Nomi account or global CLI configuration changes required.
 
 macOS · Windows · Linux · iOS / Android companion\
@@ -68,15 +68,17 @@ Describe a recurring task to generate a workflow. Each Bot can run several workf
 
 [Explore Bot workflows](https://withnomi.app/features.html#bot)
 
-## Review changes from your phone
+## Control from your phone or another computer
 
 On desktop, enable **Allow phone connections** in **Settings → Experimental features**. Scan the pairing code with the iOS or Android app on the same Wi-Fi network.
 
 Keep your computer awake and connected. From your phone, inspect Git diffs, approve a command once, or reject it with feedback. Away from home, use a tunnel or an end-to-end encrypted relay. The server runs the standalone `mobilecp-relay` binary without the Nomi desktop app.
 
+You can also switch the entire desktop workbench to another Nomi computer or a headless Linux server (`nomi-daemon`) from the bottom-left user menu. Connect via a static pre-shared key link (`nomi-link://v1`), one-click SSH bootstrap (`~/.ssh/config`), or pairing code over LAN, your own tunnel, or the same `mobilecp-relay` service.
+
 ![Mobile sessions, command approval and swarm topology](docs/screenshots/mobile-showcase.webp)
 
-**[Host your own relay](docs/features/mobile-relay.en.md)** · [Remote access](docs/features/mobile-control-reachability.md) · [Mobile architecture](docs/design/mobile-control-plane.md) · [Feature status](docs/features/mobile-control-acceptance-gaps.md)
+**[Remote computers & headless](docs/features/remote-computers.md)** · **[Host your own relay](docs/features/mobile-relay.en.md)** · [Remote access](docs/features/mobile-control-reachability.md) · [Mobile architecture](docs/design/mobile-control-plane.md) · [Feature status](docs/features/mobile-control-acceptance-gaps.md)
 
 ## Models and privacy
 
@@ -124,7 +126,7 @@ Installed desktop copies offer updates in-app.
 
 - **Desktop** uses React 19 and Wails v3. The UI connects to a loopback WebSocket with a one-time token. The Go core checks the caller and permissions through a [typed contract](docs/development/contract.md) and handles files, commands, and credentials.
 - **[The model gateway](docs/development/gateway.md)** converts Anthropic Messages, OpenAI Responses, Chat Completions, and Gemini generateContent into a shared request format, then translates it for the provider. It converts streaming responses and tool calls back into the format the CLI expects.
-- **Mobile** uses Flutter. On direct connections, the phone checks the TLS public key fingerprint recorded at pairing. With a [self-hosted relay](docs/features/mobile-relay.en.md), the two devices derive keys with HKDF and encrypt messages with AES-256-GCM before forwarding them through the relay.
+- **Mobile & remote computers** use Flutter (iOS / Android) or another Nomi desktop connecting to a desktop or headless Linux `nomi-daemon`. On direct connections, the client checks the TLS public key fingerprint recorded at pairing. With a [self-hosted relay](docs/features/mobile-relay.en.md), both ends derive keys with HKDF and encrypt messages with AES-256-GCM before forwarding them through the relay; `HostMux` routes workbench procedures per `remotePolicy` while keeping local settings local.
 
 <details>
 <summary>View the desktop, mobile, and Go architecture diagram</summary>
@@ -139,8 +141,8 @@ flowchart LR
   subgraph Mobile["Mobile Companion (Flutter)"]
     Phone["iOS / Android App<br/>Diff · approvals · swarm · Dynamic Island"]
   end
-  subgraph Core["Core (Go)"]
-    Contract["Typed contract<br/>(surfaces / dangerous checks)"]
+  subgraph Core["Core (Go / nomi-daemon)"]
+    Contract["Typed contract & HostMux<br/>(surfaces / remotePolicy / dangerous)"]
     MCP["Mobile Control Plane<br/>TLS + SPKI pin · mDNS · E2E relay"]
     Fleet["Agent board · memory guard"]
     Swarm["Swarm kernel<br/>shared board · git worktree · @chat handoff"]

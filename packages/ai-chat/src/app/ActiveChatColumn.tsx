@@ -165,6 +165,7 @@ export const ActiveChatColumn: React.FC<ActiveChatColumnProps> = ({
   const [peerMetas, setPeerMetas] = useState<ConversationMeta[]>([]);
 
   useEffect(() => {
+    if (!boardOpen) return;
     const store = ipc?.conversationStore?.();
     if (!store) {
       queueMicrotask(() => setPeerMetas([]));
@@ -181,11 +182,12 @@ export const ActiveChatColumn: React.FC<ActiveChatColumnProps> = ({
     load();
     window.addEventListener(CONVERSATIONS_CHANGED_EVENT, load);
     return () => window.removeEventListener(CONVERSATIONS_CHANGED_EVENT, load);
-  }, [ipc, nomiSessionId]);
+  }, [boardOpen, ipc, nomiSessionId]);
 
   const curMeta = nomiSessionId ? ipc?.conversationStore?.()?.get(nomiSessionId) : undefined;
   const curProjectId = typeof curMeta?.projectId === 'string' ? curMeta.projectId : undefined;
   const peerChoices: PeerChoice[] = React.useMemo(() => {
+    if (!boardOpen) return [];
     const projMap = new Map<string, Project>();
     for (const p of projects) projMap.set(p.id, p);
     const enriched = peerMetas.map((c) => {
@@ -216,7 +218,7 @@ export const ActiveChatColumn: React.FC<ActiveChatColumnProps> = ({
       return b.updatedAt - a.updatedAt;
     });
     return enriched;
-  }, [peerMetas, projects, curProjectId, joinables]);
+  }, [boardOpen, peerMetas, projects, curProjectId, joinables]);
 
   return (
     <ChatColumn

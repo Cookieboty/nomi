@@ -53,6 +53,7 @@ export interface ModalHost {
   actions?: React.ReactNode;
 }
 export const ModalHostContext = createContext<ModalHost | null>(null);
+export const ModalLayerContext = createContext<'default' | 'top'>('default');
 
 /** 模态对话框：遮罩点击 / Esc 关闭，role="dialog" + aria-modal，焦点陷阱 + 关闭后焦点归还。 */
 export const Modal: React.FC<ModalProps> = ({
@@ -111,8 +112,10 @@ export const Modal: React.FC<ModalProps> = ({
   if (!open) return null;
   const body = (
     <ModalHostContext.Provider value={null}>
-      <div className={cx('cd-modal__body', bodyClassName)}>{children}</div>
-      {footer != null && <div className="cd-modal__footer">{footer}</div>}
+      <ModalLayerContext.Provider value={inline ? 'default' : layer}>
+        <div className={cx('cd-modal__body', bodyClassName)}>{children}</div>
+        {footer != null && <div className="cd-modal__footer">{footer}</div>}
+      </ModalLayerContext.Provider>
     </ModalHostContext.Provider>
   );
   if (inline) {

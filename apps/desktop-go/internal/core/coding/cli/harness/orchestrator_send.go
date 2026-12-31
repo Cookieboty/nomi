@@ -1007,7 +1007,7 @@ func (o *Orchestrator) emitEvent(tabID string, ev *util.Obj) {
 	}
 	if part != nil {
 		outgoing = part.cursor.Fold(ev)
-		if t := outgoing.Get("type"); t == "tool" || t == "thinking" || t == "interject" || t == "agent-text" || t == "agent-input" || t == "plan" {
+		if t := outgoing.Get("type"); t == "tool" || t == "thinking" || t == "interject" || t == "system" || t == "agent-text" || t == "agent-input" || t == "plan" {
 			part.events = appendPartTraceEvent(part.events, outgoing)
 		}
 	}

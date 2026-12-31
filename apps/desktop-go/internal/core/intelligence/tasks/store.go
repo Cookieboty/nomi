@@ -79,6 +79,8 @@ type Store struct {
 	log Logger
 	// appendMu：事件日志的追加来自运行时与执行中的对外工具（副作用日志），串行化
 	appendMu sync.Mutex
+	// onTrace：Trace 写入后的进程内活动通知（可选，必须非阻塞）
+	onTrace func(id string)
 }
 
 func NewStore(dir string, log Logger) *Store { return &Store{dir: dir, log: log} }
@@ -290,7 +292,13 @@ func (s *Store) AppendTrace(id, attemptID string, line map[string]any) error {
 	if err != nil {
 		return err
 	}
-	return appendLines(f, append(b, '\n'))
+	if err := appendLines(f, append(b, '\n')); err != nil {
+		return err
+	}
+	if s.onTrace != nil {
+		s.onTrace(id)
+	}
+	return nil
 }
 
 func (s *Store) Trace(id, attemptID string) []map[string]any {

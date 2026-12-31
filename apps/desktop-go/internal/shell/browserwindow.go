@@ -17,6 +17,10 @@ type BrowserEvents struct {
 	Loaded func(url string, ok bool, message string)
 	// Closed：窗口没了（被系统关掉 / 应用退出）；核心据此让视图回到回退页
 	Closed func()
+	// DownloadStarted：原生下载已选定目标路径并开始落盘
+	DownloadStarted func(path, name string)
+	// Downloaded：原生下载结束（ok=false 时 message 说明失败原因）
+	Downloaded func(path, name string, size int64, ok bool, message string)
 }
 
 // BrowserHost：内置浏览器窗口（对话旁标签区的「浏览器」标签）。

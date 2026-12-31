@@ -22,6 +22,7 @@ import (
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/chat/askuser"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/companion/island"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/i18n"
+	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/intelligence/bots"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/intelligence/tasks"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/workspace/desktop"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/jsutil"
@@ -73,10 +74,14 @@ type HarnessSource interface {
 type Sources struct {
 	Orch      HarnessSource
 	Tasks     *tasks.Service
+	Bots      *bots.Service
+	BotsEvents interface {
+		OnBotEvent(func(event string, payload any)) func()
+	}
 	Desktop   *desktop.Service
 	AskBroker *askuser.Broker
 	OnWire    func()
-	// Open：「打开」= 打开对话窗口并跳到这一条（target：task / tab / nomi，见 NavOf）
+	// Open：「打开」= 打开对话窗口并跳到这一条（target：task / tab / nomi / bot，见 NavOf）
 	Open func(target, id string)
 	// Screen：工作台此刻的状态（你正看着的会话里的条目不上岛）
 	Screen func() island.Screen
@@ -127,6 +132,16 @@ func Wire(isl *island.Service, src Sources) (*Hub, func()) {
 	if src.Tasks != nil {
 		// 任务变化的回调可能在运行时持锁时触发：只排一次刷新，不在这里读
 		offs = append(offs, src.Tasks.OnChange(func(string) { h.Schedule() }))
+	}
+	if src.BotsEvents != nil {
+		if off := src.BotsEvents.OnBotEvent(func(ev string, _ any) {
+			switch ev {
+			case "bots.inboxChanged", "bots.runUpdated", "bots.changed":
+				h.Schedule()
+			}
+		}); off != nil {
+			offs = append(offs, off)
+		}
 	}
 	if src.Desktop != nil {
 		src.Desktop.OnConfirmChange(h.Schedule)
@@ -209,6 +224,15 @@ func NavOf(id string) (target, ref string) {
 		if len(parts) > 1 {
 			return "task", parts[1]
 		}
+	case "bot":
+		if len(parts) > 1 {
+			return "bot", parts[1]
+		}
+		return "bot", ""
+	case "confirm":
+		if len(parts) >= 3 && parts[1] == "bot" {
+			return "bot", parts[2]
+		}
 	}
 	return "nomi", ""
 }
@@ -272,6 +296,7 @@ func (h *Hub) collect() ([]island.Pending, map[string]map[string]func() error) {
 	}
 	taskPerms := h.collectTabs(add)
 	h.collectTasks(add, taskPerms)
+	h.collectBots(add)
 	h.collectConfirms(add)
 	h.collectQuestions(add)
 	return out, acts
@@ -568,24 +593,35 @@ func (h *Hub) collectConfirms(add func(island.Pending, map[string]func() error))
 	}
 	for _, r := range d.Broker.PendingRequests() {
 		id := r.ID
-		item := island.Pending{ID: "confirm\x1f" + id, Kind: "confirm", Endpoint: "nomi",
+		botID, botName, isBot := h.resolveBotConversation(r.ConversationID)
+		itemID := "confirm\x1f" + id
+		if isBot {
+			itemID = "confirm\x1fbot\x1f" + botID + "\x1f" + id
+		}
+		item := island.Pending{ID: itemID, Kind: "confirm", Endpoint: "nomi",
 			Title: i18n.T("ui.mascot-theme.island-confirm-title"), Body: r.Summary, At: int64(r.ExpiresAt)}
 		if r.Kind == "scope" {
 			item.Title = i18n.T("ui.mascot-theme.island-scope-title")
-			item.Body = r.ScopePath
+			if r.ScopePath != "" {
+				item.Body = r.ScopePath
+			}
 		}
-		answer := func(allow, remember bool) func() error {
+		if isBot && botName != "" {
+			item.Title = i18n.T("ui.mascot-theme.island-perm-title", botName)
+		}
+		answerFull := func(allow, remember, session bool) func() error {
 			return func() error {
 				if !d.Broker.HasPending(id) {
 					return errIslandRejected
 				}
-				d.AnswerConfirm("chat", id, allow, remember, false)
+				d.AnswerConfirmFull("chat", id, allow, remember, false, session)
 				return nil
 			}
 		}
 		fns := map[string]func() error{}
-		if r.Dialog {
-			// 必须看清楚再定的（如发到云端）：去对话窗口里处理
+		mustOpen := (!isBot && r.Dialog) || (isBot && (r.Tool == "cloud_send_notice" || (r.Kind == "scope" && r.ScopePath == "")))
+		if mustOpen {
+			// 必须看清楚再定的（如非 Bot 强弹窗、发到云端、空路径文件夹授权）：去对话窗口里处理
 			item.Actions = []island.Action{islandOpen()}
 			fns["open"] = nil
 		} else {
@@ -595,11 +631,14 @@ func (h *Hub) collectConfirms(add func(island.Pending, map[string]func() error))
 				allow.Primary, allow.Danger = false, true
 			}
 			item.Actions = []island.Action{allow, deny}
-			fns["allow"], fns["deny"] = answer(true, false), answer(false, false)
+			fns["allow"], fns["deny"] = answerFull(true, false, false), answerFull(false, false, false)
 			// 能记住的（这个对话里的这类操作 / 命令前缀 / 这次运行里这个工具）：多一个「始终允许」，排在「拒绝」前面
 			if r.Rememberable {
 				item.Actions = []island.Action{allow, {ID: "always", Label: i18n.T("ui.chat-settings.sandbox-allow-always")}, deny}
-				fns["always"] = answer(true, true)
+				fns["always"] = answerFull(true, true, false)
+			} else if isBot && r.SessionCommand != "" {
+				item.Actions = []island.Action{allow, {ID: "session", Label: i18n.T("ui.chat-settings.sandbox-allow-session")}, deny}
+				fns["session"] = answerFull(true, false, true)
 			}
 		}
 		add(item, fns)

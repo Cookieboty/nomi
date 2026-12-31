@@ -1,8 +1,8 @@
 import React, { useCallback, useEffect, useMemo, useRef } from 'react';
 
-import { WorkspacePanesProvider } from '../components/SubagentPane';
 import { useHarnessTabs } from '../contexts/HarnessTabsContext';
 import { useSessionPanes } from '../contexts/SessionPanesContext';
+import { WorkspacePanesProvider } from '../contexts/WorkspacePanesProvider';
 import { cliTranscriptKey } from '../services/transcriptView';
 
 import {

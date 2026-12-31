@@ -44,8 +44,10 @@ type browserView interface {
 
 // browserViewEvents：载体回报的事件
 type browserViewEvents struct {
-	Loaded func(ok bool, message string)
-	Closed func()
+	Loaded          func(ok bool, message string)
+	Closed          func()
+	DownloadStarted func(path, name string)
+	Downloaded      func(path, name string, size int64, ok bool, message string)
 }
 
 // browserWin：一个开着的浏览器
@@ -116,8 +118,10 @@ func (w *Wails) openBrowser(id, target string, region shell.BrowserRegion, ev sh
 	}
 	b := &browserWin{region: region, url: target, visible: attached, events: ev}
 	view, err := w.newBrowserView(id, target, region, browserViewEvents{
-		Loaded: func(ok bool, message string) { w.browserLoaded(id, b, ok, message) },
-		Closed: func() { w.browserGone(id, b) },
+		Loaded:          func(ok bool, message string) { w.browserLoaded(id, b, ok, message) },
+		Closed:          func() { w.browserGone(id, b) },
+		DownloadStarted: func(path, name string) { w.browserDownloadStarted(id, b, path, name) },
+		Downloaded:      func(path, name string, size int64, ok bool, message string) { w.browserDownloaded(id, b, path, name, size, ok, message) },
 	})
 	if err != nil {
 		return err
@@ -145,6 +149,30 @@ func (w *Wails) browserLoaded(id string, b *browserWin, ok bool, message string)
 	w.mu.Unlock()
 	if evs.Loaded != nil {
 		evs.Loaded(target, ok, message)
+	}
+}
+
+func (w *Wails) browserDownloadStarted(id string, b *browserWin, path, name string) {
+	if w.browserFor(id) != b {
+		return
+	}
+	w.mu.Lock()
+	cb := b.events.DownloadStarted
+	w.mu.Unlock()
+	if cb != nil {
+		cb(path, name)
+	}
+}
+
+func (w *Wails) browserDownloaded(id string, b *browserWin, path, name string, size int64, ok bool, message string) {
+	if w.browserFor(id) != b {
+		return
+	}
+	w.mu.Lock()
+	cb := b.events.Downloaded
+	w.mu.Unlock()
+	if cb != nil {
+		cb(path, name, size, ok, message)
 	}
 }
 

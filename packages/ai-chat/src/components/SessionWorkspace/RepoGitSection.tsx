@@ -7,7 +7,7 @@
 /* eslint-disable react-hooks/refs -- Git row callbacks execute after a user action */
 import { Icon, Select, t } from '@nomi-ai/ui';
 import {
-  IconRobot as Bot,
+  IconSparkles as Bot,
   IconChevronDown as ChevronDown,
   IconChevronRight as ChevronRight,
   IconFolderCode as FolderGit2,

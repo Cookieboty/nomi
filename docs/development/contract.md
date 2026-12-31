@@ -22,6 +22,10 @@ packages/contract/src/app/<域>.ts   ──pnpm --filter @nomi-ai/contract build
 
 - `surfaces`：允许调用的界面（`chat` / `mascot` / `settings`），不写 = 所有界面；不符返回 `FORBIDDEN`。
 - `dangerous: true`：只接受可信调用者（会改文件、执行命令、动密钥的过程）。
+- `remotePolicy` / `remoteScope`：跨机切换时的 `HostMux` 路由策略（默认 fail-closed 视为拒绝）：
+  - `local-only`：始终在本机执行（如窗口、主题、语言、`remotePeers.*`、`mobileCp.*`）；
+  - `host-routable`：在远程模式下经加密链路转发到目标主机，并要求远端调用者持有对应的 `remoteScope`（`control` / `workspace.read` / `terminal` / `providers.write` / `delegate`）；
+  - `remote-denied`：禁止远程调用（如重置网关令牌、放行内网地址、导出本机密钥）。
 - 调用方的界面由宿主认定：每个窗口一个一次性 token，内核记 token → 界面，子协议里自报的界面与之不符直接拒绝握手
   （`internal/contract/websocket.go`）。视图选不了自己的身份。
 

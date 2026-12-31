@@ -87,7 +87,7 @@ class BotAvatarWidget extends StatelessWidget {
     } else if (icon.startsWith('cartoon:') || icon.startsWith('pet:')) {
       final h = _hashSeed(icon);
       final bg = _spritePalette[h % _spritePalette.length];
-      final glyph = icon.startsWith('pet:') ? NomiIconData.terminal2 : NomiIconData.robot;
+      final glyph = icon.startsWith('pet:') ? NomiIconData.terminal2 : NomiIconData.sparkles;
       core = Container(
         width: size,
         height: size,

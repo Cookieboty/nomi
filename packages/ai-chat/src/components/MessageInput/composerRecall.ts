@@ -21,6 +21,21 @@ export interface RecallComposerDeps {
   conversationId: () => string | undefined;
 }
 
+export function toRecallableMessages(
+  messages: ReadonlyArray<{
+    role: string;
+    content?: string;
+    text?: string;
+    images?: RecallableChatMessage['images'];
+  }>,
+): RecallableChatMessage[] {
+  return messages.map((m) => ({
+    role: m.role,
+    content: m.content ?? m.text ?? '',
+    images: m.images,
+  }));
+}
+
 export function recallComposerMessage(last: RecallableChatMessage, deps: RecallComposerDeps): void {
   const recalled = splitRecalledMessage(last.content);
   deps.setMessage(recalled.text);

@@ -14,7 +14,7 @@ import {
   IconGlobe as Globe,
   IconListCheck as ListChecks,
   IconMessagePlus as MessagePlus,
-  IconRobot as Bot,
+  IconSubtask as Bot,
   IconSearch as Search,
   IconSparkles as Sparkles,
   IconTerminal2 as SquareTerminal,

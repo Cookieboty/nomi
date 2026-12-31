@@ -170,13 +170,15 @@ func (w *botWork) grantedInput(name string, in any) bool {
 	}
 	if isPersonal {
 		liveOK := slices.Contains(live.Capabilities.AllowedTools, name) ||
-			(name == "office_create" && r.TriggerKind == "manual" && !r.TaintedFromExternal && live.Capabilities.ProjectOpsEnabled())
+			(name == "office_create" && r.TriggerKind == "manual" && !r.TaintedFromExternal && live.Capabilities.ProjectOpsEnabled()) ||
+			(bots.IsBrowserTool(name) && r.TriggerKind == "manual" && !r.TaintedFromExternal && live.Capabilities.BrowserToolGranted(name))
 		if !liveOK {
 			return false
 		}
 		if snapshot != nil {
 			snapOK := slices.Contains(snapshot.Capabilities.AllowedTools, name) ||
-				(name == "office_create" && r.TriggerKind == "manual" && !r.TaintedFromExternal && snapshot.Capabilities.ProjectOpsEnabled())
+				(name == "office_create" && r.TriggerKind == "manual" && !r.TaintedFromExternal && snapshot.Capabilities.ProjectOpsEnabled()) ||
+				(bots.IsBrowserTool(name) && r.TriggerKind == "manual" && !r.TaintedFromExternal && snapshot.Capabilities.BrowserToolGranted(name))
 			if !snapOK {
 				return false
 			}
@@ -846,7 +848,10 @@ func (a *Runtime) runBotWork(ctx context.Context, c *facade.Chat, opts *facade.C
 	if state.Reopen && state.VerifyURL != "" {
 		call = igtools.WithBrowserResumeURL(call, state.VerifyURL)
 	}
-	resp, trace, err := a.streamBotAgentWithPrior(igtools.WithIdentityCheckpoint(call, w.identity), c, opts, meta.BotID, run, node, meta.Attempt, w.lease, meta.PriorTrace)
+	resp, trace, err := a.streamBotAgentWithSteer(igtools.WithIdentityCheckpoint(call, w.identity), c, opts, meta.BotID, run, node, meta.Attempt, w.lease, meta.PriorTrace, func(text string) bool {
+		ref, ok := w.latestRunningDelegation()
+		return ok && a.steerDelegation(ref, text)
+	})
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	if w.failure != nil {

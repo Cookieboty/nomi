@@ -12,6 +12,8 @@ import '../core/store.dart';
 import '../core/errors.dart';
 import '../core/files.dart';
 import '../core/transfer_log.dart';
+import '../platform/ohos_bridges.dart';
+import '../platform/platform_env.dart';
 import '../platform/transfer_picker.dart';
 import 'chrome.dart';
 import 'icons.dart';
@@ -73,7 +75,7 @@ class _FileTransferScreenState extends State<FileTransferScreen> {
 
   Future<void> _boot() async {
     await _log?.load();
-    _picker ??= FilePickerTransferPicker();
+    _picker ??= isOhosPlatform ? OhosTransferPicker() : FilePickerTransferPicker();
     if (_receiveDir == null && _writer == null) {
       try {
         _receiveDir = await defaultReceiveDir();
@@ -255,6 +257,31 @@ class _FileTransferScreenState extends State<FileTransferScreen> {
     return file.path;
   }
 
+  Future<void> _exportReceived(TransferRecord rec) async {
+    final s = S.of(context);
+    final messenger = ScaffoldMessenger.of(context);
+    final picker = _picker ?? (isOhosPlatform ? OhosTransferPicker() : FilePickerTransferPicker());
+    try {
+      Uint8List bytes = Uint8List(0);
+      if (rec.savedPath.isNotEmpty) {
+        final f = File(rec.savedPath);
+        if (await f.exists()) {
+          bytes = await f.readAsBytes();
+        }
+      }
+      final ok = await picker.saveFile(name: rec.name, sourcePath: rec.savedPath, bytes: bytes);
+      if (!mounted) return;
+      if (ok) {
+        messenger.hideCurrentSnackBar();
+        messenger.showSnackBar(SnackBar(content: Text(s.exportReceivedDone)));
+      }
+    } on Object {
+      if (!mounted) return;
+      messenger.hideCurrentSnackBar();
+      messenger.showSnackBar(SnackBar(content: Text(s.transferFailed)));
+    }
+  }
+
   Future<void> _commit(TransferRecord rec) async {
     await _log?.upsert(rec);
     if (!mounted) return;
@@ -324,7 +351,15 @@ class _FileTransferScreenState extends State<FileTransferScreen> {
                           children: [
                             for (var i = 0; i < _recent.length; i++) ...[
                               if (i > 0) Divider(height: 1, color: c.border),
-                              _RecentTile(record: _recent[i], host: host),
+                              _RecentTile(
+                                record: _recent[i],
+                                host: host,
+                                onExport: _recent[i].direction == 'receive' &&
+                                        _recent[i].status == 'delivered' &&
+                                        _recent[i].savedPath.isNotEmpty
+                                    ? () => unawaited(_exportReceived(_recent[i]))
+                                    : null,
+                              ),
                             ],
                           ],
                         ),
@@ -492,9 +527,10 @@ class _FileTransferScreenState extends State<FileTransferScreen> {
 }
 
 class _RecentTile extends StatelessWidget {
-  const _RecentTile({required this.record, required this.host});
+  const _RecentTile({required this.record, required this.host, this.onExport});
   final TransferRecord record;
   final String host;
+  final VoidCallback? onExport;
   @override
   Widget build(BuildContext context) {
     final s = S.of(context);
@@ -532,6 +568,13 @@ class _RecentTile extends StatelessWidget {
               ],
             ),
           ),
+          if (onExport != null)
+            IconButton(
+              key: Key('transfer-export-${rec.id}'),
+              tooltip: s.exportReceivedFile,
+              onPressed: onExport,
+              icon: NomiIcon(NomiIconData.download, size: IconSizes.sm, color: c.accentText),
+            ),
         ],
       ),
     );
@@ -1191,8 +1234,7 @@ class AboutScreen extends StatelessWidget {
                   ),
                   const SizedBox(height: Space.x6),
                   GroupedSection(
-                    footer: s.placeholderArt,
-                    children: [GroupedRow(title: s.version, value: '1.0.0')],
+                    children: [GroupedRow(title: s.version, value: '2.6.15')],
                   ),
                 ],
               ),

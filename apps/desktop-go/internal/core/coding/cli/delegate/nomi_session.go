@@ -78,6 +78,13 @@ func (s *Service) resolveDelegateWorkspace(c *execCtx, in *util.Obj, toolName st
 			}
 		}
 		if targetProject == "" && hasProv && prov.AllowedProjectIDs != nil {
+			if s.d.Desktop != nil {
+				g := s.d.Desktop.Guard(reqCwd, "write", false)
+				tp, hasTP := s.d.Desktop.(interface{ WithinTaskPaths(context.Context, string) bool })
+				if g.OK && (!hasTP || tp.WithinTaskPaths(c.sig, g.Real)) {
+					return desktop.Workspace{Primary: g.Real}, "", g.Real, nil
+				}
+			}
 			return desktop.Workspace{}, "", "", derr("cwd_outside_workspace", "工作目录不属于当前允许的任何项目")
 		}
 	}
@@ -227,16 +234,24 @@ func rebaseDelegatePathIntoWorktree(rawPath string, ws desktop.Workspace, wt str
 }
 
 func waitNomiTaskSettled(ctx context.Context, port TaskPort, taskID string, pauseParent func() func(), touchParent func()) *tasks.Record {
+	if touchParent != nil {
+		touchParent()
+	}
 	ch := make(chan struct{}, 8)
-	off := port.OnChange(func(id string) {
+	signal := func(id string) {
 		if id == "" || id == taskID {
 			select {
 			case ch <- struct{}{}:
 			default:
 			}
 		}
-	})
+	}
+	off := port.OnChange(signal)
 	defer off()
+	if actPort, ok := port.(interface{ OnActivity(func(string)) func() }); ok {
+		offAct := actPort.OnActivity(signal)
+		defer offAct()
+	}
 
 	var resumeParent func()
 	defer func() {

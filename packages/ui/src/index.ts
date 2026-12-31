@@ -7,7 +7,7 @@ export { Switch } from './Switch';
 export type { SwitchProps } from './Switch';
 export { Card, Panel } from './Card';
 export type { CardProps } from './Card';
-export { Modal, Dialog, ModalHostContext } from './Modal';
+export { Modal, Dialog, ModalHostContext, ModalLayerContext } from './Modal';
 export type { ModalProps, ModalHost } from './Modal';
 export { Tabs } from './Tabs';
 export { SegmentedControl } from './SegmentedControl';

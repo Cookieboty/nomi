@@ -83,6 +83,18 @@ export function buildTimeline(
         items.push({ type: 'interject', id: e.id, text: e.text, at: e.at });
         return;
       }
+      if (e.type === 'system') {
+        flush();
+        items.push({
+          type: 'system',
+          id: e.id,
+          ...(e.tag ? { tag: e.tag } : {}),
+          text: e.text,
+          ...(e.detail ? { detail: e.detail } : {}),
+          ...(e.at !== undefined ? { at: e.at } : {}),
+        });
+        return;
+      }
       if (e.type === 'plan') {
         flush();
         items.push({
@@ -262,7 +274,13 @@ export function hasRunning(items: readonly TimelineItem[]): boolean {
     if (it.type === 'call') return it.call.status === 'running';
     if (it.type === 'group') return it.calls.some((c) => c.status === 'running');
     if (it.type === 'subagent') return it.call.status === 'running' || hasRunning(it.children);
-    if (it.type === 'interject' || it.type === 'plan' || it.type === 'focus') return false;
+    if (
+      it.type === 'interject' ||
+      it.type === 'system' ||
+      it.type === 'plan' ||
+      it.type === 'focus'
+    )
+      return false;
     return it.running;
   });
 }

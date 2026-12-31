@@ -16,6 +16,43 @@ import (
 	"github.com/wailsapp/wails/v3/pkg/application"
 )
 
+func (w *Wails) windowBgRGBA() application.RGBA {
+	if w.app != nil && w.IsDarkMode() {
+		return application.NewRGB(31, 31, 31)
+	}
+	return application.NewRGB(255, 255, 255)
+}
+
+func (w *Wails) signalFirstPaint(win *application.WebviewWindow) {
+	w.mu.Lock()
+	ch := w.firstPaints[win]
+	delete(w.firstPaints, win)
+	w.mu.Unlock()
+	if ch != nil {
+		close(ch)
+	}
+}
+
+func (w *Wails) waitFirstPaint(win *application.WebviewWindow, fallback time.Duration) <-chan struct{} {
+	w.mu.Lock()
+	ch := w.firstPaints[win]
+	w.mu.Unlock()
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		if ch == nil {
+			return
+		}
+		t := time.NewTimer(fallback)
+		defer t.Stop()
+		select {
+		case <-ch:
+		case <-t.C:
+		}
+	}()
+	return done
+}
+
 func (w *Wails) Recreate(k shell.WindowKind) {
 	w.createMu.Lock()
 	old := w.win(k)
@@ -25,10 +62,11 @@ func (w *Wails) Recreate(k shell.WindowKind) {
 	}
 	b := old.Bounds()
 	r := shell.Rect{X: b.X, Y: b.Y, Width: b.Width, Height: b.Height}
-	w.create(k, &r)
+	next := w.create(k, &r)
 	w.createMu.Unlock()
-	// 新页面画出来前旧窗口留在原地，之后再关：只有一瞬间的替换，不露空
-	time.AfterFunc(700*time.Millisecond, func() {
+	// 新页面发出首帧信号后立即关掉旧窗口（700ms 兜底），减少双 WebView 驻留时间与闪烁
+	go func() {
+		<-w.waitFirstPaint(next, 700*time.Millisecond)
 		if w.shuttingDown.Load() {
 			return
 		}
@@ -39,7 +77,7 @@ func (w *Wails) Recreate(k shell.WindowKind) {
 			old.Close()
 		})
 		log.Printf("[shell] %s recreated", k)
-	})
+	}()
 }
 
 func (w *Wails) reactivate() {

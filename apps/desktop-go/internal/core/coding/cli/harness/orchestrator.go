@@ -515,29 +515,29 @@ func (o *Orchestrator) KnownDir(cwd any) string {
 		s = util.JSString(cwd)
 	}
 	abs := validDir(o.EnsureDefaultDir(s))
-	want := winKey(abs)
+	want := winKeyCached(abs)
 	o.mu.Lock()
 	known := false
 	for _, k := range o.tabs.Keys() {
-		if winKey(str(o.tabLocked(k), "cwd")) == want {
+		if winKeyCached(str(o.tabLocked(k), "cwd")) == want {
 			known = true
 			break
 		}
 	}
 	if !known {
 		for _, p := range o.recent {
-			if winKey(p) == want {
+			if winKeyCached(p) == want {
 				known = true
 				break
 			}
 		}
 	}
-	if !known && o.d.DefaultCwd != "" && winKey(o.d.DefaultCwd) == want {
+	if !known && o.d.DefaultCwd != "" && winKeyCached(o.d.DefaultCwd) == want {
 		known = true
 	}
 	if !known {
 		for _, p := range o.worktreeDirs {
-			if winKey(p) == want {
+			if winKeyCached(p) == want {
 				known = true
 				break
 			}

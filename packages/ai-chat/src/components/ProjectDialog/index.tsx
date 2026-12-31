@@ -30,6 +30,7 @@ import {
   type ProjectKind,
   type ProjectSshInput,
 } from '../../services/projects';
+import { useRemotePeersState } from '../../services/remotePeersClient';
 import { isImeComposing } from '../../utils/keyboard';
 import { PROJECT_COLORS, projectColorVar, type ProjectColor } from '../../utils/projectColors';
 import { workspaceKey } from '../../utils/workspacePath';
@@ -39,6 +40,7 @@ import styles from './index.module.css';
 import { placeAddFolderMenu } from './placeMenu';
 import { ProjectRulesTab } from './ProjectRulesTab';
 import { ProjectSkillsTab } from './ProjectSkillsTab';
+import { RemoteHostFolderBrowser } from './RemoteHostFolderBrowser';
 import { SshFolderBrowser } from './SshFolderBrowser';
 import { RemoteResourceEmpty, SshConnectionFields } from './SshProjectSection';
 
@@ -67,8 +69,9 @@ const AddFolderMenu: React.FC<{
   recent: readonly string[];
   ensureRecent: () => Promise<string[]>;
   onAddMany: (dirs: string[]) => void;
+  onBrowseOverride?: () => void;
   variant: 'empty' | 'row';
-}> = ({ exclude, recent, ensureRecent, onAddMany, variant }) => {
+}> = ({ exclude, recent, ensureRecent, onAddMany, onBrowseOverride, variant }) => {
   const multi = variant === 'row';
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
@@ -124,6 +127,10 @@ const AddFolderMenu: React.FC<{
   }, [open, shown.length]);
   const browse = async () => {
     setOpen(false);
+    if (onBrowseOverride) {
+      onBrowseOverride();
+      return;
+    }
     if (!multi) {
       const single = await harnessClient.pickDir().catch(() => null);
       if (single) onAddMany([single]);
@@ -161,6 +168,7 @@ const AddFolderMenu: React.FC<{
         className={styles.menu}
         role="menu"
         data-testid="project-add-menu"
+        data-nested-popover="true"
         data-placement={box?.bottom != null ? 'above' : 'below'}
         style={box ?? { position: 'fixed', visibility: 'hidden' }}
       >
@@ -298,7 +306,10 @@ export const ProjectDialog: React.FC<ProjectDialogProps> = ({
     configAlias: project?.ssh?.configAlias ?? initialSsh?.configAlias,
   });
   const formRef = useRef<HTMLFormElement>(null);
+  const remotePeers = useRemotePeersState();
+  const isRemoteHost = Boolean(remotePeers.activeHostId && remotePeers.activeHostId !== 'local');
   const [browsingRemote, setBrowsingRemote] = useState(false);
+  const [browsingRemoteHost, setBrowsingRemoteHost] = useState(false);
   const [remoteHome, setRemoteHome] = useState<string | undefined>();
   const [name, setName] = useState(project?.name ?? '');
   const [color, setColor] = useState<ProjectColor | ''>(project?.color ?? '');
@@ -444,6 +455,7 @@ export const ProjectDialog: React.FC<ProjectDialogProps> = ({
     <Modal
       open
       size={editing && tab !== 'basic' ? 'lg' : 'md'}
+      layer="top"
       onClose={() => void requestClose()}
       title={
         editing ? t('ui.cli-monitor.project-edit-title') : t('ui.cli-monitor.project-create-title')
@@ -623,6 +635,15 @@ export const ProjectDialog: React.FC<ProjectDialogProps> = ({
                 }}
                 onClose={() => setBrowsingRemote(false)}
               />
+            ) : !isSSH && isRemoteHost && browsingRemoteHost ? (
+              <RemoteHostFolderBrowser
+                peerId={remotePeers.activeHostId}
+                onSelect={(selected) => {
+                  addMany([selected]);
+                  setBrowsingRemoteHost(false);
+                }}
+                onClose={() => setBrowsingRemoteHost(false)}
+              />
             ) : folders.length === 0 ? (
               isSSH ? (
                 <RemoteResourceEmpty
@@ -645,6 +666,7 @@ export const ProjectDialog: React.FC<ProjectDialogProps> = ({
                   recent={recentCwds}
                   ensureRecent={() => recentPromiseRef.current}
                   onAddMany={addMany}
+                  onBrowseOverride={isRemoteHost ? () => setBrowsingRemoteHost(true) : undefined}
                   variant="empty"
                 />
               )
@@ -717,6 +739,7 @@ export const ProjectDialog: React.FC<ProjectDialogProps> = ({
                     recent={recentCwds}
                     ensureRecent={() => recentPromiseRef.current}
                     onAddMany={addMany}
+                    onBrowseOverride={isRemoteHost ? () => setBrowsingRemoteHost(true) : undefined}
                     variant="row"
                   />
                 )}

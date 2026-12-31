@@ -267,8 +267,9 @@ type botStreamCollector struct {
 	seq          int
 	touch        func()
 
-	emitMu     sync.Mutex
-	deltaMu    sync.Mutex
+	traceMu         sync.Mutex
+	emitMu          sync.Mutex
+	deltaMu         sync.Mutex
 	deltaBuf   strings.Builder
 	deltaTimer *time.Timer
 }
@@ -319,21 +320,28 @@ func (s *botStreamCollector) flushTrace(force bool) {
 		return
 	}
 	if !force && time.Since(s.lastTraceFlush) < botTraceFlushInterval {
+		s.traceMu.Lock()
 		s.traceDirty = true
+		s.traceMu.Unlock()
 		return
 	}
+	s.traceMu.Lock()
 	cloned := make([]map[string]any, 0, len(s.trace))
 	for _, ev := range s.trace {
 		cloned = append(cloned, cloneTraceEvent(ev))
 	}
 	s.lastTraceFlush = time.Now()
 	s.traceDirty = false
+	s.traceMu.Unlock()
 	_ = svc.Store.UpdateRunningCheckpointTrace(s.runID, s.nodeID, s.leaseOwner, cloned)
 }
 
 func (s *botStreamCollector) finish() {
 	s.flushDelta()
-	if s.traceDirty {
+	s.traceMu.Lock()
+	dirty := s.traceDirty
+	s.traceMu.Unlock()
+	if dirty {
 		s.flushTrace(true)
 	}
 	if svc := s.botsSvc(); svc != nil {
@@ -360,17 +368,19 @@ func (s *botStreamCollector) emitReset() {
 	if s.runID == "" || s.botID == "" {
 		return
 	}
+	s.traceMu.Lock()
+	snapshot := make([]map[string]any, 0, len(s.trace))
+	for _, ev := range s.trace {
+		snapshot = append(snapshot, cloneTraceEvent(ev))
+	}
+	s.traceMu.Unlock()
 	if svc := s.botsSvc(); svc != nil {
-		s.app.emitBotRunStream(svc.RecordLiveStreamReset(s.runID, s.botID, s.nodeID, s.startedAt, s.trace))
+		s.app.emitBotRunStream(svc.RecordLiveStreamReset(s.runID, s.botID, s.nodeID, s.startedAt, snapshot))
 		return
 	}
 	p := s.base("reset")
-	if len(s.trace) > 0 {
-		cloned := make([]map[string]any, 0, len(s.trace))
-		for _, ev := range s.trace {
-			cloned = append(cloned, cloneTraceEvent(ev))
-		}
-		p["trace"] = cloned
+	if len(snapshot) > 0 {
+		p["trace"] = snapshot
 	}
 	s.app.emitBotRunStream(p)
 }
@@ -414,12 +424,27 @@ func (s *botStreamCollector) flushDeltaLocked() {
 	}
 }
 
+func (s *botStreamCollector) snapshotTrace() []map[string]any {
+	s.traceMu.Lock()
+	defer s.traceMu.Unlock()
+	if len(s.trace) == 0 {
+		return nil
+	}
+	out := make([]map[string]any, 0, len(s.trace))
+	for _, ev := range s.trace {
+		out = append(out, cloneTraceEvent(ev))
+	}
+	return out
+}
+
 func (s *botStreamCollector) emitDelta(delta string) {
 	if delta == "" {
 		return
 	}
 	f := false
+	s.traceMu.Lock()
 	s.thinking = &f
+	s.traceMu.Unlock()
 	if svc := s.botsSvc(); svc != nil {
 		svc.RecordLiveStreamDeltaSnapshot(s.runID, s.nodeID, delta)
 	}
@@ -438,7 +463,9 @@ func (s *botStreamCollector) appendDelta(delta string) {
 	s.deltaMu.Lock()
 	s.content.WriteString(delta)
 	s.deltaMu.Unlock()
+	s.traceMu.Lock()
 	s.textLen += utf16Len(delta)
+	s.traceMu.Unlock()
 	s.emitDelta(delta)
 }
 
@@ -462,7 +489,14 @@ func (s *botStreamCollector) emitTrace(evt map[string]any) {
 	defer s.emitMu.Unlock()
 	s.flushDeltaLocked()
 	if svc := s.botsSvc(); svc != nil {
-		s.app.emitBotRunStream(svc.RecordLiveStreamTrace(s.runID, s.botID, s.nodeID, s.thinking, evt, s.trace))
+		s.traceMu.Lock()
+		snapshot := make([]map[string]any, 0, len(s.trace))
+		for _, ev := range s.trace {
+			snapshot = append(snapshot, cloneTraceEvent(ev))
+		}
+		thinking := s.thinking
+		s.traceMu.Unlock()
+		s.app.emitBotRunStream(svc.RecordLiveStreamTrace(s.runID, s.botID, s.nodeID, thinking, evt, snapshot))
 		return
 	}
 	p := s.base("trace")
@@ -481,11 +515,39 @@ func (s *botStreamCollector) openReservedToolSlots() int {
 }
 
 func (s *botStreamCollector) appendTrace(evt map[string]any) {
+	s.traceMu.Lock()
 	if len(s.trace)+s.openReservedToolSlots() < botTraceMaxEvents {
 		s.trace = append(s.trace, cloneTraceEvent(evt))
 	}
+	s.traceMu.Unlock()
 	s.emitTrace(evt)
 	s.flushTrace(true)
+}
+
+func (s *botStreamCollector) appendInterject(text string) {
+	body := strings.TrimSpace(text)
+	if body == "" {
+		return
+	}
+	nowMs := time.Now().UnixMilli()
+	s.traceMu.Lock()
+	s.seq++
+	evt := map[string]any{
+		"type":   "interject",
+		"id":     fmt.Sprintf("bot_ij_%s_%d_%d", s.nodeID, max(1, s.attempt), s.seq),
+		"text":   clipUTF16(body, botTraceFieldCap),
+		"at":     nowMs,
+		"textAt": s.textLen,
+	}
+	if len(s.trace) < botTraceMaxEvents {
+		s.trace = append(s.trace, cloneTraceEvent(evt))
+	}
+	s.traceMu.Unlock()
+	s.emitTrace(evt)
+	s.flushTrace(true)
+	if s.touch != nil {
+		s.touch()
+	}
 }
 
 func (s *botStreamCollector) ensurePending(idx int, id, name string, nowMs int64) *botPendingTool {
@@ -535,7 +597,9 @@ func (s *botStreamCollector) onChunk(ch blm.ChatChunk) {
 		switch ch.Phase {
 		case "start":
 			s.thinkingBuf.Reset()
+			s.traceMu.Lock()
 			s.thinkingTextAt = s.textLen
+			s.traceMu.Unlock()
 			s.thinkingAt = nowMs
 			s.openThinkingIdx = -1
 			s.emitThinking(true)
@@ -550,7 +614,9 @@ func (s *botStreamCollector) onChunk(ch blm.ChatChunk) {
 		}
 		if s.openThinkingIdx == -1 {
 			s.thinkingBuf.Reset()
+			s.traceMu.Lock()
 			s.thinkingTextAt = s.textLen
+			s.traceMu.Unlock()
 			s.thinkingAt = nowMs
 			s.emitThinking(true)
 		}
@@ -563,6 +629,7 @@ func (s *botStreamCollector) onChunk(ch blm.ChatChunk) {
 			"at":     s.thinkingAt,
 			"textAt": s.thinkingTextAt,
 		}
+		s.traceMu.Lock()
 		if s.openThinkingIdx >= 0 && s.openThinkingIdx < len(s.trace) {
 			s.trace[s.openThinkingIdx] = cloneTraceEvent(evt)
 		} else if s.openThinkingIdx == -1 {
@@ -575,6 +642,7 @@ func (s *botStreamCollector) onChunk(ch blm.ChatChunk) {
 		}
 		tVal := true
 		s.thinking = &tVal
+		s.traceMu.Unlock()
 		s.emitTrace(evt)
 		s.flushTrace(false)
 
@@ -611,12 +679,14 @@ func (s *botStreamCollector) onChunk(ch blm.ChatChunk) {
 			if raw := pt.args.String(); raw != "" {
 				startEvt["input"] = clipUTF16(raw, botTraceFieldCap)
 			}
+			s.traceMu.Lock()
 			if len(s.trace)+s.openReservedToolSlots()+2 <= botTraceMaxEvents {
 				pt.traceIdx = len(s.trace)
 				s.trace = append(s.trace, cloneTraceEvent(startEvt))
 			} else {
 				pt.traceIdx = -1
 			}
+			s.traceMu.Unlock()
 			s.emitTrace(startEvt)
 			s.flushTrace(true)
 		} else if pt.sent && ch.ArgumentsJSON != nil {
@@ -630,9 +700,11 @@ func (s *botStreamCollector) onChunk(ch blm.ChatChunk) {
 					"at":     pt.at,
 					"textAt": pt.textAt,
 				}
+				s.traceMu.Lock()
 				if pt.traceIdx >= 0 && pt.traceIdx < len(s.trace) {
 					s.trace[pt.traceIdx] = cloneTraceEvent(startEvt)
 				}
+				s.traceMu.Unlock()
 				s.emitTrace(startEvt)
 				s.flushTrace(true)
 			}
@@ -707,12 +779,16 @@ func (s *botStreamCollector) onChunk(ch blm.ChatChunk) {
 			resEvt["error"] = errText
 		}
 		if !wasSent && startEvt != nil {
+			s.traceMu.Lock()
 			if len(s.trace)+s.openReservedToolSlots()+2 <= botTraceMaxEvents {
 				s.trace = append(s.trace, cloneTraceEvent(startEvt), cloneTraceEvent(resEvt))
 			}
+			s.traceMu.Unlock()
 			s.emitTrace(startEvt)
 		} else if wasTracked {
+			s.traceMu.Lock()
 			s.trace = append(s.trace, cloneTraceEvent(resEvt))
+			s.traceMu.Unlock()
 		}
 		delete(s.pendingByID, pt.id)
 		for k, v := range s.pendingByIdx {
@@ -835,15 +911,38 @@ func (a *Runtime) streamBotAgent(ctx context.Context, c *facade.Chat, opts *faca
 }
 
 func (a *Runtime) streamBotAgentWithPrior(ctx context.Context, c *facade.Chat, opts *facade.ChatStreamOptions, botID, runID, nodeID string, attempt int, leaseOwner string, priorTrace []map[string]any) (*blm.ChatResponse, []map[string]any, error) {
+	return a.streamBotAgentWithSteer(ctx, c, opts, botID, runID, nodeID, attempt, leaseOwner, priorTrace, nil)
+}
+
+func (a *Runtime) streamBotAgentWithSteer(ctx context.Context, c *facade.Chat, opts *facade.ChatStreamOptions, botID, runID, nodeID string, attempt int, leaseOwner string, priorTrace []map[string]any, extraSteer func(text string) bool) (*blm.ChatResponse, []map[string]any, error) {
 	col := newBotStreamCollectorWithPrior(a, botID, runID, nodeID, attempt, leaseOwner, priorTrace)
 	col.touch = func() { bots.TouchStepActivity(ctx) }
 	defer col.finish()
+	if opts != nil && (opts.ReqID == nil || strings.TrimSpace(*opts.ReqID) == "") {
+		rid := fmt.Sprintf("bot-req-%s-%s-%d", runID, nodeID, max(1, attempt))
+		opts.ReqID = &rid
+	}
+	if runID != "" {
+		unregister := a.registerSteerer(runID, func(text string) bool {
+			if extraSteer != nil && extraSteer(text) {
+				col.appendInterject(text)
+				return true
+			}
+			if c != nil && opts != nil && opts.ReqID != nil && *opts.ReqID != "" && c.Steer(*opts.ReqID, text) {
+				col.appendInterject(text)
+				return true
+			}
+			return false
+		})
+		defer unregister()
+	}
 	col.emitReset()
 	err := c.AgentStream(ctx, opts, col.onChunk)
 	if isUnexpectedStreamErr(err) {
 		resp, fallbackErr := c.Agent(ctx, opts)
-		ensureBotChatUsage(resp, opts, col.trace)
-		return resp, col.trace, fallbackErr
+		tr := col.snapshotTrace()
+		ensureBotChatUsage(resp, opts, tr)
+		return resp, tr, fallbackErr
 	}
 	if err == nil && col.streamErr != nil {
 		err = col.streamErr
@@ -856,8 +955,9 @@ func (a *Runtime) streamBotAgentWithPrior(ctx context.Context, c *facade.Chat, o
 		fallbackModel = *opts.Model
 	}
 	resp := col.response(fallbackModel)
-	ensureBotChatUsage(resp, opts, col.trace)
-	return resp, col.trace, err
+	tr := col.snapshotTrace()
+	ensureBotChatUsage(resp, opts, tr)
+	return resp, tr, err
 }
 
 // streamBotChat executes a tool-less chat call via Stream, emitting live delta/thinking
@@ -874,8 +974,9 @@ func (a *Runtime) streamBotChatWithPrior(ctx context.Context, c *facade.Chat, op
 	err := c.Stream(ctx, opts, col.onChunk)
 	if isUnexpectedStreamErr(err) {
 		resp, fallbackErr := c.SendMessage(ctx, opts)
-		ensureBotChatUsage(resp, opts, col.trace)
-		return resp, col.trace, fallbackErr
+		tr := col.snapshotTrace()
+		ensureBotChatUsage(resp, opts, tr)
+		return resp, tr, fallbackErr
 	}
 	if err == nil && col.streamErr != nil {
 		err = col.streamErr
@@ -888,6 +989,7 @@ func (a *Runtime) streamBotChatWithPrior(ctx context.Context, c *facade.Chat, op
 		fallbackModel = *opts.Model
 	}
 	resp := col.response(fallbackModel)
-	ensureBotChatUsage(resp, opts, col.trace)
-	return resp, col.trace, err
+	tr := col.snapshotTrace()
+	ensureBotChatUsage(resp, opts, tr)
+	return resp, tr, err
 }

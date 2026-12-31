@@ -88,6 +88,20 @@ export default defineConfig(({ mode }) => ({
     sourcemap: mode === 'development',
     rollupOptions: {
       input: 'index.html',
+      output: {
+        manualChunks(id: string) {
+          if (/[\\/]node_modules[\\/](react|react-dom|scheduler)[\\/]/.test(id)) {
+            return 'vendor-react';
+          }
+          if (/[\\/]node_modules[\\/]@tabler[\\/]icons-react[\\/]/.test(id)) {
+            return 'vendor-icons';
+          }
+          if (/[\\/]packages[\\/]ui[\\/]/.test(id)) {
+            return 'vendor-ui';
+          }
+          return undefined;
+        },
+      },
     },
   },
 }));

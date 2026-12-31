@@ -175,7 +175,17 @@ export class ClientAIClient {
 
   private dispatch(evt: string, data: unknown): void {
     const bucket = this.listeners.get(evt);
-    if (!bucket) return;
+    if (!bucket || bucket.size === 0) return;
+    if (bucket.size === 1) {
+      for (const fn of bucket) {
+        try {
+          fn(data);
+        } catch {
+          // 单个监听器抛错不影响其他人
+        }
+      }
+      return;
+    }
     for (const fn of [...bucket]) {
       try {
         fn(data);

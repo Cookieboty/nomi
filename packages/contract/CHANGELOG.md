@@ -1,5 +1,15 @@
 # @nomi-ai/contract
 
+## 0.10.0
+
+### Minor Changes
+
+- 9e1ca34: feat(desktop,contract): add cross-machine relay host switching, static key links and headless nomi-daemon
+
+### Patch Changes
+
+- a345bba: perf(desktop,ai-chat): optimize startup latency, transport resilience, composer UX and render performance
+
 ## 0.9.4
 
 ### Patch Changes

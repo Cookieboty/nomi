@@ -11,11 +11,11 @@ import { useBotsHost } from '../components/Bots';
 import { useFleetHost } from '../components/Fleet';
 import { usePluginPagesHost } from '../components/PluginPages';
 import { useChangesUi } from '../components/SessionWorkspace/ChangesUiContext';
-import type { SubagentPaneActions } from '../components/SubagentPane';
 import { useTasksHost } from '../components/Tasks';
 import { selectFirstMessageId, useAiChatSelector } from '../contexts/aiChatStore';
 import { useLibraryPlugin } from '../contexts/ArtifactLibrary';
 import { useHarnessTabsCore } from '../contexts/HarnessTabsContext';
+import type { SubagentPaneActions } from '../contexts/subagentPaneActions';
 
 export type MainPage = 'tasks' | 'fleet' | 'bots' | `plugin:${string}`;
 
@@ -176,9 +176,17 @@ export function useMainPages(
     fleetShow();
   }, [fleetShow]);
   const botsOpenHub = bots.openHub;
+  const botsOpenChat = bots.openBotChat;
   const openBots = useCallback(() => {
     botsOpenHub();
   }, [botsOpenHub]);
+  const openBot = useCallback(
+    (botId: string) => {
+      if (botId) botsOpenChat(botId);
+      else botsOpenHub();
+    },
+    [botsOpenChat, botsOpenHub],
+  );
   const quickNav = useMemo(
     () => ({
       openPage,
@@ -229,6 +237,7 @@ export function useMainPages(
     pages,
     fleetIndicator: fleet.indicator,
     openTask: tasks.openTask,
+    openBot,
     openAsset,
     openLibrary,
     openPluginPage,

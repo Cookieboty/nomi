@@ -57,9 +57,12 @@ type Service struct {
 	// reconciling：启动后的自动核对（单测等它结束）
 	reconciling sync.WaitGroup
 	// changeMu / changeFns：tasks.changed 的进程内订阅
-	changeMu  sync.Mutex
-	changeFns map[int]func(id string)
-	changeN   int
+	changeMu    sync.Mutex
+	changeFns   map[int]func(id string)
+	changeN     int
+	activityMu  sync.Mutex
+	activityFns map[int]func(id string)
+	activityN   int
 	// handoffMu / handoffs：前台转后台按「来源轮次 + 会话」只接受一次接管（#413）：同一 reqId 重试复用同一个任务。
 	// 只记最近几次（重启后靠任务快照里的 SourceID 复用）
 	handoffMu  sync.Mutex
@@ -163,6 +166,7 @@ func NewService(d ServiceDeps) *Service {
 	s := &Service{d: d, exec: map[string]Executor{}, reconcilers: map[string]Reconciler{},
 		handoffs: map[string]*handoffSlot{}}
 	s.Store = NewStore(d.Root, d.Log)
+	s.Store.onTrace = s.emitActivity
 	s.Outbox = NewOutbox(OutboxDeps{File: filepath.Join(d.Root, "outbox.json"), Now: d.Now, SetTimer: d.SetTimer,
 		NewID: func() string { return newID("o") }, QuietUntil: d.QuietUntil, Log: d.Log,
 		Send: func(title, text string) (err error) {
@@ -230,7 +234,8 @@ func NewService(d ServiceDeps) *Service {
 		SetTimer:  d.SetTimer,
 		NewID:     newID,
 		Log:       d.Log,
-		Deliver:   s.deliver,
+		Deliver:     s.deliver,
+		OnHeartbeat: s.emitActivity,
 		OnChange: func(t Task) {
 			s.emitChanged(t.ID)
 			// 在运行时的持有者里：不能同步回到 FireEvent，排队给 hub

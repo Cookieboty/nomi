@@ -1,7 +1,7 @@
 import { t } from '@nomi-ai/ui';
 
 import { api, hasTransport } from './api';
-import { onChatNav, onDesktopSummary } from './pendingNav';
+import { type NavOpenItemPayload, onChatNav, onDesktopSummary, onOpenItemNav } from './pendingNav';
 /**
  * 桌面能力（文件授权 / 工具权限 / 审计 / 撤销）客户端：契约 `desktop.*`（docs/development/security.md）。
  * 授权文件夹一律由内核弹出系统选择框，视图无法直接传入路径授权。
@@ -189,9 +189,8 @@ export const desktopClient = {
   /** 桌面角色「TTS 语音配置」/ 语音错误「去设置」→ 设置 → 语音与屏幕 → 语音 */
   onOpenVoiceSettings: (fn: () => void) => onChatNav('nav.voiceSettingsRequested', fn),
   onSummary: (fn: (e: DesktopSummaryEvent) => void) => onDesktopSummary(fn),
-  /** 灵动岛上点「打开」/ 点某一条：跳到任务详情、agent 标签或 Nomi 主对话 */
-  onOpenItem: (fn: (e: { target: 'task' | 'tab' | 'nomi'; id: string }) => void) =>
-    on(() => api.on('nav.openItemRequested', (p) => fn(p))),
+  /** 灵动岛上点「打开」/ 点某一条：跳到任务详情、agent 标签、Nomi 主对话或 Bot 工作台 */
+  onOpenItem: (fn: (e: NavOpenItemPayload) => void) => onOpenItemNav(fn),
 };
 
 export const TOOL_LABELS: Record<string, string> = {
@@ -224,6 +223,7 @@ export const TOOL_LABELS: Record<string, string> = {
   clipboard_write: 'ui.chat-settings.write-clipboard',
   browser_open: 'ui.chat-settings.sandbox-browser-open-page',
   browser_read: 'ui.chat-settings.sandbox-browser-read-page',
+  browser_scroll: 'ui.chat-settings.sandbox-browser-scroll',
   browser_click: 'ui.chat-settings.sandbox-browser-click',
   browser_type: 'ui.chat-settings.sandbox-browser-type-text',
   browser_close: 'ui.chat-settings.sandbox-browser-close',

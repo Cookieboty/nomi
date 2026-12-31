@@ -357,6 +357,59 @@ class NomiClient {
     }
   }
 
+  /// Imports a pre-shared `nomi-link://v1` connection link (e.g. from `nomi-daemon link create`),
+  /// derives relay & device credentials deterministically, saves them to the keychain, and connects.
+  /// The host's TLS SPKI pin and LAN addresses are learned on the first authenticated relay `hello`.
+  Future<void> importStaticLink(StaticLink link) async {
+    final derived = await deriveStaticLinkCreds(link.keyBytes);
+    final c = ConnInfo(
+      host: '',
+      port: 0,
+      token: derived.deviceToken,
+      tlsPin: '',
+      deviceId: derived.deviceId,
+      deviceName: deviceName,
+      hostname: link.name,
+      pairedAt: DateTime.now().millisecondsSinceEpoch,
+      relay: RelayCreds(
+        key: derived.relayKeyB64,
+        mailbox: derived.mailboxId,
+        url: link.relayUrl,
+        access: link.access,
+      ),
+    );
+    _gen++;
+    _retry?.cancel();
+    _upgradeDebounce?.cancel();
+    nextRetry = null;
+    _attempt = 0;
+    lastError = '';
+    await _drop();
+    final switching = conn != null && hostId(conn!) != hostId(c);
+    conn = c;
+    _book.upsert(c);
+    unpairedReason = '';
+    if (switching || sessions.isNotEmpty || bots.isNotEmpty) {
+      await cache.clear();
+      _resetSavedListSnapshots();
+      _clearImageCache();
+      _pendingCacheClear = false;
+      sessions = [];
+      bots = [];
+      botInbox = [];
+      pendingBotInboxCount = 0;
+      openBotDlqCount = 0;
+      botsFromCache = false;
+      supportedMethods = {};
+      devices = [];
+      open = null;
+    }
+    await _save();
+    phase = Phase.connecting;
+    changed.notify();
+    await connect();
+  }
+
   /// Short-code pairing: find the computer on the LAN (or use [host]), send `pair.offer`,
   /// and wait until the computer confirms this phone. The short code itself does not
   /// authorize a token. Discovery uses the public TLS pin advertised over mDNS.
@@ -793,18 +846,25 @@ class NomiClient {
     bool Function()? isStale,
     bool allowTunnel = true,
   }) async {
+    // Static-link entries start without a TLS pin: never attempt a direct TLS dial before
+    // learning and pinning the host's SPKI fingerprint over the authenticated E2EE relay.
+    if (h.tlsPin.isEmpty) {
+      return (link: null, err: null, lanUpdate: null);
+    }
     Object? err;
     Link? link;
     final triedKeys = <String>{};
+    final hasSavedHost = h.host.isNotEmpty && h.port >= 1;
     final savedEp = Endpoint(h.host, h.port);
     final savedIsRemote =
-        (h.tunnel != null && savedEp.key == h.tunnel!.key) ||
-        (h.lanEndpoints.isNotEmpty &&
-            !isPrivateLanHost(h.host) &&
-            InternetAddress.tryParse(h.host) == null);
+        hasSavedHost &&
+        ((h.tunnel != null && savedEp.key == h.tunnel!.key) ||
+            (h.lanEndpoints.isNotEmpty &&
+                !isPrivateLanHost(h.host) &&
+                InternetAddress.tryParse(h.host) == null));
 
     // 1) Saved LAN address first when the saved host is a local address (default case).
-    if (!savedIsRemote) {
+    if (hasSavedHost && !savedIsRemote) {
       triedKeys.add(savedEp.key);
       try {
         link = await dialer.direct(
@@ -1190,6 +1250,29 @@ class NomiClient {
     if (!_disposed) changed.notify();
   }
 
+  /// On an authenticated relay link (e.g. a `nomi-link://v1` static link), pin the host's
+  /// TLS SPKI fingerprint and hostname once learned from `hello`, migrating `hostId` cleanly.
+  Future<void> _learnHelloIdentity(Map<String, dynamic> hello, String pin) async {
+    if (_disposed) return;
+    final c = conn;
+    if (c == null) return;
+    final nextPin = c.tlsPin.isEmpty && pin.isNotEmpty ? pin : null;
+    final remoteHost = '${hello['hostname'] ?? ''}'.trim();
+    final nextHostname = c.hostname.isEmpty && remoteHost.isNotEmpty ? remoteHost : null;
+    if (nextPin == null && nextHostname == null) return;
+    final oldId = hostId(c);
+    final next = c.copyWith(tlsPin: nextPin, hostname: nextHostname);
+    final newId = hostId(next);
+    conn = next;
+    _book.replace(oldId, next);
+    if (oldId != newId) {
+      final reach = hostReach.remove(oldId);
+      if (reach != null) hostReach[newId] = reach;
+    }
+    await secrets.write(storageKey, _book.encode());
+    if (!_disposed) changed.notify();
+  }
+
   Future<void> _syncHelloEndpoints(Map<String, dynamic> hello) async {
     await _syncTunnel(hello);
     await _syncLan(hello);
@@ -1244,8 +1327,10 @@ class NomiClient {
       );
       changed.notify();
       // Both links are authenticated here (hello is only served to a device with its token): record the
-      // computer's advertised tunnel address, and on direct links the relay endpoint. Both run in the
-      // background so that UI-observer rebuilds during the keychain write cannot start a second connect.
+      // computer's TLS pin (for static links), advertised tunnel address, and LAN endpoints.
+      if (link.route == 'relay') {
+        await _learnHelloIdentity(hello, pin);
+      }
       unawaited(_syncHelloEndpoints(hello));
       if (link.route == 'direct') unawaited(_refreshRelayInfo());
       if (supportsBots) {
@@ -1645,6 +1730,10 @@ class NomiClient {
     open = null;
   }
 
+  Future<void> reloadSession(SessionStream s) async {
+    if (_rpc != null) await _resubscribe(s);
+  }
+
   Future<void> _resubscribe(SessionStream s) async {
     final gen = _gen;
     try {
@@ -1836,15 +1925,28 @@ class NomiClient {
     SessionStream s,
     String text, {
     List<PendingImageAttachment> images = const [],
+    List<String> fileRefs = const [],
+    List<SendTextAttachment> textAttachments = const [],
     bool swarm = false,
     List<String> linkedPeerIds = const [],
   }) async {
     final t = text.trim();
-    if (t.isEmpty && images.isEmpty) return;
+    if (t.isEmpty &&
+        images.isEmpty &&
+        fileRefs.isEmpty &&
+        textAttachments.isEmpty) {
+      return;
+    }
+    final echoText = t.isNotEmpty
+        ? t
+        : [
+            for (final r in fileRefs) '@$r',
+            for (final a in textAttachments) a.name,
+          ].join(' ');
     final previewItems = images
         .map((im) => MessageImage(mime: im.mime, localBytes: im.bytes))
         .toList();
-    final echo = s.addPending(t, imageItems: previewItems);
+    final echo = s.addPending(echoText, imageItems: previewItems);
     try {
       final payloads = <Map<String, Object?>>[];
       for (final img in images) {
@@ -1863,6 +1965,9 @@ class NomiClient {
         'sessionId': s.id,
         'text': t,
         if (payloads.isNotEmpty) 'images': payloads,
+        if (fileRefs.isNotEmpty) 'fileRefs': fileRefs,
+        if (textAttachments.isNotEmpty)
+          'attachments': textAttachments.map((a) => a.toJson()).toList(),
         if (swarm) 'swarm': true,
         if (swarm && linkedPeerIds.isNotEmpty) 'linkedPeerIds': linkedPeerIds,
       });
@@ -2708,6 +2813,271 @@ class NomiClient {
       'key': key,
     });
     return res['released'] == true;
+  }
+
+  // ---- session lifecycle, recovery, rewind & rich send ----
+
+  Future<List<SessionSummary>> listSessionsWithOptions({
+    bool includeArchived = false,
+  }) async {
+    final res = await _call('sessions.list', {
+      if (includeArchived) 'includeArchived': true,
+    });
+    final list = (res['sessions'] as List? ?? const [])
+        .map(SessionSummary.fromJson)
+        .whereType<SessionSummary>()
+        .toList();
+    if (!includeArchived) {
+      sessions = list;
+      sessionsFromCache = false;
+      changed.notify();
+    }
+    return list;
+  }
+
+  Future<void> sendRichMessage(
+    String sessionId,
+    String text, {
+    List<String> fileRefs = const [],
+    List<SendTextAttachment> attachments = const [],
+  }) async {
+    await _call('sessions.send', {
+      'sessionId': sessionId,
+      'text': text,
+      if (fileRefs.isNotEmpty) 'fileRefs': fileRefs,
+      if (attachments.isNotEmpty)
+        'attachments': attachments.map((a) => a.toJson()).toList(),
+    });
+  }
+
+  Future<SessionSummary?> renameSession(String sessionId, String title) async {
+    final res = await _call('sessions.rename', {
+      'sessionId': sessionId,
+      'title': title,
+    });
+    final sum = SessionSummary.fromJson(res['session']);
+    if (sum != null) {
+      _upsertSessionLocal(sum);
+    }
+    return sum;
+  }
+
+  Future<SessionSummary?> pinSession(String sessionId, bool pinned) async {
+    final res = await _call('sessions.pin', {
+      'sessionId': sessionId,
+      'pinned': pinned,
+    });
+    final sum = SessionSummary.fromJson(res['session']);
+    if (sum != null) {
+      _upsertSessionLocal(sum);
+    }
+    return sum;
+  }
+
+  Future<SessionSummary?> archiveSession(
+    String sessionId,
+    bool archived,
+  ) async {
+    final res = await _call('sessions.archive', {
+      'sessionId': sessionId,
+      'archived': archived,
+    });
+    final sum = SessionSummary.fromJson(res['session']);
+    if (sum != null) {
+      if (archived) {
+        sessions = sessions.where((s) => s.id != sessionId).toList();
+      } else {
+        _upsertSessionLocal(sum);
+      }
+      changed.notify();
+    }
+    return sum;
+  }
+
+  Future<bool> deleteSession(String sessionId) async {
+    final res = await _call('sessions.delete', {'sessionId': sessionId});
+    if (res['deleted'] == true) {
+      sessions = sessions.where((s) => s.id != sessionId).toList();
+      changed.notify();
+      return true;
+    }
+    return false;
+  }
+
+  void _upsertSessionLocal(SessionSummary sum) {
+    final idx = sessions.indexWhere((s) => s.id == sum.id);
+    if (idx >= 0) {
+      final copy = List<SessionSummary>.from(sessions);
+      copy[idx] = sum;
+      sessions = copy;
+    } else {
+      sessions = [sum, ...sessions];
+    }
+    changed.notify();
+  }
+
+  Future<SessionSummary?> resolveSessionRecovery(
+    String sessionId,
+    String decision,
+  ) async {
+    final res = await _call('sessions.resolveRecovery', {
+      'sessionId': sessionId,
+      'decision': decision,
+    });
+    final sum = SessionSummary.fromJson(res['session']);
+    if (sum != null) _upsertSessionLocal(sum);
+    return sum;
+  }
+
+  Future<RewindResult> rewindSession({
+    required String sessionId,
+    String messageId = '',
+    String editText = '',
+    bool regenerate = false,
+  }) async {
+    final res = await _call('sessions.rewind', {
+      'sessionId': sessionId,
+      if (messageId.isNotEmpty) 'messageId': messageId,
+      if (editText.isNotEmpty) 'editText': editText,
+      if (regenerate) 'regenerate': true,
+    });
+    return RewindResult.fromJson(res);
+  }
+
+  // ---- workspace files ----
+
+  Future<WorkspaceFilesResult> listWorkspaceFiles({
+    String sessionId = '',
+    String projectId = '',
+    String subPath = '',
+    String query = '',
+  }) async {
+    final res = await _call('workspace.files', {
+      if (sessionId.isNotEmpty) 'sessionId': sessionId,
+      if (projectId.isNotEmpty) 'projectId': projectId,
+      if (subPath.isNotEmpty) 'subPath': subPath,
+      if (query.isNotEmpty) 'query': query,
+    });
+    return WorkspaceFilesResult.fromJson(res);
+  }
+
+  Future<WorkspaceFileContent> readWorkspaceFile({
+    String sessionId = '',
+    String projectId = '',
+    required String relPath,
+  }) async {
+    final res = await _call('workspace.readFile', {
+      if (sessionId.isNotEmpty) 'sessionId': sessionId,
+      if (projectId.isNotEmpty) 'projectId': projectId,
+      'relPath': relPath,
+    });
+    return WorkspaceFileContent.fromJson(res);
+  }
+
+  // ---- gateway balances, host metrics, memory, kb & bot meta ----
+
+  Future<GatewayBalancesReport> getGatewayBalances({
+    String providerId = '',
+    bool refresh = false,
+  }) async {
+    final res = await _call('gateway.balances', {
+      if (providerId.isNotEmpty) 'providerId': providerId,
+      if (refresh) 'refresh': true,
+    });
+    return GatewayBalancesReport.fromJson(res);
+  }
+
+  Future<HostMetrics> getHostMetrics() async {
+    final res = await _call('host.metrics', const {});
+    return HostMetrics.fromJson(res);
+  }
+
+  Future<MemoryListReport> listMemories({String filter = ''}) async {
+    final res = await _call('memory.list', {
+      if (filter.isNotEmpty) 'filter': filter,
+    });
+    return MemoryListReport.fromJson(res);
+  }
+
+  Future<MemoryFactItem?> upsertMemoryFact({
+    String id = '',
+    String kind = 'preference',
+    required String text,
+  }) async {
+    final res = await _call('memory.upsertFact', {
+      if (id.isNotEmpty) 'id': id,
+      if (kind.isNotEmpty) 'kind': kind,
+      'text': text,
+    });
+    return MemoryFactItem.fromJson(res['fact']);
+  }
+
+  Future<bool> removeMemory({required String kind, required String id}) async {
+    final res = await _call('memory.remove', {'kind': kind, 'id': id});
+    return res['removed'] == true;
+  }
+
+  Future<MemorySettings> setMemoryEnabled({
+    required bool enabled,
+    bool? recall,
+  }) async {
+    final res = await _call('memory.setEnabled', {
+      'enabled': enabled,
+      'recall': ?recall,
+    });
+    return MemorySettings.fromJson(res['settings']);
+  }
+
+  Future<KbStateReport> getKbState() async {
+    final res = await _call('kb.state', const {});
+    return KbStateReport.fromJson(res);
+  }
+
+  Future<KbSearchReport> searchKb(String query, {int topK = 8}) async {
+    final res = await _call('kb.search', {'query': query, 'topK': topK});
+    return KbSearchReport.fromJson(res);
+  }
+
+  Future<bool> toggleKbSource(String id, bool enabled) async {
+    final res = await _call('kb.toggleSource', {'id': id, 'enabled': enabled});
+    return res['ok'] == true;
+  }
+
+  Future<KbProgressInfo> reindexKb({bool force = false}) async {
+    final res = await _call('kb.reindex', {'force': force});
+    return KbProgressInfo.fromJson(res);
+  }
+
+  Future<BotSummary?> updateBotMeta({
+    required String botId,
+    String? name,
+    String? description,
+    String? systemPrompt,
+    String? modelRef,
+  }) async {
+    final res = await _call('bots.updateMeta', {
+      'botId': botId,
+      'name': ?name,
+      'description': ?description,
+      'systemPrompt': ?systemPrompt,
+      'modelRef': ?modelRef,
+    });
+    final updated = BotSummary.fromJson(res['bot']);
+    if (updated != null) {
+      unawaited(refreshBots());
+    }
+    return updated;
+  }
+
+  Future<bool> deleteBot(String botId) async {
+    final res = await _call('bots.delete', {'botId': botId});
+    if (res['deleted'] == true) {
+      bots = bots.where((b) => b.id != botId).toList();
+      _saveBotsIfChanged();
+      changed.notify();
+      return true;
+    }
+    return false;
   }
 }
 

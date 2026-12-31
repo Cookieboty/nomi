@@ -11,6 +11,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/contract"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/hostports"
 )
 
@@ -37,6 +38,10 @@ type Options struct {
 	Sessions SessionSource
 	// FileRoot：文件传输的根目录（空 = 用户文档下的「Nomi Mobile」）。测试注入，避免写到真的文档目录。
 	FileRoot string
+	// ContractRouter：可选，供已鉴权的桌面主控连接通过 framechunk.v1 访问 host-routable 契约过程。
+	ContractRouter *contract.Router
+	// ServeChatAsset：可选，供远端资产代理通过 framechunk.v1 拉取 chat-asset 图片字节。
+	ServeChatAsset func(rawURL string) (status int, contentType string, body []byte)
 }
 
 // Service：手机控制面。
@@ -77,6 +82,9 @@ type Service struct {
 	imgUploads *imageUploadStore
 	// voiceUploads：手机端录音分块暂存（仅在 conn 生命周期内存在，见 voice_transcribe.go）
 	voiceUploads *voiceUploadStore
+	// contractRouter / serveChatAsset：可选，供远程桌面主控连接访问白名单契约与资产代理
+	contractRouter *contract.Router
+	serveChatAsset func(rawURL string) (status int, contentType string, body []byte)
 
 	opMu    sync.Mutex // 串行化启停 / 换绑监听 / 对外地址配置变更
 	mu      sync.Mutex
@@ -121,8 +129,10 @@ func New(o Options) *Service {
 		port:       o.Port,
 		sessions:   &sessionFacade{src: o.Sessions, hub: newLiveHub()},
 		files:        newFileStore(o.FileRoot, nil),
-		imgUploads:   newImageUploadStore(),
-		voiceUploads: newVoiceUploadStore(),
+		imgUploads:     newImageUploadStore(),
+		voiceUploads:   newVoiceUploadStore(),
+		contractRouter: o.ContractRouter,
+		serveChatAsset: o.ServeChatAsset,
 	}
 	settings := s.settings.Load()
 	s.enabled = settings.AllowPhone
@@ -722,7 +732,18 @@ func (s *Service) hello(dev Device, reachability string) Hello {
 			"sessions.changes",
 			"sessions.context",
 			"sessions.models",
+			"sessions.manage",
+			"sessions.rewind",
+			"workspace.files",
+			"gateway.balances",
+			"host.metrics",
+			"memory",
+			"kb",
+			"bots.manage",
 			"quota",
+			"contract-proxy.v1",
+			"frame-chunk.v1",
+			"asset-proxy.v1",
 		},
 	}
 }

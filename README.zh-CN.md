@@ -9,7 +9,7 @@
 Every AI capability, working for you.
 
 在一张看板上并行运行 Claude Code、Codex、Gemini CLI 和 Antigravity CLI。\
-让 **蜂群** 在独立的 Git worktree 里写代码、互相评审，用 **手机** 查看改动，把日常任务交给 **Bot**。\
+让 **蜂群** 在独立的 Git worktree 里写代码、互相评审，用 **手机** 查看改动，切换到 **另一台电脑或无头 Linux 服务器**，把日常任务交给 **Bot**。\
 通过本地网关接入官方、第三方或本地模型。无需注册 Nomi 账号，保留 CLI 原有的全局配置。
 
 macOS · Windows · Linux · iOS / Android 手机端\
@@ -68,15 +68,17 @@ Go + Wails · macOS Apple 芯片安装包约 30 MB · MIT · [源代码](https:/
 
 [查看 Bot 工作流](https://withnomi.app/zh/features.html#bot)
 
-## 离开电脑，照样能审改动
+## 离开工位，用手机或另一台电脑接管
 
 在桌面端的 **设置 → 实验性功能** 打开「允许手机连接」，用同一 Wi-Fi 下的 iOS 或 Android 设备扫码配对。
 
 电脑保持开机联网，手机就能查看 Git 差异、批准一次命令，或驳回并附上修改意见。外出时可使用自己的隧道或端到端加密中继。中继服务器只需运行独立的 `mobilecp-relay`，无需安装 Nomi 桌面端。
 
+也可以从左下角用户菜单将整个工作台切换到另一台 Nomi 电脑或 Linux 无头服务端（`nomi-daemon`）。支持固定连接串（`nomi-link://v1`）、SSH 一键连接（复用 `~/.ssh/config`）或配对码，跨网络同样复用同一套 `mobilecp-relay` 端到端加密中继。
+
 ![手机端的会话列表、命令审批与蜂群拓扑](docs/screenshots/mobile-showcase.webp)
 
-**[自建中继部署指南](docs/features/mobile-relay.md)** · [远程连接](docs/features/mobile-control-reachability.md) · [手机端设计](docs/design/mobile-control-plane.md) · [功能支持情况](docs/features/mobile-control-acceptance-gaps.md)
+**[跨机连接与无头服务器](docs/features/remote-computers.md)** · **[自建中继部署指南](docs/features/mobile-relay.md)** · [远程连接](docs/features/mobile-control-reachability.md) · [手机端设计](docs/design/mobile-control-plane.md) · [功能支持情况](docs/features/mobile-control-acceptance-gaps.md)
 
 ## 模型与隐私
 
@@ -124,7 +126,7 @@ Go + Wails · macOS Apple 芯片安装包约 30 MB · MIT · [源代码](https:/
 
 - **桌面端**采用 React 19 和 Wails v3。视图用一次性令牌连接本机 WebSocket，Go 内核通过[类型化契约](docs/development/contract.md)检查调用来源与权限，统一处理文件、命令和密钥。
 - **[模型网关](docs/development/gateway.md)** 将 Anthropic Messages、OpenAI Responses、Chat Completions 和 Gemini generateContent 转为统一的请求结构，再按供应商协议发送。流式回复和工具调用会转回发起请求的 CLI 所用的格式。
-- **手机端**用 Flutter 构建。局域网直连时，手机会核对配对时记录的 TLS 公钥指纹。使用[自建中继](docs/features/mobile-relay.md)时，两端通过 HKDF 派生密钥，用 AES-256-GCM 加密消息，中继只转发密文。
+- **手机端与跨机连接**：手机端用 Flutter 构建，另一台 Nomi 桌面端也可连接桌面或 Linux 无头服务端 `nomi-daemon`。局域网直连时校验配对记录的 TLS 公钥指纹。使用[自建中继](docs/features/mobile-relay.md)时，两端通过 HKDF 派生密钥，用 AES-256-GCM 加密消息，中继只转发密文；`HostMux` 按 `remotePolicy` 路由业务面板，本机设置始终留在本机。
 
 <details>
 <summary>展开桌面端、手机端与 Go 内核架构图</summary>
@@ -139,8 +141,8 @@ flowchart LR
   subgraph Mobile["手机控制面（Flutter）"]
     Phone["iOS / Android App<br/>Diff · 细粒度审批 · 蜂群 · 灵动岛"]
   end
-  subgraph Core["内核（Go）"]
-    Contract["类型化契约<br/>（surfaces / dangerous 判定）"]
+  subgraph Core["内核（Go / nomi-daemon）"]
+    Contract["类型化契约与 HostMux<br/>（surfaces / remotePolicy / dangerous）"]
     MCP["手机控制服务<br/>TLS + 公钥固定 · mDNS · E2E 中继"]
     Fleet["Agent 看板 · 内存守护"]
     Swarm["蜂群内核<br/>共享消息板 · Worktree 隔离 · @对话接力"]

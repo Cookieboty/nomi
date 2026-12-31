@@ -11,8 +11,8 @@ import (
 const (
 	SchemaVersion                    = 1
 	DefaultStepTimeoutMs       int64 = 120_000
-	DefaultInteractiveStepTimeout    = 30 * time.Minute
-	DefaultInteractiveMaxStepTimeout = 4 * time.Hour
+	DefaultInteractiveStepTimeout    = 2 * time.Hour
+	DefaultInteractiveMaxStepTimeout = 8 * time.Hour
 )
 
 // Node types supported by PlaybookDAG (4 categories, 12 canonical primitives).
@@ -229,6 +229,7 @@ type CapabilityGrant struct {
 	AllowedPaths        []string          `json:"allowedPaths,omitempty"`
 	ProjectOps          *bool             `json:"projectOps,omitempty"`
 	Delegation          *bool             `json:"delegation,omitempty"`
+	Browser             *bool             `json:"browser,omitempty"`
 	Computer            *ComputerPolicy   `json:"computer,omitempty"`
 	AllowedTools        []string          `json:"allowedTools,omitempty"`
 	AllowedCustomAgents []string          `json:"allowedCustomAgents,omitempty"`

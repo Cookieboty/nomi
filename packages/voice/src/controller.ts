@@ -409,7 +409,12 @@ export class VoiceController {
         maxSpeechMs: mode === 'wake' ? 6000 : 30_000,
       });
       this.continuousFrames = [];
+      this.segmentAwake = false;
+      this.segmentChain = Promise.resolve();
       await this.mic.start({
+        onLevel: (lvl) => {
+          if (gen === this.gen) this.set({ level: lvl });
+        },
         onFrame: (f) => {
           if (gen !== this.gen) return;
           if (this.continuousFrames.length >= MAX_CONTINUOUS_FRAMES) {
@@ -471,27 +476,46 @@ export class VoiceController {
     return 'listening';
   }
 
+  private segmentAwake = false;
+  private segmentChain: Promise<void> = Promise.resolve();
+
   private async onContinuousFrame(f: Float32Array, gen: number): Promise<void> {
     if (gen !== this.gen) return;
     const vad = this.vad;
     const seg = this.seg;
     if (!vad || !seg) return;
-    const p = await vad.prob(f);
+    // 静音期轻量本地 RMS 门限前置，避免持续监听时无条件每秒发 31.25 次 RemoteVad RPC
+    let p = 0;
+    let rmsSq = 0;
+    for (let i = 0; i < f.length; i++) rmsSq += f[i]! * f[i]!;
+    const rms = Math.sqrt(rmsSq / Math.max(1, f.length));
+    const shouldQuery = vad.kind !== 'silero' || this.st.phase === 'hearing' || rms >= 0.008;
+    if (shouldQuery) {
+      p = await vad.prob(f);
+    }
     // 等待推理期间可能已经停止 / 重新开始：只处理同一会话
     if (this.seg !== seg || gen !== this.gen) return;
     if (this.st.mode === 'wake' && this.st.phase === 'awake' && this.now() >= this.awakeUntil)
       this.set({ phase: 'wake-armed' });
     for (const ev of seg.push(f, p)) {
       if (ev.type === 'start') {
-        if (this.st.mode === 'handsfree' || this.st.phase === 'awake')
-          this.set({ phase: 'hearing' });
+        this.segmentAwake = this.st.mode === 'wake' && this.now() < this.awakeUntil;
+        if (this.st.mode === 'handsfree' || this.segmentAwake) this.set({ phase: 'hearing' });
       } else if (ev.type === 'end') {
-        void this.handleSegment(ev.audio, gen);
+        const awakeAtStart = this.segmentAwake;
+        this.segmentAwake = false;
+        this.segmentChain = this.segmentChain
+          .then(() => this.handleSegment(ev.audio, gen, awakeAtStart))
+          .catch(() => undefined);
       }
     }
   }
 
-  private async handleSegment(audio: Float32Array, gen: number): Promise<void> {
+  private async handleSegment(
+    audio: Float32Array,
+    gen: number,
+    awakeAtStart = false,
+  ): Promise<void> {
     const mode = this.st.mode;
     if (mode === 'handsfree') {
       this.set({ phase: 'transcribing' });
@@ -502,7 +526,7 @@ export class VoiceController {
       return;
     }
     if (mode !== 'wake') return;
-    const awake = this.now() < this.awakeUntil;
+    const awake = awakeAtStart || this.now() < this.awakeUntil;
     if (awake) {
       this.set({ phase: 'transcribing' });
       const text = await this.recognize(audio, 'command');

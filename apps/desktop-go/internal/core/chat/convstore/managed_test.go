@@ -654,6 +654,54 @@ func TestManagedProjectionPreservesUserInterjects(t *testing.T) {
 	}
 }
 
+func TestManagedProjectionPreservesSystemTraceEvents(t *testing.T) {
+	_, s, _, c, f := diskFixture(t)
+	startDisk(t, c)
+	r := f.call(t, 0)
+	ackDisk(t, c, r)
+
+	textAt := 6
+	entry := cr.TraceEntry{
+		ID:      "sys-mem-1",
+		Kind:    "system",
+		Tool:    "memory",
+		Summary: "trimmed child",
+		Detail:  "sleep(123):8.6 GB",
+		At:      30,
+		TextAt:  &textAt,
+	}
+	ev := diskEvent(r, cr.EventTrace)
+	ev.Trace = &entry
+	if err := c.AcceptRuntimeEvent(ev); err != nil {
+		t.Fatal(err)
+	}
+	completeDisk(t, c, r)
+
+	msgs, err := s.Messages("c", 0)
+	if err != nil || len(msgs) == 0 {
+		t.Fatalf("Messages failed: %d %v", len(msgs), err)
+	}
+	var last struct {
+		Trace []map[string]any
+	}
+	if err := json.Unmarshal(msgs[len(msgs)-1], &last); err != nil {
+		t.Fatal(err)
+	}
+	want := []map[string]any{
+		{
+			"type":   "system",
+			"tag":    "memory",
+			"text":   "trimmed child",
+			"detail": "sleep(123):8.6 GB",
+			"at":     float64(30),
+			"textAt": float64(6),
+		},
+	}
+	if !reflect.DeepEqual(last.Trace, want) {
+		t.Fatalf("projected trace = %v, want %v", last.Trace, want)
+	}
+}
+
 func TestManagedProjectionIncludesStoppedPartialAssistantMessage(t *testing.T) {
 	_, s, _, c, f := diskFixture(t)
 	startDisk(t, c)

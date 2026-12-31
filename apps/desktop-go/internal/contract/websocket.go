@@ -188,7 +188,26 @@ func (s *WSServer) serve(w http.ResponseWriter, r *http.Request) {
 	}
 
 	// 不 close(sendCh)，只靠 ctx.Done() 退出 writer，避免并发 Router.Emit 往已关闭 channel 发送 panic。
+	// 可覆盖的状态快照事件（如 fleet.changed / harness.tabsChanged / agents.changed）在队列压力大时
+	// 合并为最新一份，避免瞬时突发把整条连接与所有活跃流一起杀掉。
 	sendCh := make(chan []byte, qSize)
+	snapNotify := make(chan struct{}, 1)
+	var snapMu sync.Mutex
+	snapPending := map[string][]byte{}
+	replaceableEvents := map[string]bool{
+		"fleet.changed":       true,
+		"harness.tabsChanged": true,
+		"agents.changed":      true,
+	}
+	popSnapshot := func() ([]byte, bool) {
+		snapMu.Lock()
+		defer snapMu.Unlock()
+		for k, v := range snapPending {
+			delete(snapPending, k)
+			return v, true
+		}
+		return nil, false
+	}
 	var writerWG sync.WaitGroup
 	writerWG.Add(1)
 	go func() {
@@ -217,6 +236,16 @@ func (s *WSServer) serve(w http.ResponseWriter, r *http.Request) {
 			case b := <-sendCh:
 				if !writeFrame(b) {
 					return
+				}
+			case <-snapNotify:
+				for {
+					b, ok := popSnapshot()
+					if !ok {
+						break
+					}
+					if !writeFrame(b) {
+						return
+					}
 				}
 			case <-pingC:
 				// 优先把积压在队列里的帧发完
@@ -249,6 +278,23 @@ func (s *WSServer) serve(w http.ResponseWriter, r *http.Request) {
 		b, err := EncodeWire(f)
 		if err != nil {
 			return
+		}
+		if f.T == "event" && replaceableEvents[f.Event] {
+			select {
+			case <-ctx.Done():
+				return
+			case sendCh <- b:
+				return
+			default:
+				snapMu.Lock()
+				snapPending[f.Event] = b
+				snapMu.Unlock()
+				select {
+				case snapNotify <- struct{}{}:
+				default:
+				}
+				return
+			}
 		}
 		select {
 		case <-ctx.Done():

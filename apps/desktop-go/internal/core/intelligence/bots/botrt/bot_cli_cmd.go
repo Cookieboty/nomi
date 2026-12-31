@@ -53,6 +53,9 @@ Commands:
   runs [<id-or-name>] [--limit <n>] [--json]
   inspect <run-id> [--json]
   cancel <run-id> [--json]
+  inbox [<id-or-name>] [--status <pending|approved|rejected|aborted|all>] [--json]
+  approve <inbox-id> [--json]
+  reject <inbox-id> [--feedback <text>] [--json]
   delete <id-or-name> [--json]
   mcp`)
 }
@@ -393,6 +396,8 @@ func runBotCLIWithUserData(args []string, userData string, in io.Reader, out, er
 	wait := fs.Bool("wait", false, "wait for run completion")
 	timeoutSec := fs.Int("timeout", 60, "wait timeout in seconds")
 	limit := fs.Int("limit", 20, "max runs to list")
+	statusFilter := fs.String("status", "", "inbox status filter")
+	feedback := fs.String("feedback", "", "rejection feedback message")
 
 	pos, err := parseInterspersedFlags(fs, rest)
 	if err != nil {
@@ -575,6 +580,9 @@ func runBotCLIWithUserData(args []string, userData string, in io.Reader, out, er
 			toolArgs["payload"] = p
 		}
 		if *wait {
+			if *timeoutSec > 1800 {
+				*timeoutSec = 1800
+			}
 			toolArgs["wait"] = true
 			toolArgs["timeoutSec"] = *timeoutSec
 			timeout = time.Duration(*timeoutSec+15) * time.Second
@@ -599,6 +607,33 @@ func runBotCLIWithUserData(args []string, userData string, in io.Reader, out, er
 		}
 		toolName = "bot_cancel_run"
 		toolArgs["runId"] = pos[0]
+	case "inbox":
+		toolName = "bot_inbox"
+		if len(pos) > 0 {
+			toolArgs["botId"] = pos[0]
+		}
+		if *statusFilter != "" {
+			toolArgs["status"] = *statusFilter
+		}
+	case "approve":
+		if len(pos) < 1 {
+			fmt.Fprintln(errOut, "usage: nomi bot approve <inbox-id>")
+			return 2
+		}
+		toolName = "bot_resolve_inbox"
+		toolArgs["inboxId"] = pos[0]
+		toolArgs["action"] = bots.HITLActionApprove
+	case "reject":
+		if len(pos) < 1 {
+			fmt.Fprintln(errOut, "usage: nomi bot reject <inbox-id> [--feedback <text>]")
+			return 2
+		}
+		toolName = "bot_resolve_inbox"
+		toolArgs["inboxId"] = pos[0]
+		toolArgs["action"] = bots.HITLActionRejectWithFeedback
+		if *feedback != "" {
+			toolArgs["feedback"] = *feedback
+		}
 	case "delete":
 		if len(pos) < 1 {
 			fmt.Fprintln(errOut, "usage: nomi bot delete <id-or-name>")
@@ -704,6 +739,20 @@ func formatBotCLIOutput(out io.Writer, sub, toolName, raw string, isErr bool) {
 		if reply, _ := parsed["reply"].(string); strings.TrimSpace(reply) != "" {
 			fmt.Fprintln(out, reply)
 		}
+	case "bot_inbox":
+		rows, _ := parsed["items"].([]any)
+		if len(rows) == 0 {
+			fmt.Fprintln(out, "No inbox items found.")
+			return
+		}
+		fmt.Fprintf(out, "%-16s  %-16s  %-10s  %s\n", "INBOX ID", "BOT ID", "STATUS", "TITLE")
+		for _, item := range rows {
+			it, _ := item.(map[string]any)
+			fmt.Fprintf(out, "%-16v  %-16v  %-10v  %v\n", it["id"], it["botId"], it["status"], it["title"])
+		}
+	case "bot_resolve_inbox":
+		it, _ := parsed["item"].(map[string]any)
+		fmt.Fprintf(out, "Resolved %v: %v\n", it["id"], it["status"])
 	default:
 		if sub == "delete" {
 			fmt.Fprintf(out, "Deleted bot %v\n", parsed["deleted"])

@@ -25,6 +25,8 @@ import (
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/ai/sdk/facade"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/contract"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/app/browserwindow"
+	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/app/mobilecp"
+	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/app/remotepeers"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/chat/chatassets"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/chat/convstore"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/coding/cli/accounts"
@@ -52,8 +54,10 @@ import (
 
 // Options 注入只读前端资源与具体外壳构造工厂，隔离 Wails 框架依赖。
 type Options struct {
-	Dist     fs.FS
-	NewShell func(shell.Config) shell.Shell
+	Dist            fs.FS
+	NewShell        func(shell.Config) shell.Shell
+	OnPhoneCtlReady func(*mobilecp.Service)
+	BootstrapLink   string
 }
 
 type namedCleanup struct {
@@ -91,6 +95,7 @@ type bootstrapApp struct {
 	mascotCtl     *mascothandlers.Controller
 	desktopSvc    *desktop.Service
 	browsers      *browserwindow.Manager
+	remotePeers   *remotepeers.Service
 
 	chatFacadeRef atomic.Pointer[facade.Chat]
 	gatewaySvc    *gwstore.Service

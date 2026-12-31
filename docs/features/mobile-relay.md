@@ -4,7 +4,7 @@
 
 **Linux 中继机只运行独立程序 `mobilecp-relay`，无需安装 Nomi、Go 或 Git。** Nomi 桌面端仍在你自己的电脑上运行，手机用 Nomi App 配对。电脑需保持唤醒并联网。
 
-电脑和手机各自向中继发起出站连接。只有直连失败时才通过中继交换端到端加密的消息。中继能看到 IP、邮箱标识、流量大小和时间，看不到会话正文、文件内容或设备令牌，也不会保存离线消息。中继默认关闭，Nomi 不提供公共中继。
+电脑和手机各自向中继发起出站连接。只有直连失败时才通过中继交换端到端加密的消息。同一套 `mobilecp-relay` 服务也支持桌面端连接另一台 Nomi 电脑或 Linux 无头服务端（`nomi-daemon`，包括 `nomi-link://v1` 固定连接串），无需修改中继程序，见 [跨机连接与无头服务器](remote-computers.md)。中继能看到 IP、邮箱标识、流量大小和时间，看不到会话正文、文件内容或设备令牌，也不会保存离线消息。中继默认关闭，Nomi 不提供公共中继。
 
 ## 1. 在本地准备独立部署包
 
@@ -82,4 +82,4 @@ sudo mobilecp-relayctl logs
 
 更换口令文件后执行 `sudo systemctl restart mobilecp-relay`，再更新桌面端和手机。重启会中断现有连接。停用时先在桌面关闭 **通过中继连接**，再执行 `sudo systemctl disable --now mobilecp-relay`。手机遗失时，在桌面端撤销该设备的配对。
 
-[服务参数与 nginx 示例](../../apps/desktop-go/cmd/mobilecp-relay/README.md) · [协议与安全设计](../design/mobile-control-plane.md)
+[服务参数与 nginx 示例](../../apps/desktop-go/cmd/mobilecp-relay/README.md) · [跨机连接与无头服务器](remote-computers.md) · [协议与安全设计](../design/mobile-control-plane.md)

@@ -10,7 +10,7 @@
 import { Icon, IconButton, t, useLocale, type Locale } from '@nomi-ai/ui';
 import {
   IconAppWindow as AppWindow,
-  IconRobot as Bot,
+  IconSubtask as Bot,
   IconColumns2 as Columns2,
   IconFileText as FileText,
   IconFolder as Folder,

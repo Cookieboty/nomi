@@ -1,0 +1,10 @@
+{
+  app: {
+    bundleName: 'agents.nomi.nomi_mobile',
+    vendor: 'nomi',
+    versionCode: 20615,
+    versionName: '2.6.15',
+    icon: '$media:app_icon',
+    label: '$string:app_name',
+  },
+}

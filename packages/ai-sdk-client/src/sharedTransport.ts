@@ -45,6 +45,8 @@ function unavailableTransport(): ClientTransport {
 interface SharedEntry {
   inner: ClientTransport;
   outer: ClientTransport;
+  subs: Map<string, Set<(data: unknown) => void>>;
+  innerUnsubs: Map<string, () => void>;
 }
 
 /**
@@ -55,16 +57,57 @@ interface SharedEntry {
 const SHARED_KEY = Symbol.for('nomi.ai-sdk-client.sharedTransport');
 const store = globalThis as Record<symbol, SharedEntry | undefined>;
 
+function ensureInnerSub(entry: SharedEntry, event: string): void {
+  if (entry.innerUnsubs.has(event)) return;
+  const bound = entry.inner;
+  const off = bound.subscribe(event, (data) => {
+    if (entry.inner !== bound) return;
+    const bucket = entry.subs.get(event);
+    if (!bucket || bucket.size === 0) return;
+    if (bucket.size === 1) {
+      for (const fn of bucket) fn(data);
+      return;
+    }
+    for (const fn of [...bucket]) fn(data);
+  });
+  entry.innerUnsubs.set(event, off);
+}
+
 function sharedEntry(): SharedEntry {
   let entry = store[SHARED_KEY];
   if (!entry) {
     // outer 每次调用时才读 entry.inner：installSharedTransport 换掉内层后，已经建好的客户端也走新传输
     const e: SharedEntry = {
       inner: unavailableTransport(),
+      subs: new Map(),
+      innerUnsubs: new Map(),
       outer: {
         call: (name, input, opts) => e.inner.call(name, input, opts),
         stream: (name, input, opts) => e.inner.stream(name, input, opts),
-        subscribe: (event, fn) => e.inner.subscribe(event, fn),
+        subscribe: (event, fn) => {
+          let bucket = e.subs.get(event);
+          if (!bucket) {
+            bucket = new Set();
+            e.subs.set(event, bucket);
+          }
+          bucket.add(fn);
+          ensureInnerSub(e, event);
+          let active = true;
+          return () => {
+            if (!active) return;
+            active = false;
+            const b = e.subs.get(event);
+            if (!b) return;
+            b.delete(fn);
+            if (b.size > 0) return;
+            e.subs.delete(event);
+            const off = e.innerUnsubs.get(event);
+            if (off) {
+              e.innerUnsubs.delete(event);
+              off();
+            }
+          };
+        },
       },
     };
     entry = e;
@@ -83,13 +126,25 @@ export function getSharedTransport(): ClientTransport {
 
 /**
  * 把本窗口共享的契约传输换成给定的传输（Go 宿主经回环 WebSocket，docs/development/contract.md）。
- * 视图只在 `services/api.ts` 里、建客户端之前调用；之前装的传输会被关闭。
+ * 视图只在 `services/api.ts` 里、建客户端之前调用；之前装的传输会被关闭，并自动把活跃订阅迁到新传输。
  */
 export function installSharedTransport(transport: ClientTransport): void {
   const entry = sharedEntry();
   const previous = entry.inner;
+  if (previous === transport) return;
+  for (const off of entry.innerUnsubs.values()) {
+    try {
+      off();
+    } catch {
+      /* ignore teardown errors on previous transport */
+    }
+  }
+  entry.innerUnsubs.clear();
   entry.inner = transport;
-  if (previous !== transport) previous.close?.();
+  previous.close?.();
+  for (const [event, bucket] of entry.subs) {
+    if (bucket.size > 0) ensureInnerSub(entry, event);
+  }
 }
 
 /** 测试用：丢掉共享传输（关闭底层连接），下次 getSharedTransport 重新建 */

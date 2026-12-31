@@ -111,6 +111,7 @@ type RuntimeDeps struct {
 	Log                Logger
 	Deliver            func(t Task, what string, a *Attempt)
 	OnChange           func(t Task)
+	OnHeartbeat        func(taskID string)
 	MaxConcurrent      int
 	HeartbeatTimeoutMs int64
 	MaxStartsPerHour   int
@@ -1459,6 +1460,9 @@ func (p *reporter) Heartbeat() {
 	p.r.ownOrQueue(func() {
 		if rec := p.r.recs[p.id]; rec != nil && rec.Task.Gen == p.gen {
 			p.r.beats[p.id] = p.r.d.Now()
+			if p.r.d.OnHeartbeat != nil {
+				p.r.d.OnHeartbeat(p.id)
+			}
 		}
 	})
 }

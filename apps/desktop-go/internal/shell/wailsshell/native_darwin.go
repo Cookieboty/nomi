@@ -39,4 +39,5 @@ func nativeInputShape(*application.WebviewWindow, []shell.Rect) {}
 
 // macOS 窗口没有独立图标（= applyToWindow 在 darwin 直接返回），Dock 走 App.SetIcon
 func nativeSetWindowIcon(unsafe.Pointer, []byte)                    {}
+func nativeReleaseWindowIcon(unsafe.Pointer)                        {}
 func nativeSetAppDetails(unsafe.Pointer, string, string, int) error { return nil }

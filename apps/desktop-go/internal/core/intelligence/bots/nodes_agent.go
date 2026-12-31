@@ -245,6 +245,14 @@ func execAgent(ctx context.Context, d NodeExecutorDeps, nctx NodeExecContext) (N
 	if nctx.Run != nil {
 		triggerKind = nctx.Run.TriggerKind
 	}
+	var defaultBrowserTools []string
+	if isManualClean && !explicitNodeTools {
+		for _, name := range BuiltinBrowserToolNames {
+			if nctx.Bot.Capabilities.BrowserToolGranted(name) {
+				defaultBrowserTools = append(defaultBrowserTools, name)
+			}
+		}
+	}
 	hasScope := len(allowedPaths) > 0 || len(projectsList) > 0
 	resp, err := d.Agent(ctx, AgentRequest{
 		BotID:                 nctx.Bot.ID,
@@ -265,6 +273,7 @@ func execAgent(ctx context.Context, d NodeExecutorDeps, nctx NodeExecContext) (N
 		ProjectID:             projectID,
 		Cwd:                   resolvedCwd,
 		Tools:                 tools,
+		DefaultBrowserTools:   defaultBrowserTools,
 		ExplicitNodeTools:     explicitNodeTools,
 		AllowedPaths:          allowedPaths,
 		Projects:              projectsList,
@@ -415,7 +424,7 @@ func isPathWithinAllowed(candidate string, allowed []string) bool {
 // IsPersonalTool identifies tools requiring explicit grants on clean manual runs.
 func IsPersonalTool(name string) bool {
 	switch name {
-	case "office_create", "kb_search", "memory_search", "reminder_list", "reminder_create", "reminder_cancel", "reminder_snooze", "browser_open", "browser_read", "browser_click", "browser_type", "browser_close":
+	case "office_create", "kb_search", "memory_search", "reminder_list", "reminder_create", "reminder_cancel", "reminder_snooze", "browser_open", "browser_read", "browser_scroll", "browser_click", "browser_type", "browser_close":
 		return true
 	}
 	return false

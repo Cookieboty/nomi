@@ -14,6 +14,8 @@ import {
   attachmentFromFile,
   type ImageAttachment,
 } from '../../services/screenClient';
+import { isInsideWorkspace, resolveDragPath } from '../../utils/filePathDrag';
+import { fileReferenceMarkdown } from '../../utils/fileReference';
 
 export async function processImageFiles(
   files: File[],
@@ -80,6 +82,23 @@ export function addFilesToList(
   const { files, error } = mergeFilesList(current, incoming);
   if (error) onError(error);
   return files;
+}
+
+export function partitionHostDroppedFiles(
+  list: HostDroppedFile[],
+  cwd?: string | null,
+): { references: string[]; outside: HostDroppedFile[] } {
+  const references: string[] = [];
+  const outside: HostDroppedFile[] = [];
+  for (const f of list) {
+    const abs = resolveDragPath(f.path, cwd);
+    if (abs && (f.isDir || isInsideWorkspace(abs, cwd))) {
+      references.push(fileReferenceMarkdown(abs, f.isDir ? 'dir' : 'file'));
+    } else if (!f.isDir) {
+      outside.push(f);
+    }
+  }
+  return { references, outside };
 }
 
 export async function processHostDroppedFiles(

@@ -46,6 +46,18 @@ type Service struct {
 	onBotsChange    func()
 	liveMu          sync.Mutex
 	liveRuns        map[string]*runLiveTracker
+	runSteerer      func(runID, text string) bool
+}
+
+// SetRunSteerer registers a runtime hook that can inject follow-up user text
+// into an active manual Bot run without interrupting the turn.
+func (s *Service) SetRunSteerer(fn func(runID, text string) bool) {
+	if s == nil {
+		return
+	}
+	s.mu.Lock()
+	s.runSteerer = fn
+	s.mu.Unlock()
 }
 
 // SetOnBotsChange registers a listener notified whenever bot specs/enabled state change.
@@ -444,6 +456,41 @@ func (s *Service) TriggerManual(botID string, payload map[string]any) (*BotRun, 
 }
 
 func (s *Service) EnqueueTrigger(ev TriggerEvent) (*BotRun, error) {
+	if ev.Payload != nil {
+		rawSteerID, hasSteer := ev.Payload["steerRunId"]
+		if hasSteer {
+			steerRunID := ""
+			if str, ok := rawSteerID.(string); ok {
+				steerRunID = strings.TrimSpace(str)
+			}
+			// Always strip steerRunId before falling back to enqueueing a queued run.
+			cleanPayload := make(map[string]any, len(ev.Payload))
+			for k, v := range ev.Payload {
+				if k == "steerRunId" {
+					continue
+				}
+				cleanPayload[k] = v
+			}
+			ev.Payload = cleanPayload
+			if steerRunID != "" && ev.TriggerKind == "manual" && !ev.TaintedFromExternal && ev.WorkflowID == "" {
+				text := extractTriggerUserText(cleanPayload)
+				if text != "" && s.Store != nil {
+					if target, err := s.Store.GetRun(steerRunID); err == nil &&
+						target.BotID == ev.BotID &&
+						target.Status == RunRunning &&
+						target.TriggerKind == "manual" &&
+						!target.TaintedFromExternal {
+						s.mu.RLock()
+						steerer := s.runSteerer
+						s.mu.RUnlock()
+						if steerer != nil && steerer(steerRunID, text) {
+							return &target, nil
+						}
+					}
+				}
+			}
+		}
+	}
 	return s.Scheduler.Enqueue(ev)
 }
 

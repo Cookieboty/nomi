@@ -6,11 +6,12 @@
  */
 import { Icon, IconButton, t, useLocale, type Locale } from '@nomi-ai/ui';
 import {
-  IconRobot as Bot,
+  IconSubtask as Bot,
   IconArrowsMaximize as Maximize2,
   IconMessageCirclePlus as MessageCirclePlus,
   IconArrowsMinimize as Minimize2,
   IconRoute as RouteIcon,
+  IconWorld as WorldIcon,
   IconX as X,
 } from '@tabler/icons-react';
 import React, { Suspense, lazy, useEffect, useMemo } from 'react';
@@ -33,6 +34,9 @@ import { InTabStripProvider } from '../SubagentPane/chrome';
 import styles from './BotChatPanel.module.css';
 
 const LazyTraceTab = lazy(() => import('../SideWorkspace/TraceTab'));
+const LazyBrowserTab = lazy(() =>
+  import('../SideWorkspace/BrowserTab').then((m) => ({ default: m.BrowserTab })),
+);
 
 function fallbackAgentLabel(
   target: SubagentTarget | undefined,
@@ -54,6 +58,7 @@ const SideTabIcon: React.FC<{
   item: SideTabItem;
   backendOf: (t: SubagentTarget) => string | null;
 }> = ({ item, backendOf }) => {
+  if (item.kind === 'browser') return <Icon icon={WorldIcon} size={14} />;
   if (item.kind === 'trace') return <Icon icon={RouteIcon} size={14} />;
   if (item.kind === 'side-chat' || item.target?.kind === 'side-chat')
     return <Icon icon={MessageCirclePlus} size={14} />;
@@ -106,6 +111,18 @@ export const BotSideDrawer: React.FC<{
   if (!pane || items.length === 0) return null;
 
   const labelOf = (item: SideTabItem): string => {
+    if (item.kind === 'browser') {
+      const page = item.page?.kind === 'browser' ? item.page : undefined;
+      if (page?.title) return page.title;
+      if (page?.url) {
+        try {
+          return new URL(page.url).hostname || page.url;
+        } catch {
+          return page.url;
+        }
+      }
+      return t('ui.session-workspace.open-browser');
+    }
     if (item.kind === 'trace') {
       const page = item.page?.kind === 'trace' ? item.page : undefined;
       return page?.title || t('ui.devtools.session-trace');
@@ -123,7 +140,11 @@ export const BotSideDrawer: React.FC<{
     );
   };
 
-  const activeKind = pane.active?.startsWith('trace:') ? 'trace' : 'agent';
+  const activeKind = pane.active?.startsWith('browser:')
+    ? 'browser'
+    : pane.active?.startsWith('trace:')
+      ? 'trace'
+      : 'agent';
 
   return (
     <aside
@@ -218,6 +239,19 @@ export const BotSideDrawer: React.FC<{
             const key = pageKey(page);
             const scopedKey = `${pane.scope}\0${key}`;
             const hidden = pane.active !== key;
+            if (page.kind === 'browser') {
+              return (
+                <Suspense key={scopedKey} fallback={null}>
+                  <LazyBrowserTab
+                    tabKey={key}
+                    url={page.url}
+                    title={page.title}
+                    hidden={hidden || !active}
+                    onNavigate={(nextUrl, nextTitle) => pane.setBrowserUrl(key, nextUrl, nextTitle)}
+                  />
+                </Suspense>
+              );
+            }
             if (page.kind === 'trace') {
               return (
                 <Suspense key={scopedKey} fallback={null}>

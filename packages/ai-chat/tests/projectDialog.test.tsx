@@ -332,4 +332,31 @@ describe('ProjectDialog (#537 multi-folder, #538 rules/skills, #539 color)', () 
       }),
     );
   });
+
+  it('renders on the top modal layer with elevated AddFolderMenu and Select dropdowns', async () => {
+    installFakeApi({
+      'harness.recentCwds': () => ['/work/recent-a'],
+      'project.sshConfigHosts': () => [],
+    });
+
+    const r = render(<ProjectDialog onClose={() => undefined} />);
+    const overlay = r.getByTestId('project-dialog-overlay');
+    expect(overlay.classList.contains('cd-modal-overlay--top')).toBe(true);
+
+    // 打开最近目录菜单：必须标记 data-nested-popover="true"
+    fireEvent.click(await r.findByTestId('project-add-recent-toggle'));
+    const addMenu = await waitFor(() => r.getByTestId('project-add-menu'));
+    expect(addMenu.getAttribute('data-nested-popover')).toBe('true');
+
+    // 切到远程 Tab 打开认证方式 Select：弹出菜单必须带 cd-dropdown__menu--top-layer
+    fireEvent.click(r.getByTestId('project-kind-ssh'));
+    const authSelect = await waitFor(() => r.getByTestId('project-ssh-auth'));
+    const authTrigger = authSelect.closest('.cd-dropdown')?.querySelector('button');
+    expect(authTrigger).toBeTruthy();
+    fireEvent.click(authTrigger!);
+    await waitFor(() => {
+      const dropdownMenu = document.querySelector('.cd-dropdown__menu');
+      expect(dropdownMenu?.classList.contains('cd-dropdown__menu--top-layer')).toBe(true);
+    });
+  });
 });

@@ -224,6 +224,9 @@ func (m *mobilecpSessionSource) Cancel(ctx context.Context, id string) error {
 			m.abortUnmanagedChat(cid)
 			return nil
 		}
+		if m.runtimes == nil {
+			return nil
+		}
 		_, err := m.runtimes.Cancel(ctx, cid)
 		return err
 	case strings.HasPrefix(id, mobilecpTabPrefix):

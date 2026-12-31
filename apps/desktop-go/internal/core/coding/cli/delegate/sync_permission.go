@@ -52,7 +52,11 @@ func (s *Service) shouldAutoAllowSyncPermission(tabID string, ev TabPermissionEv
 	}
 	relaxed := s.sandboxStatus() == "on" ||
 		(s.d.Desktop != nil && s.d.Desktop.PermissionMode() == "auto") ||
-		(s.d.Harness != nil && s.d.Harness.AutoApproveEnabled())
+		(s.d.Harness != nil && s.d.Harness.AutoApproveEnabled()) ||
+		(func() bool {
+			bg := desktop.BackgroundFrom(sig)
+			return bg != nil && !bg.Tainted && (bg.Autonomous || bg.AutoJudge)
+		})()
 	if !relaxed {
 		return false
 	}

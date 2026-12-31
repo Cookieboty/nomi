@@ -92,9 +92,18 @@ type managedApprovalReply struct {
 }
 
 type agentRun struct {
-	cancel  context.CancelFunc
-	done    chan struct{}
-	pending map[string]chan managedApprovalReply
+	mu              sync.Mutex
+	nativeSessionID string
+	accept          func(cr.Event) error
+	cancel          context.CancelFunc
+	done            chan struct{}
+	pending         map[string]chan managedApprovalReply
+	textOnly        bool
+	streaming       bool     // 已完成 prepareAttempt，正在进入或执行 streamFn
+	finished        bool     // 最终 streamFn 已退出，不再接受 steer
+	earlySteers     []string // prepareAttempt 期间到达的早期插话，进入 streamFn 前并入 o.Messages
+	utf16Len        int      // 当前已流出正文的 UTF-16 长度，供 interject 轨迹定位 TextAt
+	steerSeq        int64
 }
 
 type managedAgent struct {
@@ -110,6 +119,7 @@ func (m *managedAgent) Capabilities() cr.Capabilities {
 	return cr.Capabilities{
 		Cancel:          true,
 		Approval:        true,
+		Steer:           m.cfg.PermissionMode != "deny",
 		Attachments:     true,
 		PermissionModes: []string{"deny", "ask", "acceptEdits", "auto", "bypass"},
 		Budget:          cr.DefaultHandoffBudget,
@@ -146,7 +156,14 @@ func mapManagedPermissionMode(productMode string) desktop.PermMode {
 
 func (m *managedAgent) Start(ctx context.Context, r cr.RuntimeRequest, accept func(cr.Event) error) cr.SubmitResult {
 	operation, cancel := context.WithCancel(ctx)
-	run := &agentRun{cancel: cancel, done: make(chan struct{}), pending: map[string]chan managedApprovalReply{}}
+	run := &agentRun{
+		nativeSessionID: r.NativeSessionID,
+		accept:          accept,
+		cancel:          cancel,
+		done:            make(chan struct{}),
+		pending:         map[string]chan managedApprovalReply{},
+		textOnly:        m.cfg.PermissionMode == "deny",
+	}
 	m.mu.Lock()
 	m.runs = map[cr.AttemptToken]*agentRun{r.Token: run}
 	m.mu.Unlock()
@@ -154,6 +171,11 @@ func (m *managedAgent) Start(ctx context.Context, r cr.RuntimeRequest, accept fu
 	go func() {
 		defer close(run.done)
 		defer cancel()
+		defer func() {
+			run.mu.Lock()
+			run.finished = true
+			run.mu.Unlock()
+		}()
 
 		delivered := false
 		event := func(kind cr.EventKind) cr.Event {
@@ -552,6 +574,9 @@ func (m *managedAgent) Start(ctx context.Context, r cr.RuntimeRequest, accept fu
 				if c.Content != "" && ack() {
 					fullText.WriteString(c.Content)
 					utf16Len += util.UTF16Len(c.Content)
+					run.mu.Lock()
+					run.utf16Len = utf16Len
+					run.mu.Unlock()
 					se := event(cr.EventStream)
 					se.Text = c.Content
 					se.ThinkingActive = false
@@ -621,10 +646,23 @@ func (m *managedAgent) Start(ctx context.Context, r cr.RuntimeRequest, accept fu
 			}
 		}
 		runStream := func() {
+			run.mu.Lock()
+			if len(run.earlySteers) > 0 && o != nil {
+				o.Messages = append(o.Messages, blm.ChatMessage{
+					Role:    "user",
+					Content: strings.Join(run.earlySteers, "\n\n"),
+				})
+			}
+			run.streaming = true
+			run.mu.Unlock()
 			err = streamFn(runCtx, o, onChunk)
 		}
 		runStream()
 		if (err != nil || streamError != nil) && operation.Err() == nil && !delivered && hasFallback {
+			run.mu.Lock()
+			run.streaming = false
+			run.utf16Len = 0
+			run.mu.Unlock()
 			if fbOpts, o2, prepErr := prepareAttempt(true); prepErr == nil {
 				options = fbOpts
 				o = o2
@@ -660,6 +698,9 @@ func (m *managedAgent) Start(ctx context.Context, r cr.RuntimeRequest, accept fu
 				err = prepErr
 			}
 		}
+		run.mu.Lock()
+		run.finished = true
+		run.mu.Unlock()
 		closeThinking()
 		if err != nil {
 			e := event(cr.EventFailed)

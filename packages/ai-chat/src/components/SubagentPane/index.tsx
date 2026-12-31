@@ -19,12 +19,10 @@ import {
   useHarnessTabsCore,
   useHarnessTabsSelector,
 } from '../../contexts/HarnessTabsContext';
-import { SubagentOutboxProvider, useSubagentOutbox } from '../../contexts/SubagentOutboxContext';
-import {
-  SubagentPaneProvider,
-  useSubagentPane,
-  type SubagentTarget,
-} from '../../contexts/SubagentPaneContext';
+import { useSubagentOutbox } from '../../contexts/SubagentOutboxContext';
+import type { SubagentPaneActions } from '../../contexts/subagentPaneActions';
+import { useSubagentPane, type SubagentTarget } from '../../contexts/SubagentPaneContext';
+import { WorkspacePanesProvider } from '../../contexts/WorkspacePanesProvider';
 import { useTranscriptView } from '../../hooks/useTranscriptView';
 import { toHarnessImages } from '../../services/chatImages';
 import {
@@ -61,9 +59,7 @@ import { ConversationView } from '../Conversation/index';
 import { TabSandboxRequests } from '../Conversation/SandboxRequests';
 import { MessageInput } from '../MessageInput';
 import { PendingDock } from '../PendingDock';
-import { SessionDetailsProvider } from '../SessionDetails';
-import { CenterChangesHost, ChangesUiProvider, type ComposerFill } from '../SessionWorkspace';
-import type { SettingsSectionInput, SettingsTab } from '../SettingsView/sections';
+import { CenterChangesHost, type ComposerFill } from '../SessionWorkspace';
 import { SideChatPane } from '../SideChat';
 import { TaskModelSwitch } from '../Tasks/TaskModelSwitch';
 import { UserQuestionDock } from '../UserQuestionCard/dock';
@@ -79,24 +75,7 @@ import {
 } from './project';
 import styles from './SubagentPane.module.css';
 
-export { useSubagentPane };
-
-/**
- * 主窗口的面板入口：侧栏里的设置 / 插件 / 模型 / 扩展等按钮和斜杠命令打开的就是主窗口这一份
- * （和主列输入栏是同一组回调）。不传时这些按钮不显示。
- */
-export interface SubagentPaneActions {
-  openPlugins?: () => void;
-  openProviders?: () => void;
-  /** 打开统一设置页（输入栏的设置按钮） */
-  openSettings?: (section?: SettingsSectionInput, endpoint?: string, tab?: SettingsTab) => void;
-  /** 打开某个 agent 的设置（斜杠命令 /config 之类） */
-  openCodingSettings?: (backend: string) => void;
-  openDesktop?: () => void;
-  openHub?: () => void;
-  openExt?: () => void;
-  openLocal?: () => void;
-}
+export { useSubagentPane, WorkspacePanesProvider, type SubagentPaneActions };
 
 const ActionsCtx = React.createContext<SubagentPaneActions>({});
 const usePaneActions = () => React.useContext(ActionsCtx);
@@ -987,21 +966,6 @@ export const SubagentPane: React.FC<{
     </ActionsCtx.Provider>
   );
 };
-
-/** 对话旁的查看区、子任务侧栏、会话详情各自的状态（互不影响） */
-export const WorkspacePanesProvider: React.FC<{
-  scope?: string | null;
-  detached?: boolean;
-  children: React.ReactNode;
-}> = ({ scope, detached, children }) => (
-  <ChangesUiProvider>
-    <SubagentPaneProvider scope={scope} detached={detached}>
-      <SubagentOutboxProvider>
-        <SessionDetailsProvider>{children}</SessionDetailsProvider>
-      </SubagentOutboxProvider>
-    </SubagentPaneProvider>
-  </ChangesUiProvider>
-);
 
 /** 对话旁的那一栏：子任务开着时显示它，否则是变更 / 文件查看区 */
 export const SideColumn: React.FC<{

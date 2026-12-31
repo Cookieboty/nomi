@@ -96,6 +96,7 @@
 			<key>CFBundleURLSchemes</key>
 			<array>
 				<string>nomi-phone</string>
+				<string>nomi-link</string>
 			</array>
 		</dict>
 	</array>

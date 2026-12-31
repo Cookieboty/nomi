@@ -991,4 +991,92 @@ void main() {
           .setMockMethodCallHandler(bgChannel, null);
     },
   );
+
+  test(
+    'OHOS dynamically starts and stops continuous task in background',
+    () async {
+      final server = _server(status: 'idle');
+      server.handlers['sessions.list'] = (_) => {
+        'sessions': [
+          {'id': 'c:1', 'title': 'Idle', 'status': 'idle', 'updatedAt': 1},
+        ],
+      };
+      final dialer = FakeDialer(server)..directResults['10.0.0.2:47800'] = 'ok';
+      final secrets = MemorySecretStore()
+        ..values[storageKey] = jsonEncode({
+          'v': 1,
+          'conn': {
+            'host': '10.0.0.2',
+            'port': 47800,
+            'token': 'tok',
+            'tlsPin': _pin,
+            'deviceId': 'dev1',
+            'deviceName': 'HarmonyOS',
+            'hostname': 'Mac',
+          },
+        });
+      final client = NomiClient(
+        secrets: secrets,
+        cache: MemoryCache(),
+        dialer: dialer,
+        discover: () async => [],
+        deviceName: 'HarmonyOS',
+      );
+      await client.start();
+      final prefs = Prefs(MemoryPrefsStore());
+      final live = LiveActivityController(
+        client: client,
+        prefs: prefs,
+        channel: const MethodChannel('test/live_ohos'),
+      );
+      const bgChannel = MethodChannel('test/bg_ohos');
+      final methods = <String>[];
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(bgChannel, (call) async {
+            methods.add(call.method);
+            return true;
+          });
+      addTearDown(
+        () => TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+            .setMockMethodCallHandler(bgChannel, null),
+      );
+
+      final ctrl = BackgroundKeepAliveController(
+        client: client,
+        prefs: prefs,
+        liveActivity: live,
+        channel: bgChannel,
+        graceDuration: const Duration(milliseconds: 80),
+        isAndroidOverride: false,
+        isIOSOverride: false,
+        isOhosOverride: true,
+      );
+
+      await ctrl.onAppPause();
+      expect(methods.contains('startForegroundService'), isFalse);
+
+      server.handlers['sessions.list'] = (_) => {
+        'sessions': [
+          {'id': 'c:1', 'title': 'Busy', 'status': 'running', 'updatedAt': 2},
+        ],
+      };
+      await client.refreshSessions();
+      await Future<void>.delayed(const Duration(milliseconds: 20));
+      expect(methods.contains('startForegroundService'), isTrue);
+      expect(ctrl.androidForegroundActive, isTrue);
+
+      server.handlers['sessions.list'] = (_) => {
+        'sessions': [
+          {'id': 'c:1', 'title': 'Idle', 'status': 'idle', 'updatedAt': 3},
+        ],
+      };
+      await client.refreshSessions();
+      await Future<void>.delayed(const Duration(milliseconds: 140));
+      expect(methods.contains('stopForegroundService'), isTrue);
+
+      ctrl.dispose();
+      live.dispose();
+      await client.dispose();
+    },
+  );
 }

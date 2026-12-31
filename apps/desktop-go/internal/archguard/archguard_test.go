@@ -24,6 +24,8 @@ import (
 	"runtime"
 	"strings"
 	"testing"
+
+	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/contract/gen"
 )
 
 const (
@@ -544,6 +546,49 @@ func TestCoreBoundedContextCycleRatchet(t *testing.T) {
 	}
 	if len(pairs) > maxCoreBidirectionalPairs {
 		t.Errorf("internal/core 双向依赖对从 %d 增长到 %d：%v", maxCoreBidirectionalPairs, len(pairs), pairs)
+	}
+}
+
+// TestRemotePolicyGuard 守住跨机中继 / 远程桌面契约路由的 Fail-Closed 边界。
+func TestRemotePolicyGuard(t *testing.T) {
+	deniedPrefixes := []string{"browserWindow.", "desktop.", "diagnostics.", "screen."}
+	localPrefixes := []string{"mobileCp.", "remotePeers."}
+	deniedProcs := map[string]bool{
+		"harness.pickDir":            true,
+		"harness.pickDirs":           true,
+		"harness.openTerminal":       true,
+		"gateway.resetToken":         true,
+		"gateway.confirmPrivateHost": true,
+	}
+	validScopes := map[string]bool{
+		"control":         true,
+		"workspace.read":  true,
+		"terminal":        true,
+		"providers.write": true,
+		"delegate":        true,
+	}
+	for _, p := range gen.Procedures {
+		switch p.RemotePolicy {
+		case "local-only", "host-routable", "remote-denied":
+		default:
+			t.Errorf("procedure %s has invalid RemotePolicy %q", p.Name, p.RemotePolicy)
+		}
+		for _, pref := range deniedPrefixes {
+			if strings.HasPrefix(p.Name, pref) && p.RemotePolicy == "host-routable" {
+				t.Errorf("procedure %s must never be host-routable", p.Name)
+			}
+		}
+		for _, pref := range localPrefixes {
+			if strings.HasPrefix(p.Name, pref) && p.RemotePolicy != "local-only" {
+				t.Errorf("procedure %s must be local-only, got %q", p.Name, p.RemotePolicy)
+			}
+		}
+		if deniedProcs[p.Name] && p.RemotePolicy == "host-routable" {
+			t.Errorf("sensitive procedure %s must not be host-routable", p.Name)
+		}
+		if p.RemotePolicy == "host-routable" && !validScopes[p.RemoteScope] {
+			t.Errorf("host-routable procedure %s has invalid RemoteScope %q", p.Name, p.RemoteScope)
+		}
 	}
 }
 

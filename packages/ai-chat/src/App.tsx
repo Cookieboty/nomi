@@ -48,6 +48,7 @@ import { PREVIEW_CHAT_OPEN } from './components/PreviewChat/dismiss';
 import { usePreviewChatWindow } from './components/PreviewChat/usePreviewChatWindow';
 import { ProviderLinkHost } from './components/ProviderLink';
 import { ReleaseNotesHost } from './components/ReleaseNotesModal';
+import { RemoteHostBanner } from './components/RemoteHost/RemoteHostBanner';
 import { RestartUpdateButton } from './components/RestartUpdateButton';
 import { SelectionToolbar } from './components/SelectionToolbar';
 import { useSessionDetails } from './components/SessionDetails';
@@ -75,7 +76,6 @@ import {
   useSideWorkspace,
   useSideWorkspaceKeys,
 } from './components/SideWorkspace';
-import { useSubagentPane, type SubagentPaneActions } from './components/SubagentPane';
 import { AppTitleBar, hasAppTitleBar } from './components/TitleBar';
 import { TitlebarPanelsProvider } from './components/TitleBar/panels';
 import { SessionTools, TitleBarTitle } from './components/TitleBar/SessionTitle';
@@ -103,6 +103,8 @@ import {
 import { ResourceScopeProvider } from './contexts/ResourceContext';
 import { SelectionActionsContext } from './contexts/SelectionActionsContext';
 import { useSessionPanes } from './contexts/SessionPanesContext';
+import type { SubagentPaneActions } from './contexts/subagentPaneActions';
+import { useSubagentPane } from './contexts/SubagentPaneContext';
 import { useManagedSteerSupport } from './contexts/useManagedSteerSupport';
 import { useBrowserAssist } from './hooks/useBrowserAssist';
 import { useChatMode } from './hooks/useChatMode';
@@ -500,8 +502,9 @@ const AiChatContent: React.FC = () => {
   useEffect(() => {
     mainPagesRef.current = mainPages;
   }, [mainPages]);
-  const { openPage, leave: leavePage, openTask } = mainPages;
-  useBrowserAssist();
+  const { openPage, leave: leavePage, openTask, openBot } = mainPages;
+  const mainHidden = openPage !== null;
+  useBrowserAssist({ enabled: !mainHidden });
   const leaveSettingsPage = useCallback(() => {
     closeSettings();
     leavePage();
@@ -512,6 +515,13 @@ const AiChatContent: React.FC = () => {
       openTask?.(id);
     },
     [closeSettings, openTask],
+  );
+  const openIslandBot = useCallback(
+    (id: string) => {
+      closeSettings();
+      openBot?.(id);
+    },
+    [closeSettings, openBot],
   );
   const openIslandConversation = useCallback(
     (id: string) => {
@@ -542,7 +552,6 @@ const AiChatContent: React.FC = () => {
     },
     [ipcClient],
   );
-  const mainHidden = openPage !== null;
   const auraPhase = useSemanticAura(
     Boolean(isLoading || busyHere || activeCliTab?.status === 'running'),
   );
@@ -550,8 +559,14 @@ const AiChatContent: React.FC = () => {
   useEffect(() => {
     setHostSuspended?.(mainHidden);
   }, [setHostSuspended, mainHidden]);
-  // 灵动岛上点「打开」/ 点某一条：跳到任务详情 / agent 标签 / 主对话（含指定会话）
-  useIslandOpenItem(openIslandTask, leaveSettingsPage, openIslandConversation, openIslandTab);
+  // 灵动岛上点「打开」/ 点某一条：跳到任务详情 / Bot 页面 / agent 标签 / 主对话（含指定会话）
+  useIslandOpenItem(
+    openIslandTask,
+    leaveSettingsPage,
+    openIslandConversation,
+    openIslandTab,
+    openIslandBot,
+  );
   // 「回到原会话」：切到预览所属的那个 Nomi 会话；预览就属于当前会话（只是工作区换了）或不是 Nomi 会话时，
   // 切过去也解不开，只能关掉这些对不上的预览
   const returnToPreviewScope = useCallback(() => {
@@ -882,6 +897,7 @@ const AiChatContent: React.FC = () => {
               data-nomi-part="workspace-card"
               data-aura={auraPhase}
             >
+              <RemoteHostBanner />
               {/* 会话内容保活：整页（任务 / 素材库 / 看板）切换时草稿、滚动与订阅保留。 */}
               <div className="chat-keepalive">
                 <PluginSlotHost slot="workbench.widget" />

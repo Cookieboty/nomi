@@ -1,6 +1,6 @@
 import { BUILTIN_CLI_ORDER } from '@nomi-ai/cli-catalog';
 import { Badge, t } from '@nomi-ai/ui';
-import { IconRobot as Bot, IconTerminal as Terminal } from '@tabler/icons-react';
+import { IconSparkles as Bot, IconTerminal as Terminal } from '@tabler/icons-react';
 import React from 'react';
 
 import type { EndpointKey } from '../../utils/endpointBadge';

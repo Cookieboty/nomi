@@ -117,6 +117,9 @@ func (d delegateDesktop) WorkspaceOfContext(ctx context.Context, projectID any) 
 func (d delegateDesktop) Guard(p any, need string, allowMissing bool) desktop.GuardResult {
 	return d.s.Broker.Guard(p, need, allowMissing)
 }
+func (d delegateDesktop) WithinTaskPaths(ctx context.Context, real string) bool {
+	return d.s.Broker.WithinTaskPaths(ctx, real)
+}
 func (d delegateDesktop) GuardIn(ws desktop.Workspace, p any, need string, allowMissing bool) desktop.GuardResult {
 	return d.s.Broker.GuardIn(ws, p, need, allowMissing)
 }
@@ -163,7 +166,8 @@ func (t delegateTasks) Command(id string, c tasks.Command) tasks.CmdResult {
 }
 func (t delegateTasks) Announced(id, attemptID string) bool { return t.s.Announced(id, attemptID) }
 func (t delegateTasks) MarkAnnounced(id, attemptID string)  { t.s.MarkAnnounced(id, attemptID) }
-func (t delegateTasks) OnChange(fn func(id string)) func()  { return t.s.OnChange(fn) }
+func (t delegateTasks) OnChange(fn func(id string)) func()   { return t.s.OnChange(fn) }
+func (t delegateTasks) OnActivity(fn func(id string)) func() { return t.s.OnActivity(fn) }
 
 var _ delegate.TaskPort = delegateTasks{}
 var _ delegate.Gateway = delegateGateway{}
@@ -500,9 +504,6 @@ func wireCoding(router *contract.Router, userData string, conv *convstore.Store,
 		},
 	}
 	codinghandlers.RegisterCoding(router, svc)
-	if o != nil {
-		go o.PrewarmModelCatalogs()
-	}
 	go func() {
 		cli.WaitForShellPath(0)
 		localAuth.Prewarm()

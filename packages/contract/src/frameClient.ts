@@ -105,7 +105,17 @@ export function createFrameClientTransport(
     }
     if (frame.t === 'event') {
       const set = listeners.get(frame.event);
-      if (!set) return;
+      if (!set || set.size === 0) return;
+      if (set.size === 1) {
+        for (const fn of set) {
+          try {
+            fn(frame.data);
+          } catch (err) {
+            options.logger?.warn(`[contract] listener for '${frame.event}' threw`, err);
+          }
+        }
+        return;
+      }
       for (const fn of [...set]) {
         try {
           fn(frame.data);

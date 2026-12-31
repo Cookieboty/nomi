@@ -19,14 +19,22 @@ import 'strings.dart';
 import 'theme.dart';
 import 'widgets.dart';
 
-enum AgentFilter { all, running, confirm, done }
+enum AgentFilter { all, running, confirm, done, archived }
 
-/// The "Chats" tab: device capsule, new-session entry, four-state filter,
-/// pinned-in-progress + clean card list.
+/// The "Chats" tab: device capsule, new-session entry, five-state filter (incl. archived),
+/// pinned-in-progress + clean card list with rename/pin/archive/delete actions.
 class SessionsTab extends StatefulWidget {
-  const SessionsTab({super.key, this.filter, this.onFilterChanged});
+  const SessionsTab({
+    super.key,
+    this.filter,
+    this.onFilterChanged,
+    this.selectedSessionId,
+    this.onSelectSession,
+  });
   final AgentFilter? filter;
   final ValueChanged<AgentFilter>? onFilterChanged;
+  final String? selectedSessionId;
+  final ValueChanged<SessionSummary>? onSelectSession;
 
   @override
   State<SessionsTab> createState() => _SessionsTabState();
@@ -41,6 +49,8 @@ class _SessionsTabState extends State<SessionsTab> {
   bool _searching = false;
   bool _creatingSession = false;
   bool _keepAliveDialogScheduled = false;
+  List<SessionSummary> _archived = const [];
+  bool _loadingArchived = false;
 
   @override
   void dispose() {
@@ -68,6 +78,9 @@ class _SessionsTabState extends State<SessionsTab> {
   AgentFilter get _filter => widget.filter ?? _localFilter;
 
   void _setFilter(AgentFilter f) {
+    if (f == AgentFilter.archived) {
+      unawaited(_loadArchived());
+    }
     if (widget.onFilterChanged != null) {
       widget.onFilterChanged!(f);
     } else {
@@ -75,11 +88,28 @@ class _SessionsTabState extends State<SessionsTab> {
     }
   }
 
+  Future<void> _loadArchived() async {
+    final client = AppScope.of(context).client;
+    if (client.phase != Phase.online || _loadingArchived) return;
+    setState(() => _loadingArchived = true);
+    try {
+      final list = await client.listSessionsWithOptions(includeArchived: true);
+      if (!mounted) return;
+      setState(() {
+        _archived = list.where((x) => x.archived).toList();
+        _loadingArchived = false;
+      });
+    } on Object {
+      if (mounted) setState(() => _loadingArchived = false);
+    }
+  }
+
   static bool _keep(SessionSummary x, AgentFilter f) => switch (f) {
-    AgentFilter.all => true,
-    AgentFilter.running => x.status == SessionStatus.running && !x.needsYou,
-    AgentFilter.confirm => x.needsYou,
-    AgentFilter.done => !(x.status == SessionStatus.running || x.needsYou),
+    AgentFilter.all => !x.archived,
+    AgentFilter.running => !x.archived && x.status == SessionStatus.running && !x.needsYou,
+    AgentFilter.confirm => !x.archived && x.needsYou,
+    AgentFilter.done => !x.archived && !(x.status == SessionStatus.running || x.needsYou),
+    AgentFilter.archived => x.archived,
   };
 
   bool _matchesSearchAndProject(SessionSummary x) {
@@ -366,9 +396,10 @@ class _SessionsTabState extends State<SessionsTab> {
                 final activeProj = projects.containsKey(_projectFilter) ? _projectFilter : '';
                 final hasExtraFilter = _query.trim().isNotEmpty || activeProj.isNotEmpty;
 
-                final pinned = all.where((x) => x.needsYou || x.status == SessionStatus.running).toList();
-                final recent = all.where((x) => !(x.needsYou || x.status == SessionStatus.running)).toList();
-                final filtered = all.where((x) => _keep(x, filter) && _matchesSearchAndProject(x)).toList();
+                final pinned = all.where((x) => !x.archived && (x.pinned || x.needsYou || x.status == SessionStatus.running)).toList();
+                final recent = all.where((x) => !x.archived && !(x.pinned || x.needsYou || x.status == SessionStatus.running)).toList();
+                final sourceList = filter == AgentFilter.archived ? _archived : all;
+                final filtered = sourceList.where((x) => _keep(x, filter) && _matchesSearchAndProject(x)).toList();
                 final hasProjectBar = projects.isNotEmpty;
 
                 return Column(
@@ -409,7 +440,13 @@ class _SessionsTabState extends State<SessionsTab> {
                                     for (final x in pinned)
                                       Padding(
                                         padding: const EdgeInsets.fromLTRB(Space.page, 0, Space.page, Space.x2),
-                                        child: SessionRow(session: x, highlight: true),
+                                        child: SessionRow(
+                                          session: x,
+                                          highlight: true,
+                                          selected: widget.selectedSessionId == x.id,
+                                          onSelect: widget.onSelectSession,
+                                          onActionDone: _loadArchived,
+                                        ),
                                       ),
                                     const SizedBox(height: Space.x3),
                                   ],
@@ -421,7 +458,12 @@ class _SessionsTabState extends State<SessionsTab> {
                                     for (final x in recent)
                                       Padding(
                                         padding: const EdgeInsets.fromLTRB(Space.page, 0, Space.page, Space.x2),
-                                        child: SessionRow(session: x),
+                                        child: SessionRow(
+                                          session: x,
+                                          selected: widget.selectedSessionId == x.id,
+                                          onSelect: widget.onSelectSession,
+                                          onActionDone: _loadArchived,
+                                        ),
                                       ),
                                   ],
                                   if (client.sessionsFromCache) const _CacheNote(),
@@ -450,6 +492,7 @@ class _SessionsTabState extends State<SessionsTab> {
                                       AgentFilter.done => (NomiIconData.messages, s.noDone),
                                       AgentFilter.confirm => (NomiIconData.circleCheck, s.noConfirm),
                                       AgentFilter.running => (NomiIconData.messages, s.noRunning),
+                                      AgentFilter.archived => (NomiIconData.archive, s.noSessions),
                                     };
                                     return Padding(
                                       padding: const EdgeInsets.fromLTRB(Space.page, Space.x10, Space.page, 0),
@@ -463,6 +506,9 @@ class _SessionsTabState extends State<SessionsTab> {
                                       session: filtered[idx],
                                       badge: true,
                                       highlight: filtered[idx].needsYou,
+                                      selected: widget.selectedSessionId == filtered[idx].id,
+                                      onSelect: widget.onSelectSession,
+                                      onActionDone: _loadArchived,
                                     ),
                                   );
                                 },
@@ -515,6 +561,7 @@ class _StatusFilterTabs extends StatelessWidget {
         accentBadge: true,
       ),
       (key: const Key('filter-done'), f: AgentFilter.done, label: s.filterDone, count: 0, accentBadge: false),
+      (key: const Key('filter-archived'), f: AgentFilter.archived, label: s.filterArchived, count: 0, accentBadge: false),
     ];
 
     return Column(
@@ -744,10 +791,107 @@ NomiIconData sessionIcon(SessionSummary x) =>
 
 /// One session as a crisp card: agent tile with status dot, title, status · agent, time or badge.
 class SessionRow extends StatelessWidget {
-  const SessionRow({super.key, required this.session, this.badge = false, this.highlight = false});
+  const SessionRow({
+    super.key,
+    required this.session,
+    this.badge = false,
+    this.highlight = false,
+    this.selected = false,
+    this.onSelect,
+    this.onActionDone,
+  });
   final SessionSummary session;
   final bool badge;
   final bool highlight;
+  final bool selected;
+  final ValueChanged<SessionSummary>? onSelect;
+  final VoidCallback? onActionDone;
+
+  Future<void> _showActions(BuildContext context) async {
+    final s = S.of(context);
+    final c = context.colors;
+    final client = AppScope.of(context).client;
+    if (client.phase != Phase.online) return;
+    final action = await showModalBottomSheet<String>(
+      context: context,
+      backgroundColor: Colors.transparent,
+      builder: (ctx) => SafeArea(
+        child: Container(
+          margin: const EdgeInsets.all(Space.x3),
+          decoration: BoxDecoration(
+            color: c.surface,
+            borderRadius: BorderRadius.circular(Radii.xl),
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              ListTile(
+                leading: NomiIcon(NomiIconData.pencil, size: IconSizes.md, color: c.text),
+                title: Text(s.renameSession),
+                onTap: () => Navigator.pop(ctx, 'rename'),
+              ),
+              if (session.id.startsWith('c:')) ...[
+                ListTile(
+                  leading: NomiIcon(NomiIconData.pin, size: IconSizes.md, color: c.accentText),
+                  title: Text(session.pinned ? s.unpinSession : s.pinSession),
+                  onTap: () => Navigator.pop(ctx, 'pin'),
+                ),
+                ListTile(
+                  leading: NomiIcon(NomiIconData.archive, size: IconSizes.md, color: c.text),
+                  title: Text(session.archived ? s.unarchiveSession : s.archiveSession),
+                  onTap: () => Navigator.pop(ctx, 'archive'),
+                ),
+              ],
+              ListTile(
+                leading: NomiIcon(NomiIconData.trash, size: IconSizes.md, color: c.danger),
+                title: Text(s.deleteSession, style: TextStyle(color: c.danger)),
+                onTap: () => Navigator.pop(ctx, 'delete'),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+    if (action == null || !context.mounted) return;
+    try {
+      switch (action) {
+        case 'rename':
+          final ctrl = TextEditingController(text: session.title);
+          final nextTitle = await showDialog<String>(
+            context: context,
+            builder: (ctx) => AlertDialog(
+              title: Text(s.renameSessionTitle),
+              content: TextField(controller: ctrl, autofocus: true),
+              actions: [
+                TextButton(onPressed: () => Navigator.pop(ctx), child: Text(s.cancel)),
+                FilledButton(onPressed: () => Navigator.pop(ctx, ctrl.text.trim()), child: Text(s.save)),
+              ],
+            ),
+          );
+          ctrl.dispose();
+          if (nextTitle != null && nextTitle.isNotEmpty) {
+            await client.renameSession(session.id, nextTitle);
+          }
+        case 'pin':
+          await client.pinSession(session.id, !session.pinned);
+        case 'archive':
+          await client.archiveSession(session.id, !session.archived);
+        case 'delete':
+          final ok = await confirmAction(
+            context,
+            title: s.deleteSession,
+            body: s.deleteSessionConfirm,
+            action: s.deleteSession,
+          );
+          if (ok) await client.deleteSession(session.id);
+      }
+      onActionDone?.call();
+    } on Object catch (e) {
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(s.sendError(e))));
+      }
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -776,13 +920,21 @@ class SessionRow extends StatelessWidget {
       if (agent.isNotEmpty) agent,
       if (stamp.isNotEmpty) stamp,
     ].join(' · ');
-    return AppCard(
-      key: Key('session-${x.id}'),
-      onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => SessionScreen(summary: x))),
-      padding: const EdgeInsets.symmetric(horizontal: Space.x3, vertical: Space.x2_5),
-      color: activeHighlight ? c.accentSoft : null,
-      borderColor: activeHighlight ? c.accent.withValues(alpha: 0.32) : null,
-      child: Row(
+    return GestureDetector(
+      onLongPress: () => unawaited(_showActions(context)),
+      child: AppCard(
+        key: Key('session-${x.id}'),
+        onTap: () {
+          if (onSelect != null) {
+            onSelect!(x);
+          } else {
+            Navigator.of(context).push(MaterialPageRoute(builder: (_) => SessionScreen(summary: x)));
+          }
+        },
+        padding: const EdgeInsets.symmetric(horizontal: Space.x3, vertical: Space.x2_5),
+        color: (selected || activeHighlight) ? c.accentSoft : null,
+        borderColor: (selected || activeHighlight) ? c.accent.withValues(alpha: selected ? 0.55 : 0.32) : null,
+        child: Row(
         children: [
           AgentIcon(
             backend: x.backend,
@@ -848,6 +1000,10 @@ class SessionRow extends StatelessWidget {
             ),
           ),
           const SizedBox(width: Space.x2),
+          if (x.pinned) ...[
+            NomiIcon(NomiIconData.pin, size: 12, color: c.accentText),
+            const SizedBox(width: Space.x1),
+          ],
           if (x.unreadSwarmNotes > 0) ...[
             Container(
               key: Key('session-swarm-notify-${x.id}'),
@@ -915,6 +1071,7 @@ class SessionRow extends StatelessWidget {
             ),
         ],
       ),
+    ),
     );
   }
 }

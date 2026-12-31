@@ -22,6 +22,10 @@ func TestComputerUseFailureHint(t *testing.T) {
 	if _, notice := computerUseFeedback(env, "auto")(item); notice != i18n.T("electron.common.codex-browser-unavailable") || strings.Contains(notice, "Secret") {
 		t.Fatal(notice)
 	}
+	withContext := append(append([]string(nil), env...), "NOMI_MCP_TOKEN_NOMI_CONTEXT=tok-123")
+	if hint, notice := computerUseFeedback(withContext, "auto")(item); hint != browserHostFallbackToNomi || notice != "" {
+		t.Fatalf("expected fallback hint when nomi-context MCP is mounted, got hint=%q notice=%q", hint, notice)
+	}
 	if browserEnvComplete(env[:2]) || browserEnvComplete(append(env, "BROWSER_USE_ACCESS_EXECUTOR_ID= ")) || computerUseFeedback(env, "deny") != nil {
 		t.Fatal("incomplete environment or denied tools should not count as usable")
 	}

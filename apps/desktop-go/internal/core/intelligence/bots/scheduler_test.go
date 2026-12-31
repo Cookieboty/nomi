@@ -120,8 +120,8 @@ func TestSchedulerSerialFIFOAndCircuitBreaker(t *testing.T) {
 	}
 	_, _ = svc.UpsertLedger(LedgerRecord{BotID: botCB.ID, EntityKey: "rel-1", Status: "queued", Title: "v2.6.0"})
 
-	_, _ = svc.TriggerManual(botCB.ID, map[string]any{"seq": "bad1"})
-	_, _ = svc.TriggerManual(botCB.ID, map[string]any{"seq": "bad2"})
+	_, _ = svc.EnqueueTrigger(TriggerEvent{BotID: botCB.ID, TriggerKind: "schedule", Payload: map[string]any{"seq": "bad1"}})
+	_, _ = svc.EnqueueTrigger(TriggerEvent{BotID: botCB.ID, TriggerKind: "schedule", Payload: map[string]any{"seq": "bad2"}})
 
 	waitUntil(t, 2*time.Second, func() bool {
 		b, err := svc.GetBot(botCB.ID)

@@ -109,20 +109,29 @@ export function ResourceImageModal({
       ? svgTextToDataUrl(loaded.content)
       : '';
   const meta = parseImageMeta(loaded?.path ?? entry.href);
+  const displayTitle = entry.image?.title?.trim() || meta.fileName || undefined;
+  const displayAlt = entry.image?.alt?.trim() || loaded?.path || meta.fileName;
   const svgDimensions = isSvgText && loaded?.content ? parseSvgDimensions(loaded.content) : null;
   const target = resourceTarget(entry.href);
-  const quoteTarget: ImageQuoteTarget | null =
-    target?.path && loadedState?.resolvedCwd && loadedState?.resolvedPath
+  const quoteTarget: ImageQuoteTarget | null = entry.image?.quoteFile
+    ? {
+        kind: 'file',
+        cwd: entry.image.quoteFile.cwd,
+        path: entry.image.quoteFile.path,
+      }
+    : target?.path && loadedState?.resolvedCwd && loadedState?.resolvedPath
       ? { kind: 'file', cwd: loadedState.resolvedCwd, path: loadedState.resolvedPath }
       : /^chat-asset:\/\/|^https:\/\//i.test(entry.href.trim())
         ? { kind: 'url', url: entry.href.trim() }
-        : null;
+        : src
+          ? { kind: 'image', src, name: displayTitle }
+          : null;
 
   return (
     <ImageLightbox
       src={src}
-      alt={loaded?.path ?? meta.fileName}
-      title={meta.fileName || undefined}
+      alt={displayAlt}
+      title={displayTitle}
       format={meta.format || undefined}
       dimensions={svgDimensions ?? meta.dimensions}
       quoteTarget={quoteTarget}

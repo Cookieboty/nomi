@@ -101,6 +101,49 @@ func TestReadCodexAccountUnwrapsWindowsCmdShimWithQuotedConfig(t *testing.T) {
 	if len(seenArgs) < len(wantPrefix) || !reflect.DeepEqual(seenArgs[:len(wantPrefix)], wantPrefix) {
 		t.Fatalf("args = %v, want prefix %v", seenArgs, wantPrefix)
 	}
+	hasOpenAIProvider := false
+	for i := 0; i+1 < len(seenArgs); i++ {
+		if seenArgs[i] == "-c" && seenArgs[i+1] == `model_provider="openai"` {
+			hasOpenAIProvider = true
+			break
+		}
+	}
+	if !hasOpenAIProvider {
+		t.Fatalf("args = %v, want -c model_provider=\"openai\" for app-server probe", seenArgs)
+	}
+}
+
+func TestMapCodexAccountRequiresOpenaiAuthFalseReturnsNil(t *testing.T) {
+	if got := MapCodexAccount(util.NewObj("account", nil, "requiresOpenaiAuth", false)); got != nil {
+		t.Fatalf("MapCodexAccount({account:null, requiresOpenaiAuth:false}) = %+v, want nil", got)
+	}
+	if got := MapCodexAccount(util.NewObj("account", nil, "requiresOpenaiAuth", true)); got == nil || got.LoggedIn {
+		t.Fatalf("MapCodexAccount({account:null, requiresOpenaiAuth:true}) = %+v, want LoggedIn=false", got)
+	}
+	if got := MapCodexAccount(util.NewObj("account", nil)); got == nil || got.LoggedIn {
+		t.Fatalf("MapCodexAccount({account:null}) = %+v, want LoggedIn=false", got)
+	}
+}
+
+func TestReadIdentityCodexFallbackWhenRequiresOpenaiAuthFalse(t *testing.T) {
+	acctDir := t.TempDir()
+	calledStatus := false
+	got := ReadIdentity("codex", &acctDir, IdentityDeps{
+		Env: util.NewObj(),
+		CodexAccount: func(*util.Obj, []string, bool) (*CodexAccountInfo, error) {
+			return MapCodexAccount(util.NewObj("account", nil, "requiresOpenaiAuth", false)), nil
+		},
+		Run: func(kind string, args []string, env *util.Obj) *RunStatusResult {
+			calledStatus = true
+			return &RunStatusResult{Stderr: "Logged in using ChatGPT\n"}
+		},
+	})
+	if !calledStatus {
+		t.Fatal("expected fallback to codex login status when requiresOpenaiAuth is false")
+	}
+	if got.Get("loggedIn") != true {
+		t.Fatalf("loggedIn = %v, want true", got.Get("loggedIn"))
+	}
 }
 
 func TestReadIdentityCodexFallbackUsesAccountArgsAndStderr(t *testing.T) {

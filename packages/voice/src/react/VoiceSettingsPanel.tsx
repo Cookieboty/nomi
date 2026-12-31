@@ -17,7 +17,7 @@ import {
   Slider,
   Switch,
 } from '@nomi-ai/ui';
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 
 import type { VoiceApi, VoiceAssetView, VoiceSettingsView, VoiceStateView } from '../bridge';
 
@@ -369,7 +369,6 @@ export const VoiceSettingsPanel: React.FC<VoiceSettingsPanelProps> = ({
         if (e.phase === 'error')
           setErrors((x) => ({ ...x, [e.id]: e.error || t('ui.voice-mascot.unknown-error') }));
         if (e.phase === 'start' || e.phase === 'done') setErrors((x) => ({ ...x, [e.id]: '' }));
-        onRefresh();
       }),
     [api, onRefresh],
   );
@@ -383,6 +382,26 @@ export const VoiceSettingsPanel: React.FC<VoiceSettingsPanelProps> = ({
     );
   const s = config.settings;
   const set = (p: Partial<VoiceSettingsView>) => void api.setSettings(p).then(onRefresh);
+  const vadTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const [vadDraft, setVadDraft] = useState<number | null>(null);
+  const effectiveVad = vadDraft ?? s.vadThreshold;
+  useEffect(
+    () => () => {
+      if (vadTimerRef.current !== null) clearTimeout(vadTimerRef.current);
+    },
+    [],
+  );
+  const onVadChange = (val: number) => {
+    setVadDraft(val);
+    if (vadTimerRef.current !== null) clearTimeout(vadTimerRef.current);
+    vadTimerRef.current = setTimeout(() => {
+      vadTimerRef.current = null;
+      void api.setSettings({ vadThreshold: val }).then(() => {
+        setVadDraft(null);
+        onRefresh();
+      });
+    }, 200);
+  };
   const engines = config.assets.filter((a) => a.kind === 'whisper-bin');
   const models = config.assets.filter((a) => a.kind === 'whisper-model');
   const vad = config.assets.filter((a) => a.kind === 'vad');
@@ -618,9 +637,9 @@ export const VoiceSettingsPanel: React.FC<VoiceSettingsPanelProps> = ({
         <SettingRow
           title={t(
             'ui.mascot-theme.hands-free-sensitivity',
-            s.vadThreshold <= 0.4
+            effectiveVad <= 0.4
               ? t('ui.mascot-theme.sensitive')
-              : s.vadThreshold >= 0.65
+              : effectiveVad >= 0.65
                 ? t('ui.mascot-theme.robust-noisy-places')
                 : t('ui.mascot-theme.moderate'),
           )}
@@ -630,8 +649,8 @@ export const VoiceSettingsPanel: React.FC<VoiceSettingsPanelProps> = ({
             min={0.3}
             max={0.9}
             step={0.05}
-            value={s.vadThreshold}
-            onChange={(e) => set({ vadThreshold: Number(e.target.value) })}
+            value={effectiveVad}
+            onChange={(e) => onVadChange(Number(e.target.value))}
             className="cd-voice-range"
             aria-label={t('ui.knowledge-local.hands-free-sensitivity')}
             data-testid="voice-vad-threshold"

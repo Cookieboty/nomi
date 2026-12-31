@@ -454,8 +454,8 @@ const (
 )
 
 // TrimTab：第一层内存止血——只强杀非根高内存后代子进程（保留 CLI 主进程继续运行），
-// 并异步尝试 SteerTab 引导 CLI 降并发继续完成剩余任务。
-func (o *Orchestrator) TrimTab(id string, descendantPids []int, steerPrompt string) bool {
+// 并在会话中写入紧凑 system 时间线事件，异步尝试 SteerTab 引导 CLI 降并发继续完成剩余任务。
+func (o *Orchestrator) TrimTab(id string, descendantPids []int, steerPrompt, noticeText, detail string) bool {
 	o.mu.Lock()
 	tab := o.tabLocked(id)
 	rootPids := o.tabPidsLocked(id)
@@ -480,6 +480,32 @@ func (o *Orchestrator) TrimTab(id string, descendantPids []int, steerPrompt stri
 	}
 	if killed == 0 {
 		return false
+	}
+	noticeText = strings.TrimSpace(noticeText)
+	detail = strings.TrimSpace(detail)
+	if noticeText != "" {
+		raw := util.NewObj("type", "system", "tag", "memory", "text", noticeText, "at", nowMs())
+		if detail != "" {
+			raw.Set("detail", detail)
+		}
+		var ev *util.Obj
+		o.mu.Lock()
+		if claude := o.live.claude[id]; claude != nil && claude.turn != nil && !claude.turn.settled {
+			_, _, ev = cli.FoldAssistantEvent(claude.turn.text, claude.turn.breaks, raw)
+			claude.turn.events = append(claude.turn.events, ev)
+		} else if codex := o.live.codex[id]; codex != nil && codex.turn != nil && !codex.turn.settled {
+			_, _, ev = cli.FoldAssistantEvent(codex.turn.text, codex.turn.breaks, raw)
+			codex.turn.events = append(codex.turn.events, ev)
+		} else if acp := o.live.acp[id]; acp != nil && acp.turn != nil {
+			_, _, ev = cli.FoldAssistantEvent(acp.turn.text, acp.turn.breaks, raw)
+			acp.turn.events = append(acp.turn.events, ev)
+		} else if o.partial[id] != nil {
+			ev = raw
+		}
+		o.mu.Unlock()
+		if ev != nil {
+			o.emitEvent(id, ev)
+		}
 	}
 	if strings.TrimSpace(steerPrompt) != "" {
 		go func() {

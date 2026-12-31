@@ -132,6 +132,9 @@
   color: var(--cd-color-text);
   outline: none;
 }
+.cd-dropdown__menu--top-layer {
+  z-index: calc(var(--cd-z-modal-top) + 10);
+}
 .cd-dropdown__menu--top {
   transform-origin: bottom;
 }

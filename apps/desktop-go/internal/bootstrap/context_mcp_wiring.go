@@ -66,80 +66,30 @@ func appendContextMcpTools(extra []tools.Definition) {
 	contextMcpSrv.SetTools(append([]tools.Definition(nil), contextMcpBaseDefs...))
 }
 
-func resolveContextScope(ctx context.Context, conv func() *convstore.Store) (convID, projectID string, err error) {
-	scope := tools.ConversationFrom(ctx)
-	if strings.HasPrefix(scope, "cli-tab:mainchat:") {
-		convID = strings.TrimPrefix(scope, "cli-tab:mainchat:")
-	} else if strings.HasPrefix(scope, "cli-tab:") {
-		tabID := strings.TrimPrefix(scope, "cli-tab:")
-		convID, err = conv().ConversationForTab(tabID)
-		if err != nil {
-			// Fall back to delegated parent conversation ID from harness tab metadata.
-			if o := harnessOrch; o != nil {
-				if parent := o.DelegatedConversation(tabID); parent != "" {
-					convID = parent
-					err = nil
-				}
-			}
-		}
-		if err != nil {
-			return "", "", err
-		}
-	} else {
-		return "", "", fmt.Errorf("scope unavailable for this tool")
+func delegatedParentOf(tabID string) string {
+	if o := harnessOrch; o != nil {
+		return o.DelegatedConversation(tabID)
 	}
-	cleanID := strings.TrimPrefix(strings.TrimSpace(convID), "nomi:")
-	if cleanID == "" {
-		return "", "", fmt.Errorf("conversation scope unavailable")
-	}
-	if raw, ok, metaErr := conv().ConversationMeta(cleanID); metaErr == nil && ok {
-		var meta struct {
-			ProjectID string `json:"projectId"`
-		}
-		if json.Unmarshal(raw, &meta) == nil {
-			projectID = strings.TrimSpace(meta.ProjectID)
-		}
-	}
-	return cleanID, projectID, nil
+	return ""
+}
+
+func resolveContextScope(ctx context.Context, conv func() *convstore.Store) (string, string, error) {
+	return mainchathost.ResolveContextScope(ctx, conv, delegatedParentOf)
 }
 
 func wrapContextScopedTools(defs []tools.Definition, conv func() *convstore.Store) []tools.Definition {
-	out := make([]tools.Definition, 0, len(defs))
-	for _, def := range defs {
-		def := def
-		inner := def.Execute
-		if inner != nil {
-			def.Execute = func(ctx context.Context, in any, ec tools.ExecContext) (any, error) {
-				convID, projectID, err := resolveContextScope(ctx, conv)
-				if err != nil {
-					return nil, err
-				}
-				ec.ConversationID = convID
-				ec.ProjectID = projectID
-				if req := igtools.RequesterOf(ctx); req != "" {
-					ec.Provider = &tools.ToolCallProvider{ID: "cli:" + req}
-				}
-				ctx = tools.WithConversation(ctx, convID)
-				return inner(ctx, in, ec)
-			}
-		}
-		out = append(out, def)
-	}
-	return out
+	return mainchathost.WrapContextScopedTools(defs, conv, delegatedParentOf)
+}
+
+func convStoreGetter(userData string, sharedConv *convstore.Store) func() *convstore.Store {
+	return mainchathost.ConvStoreGetter(userData, sharedConv)
 }
 
 // attachScopedContextMcpTools registers tools that need real conversationId and projectId resolution.
 func attachScopedContextMcpTools(userData string, sharedConv *convstore.Store, extra []tools.Definition) {
-	if contextMcpSrv == nil || len(extra) == 0 {
-		return
+	if contextMcpSrv != nil && len(extra) > 0 {
+		appendContextMcpTools(wrapContextScopedTools(extra, convStoreGetter(userData, sharedConv)))
 	}
-	conv := func() *convstore.Store {
-		if sharedConv != nil {
-			return sharedConv
-		}
-		return convstore.New(userData)
-	}
-	appendContextMcpTools(wrapContextScopedTools(extra, conv))
 }
 
 // setMainchatContextReadOnly records or clears the live read-only predicate for a mainchat scope key.
@@ -151,6 +101,36 @@ func setMainchatContextReadOnly(scopeID string, fn func() bool) {
 		return
 	}
 	contextReadOnlyFn[scopeID] = fn
+}
+
+func mainchatScopeReadOnly(scopeID string) bool {
+	contextReadOnlyMu.RLock()
+	fn := contextReadOnlyFn[scopeID]
+	contextReadOnlyMu.RUnlock()
+	return fn != nil && fn()
+}
+
+func bindMainchatReadOnly(reg *mainchat.Registry, scopeID, convID, backend string) {
+	if reg == nil {
+		return
+	}
+	setMainchatContextReadOnly(scopeID, func() bool {
+		st, err := reg.State(convID)
+		return err != nil || st.Backend != backend || st.PermissionMode == "deny" || st.PermissionMode == "plan"
+	})
+}
+
+func revokeScopedMcp(srv *mcpserve.Server, scope string) {
+	if srv == nil {
+		return
+	}
+	srv.RevokeWhere(func(key string) bool {
+		match := key == scope || strings.HasPrefix(key, scope+"\x00")
+		if match {
+			setMainchatContextReadOnly(key, nil)
+		}
+		return match
+	})
 }
 
 // runContextBridge forwards stdio MCP JSON-RPC traffic for external CLIs invoked with `--context-mcp <token-file>`.
@@ -213,12 +193,7 @@ func wireContextMcpWithStore(userData string, sharedConv *convstore.Store, d *de
 	contextMem = mem
 	contextKB = kb
 
-	conv := func() *convstore.Store {
-		if sharedConv != nil {
-			return sharedConv
-		}
-		return convstore.New(userData)
-	}
+	conv := convStoreGetter(userData, sharedConv)
 	var defs []tools.Definition
 	if assets != nil {
 		store := assets
@@ -340,6 +315,7 @@ func wireContextMcpWithStore(userData string, sharedConv *convstore.Store, d *de
 		ServerName: mcpserve.ContextServerName,
 		Instructions: "按需用 memory_search 回忆、kb_search 检索本地文档。仅在用户明确要求时用 memory_remember 记住事实，严禁保存密钥或令牌。" +
 			"可用 bot_list/bot_get/bot_generate/bot_create/bot_update/bot_trigger/bot_runs 管理、创建、调度并触发 Nomi Bot（子委派任务不可修改或触发 Bot）。" +
+			"需要访问、登录、滚动、导出下载或操作网页时，若自身浏览器工具可用可正常使用；当自身浏览器连接不可用或本机无 Chrome 时，立即调用 Nomi 内置浏览器工具 browser_open/browser_read/browser_scroll/browser_click/browser_type/browser_close（跨平台支持 macOS/Windows/Linux，点击导出下载后会在 downloads 字段返回已授权读取的本地文件路径），不要用 osascript 或 shell 命令控制外部浏览器。" +
 			"仅当已启用对应 Studio 插件并暴露 studio_* 工具时，才用它们交付或更新空间产物；" +
 			"仅当需要且存在可用导入工具时，用 artifact_import_images 批量导入工作区图片。" +
 			"严禁直接修改 Nomi 应用数据目录（如 Application Support/Nomi）或通过桌面控制操作 Nomi 窗口。" +
@@ -349,7 +325,7 @@ func wireContextMcpWithStore(userData string, sharedConv *convstore.Store, d *de
 			contextReadOnlyMu.RLock()
 			dynRead := contextDynRead[name]
 			contextReadOnlyMu.RUnlock()
-			return name == "memory_search" || name == "kb_search" || isConversationFileTool(name) || name == "view_image" ||
+			return name == "memory_search" || name == "kb_search" || isConversationFileTool(name) || name == "view_image" || name == "browser_read" || name == "browser_scroll" ||
 				name == "studio_list_docs" || name == "studio_list_templates" || name == "studio_get_outline" || name == "studio_get_items" || name == "studio_list_annotations" ||
 				botrt.IsBotReadTool(name) || dynRead
 		},
@@ -366,13 +342,7 @@ func wireContextMcpWithStore(userData string, sharedConv *convstore.Store, d *de
 		Version: hostports.AppVersion,
 		ReadOnly: func(scopeID string) bool {
 			if strings.HasPrefix(scopeID, "mainchat:") {
-				contextReadOnlyMu.RLock()
-				fn := contextReadOnlyFn[scopeID]
-				contextReadOnlyMu.RUnlock()
-				if fn != nil {
-					return fn()
-				}
-				return false
+				return mainchatScopeReadOnly(scopeID)
 			}
 			o := harnessOrch
 			if o == nil {
@@ -468,17 +438,7 @@ func mainchatContextBridgeStatus() (memEnabled, kbEnabled bool) {
 }
 
 func revokeMainchatContext(id string) {
-	if contextMcpSrv == nil {
-		return
-	}
-	scope := "mainchat:" + id
-	contextMcpSrv.RevokeWhere(func(key string) bool {
-		match := key == scope || strings.HasPrefix(key, scope+"\x00")
-		if match {
-			setMainchatContextReadOnly(key, nil)
-		}
-		return match
-	})
+	revokeScopedMcp(contextMcpSrv, "mainchat:"+id)
 }
 
 func mainchatContextMcp(reg *mainchat.Registry) func(convID, backend, label string, readOnly bool) *mainchathost.McpServerSpec {
@@ -488,24 +448,10 @@ func mainchatContextMcp(reg *mainchat.Registry) func(convID, backend, label stri
 		if launch == nil {
 			return nil
 		}
-		if reg != nil {
-			setMainchatContextReadOnly(scopeID, func() bool {
-				st, err := reg.State(convID)
-				return err != nil || st.Backend != backend || st.PermissionMode == "deny" || st.PermissionMode == "plan"
-			})
-		}
+		bindMainchatReadOnly(reg, scopeID, convID, backend)
 		return &mainchathost.McpServerSpec{
-			Name:        launch.Name,
-			Command:     launch.Command,
-			Args:        launch.Args,
-			URL:         launch.URL,
-			BearerToken: launch.BearerToken,
-			OnRelease: func() {
-				setMainchatContextReadOnly(scopeID, nil)
-				if contextMcpSrv != nil {
-					contextMcpSrv.Revoke(scopeID)
-				}
-			},
+			Name: launch.Name, Command: launch.Command, Args: launch.Args, URL: launch.URL, BearerToken: launch.BearerToken,
+			OnRelease: func() { setMainchatContextReadOnly(scopeID, nil); if contextMcpSrv != nil { contextMcpSrv.Revoke(scopeID) } },
 		}
 	}
 }

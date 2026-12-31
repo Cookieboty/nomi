@@ -7,6 +7,8 @@ import (
 	"sync"
 	"sync/atomic"
 	"time"
+
+	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/app/mobilecp/framechunk"
 )
 
 const (
@@ -37,6 +39,10 @@ type conn struct {
 	pushCh   chan []byte
 	// live：当前订阅的会话（切片 2；一条连接一个会话）。只经 atomic 读写，推送方不用拿锁。
 	live atomic.Value // string
+
+	// bridge：远端桌面契约代理会话（仅在已认证且收到 framechunk 二进制帧时按需创建）
+	bridge *contractBridge
+	asm    *framechunk.Assembler
 }
 
 func (c *conn) ensurePushQueue() chan []byte {
@@ -167,10 +173,22 @@ func (c *conn) loop(ctx context.Context) {
 	defer c.s.files.abortConn(c)
 	defer c.s.imgUploads.abortConn(c)
 	defer c.s.voiceUploads.abortConn(c)
+	defer func() {
+		if c.bridge != nil {
+			c.bridge.close()
+		}
+	}()
+	if wt, ok := c.t.(*wsTransport); ok {
+		wt.onBinary = c.handleBinaryChunk
+	}
 	for {
 		b, err := c.t.Read(ctx)
 		if err != nil {
 			return
+		}
+		if framechunk.IsChunkFrame(b) {
+			c.handleBinaryChunk(b)
+			continue
 		}
 		var f clientFrame
 		if json.Unmarshal(b, &f) != nil || f.ID == "" || f.Method == "" {

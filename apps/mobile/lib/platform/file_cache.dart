@@ -15,13 +15,17 @@ import 'package:path_provider/path_provider.dart';
 import '../core/b64.dart';
 import '../core/models.dart';
 import '../core/store.dart';
+import 'ohos_bridges.dart';
+import 'platform_env.dart';
 
 class FileCache implements Cache {
   FileCache(this.dir, {this.maxTranscripts = 30});
 
   /// The app's cache directory (getApplicationCacheDirectory) plus a folder of our own.
   static Future<FileCache> open() async {
-    final base = await getApplicationCacheDirectory();
+    final base = isOhosPlatform
+        ? await ohosCacheDirectory()
+        : await getApplicationCacheDirectory();
     return FileCache(Directory('${base.path}${Platform.pathSeparator}mobilecp'));
   }
 

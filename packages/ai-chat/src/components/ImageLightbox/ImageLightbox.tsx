@@ -4,11 +4,14 @@ import {
   IconChevronLeft as ChevronLeft,
   IconChevronRight as ChevronRight,
   IconInfoCircle as Info,
+  IconMaximize as Maximize,
+  IconMinimize as Minimize,
   IconX as X,
 } from '@tabler/icons-react';
-import React, { useLayoutEffect, useMemo, useRef, useState } from 'react';
+import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 
+import { attachmentFromDataUrl, type ImageAttachment } from '../../services/screenClient';
 import { dispatchFileReference } from '../../utils/fileReference';
 import { isEditableTarget } from '../../utils/keyboard';
 import { useChangesUi } from '../SessionWorkspace/ChangesUiContext';
@@ -18,7 +21,51 @@ import { formatDimensions, parseImageMeta, type ImageDimensions } from './imageM
 import { useImageViewport } from './useImageViewport';
 
 export type ImageQuoteTarget =
-  { kind: 'file'; cwd: string; path: string } | { kind: 'url'; url: string };
+  | { kind: 'file'; cwd: string; path: string }
+  | { kind: 'url'; url: string }
+  | { kind: 'image'; src: string; name?: string };
+
+const RASTER_DATA_URL_RE = /^data:(image\/(?:png|jpeg|webp|gif));base64,(.+)$/i;
+
+function readBlobAsDataUrl(blob: Blob): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result));
+    reader.onerror = () => reject(reader.error ?? new Error('failed to read image'));
+    reader.readAsDataURL(blob);
+  });
+}
+
+async function imageSrcToAttachment(src: string, name?: string): Promise<ImageAttachment> {
+  const trimmed = src.trim();
+  const originalName = name?.trim() || undefined;
+  if (/^data:image\//i.test(trimmed)) {
+    try {
+      const attachment = await attachmentFromDataUrl(trimmed, 'paste');
+      return originalName ? { ...attachment, originalName } : attachment;
+    } catch (err) {
+      const match = RASTER_DATA_URL_RE.exec(trimmed);
+      if (match) {
+        return {
+          id: `img-quote-${Date.now().toString(36)}`,
+          mime: match[1]!.toLowerCase() as ImageAttachment['mime'],
+          data: match[2]!,
+          width: 0,
+          height: 0,
+          thumb: trimmed,
+          source: 'paste',
+          ...(originalName ? { originalName } : {}),
+        };
+      }
+      throw err;
+    }
+  }
+  const res = await fetch(trimmed);
+  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  const dataUrl = await readBlobAsDataUrl(await res.blob());
+  const attachment = await attachmentFromDataUrl(dataUrl, 'paste');
+  return originalName ? { ...attachment, originalName } : attachment;
+}
 
 export interface ImageLightboxProps {
   src: string;
@@ -74,18 +121,39 @@ export function ImageLightbox({
 }: ImageLightboxProps) {
   const root = useRef<HTMLDivElement>(null);
   const close = useRef(onClose);
-  useLayoutEffect(() => {
-    close.current = onClose;
-  }, [onClose]);
-  useFocusTrap(root, true, () => close.current());
-
-  const { fillComposer } = useChangesUi();
+  const mountedRef = useRef(true);
   const [info, setInfo] = useState(false);
+  const [fullscreen, setFullscreen] = useState(false);
+  const fullscreenRef = useRef(fullscreen);
+  const [quoting, setQuoting] = useState(false);
   const [failed, setFailed] = useState(false);
   const [natural, setNatural] = useState<{ src: string; dim: ImageDimensions } | null>(null);
   const { stage, zoom, offset, reset, imageEvents } = useImageViewport(
     !pending && !error && !failed,
   );
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
+
+  useLayoutEffect(() => {
+    close.current = onClose;
+    fullscreenRef.current = fullscreen;
+  }, [onClose, fullscreen]);
+
+  useFocusTrap(root, true, () => {
+    if (fullscreenRef.current) {
+      reset();
+      setFullscreen(false);
+      return;
+    }
+    close.current();
+  });
+
+  const { fillComposer } = useChangesUi();
 
   const parsed = useMemo(() => parseImageMeta(src, alt, title), [src, alt, title]);
   const displayTitle = title?.trim() || parsed.fileName || t('ui.providers-schedule.image');
@@ -104,24 +172,52 @@ export function ImageLightbox({
 
   const resolvedQuoteTarget: ImageQuoteTarget | null = useMemo(() => {
     if (quoteTarget !== undefined) return quoteTarget;
-    if (/^chat-asset:\/\/|^https:\/\//i.test(src.trim())) {
-      return { kind: 'url', url: src.trim() };
+    const trimmed = src.trim();
+    if (/^chat-asset:\/\/|^https:\/\//i.test(trimmed)) {
+      return { kind: 'url', url: trimmed };
+    }
+    if (/^(?:data:image\/|blob:)/i.test(trimmed)) {
+      return { kind: 'image', src: trimmed, name: displayTitle };
     }
     return null;
-  }, [quoteTarget, src]);
+  }, [quoteTarget, src, displayTitle]);
 
   const canQuote = Boolean(!quoteDisabled && (onQuote || resolvedQuoteTarget));
 
+  const toggleFullscreen = () => {
+    reset();
+    setFullscreen((v) => !v);
+  };
+
   const handleQuote = () => {
-    if (!canQuote) return;
+    if (!canQuote || quoting) return;
     if (onQuote) {
       onQuote();
-    } else if (resolvedQuoteTarget?.kind === 'file') {
-      dispatchFileReference(resolvedQuoteTarget.cwd, resolvedQuoteTarget.path, 'file');
-    } else if (resolvedQuoteTarget?.kind === 'url') {
-      fillComposer(t('ui.media.compose-reference', resolvedQuoteTarget.url));
+      onClose();
+      return;
     }
-    onClose();
+    if (resolvedQuoteTarget?.kind === 'file') {
+      dispatchFileReference(resolvedQuoteTarget.cwd, resolvedQuoteTarget.path, 'file');
+      onClose();
+      return;
+    }
+    if (resolvedQuoteTarget?.kind === 'url') {
+      fillComposer(t('ui.media.compose-reference', resolvedQuoteTarget.url));
+      onClose();
+      return;
+    }
+    if (resolvedQuoteTarget?.kind === 'image') {
+      setQuoting(true);
+      void imageSrcToAttachment(resolvedQuoteTarget.src, resolvedQuoteTarget.name)
+        .then((attachment) => {
+          if (!mountedRef.current) return;
+          fillComposer('', [attachment]);
+          onClose();
+        })
+        .catch(() => {
+          if (mountedRef.current) setQuoting(false);
+        });
+    }
   };
 
   const pick = (next: number) => {
@@ -136,6 +232,7 @@ export function ImageLightbox({
       <div
         ref={root}
         className={styles.overlay}
+        data-fullscreen={fullscreen || undefined}
         role="dialog"
         aria-modal="true"
         aria-label={displayTitle || t('ui.usage-tools.view-full-image')}
@@ -160,7 +257,7 @@ export function ImageLightbox({
           }
         }}
       >
-        <div className={styles.card}>
+        <div className={styles.card} data-fullscreen={fullscreen || undefined}>
           <header className={styles.header}>
             <h2 className={styles.title} data-testid="image-lightbox-title" title={displayTitle}>
               {displayTitle}
@@ -180,6 +277,16 @@ export function ImageLightbox({
                 </button>
               )}
               {download}
+              <button
+                type="button"
+                className={styles.iconBtn}
+                onClick={toggleFullscreen}
+                aria-pressed={fullscreen}
+                aria-label={fullscreen ? t('ui.media.exit-fullscreen') : t('ui.media.fullscreen')}
+                data-testid="image-lightbox-fullscreen"
+              >
+                <Icon icon={fullscreen ? Minimize : Maximize} size={16} />
+              </button>
               <button
                 type="button"
                 className={styles.iconBtn}
@@ -288,6 +395,7 @@ export function ImageLightbox({
                   <button
                     type="button"
                     className={styles.quoteBtn}
+                    disabled={quoting || Boolean(pending || error || failed)}
                     onClick={handleQuote}
                     data-testid="image-lightbox-quote"
                   >

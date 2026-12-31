@@ -149,7 +149,7 @@ export const StaticCanvas: React.FC<StaticCanvasProps> = ({
       const cssW = canvas.clientWidth;
       const cssH = canvas.clientHeight;
       if (cssW <= 0 || cssH <= 0) return;
-      const dpr = Math.max(1, window.devicePixelRatio || 1);
+      const dpr = Math.min(2, Math.max(1, window.devicePixelRatio || 1));
       const targetW = Math.max(1, Math.round(cssW * dpr));
       const targetH = Math.max(1, Math.round(cssH * dpr));
       if (canvas.width !== targetW || canvas.height !== targetH) {
@@ -218,13 +218,32 @@ export const StaticCanvas: React.FC<StaticCanvasProps> = ({
       retries = 0;
       scheduleDraw();
     };
+    let dprMql: MediaQueryList | null = null;
+    const onDprChange = () => {
+      scheduleDraw();
+      watchDpr();
+    };
+    const watchDpr = () => {
+      dprMql?.removeEventListener('change', onDprChange);
+      if (typeof window.matchMedia !== 'function') return;
+      dprMql = window.matchMedia(`(resolution: ${window.devicePixelRatio || 1}dppx)`);
+      dprMql.addEventListener('change', onDprChange);
+    };
+    watchDpr();
     document.addEventListener('visibilitychange', onShown);
     window.addEventListener('pageshow', onShown);
     return () => {
       cancelled = true;
       scheduleDrawRef.current = null;
+      dprMql?.removeEventListener('change', onDprChange);
       normalImg.onload = null;
-      if (blinkImg) blinkImg.onload = null;
+      normalImg.src = '';
+      if (blinkImg) {
+        blinkImg.onload = null;
+        blinkImg.src = '';
+      }
+      canvas.width = 0;
+      canvas.height = 0;
       window.clearTimeout(retryTimer);
       if (frame !== null) window.cancelAnimationFrame(frame);
       ro?.disconnect();

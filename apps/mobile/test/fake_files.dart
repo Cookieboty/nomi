@@ -12,6 +12,9 @@ class ScriptedPicker implements TransferPicker {
   final next = <PickedLocalFile>[];
   int calls = 0;
   bool? lastPhotos;
+  int saveCalls = 0;
+  String? lastSavedName;
+  bool saveResult = true;
 
   @override
   Future<List<PickedLocalFile>> pick({required bool photos}) async {
@@ -20,6 +23,17 @@ class ScriptedPicker implements TransferPicker {
     final out = List<PickedLocalFile>.of(next);
     next.clear();
     return out;
+  }
+
+  @override
+  Future<bool> saveFile({
+    required String name,
+    required String sourcePath,
+    required Uint8List bytes,
+  }) async {
+    saveCalls++;
+    lastSavedName = name;
+    return saveResult;
   }
 }
 

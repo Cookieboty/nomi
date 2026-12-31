@@ -12,8 +12,9 @@ import { t } from '@nomi-ai/ui';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 import type { SplitWidth } from '../../app/useSplitWidths';
-import { useHarnessTabs } from '../../contexts/HarnessTabsContext';
+import { useHarnessTabsCore } from '../../contexts/HarnessTabsContext';
 import { useResourceContext } from '../../contexts/ResourceContext';
+import type { SubagentPaneActions } from '../../contexts/subagentPaneActions';
 import { useSubagentPane } from '../../contexts/SubagentPaneContext';
 import { useChatMode } from '../../hooks/useChatMode';
 import type { EmbeddedPreviewProps } from '../../hooks/useResourcePreview';
@@ -54,7 +55,6 @@ import type { PreviewEntry, PreviewTabsControl } from '../ResourcePreview/Resour
 import { useWorkspaceChanges } from '../SessionDetails/useWorkspaceChanges';
 import { CenterChangesHost, useChangesUi } from '../SessionWorkspace';
 import { SideChatPane } from '../SideChat';
-import { SubagentPane, type SubagentPaneActions } from '../SubagentPane';
 import { InTabStripProvider } from '../SubagentPane/chrome';
 
 import { ChangesTab } from './ChangesTab';
@@ -62,6 +62,10 @@ import { NewTabPage } from './NewTabPage';
 import { OpenFileTab } from './OpenFileTab';
 import styles from './SideWorkspace.module.css';
 import { SideTabStrip } from './TabStrip';
+
+const LazySubagentPane = React.lazy(() =>
+  import('../SubagentPane').then((m) => ({ default: m.SubagentPane })),
+);
 
 const LazyDocumentTab = React.lazy(() =>
   import('./DocumentTab').then((m) => ({ default: m.DocumentTab })),
@@ -539,7 +543,8 @@ export const SideWorkspace: React.FC<{
   closing = false,
 }) => {
   const resource = useResourceContext();
-  const harness = useHarnessTabs();
+  const harness = useHarnessTabsCore();
+  const pane = useSubagentPane();
   const { isDev } = useChatMode();
   const activeCliTabId = isDev && harness.isCliTab ? (harness.activeTab?.id ?? null) : null;
   const effectiveSessionId = artifactSessionId ?? model.scope ?? null;
@@ -607,7 +612,11 @@ export const SideWorkspace: React.FC<{
       )}
       <InTabStripProvider>
         <div className={styles.body} data-tab-motion={tabMotion}>
-          <SubagentPane columnMessages={messages} actions={actions} tabbed />
+          {Boolean(pane?.targets.length) && (
+            <React.Suspense fallback={null}>
+              <LazySubagentPane columnMessages={messages} actions={actions} tabbed />
+            </React.Suspense>
+          )}
           {model.pages.map((page) => {
             const key = pageKey(page);
             const scopedPageKey = `${model.scope}\0${key}`;

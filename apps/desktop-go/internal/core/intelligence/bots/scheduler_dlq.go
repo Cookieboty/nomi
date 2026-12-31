@@ -64,19 +64,21 @@ func (s *Scheduler) quarantineToDLQ(bot BotSpec, lastRun BotRun, lastErr error, 
 		s.emit("bots.runUpdated", lastRun.ToUpdatedEvent())
 	}
 
-	if cb := bot.SchedulePolicy.CircuitBreaker; cb != nil && cb.ConsecutiveFailures > 0 {
-		s.mu.Lock()
-		s.failures[bot.ID]++
-		count := s.failures[bot.ID]
-		tripped := count >= cb.ConsecutiveFailures
-		if tripped && cb.CooldownMs > 0 {
-			s.cooldownEnd[bot.ID] = s.d.Now() + cb.CooldownMs
-		}
-		s.mu.Unlock()
+	if lastRun.TriggerKind != "manual" {
+		if cb := bot.SchedulePolicy.CircuitBreaker; cb != nil && cb.ConsecutiveFailures > 0 {
+			s.mu.Lock()
+			s.failures[bot.ID]++
+			count := s.failures[bot.ID]
+			tripped := count >= cb.ConsecutiveFailures
+			if tripped && cb.CooldownMs > 0 {
+				s.cooldownEnd[bot.ID] = s.d.Now() + cb.CooldownMs
+			}
+			s.mu.Unlock()
 
-		if tripped && cb.PauseOnTrip {
-			_ = s.d.Store.SetBotEnabled(bot.ID, false)
-			s.emit("bots.changed", map[string]any{"botId": bot.ID, "circuitBreakerTripped": true})
+			if tripped && cb.PauseOnTrip {
+				_ = s.d.Store.SetBotEnabled(bot.ID, false)
+				s.emit("bots.changed", map[string]any{"botId": bot.ID, "circuitBreakerTripped": true})
+			}
 		}
 	}
 }

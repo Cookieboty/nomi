@@ -55,18 +55,20 @@ apps\desktop-go\run-dev.cmd   # Windows（不加 -H windowsgui，保留控制台
 
 ## 目录
 
-| 路径                                                                        | 内容                                                                                             |
-| --------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------ |
-| `main.go`、`*_wiring.go`                                                    | 组合根：创建各服务、注册契约过程、启动外壳                                                       |
-| `internal/contract`                                                         | 契约路由、WebSocket 传输；`gen/` 是由 TS 契约生成的过程表与类型（勿手改）                        |
-| `internal/core`                                                             | 业务模块（不依赖 Wails）；契约处理函数在 `<域>handlers`                                          |
-| `internal/ai`、`internal/gateway`、`internal/clisdk`、`internal/cliplugins` | AI 运行时、统一网关、agent 驱动与插件                                                            |
-| `internal/shell`                                                            | 外壳接口；`wailsshell/` 是唯一依赖 Wails 的包；`viewpage/`、`devviews/` 是视图页面改写与开发代理 |
-| `frontend/`                                                                 | 视图构建脚本与嵌入目录（`dist/` 不入库）                                                         |
-| `packaging/`                                                                | 三平台打包（`package.sh`、NSIS 安装器、AppImage / deb、更新清单）                                |
-| `assets/`、`character-pack-resources/`                                      | 只读资源：应用 / 托盘图标、背景等（打包进 resources）                                            |
-| `ci/`                                                                       | Go 测试、安装包校验、性能与内存实测脚本                                                          |
-| `dev.mjs`                                                                   | `pnpm dev` 的实现                                                                                |
+| 路径                                                                        | 内容                                                                                                                      |
+| --------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------- |
+| `main.go`、`*_wiring.go`                                                    | 组合根：创建各服务、注册契约过程、启动外壳                                                                                |
+| `cmd/nomi-daemon`                                                           | 无头 Linux 服务端二进制（无 Wails / GTK / WebKit / X11），支持 `serve` / `link` / `pair` / `devices` / `relay` / `status` |
+| `cmd/mobilecp-relay`                                                        | 独立端到端加密中继服务（仅转发密文，手机端与跨机桌面端共用）                                                              |
+| `internal/contract`                                                         | 契约路由、WebSocket 传输与 `HostMux` 跨机代理；`gen/` 是由 TS 契约生成的过程表与类型（勿手改）                            |
+| `internal/core`                                                             | 业务模块（不依赖 Wails）；契约处理函数在 `<域>handlers`                                                                   |
+| `internal/ai`、`internal/gateway`、`internal/clisdk`、`internal/cliplugins` | AI 运行时、统一网关、agent 驱动与插件                                                                                     |
+| `internal/shell`                                                            | 外壳接口；`wailsshell/` 是唯一依赖 Wails 的包；`viewpage/`、`devviews/` 是视图页面改写与开发代理                          |
+| `frontend/`                                                                 | 视图构建脚本与嵌入目录（`dist/` 不入库）                                                                                  |
+| `packaging/`                                                                | 三平台打包（`package.sh`、NSIS 安装器、AppImage / deb、更新清单）                                                         |
+| `assets/`、`character-pack-resources/`                                      | 只读资源：应用 / 托盘图标、背景等（打包进 resources）                                                                     |
+| `ci/`                                                                       | Go 测试、安装包校验、性能与内存实测脚本                                                                                   |
+| `dev.mjs`                                                                   | `pnpm dev` 的实现                                                                                                         |
 
 ## 测试
 
@@ -96,6 +98,20 @@ apps/desktop-go/packaging/package.sh mac-arm64   # mac-x64 | windows | linux
 自动更新：读 Release 里的 `latest-go.json`（`packaging/update-manifest.py` 生成），下载并校验 SHA-256；用户点「重启更新」后
 mac 原地替换 Nomi.app 并重新打开（`-mac.zip`，校验签名与 Team ID），Windows 静默运行安装器，Linux 替换 AppImage。
 见 [docs/features/auto-update.md](../../docs/features/auto-update.md)。
+
+## 无头服务端（`cmd/nomi-daemon`）
+
+无桌面环境的 Linux 服务器可单独构建并运行 `nomi-daemon`（通过 `internal/shell/headlessshell` 替代 Wails 外壳），供桌面端从左下角用户菜单跨机连接：
+
+```bash
+cd apps/desktop-go
+go build -o nomi-daemon ./cmd/nomi-daemon
+NOMI_LINK_FILE=/run/secrets/nomi_link ./nomi-daemon serve
+```
+
+- 密钥存储在 `userData/keyring/`（AES-256-GCM `keyring.enc`，权限 `0600`），主密钥优先读取 systemd `$CREDENTIALS_DIRECTORY/nomi-master-key` 或同目录 `0600` `master.key`。
+- 运行中进程与 CLI 子命令（`link` / `pair` / `devices` / `relay` / `status`）通过 `internal/core/app/daemonctl`（Unix `0600` `daemon.sock`；Windows `127.0.0.1:0` + `0600` `daemon.ctl.json`）通信。
+- 完整部署与 systemd 示例见 [docs/features/remote-computers.md](../../docs/features/remote-computers.md)。
 
 ## 用户数据
 

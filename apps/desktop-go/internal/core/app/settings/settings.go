@@ -3,6 +3,8 @@ package settings
 
 import (
 	"encoding/json"
+	"errors"
+	"io/fs"
 	"os"
 	"sync"
 
@@ -77,10 +79,23 @@ func (s *Store) SetActiveCharacter(uid string) error {
 }
 
 func (s *Store) save() error {
+	unlock := utils.LockPath(s.path)
+	defer unlock()
 	s.mu.Lock()
+	defer s.mu.Unlock()
+
 	m := map[string]any{}
-	for k, v := range s.raw {
-		m[k] = v
+	if raw, err := os.ReadFile(s.path); err == nil {
+		var disk map[string]any
+		if json.Unmarshal(raw, &disk) == nil && disk != nil {
+			m = disk
+		}
+	} else if errors.Is(err, fs.ErrNotExist) {
+		for k, v := range s.raw {
+			m[k] = v
+		}
+	} else {
+		return err
 	}
 	mascot, _ := m["mascot"].(map[string]any)
 	nm := map[string]any{}
@@ -94,8 +109,13 @@ func (s *Store) save() error {
 		delete(nm, "activeCharacter")
 	}
 	m["mascot"] = nm
+	b, err := json.MarshalIndent(m, "", "  ")
+	if err != nil {
+		return err
+	}
+	if err := utils.WritePrivateFileAtomic(s.path, append(b, '\n')); err != nil {
+		return err
+	}
 	s.raw = m
-	b, _ := json.MarshalIndent(m, "", "  ")
-	s.mu.Unlock()
-	return utils.WritePrivateFileAtomic(s.path, append(b, '\n'))
+	return nil
 }

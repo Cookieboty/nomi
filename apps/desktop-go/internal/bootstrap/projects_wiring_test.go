@@ -73,7 +73,11 @@ func TestMigrateKeepsUnavailableWorkspace(t *testing.T) {
 	s = migrationStore(userData)
 	migrateToProjects(s, userData, conv, nil, nil)
 	ms = convMetas(t, conv)
-	p, ok := s.Get(ms[1]["projectId"].(string))
+	pid, _ := ms[1]["projectId"].(string)
+	if pid == "" {
+		t.Fatalf("recovered later: missing projectId in %v", ms[1])
+	}
+	p, ok := s.Get(pid)
 	if !ok || p.Primary != disk || ms[1]["cwd"] != nil {
 		t.Fatalf("recovered later: %v %+v", ms[1], p)
 	}

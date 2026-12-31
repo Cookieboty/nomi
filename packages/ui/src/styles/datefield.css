@@ -59,6 +59,9 @@
   font-family: var(--cd-font-sans);
   font-size: var(--cd-font-size-sm);
 }
+.cd-datefield__pop--top-layer {
+  z-index: calc(var(--cd-z-modal-top) + 10);
+}
 .cd-datefield__body {
   display: flex;
   gap: var(--cd-space-2);

@@ -127,6 +127,7 @@ func LoadLoginShellPath(onMerged func(added []string), opts LoadLoginShellPathOp
 		func() { defer func() { _ = recover() }(); raw = run(shell, LoginShellArgs) }()
 		value := ParseShellPath(raw)
 		parsedProxy := ParseShellEnv(raw)
+		SetShellToolEnv(ParseShellToolEnv(raw))
 		if opts.Run != nil || hasProxyURL(parsedProxy) {
 			SetShellProxy(parsedProxy)
 		} else {

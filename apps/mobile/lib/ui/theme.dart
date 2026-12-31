@@ -1,4 +1,6 @@
 import 'package:flutter/foundation.dart';
+import 'dart:io';
+
 import 'package:material_ui/material_ui.dart';
 
 // Design tokens (docs/design/mobile-control-plane.md「视觉规范」). Pages read colours from
@@ -291,6 +293,7 @@ class NomiType extends ThemeExtension<NomiType> {
   final List<String> cjk;
   static const appleCjk = ['PingFang SC', 'Hiragino Sans GB', 'Noto Sans SC'];
   static const androidCjk = ['Noto Sans SC', 'Noto Sans CJK SC', 'Source Han Sans SC'];
+  static const ohosCjk = ['HarmonyOS Sans SC', 'Noto Sans SC', 'sans-serif'];
 
   /// The platform's UI family (Roboto on Android, the system font on iOS); CJK falls back to
   /// PingFang SC / Noto Sans SC.
@@ -338,11 +341,14 @@ ThemeData buildTheme(Brightness b) {
   final c = b == Brightness.dark ? NomiColors.dark : NomiColors.light;
   final platform = defaultTargetPlatform;
   final apple = platform == TargetPlatform.iOS || platform == TargetPlatform.macOS;
+  final cjkFallback = Platform.operatingSystem == 'ohos'
+      ? NomiType.ohosCjk
+      : (apple ? NomiType.appleCjk : NomiType.androidCjk);
   final t = NomiType(
     c,
     family: Typography.material2021(platform: platform).black.bodyMedium?.fontFamily,
     monoFamily: apple ? 'Menlo' : 'monospace',
-    cjk: apple ? NomiType.appleCjk : NomiType.androidCjk,
+    cjk: cjkFallback,
   );
   final scheme = ColorScheme(
     brightness: b,

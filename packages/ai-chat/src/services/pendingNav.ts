@@ -14,6 +14,13 @@ export type ChatNavEvent =
   | 'nav.scheduleRequested'
   | 'nav.voiceSettingsRequested';
 
+export type NavOpenItemTarget = 'task' | 'tab' | 'nomi' | 'bot';
+
+export interface NavOpenItemPayload {
+  target: NavOpenItemTarget;
+  id: string;
+}
+
 export interface DesktopSummaryPayload {
   name: string;
   path: string;
@@ -24,6 +31,7 @@ export interface DesktopSummaryPayload {
 const noop = () => undefined;
 
 const navHandlers = new Map<ChatNavEvent, Set<() => void>>();
+const openItemHandlers = new Set<(e: NavOpenItemPayload) => void>();
 const summaryHandlers = new Set<(e: DesktopSummaryPayload) => void>();
 let navTaken = false;
 let summaryTaken = false;
@@ -36,7 +44,12 @@ function takeNavOnce(): void {
     .then(() => api.nav.takePending())
     .then((p) => {
       if (!p) return;
-      for (const fn of [...(navHandlers.get(p.event) ?? [])]) fn();
+      if (p.event) {
+        for (const fn of [...(navHandlers.get(p.event) ?? [])]) fn();
+      }
+      if (p.openItem) {
+        for (const fn of [...openItemHandlers]) fn(p.openItem as NavOpenItemPayload);
+      }
     })
     .catch(noop);
 }
@@ -67,6 +80,18 @@ export function onChatNav(event: ChatNavEvent, fn: () => void): () => void {
   };
 }
 
+/** 订阅灵动岛打开条目导航（含窗口挂载前就发出的那一次）；返回退订 */
+export function onOpenItemNav(fn: (e: NavOpenItemPayload) => void): () => void {
+  if (!hasTransport()) return noop;
+  openItemHandlers.add(fn);
+  const off = api.on('nav.openItemRequested', (p) => fn(p as NavOpenItemPayload));
+  takeNavOnce();
+  return () => {
+    off();
+    openItemHandlers.delete(fn);
+  };
+}
+
 /** 订阅拖入总结（含窗口挂载前就完成的那一次）；返回退订 */
 export function onDesktopSummary(fn: (e: DesktopSummaryPayload) => void): () => void {
   if (!hasTransport()) return noop;
@@ -84,5 +109,6 @@ export function __resetPendingNavForTest(): void {
   navTaken = false;
   summaryTaken = false;
   navHandlers.clear();
+  openItemHandlers.clear();
   summaryHandlers.clear();
 }

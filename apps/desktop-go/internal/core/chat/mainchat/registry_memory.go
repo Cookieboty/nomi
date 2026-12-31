@@ -32,8 +32,8 @@ func (r *Registry) isClosed() bool {
 }
 
 // TrimMemoryDescendants 第一层内存止血：仅强杀高内存非受保护子孙进程（保留 CLI 主进程继续完成任务），
-// 并在会话仍活跃时写入轻提示 Notice 与异步静默 steer 指令。
-func (r *Registry) TrimMemoryDescendants(convID string, descendantPids []int, steerPrompt, noticeText string) bool {
+// 并在会话仍活跃时写入时间线 system 事件与异步静默 steer 指令。
+func (r *Registry) TrimMemoryDescendants(convID string, descendantPids []int, steerPrompt, noticeText, detail string) bool {
 	self := os.Getpid()
 	killed := 0
 	for _, pid := range descendantPids {
@@ -56,11 +56,7 @@ func (r *Registry) TrimMemoryDescendants(convID string, descendantPids []int, st
 	if a == nil {
 		return true
 	}
-	if noticeText != "" && a.session.SetNotice(cr.RuntimeNotice{
-		Tag:  "memory",
-		Text: noticeText,
-		At:   r.nowTime().UnixMilli(),
-	}) {
+	if noticeText != "" && a.session.AppendSystemTrace("memory", noticeText, detail, r.nowTime().UnixMilli()) {
 		r.streamChanged(convID)
 	}
 	if strings.TrimSpace(steerPrompt) != "" {

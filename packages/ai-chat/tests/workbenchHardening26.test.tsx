@@ -46,6 +46,7 @@ vi.mock('../src/contexts/HarnessTabsContext', () => ({
     activate: vi.fn(async () => undefined),
     create: vi.fn(async () => undefined),
   }),
+  useHarnessTabsLookup: () => () => undefined,
 }));
 
 vi.mock('../src/components/SessionWorkspace/ChangesUiContext', () => ({

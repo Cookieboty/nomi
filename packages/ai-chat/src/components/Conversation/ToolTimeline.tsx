@@ -5,7 +5,7 @@
  */
 import { Icon, t, useLocale } from '@nomi-ai/ui';
 import {
-  IconRobot as Bot,
+  IconSubtask as SubtaskIcon,
   IconBrain as Brain,
   IconCheck as Check,
   IconChevronRight as ChevronRight,
@@ -86,8 +86,10 @@ import { DiffView } from './DiffView';
 import { GeneratedVideo } from './GeneratedVideo';
 import { Markdown } from './Markdown';
 import { MarkdownImage } from './MarkdownImage';
+import { NomiDelegateCard } from './NomiDelegateCard';
 import { PlanCard, PlanEntryList } from './PlanCard';
 import { extractStudioArtifact, StudioArtifactCard } from './StudioArtifactCard';
+import { SystemEventRow } from './SystemEventRow';
 import styles from './Tool.module.css';
 import { useTranscriptViewMode } from './transcriptViewContext';
 
@@ -100,7 +102,7 @@ const KIND_ICON: Record<ToolKind, IconGlyph> = {
   edit: FilePen,
   write: FilePlus,
   command: SquareTerminal,
-  subagent: Bot,
+  subagent: SubtaskIcon,
   web: Globe,
   todo: ListChecks,
   other: Wrench,
@@ -687,7 +689,7 @@ const Subagent: React.FC<{
   );
   return (
     <Disclosure
-      icon={Bot}
+      icon={SubtaskIcon}
       label={
         <AgentHoverCard
           target={hoverTarget}
@@ -990,7 +992,7 @@ function groupDelegates(items: ShapedItem[]): Array<ShapedItem | SubagentItem[]>
     run = [];
   };
   for (const it of items) {
-    if (it.type === 'subagent' && it.call.name === DELEGATE_TOOL) run.push(it);
+    if (it.type === 'subagent' && baseToolName(it.call.name) === DELEGATE_TOOL) run.push(it);
     else {
       flush();
       out.push(it);
@@ -1094,6 +1096,8 @@ export const ToolTimeline = memo(function ToolTimeline({
             );
           case 'interject':
             return <InterjectRow key={it.id} text={it.text} />;
+          case 'system':
+            return <SystemEventRow key={it.id} tag={it.tag} text={it.text} detail={it.detail} />;
           case 'focus':
             return (
               <div key={it.id} className={styles.focusRow} data-testid="tool-focus-row">
@@ -1114,14 +1118,17 @@ export const ToolTimeline = memo(function ToolTimeline({
                 hideGeneratedImage={hideGeneratedImage}
               />
             );
-          default:
-            if (it.call.name === DELEGATE_TOOL)
-              return <DelegateCard key={it.call.id} call={it.call} />;
+          default: {
+            const base = baseToolName(it.call.name);
+            if (base === DELEGATE_TOOL) return <DelegateCard key={it.call.id} call={it.call} />;
+            if (base === 'delegate_to_nomi')
+              return <NomiDelegateCard key={it.call.id} call={it.call} />;
             return (
               <Subagent key={it.call.id} call={it.call} hideGeneratedImage={hideGeneratedImage}>
                 {it.children}
               </Subagent>
             );
+          }
         }
       })}
     </div>

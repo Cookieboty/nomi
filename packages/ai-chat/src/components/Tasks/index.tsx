@@ -14,6 +14,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 
 import { selectFirstMessageId, useAiChatSelector } from '../../contexts/aiChatStore';
 import { useHarnessTabsCore } from '../../contexts/HarnessTabsContext';
+import type { SubagentPaneActions } from '../../contexts/subagentPaneActions';
 import {
   groupOf,
   needsUserAttention,
@@ -24,7 +25,6 @@ import { OPEN_TASKS_PAGE_EVENT } from '../../services/workbenchNav';
 import { lazyComponent } from '../lazyPanels';
 import { SIDEBAR_ICONS } from '../Sidebar/icons';
 import { SideNavItem } from '../Sidebar/SideNavItem';
-import type { SubagentPaneActions } from '../SubagentPane';
 
 import styles from './index.module.css';
 import { useTasks } from './useTasks';

@@ -52,6 +52,10 @@ const UrlLightbox: React.FC<{
     <ImageLightbox
       src={src}
       alt={t('ui.providers-schedule.image')}
+      title={im?.name || undefined}
+      quoteTarget={
+        im?.url ? { kind: 'url', url: im.url } : src ? { kind: 'image', src, name: im?.name } : null
+      }
       index={index}
       count={images.length}
       onIndex={onIndex}

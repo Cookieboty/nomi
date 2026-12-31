@@ -162,22 +162,47 @@ describe('DesktopConfirmDock', () => {
     ]);
   });
 
-  it('辅助模型审核过但没放行：显示风险等级与理由', async () => {
+  it('辅助模型审核过但没放行：显示风险等级与理由，不显示冲突的「破坏性」徽章', async () => {
     pending = [
       req({
         tool: 'workspace_run',
         danger: 'destructive',
+        dialog: true,
+        review: { risk: 'low', rationale: '只读检查仓库状态' },
+      }),
+    ];
+    await mount();
+    const card = screen.getByTestId('desktop-confirm-card');
+    expect(card.getAttribute('data-danger')).toBe('read');
+    expect(card.textContent).not.toContain('破坏性');
+    const note = screen.getByTestId('desktop-confirm-review');
+    expect(note.getAttribute('data-risk')).toBe('low');
+    expect(note.textContent).toContain('低风险');
+    expect(note.textContent).toContain('只读检查仓库状态');
+    expect((screen.getByTestId('desktop-confirm-allow') as HTMLButtonElement).disabled).toBe(false);
+    expect(screen.getByTestId('desktop-confirm-review-notice').textContent).toContain(
+      '命令全文会发送给审核模型',
+    );
+  });
+
+  it('高风险 AI 审核卡保持 destructive 样式与 1 秒防误触锁定', async () => {
+    pending = [
+      req({
+        tool: 'workspace_run',
+        danger: 'destructive',
+        dialog: true,
         review: { risk: 'high', rationale: '会删掉整个 build 目录' },
       }),
     ];
     await mount();
+    expect(screen.getByTestId('desktop-confirm-card').getAttribute('data-danger')).toBe(
+      'destructive',
+    );
     const note = screen.getByTestId('desktop-confirm-review');
     expect(note.getAttribute('data-risk')).toBe('high');
     expect(note.textContent).toContain('高风险');
     expect(note.textContent).toContain('会删掉整个 build 目录');
-    expect(screen.getByTestId('desktop-confirm-review-notice').textContent).toContain(
-      '命令全文会发送给审核模型',
-    );
+    expect((screen.getByTestId('desktop-confirm-allow') as HTMLButtonElement).disabled).toBe(true);
   });
 
   it('命令能记进白名单：「始终允许」的提示写明前缀，点了照常经契约答复', async () => {
@@ -236,5 +261,20 @@ describe('DesktopConfirmDock', () => {
     expect(blocks[1]!.getAttribute('data-mode')).toBe('manual');
     expect(blocks[1]!.textContent).toContain('逐项确认');
     expect(blocks[1]!.textContent).toContain('当前系统不支持系统沙箱');
+  });
+
+  it('expiresAt 为 0 的自主 Bot 确认卡不会自动消失，且不渲染倒计时', async () => {
+    pending = [
+      req({
+        id: 'bot-no-expire',
+        tool: 'workspace_run',
+        danger: 'write',
+        summary: '在 /repo 里执行命令？',
+        expiresAt: 0,
+      }),
+    ];
+    await mount();
+    expect(screen.getByTestId('desktop-confirm-card')).toBeTruthy();
+    expect(screen.queryByTestId('desktop-confirm-timer')).toBeNull();
   });
 });

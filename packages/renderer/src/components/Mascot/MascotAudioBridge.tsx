@@ -6,7 +6,7 @@ import { useAIEvents } from '@nomi-ai/ai-sdk-client/react';
 import { gestureTarget } from '@nomi-ai/avatar-runtime';
 import type { DesktopBubble, DesktopReminderEvent } from '@nomi-ai/types';
 import { createLogger, t as tr } from '@nomi-ai/ui';
-import { useEffect, useRef } from 'react';
+import { useEffect } from 'react';
 import type { FC } from 'react';
 
 import { CLIP_HINTS } from '@/mascot/voice/promptClips';
@@ -102,8 +102,6 @@ function syncGateFromSettings(
  * 挂在 MascotHost：同步语音设置、订阅 reaction / motion / desktop bubble。
  */
 export const MascotAudioBridge: FC = () => {
-  const lastReaction = useRef('');
-
   useEffect(() => {
     const load = async () => {
       try {
@@ -124,10 +122,8 @@ export const MascotAudioBridge: FC = () => {
   }, []);
 
   useEffect(() => {
-    const root = document.documentElement;
     const onReaction = (key: string) => {
-      if (!key || key === lastReaction.current) return;
-      lastReaction.current = key;
+      if (!key) return;
       const kind = reactionKind(key);
       const sfx = REACTION_SFX[key];
       if (sfx) sfxService.play(sfx, { cooldownMs: 200 });
@@ -140,17 +136,14 @@ export const MascotAudioBridge: FC = () => {
       const cue = REACTION_CUE[key];
       if (cue) mascotCueService.trigger(cue, { speechOnly: true });
     };
-
-    const obs = new MutationObserver((muts) => {
-      for (const m of muts) {
-        if (m.type === 'attributes' && m.attributeName === 'data-mascot-reaction') {
-          onReaction(root.dataset.mascotReaction ?? '');
-        }
-      }
-    });
-    obs.observe(root, { attributes: true, attributeFilter: ['data-mascot-reaction'] });
-    if (root.dataset.mascotReaction) onReaction(root.dataset.mascotReaction);
-    return () => obs.disconnect();
+    const onCustom = (e: Event) => {
+      const key = (e as CustomEvent<{ key?: string }>).detail?.key;
+      if (key) onReaction(key);
+    };
+    window.addEventListener('mascot:reaction', onCustom);
+    return () => {
+      window.removeEventListener('mascot:reaction', onCustom);
+    };
   }, []);
 
   useEffect(() => {

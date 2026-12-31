@@ -144,19 +144,21 @@ func Install(d Deps) *Bundle {
 	if err := resumeConversationDeletes(b.Conversations); err != nil {
 		log.Printf("[conversations] cleanup pending: %v", err)
 	}
-	// 启动卫生：空壳会话、无主的预览、死掉的锁文件（详见 convstore.GC）。
-	if gc, err := b.Conversations.GC(time.Now()); err != nil {
-		log.Printf("[conversations] gc pending: %v", err)
-	} else if !gc.Empty() {
-		log.Printf("[conversations] gc: %d empty conversation(s), %d orphan preview(s), %d stale lock(s)",
-			len(gc.EmptyShells), len(gc.OrphanPreviews), len(gc.StaleLocks))
-	}
 	if err := b.Conversations.ResumeArchiveImports(); err != nil {
 		log.Printf("[conversations] archive rollback pending: %v", err)
 	}
-	if _, err := b.Conversations.Assets().CollectOrphans(time.Now(), 7*24*time.Hour); err != nil {
-		log.Printf("[conversation-assets] orphan cleanup pending: %v", err)
-	}
+	go func(store *convstore.Store) {
+		// 启动卫生异步执行：不阻塞首窗出现。
+		if gc, err := store.GC(time.Now()); err != nil {
+			log.Printf("[conversations] gc pending: %v", err)
+		} else if !gc.Empty() {
+			log.Printf("[conversations] gc: %d empty conversation(s), %d orphan preview(s), %d stale lock(s)",
+				len(gc.EmptyShells), len(gc.OrphanPreviews), len(gc.StaleLocks))
+		}
+		if _, err := store.Assets().CollectOrphans(time.Now(), 7*24*time.Hour); err != nil {
+			log.Printf("[conversation-assets] orphan cleanup pending: %v", err)
+		}
+	}(b.Conversations)
 	b.CustomAgents = customagents.New(d.UserData, func(list []customagents.CustomAgent) {
 		r.Emit("customAgents.changed", list)
 	})

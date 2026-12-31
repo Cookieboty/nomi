@@ -5,6 +5,7 @@ import (
 	"encoding/hex"
 	"errors"
 	goruntime "runtime"
+	"time"
 
 	"github.com/wailsapp/wails/v3/pkg/application"
 	"github.com/wailsapp/wails/v3/pkg/events"
@@ -61,15 +62,20 @@ func (w *Wails) OpenDetached(id, title, query string, onClosed func()) error {
 		MinWidth: detachedMinSize.Width, MinHeight: detachedMinSize.Height,
 		URL: detachedURL(page, query, frag),
 		// 和对话窗口一样：mac 隐藏原生标题栏（红绿灯叠在页面自绘的标题栏上），Windows / Linux 无边框、按钮自绘
-		Mac:         application.MacWindow{TitleBar: application.MacTitleBarHidden},
-		Frameless:   goruntime.GOOS != "darwin",
-		Permissions: mediaPolicy,
+		Mac:              application.MacWindow{TitleBar: application.MacTitleBarHidden},
+		Frameless:        goruntime.GOOS != "darwin",
+		BackgroundColour: w.windowBgRGBA(),
+		Hidden:           true,
+		Permissions:      mediaPolicy,
 	}
 	win := w.app.Window.NewWithOptions(opts)
 	w.mu.Lock()
 	w.detached[id] = win
+	w.firstPaints[win] = make(chan struct{})
 	w.mu.Unlock()
 	win.OnWindowEvent(events.Common.WindowClosing, func(*application.WindowEvent) {
+		nativeReleaseWindowIcon(win.NativeWindow())
+		w.signalFirstPaint(win)
 		w.mu.Lock()
 		if w.detached[id] == win {
 			delete(w.detached, id)
@@ -81,7 +87,13 @@ func (w *Wails) OpenDetached(id, title, query string, onClosed func()) error {
 		}
 	})
 	w.fireCreated(win)
-	win.Show()
+	go func() {
+		<-w.waitFirstPaint(win, 400*time.Millisecond)
+		if w.shuttingDown.Load() || w.detachedWin(id) != win {
+			return
+		}
+		application.InvokeAsync(func() { win.Show() })
+	}()
 	w.afterNative(win, func() { placeTrafficLights(win) })
 	return nil
 }

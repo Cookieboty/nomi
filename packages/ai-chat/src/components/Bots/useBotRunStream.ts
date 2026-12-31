@@ -38,6 +38,26 @@ interface CachedRunStream extends BotRunLiveStream {
 
 function toTraceEvent(raw: Record<string, unknown> | undefined): HarnessTraceEvent | null {
   if (!raw || typeof raw !== 'object') return null;
+  if (raw.type === 'interject') {
+    if (typeof raw.text !== 'string' || !raw.text.trim()) return null;
+    return {
+      type: 'interject',
+      text: raw.text,
+      ...(typeof raw.at === 'number' ? { at: raw.at } : {}),
+      ...(typeof raw.textAt === 'number' ? { textAt: raw.textAt } : {}),
+    };
+  }
+  if (raw.type === 'system') {
+    if (typeof raw.text !== 'string' || !raw.text.trim()) return null;
+    return {
+      type: 'system',
+      ...(typeof raw.tag === 'string' && raw.tag.trim() ? { tag: raw.tag } : {}),
+      text: raw.text,
+      ...(typeof raw.detail === 'string' && raw.detail.trim() ? { detail: raw.detail } : {}),
+      ...(typeof raw.at === 'number' ? { at: raw.at } : {}),
+      ...(typeof raw.textAt === 'number' ? { textAt: raw.textAt } : {}),
+    };
+  }
   if (raw.type === 'thinking') {
     if (typeof raw.text !== 'string') return null;
     return {

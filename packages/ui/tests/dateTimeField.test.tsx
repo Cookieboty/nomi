@@ -2,7 +2,7 @@ import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import React, { useState } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { Input } from '../src';
+import { Input, Modal } from '../src';
 
 afterEach(cleanup);
 
@@ -107,5 +107,24 @@ describe('Input date / time → DateTimeField', () => {
     render(<Harness type="date" initial="2026-10-20" onChange={onChange} />);
     fireEvent.change(screen.getByTestId('field'), { target: { value: '2026-01-02' } });
     expect(onChange).toHaveBeenCalledWith('2026-01-02');
+  });
+
+  it('adds cd-datefield__pop--top-layer only when rendered inside a top-layer Modal', () => {
+    const topRender = render(
+      <Modal open layer="top" onClose={() => {}} title="Top">
+        <Harness type="date" initial="2026-10-20" />
+      </Modal>,
+    );
+    fireEvent.click(trigger());
+    expect(pop()?.classList.contains('cd-datefield__pop--top-layer')).toBe(true);
+    topRender.unmount();
+
+    render(
+      <Modal open onClose={() => {}} title="Default">
+        <Harness type="date" initial="2026-10-20" />
+      </Modal>,
+    );
+    fireEvent.click(trigger());
+    expect(pop()?.classList.contains('cd-datefield__pop--top-layer')).toBe(false);
   });
 });

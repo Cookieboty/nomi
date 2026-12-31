@@ -53,6 +53,7 @@
   "ui.media.category-animal": "Animals",
   "ui.media.category": "Category",
   "ui.media.fullscreen": "View full screen",
+  "ui.media.exit-fullscreen": "Exit full screen",
   "ui.media.copy-prompt": "Copy prompt",
   "ui.media.file-size": "File size",
   "ui.media.related": "Related",

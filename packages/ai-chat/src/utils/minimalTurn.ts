@@ -12,11 +12,23 @@
 import { layoutBody, planBody, planLength, sliceBody, type BodySegment } from './convSegments';
 import { activeFocusSliceStart, isFocusToolName } from './focusSummary';
 import { thoughtTitle } from './timelineShape';
-import { classifyTool, type TimelineItem, type ToolCall, type TraceEntry } from './toolTrace';
+import {
+  baseToolName,
+  classifyTool,
+  type TimelineItem,
+  type ToolCall,
+  type TraceEntry,
+} from './toolTrace';
 
 const DELEGATE_TOOL = 'delegate_to_cli';
+const NOMI_DELEGATE_TOOL = 'delegate_to_nomi';
 const IMAGE_TOOL = 'image_generate';
 const GENERATED_IMAGE = /chat-asset:\/\/images\/[A-Za-z0-9._-]+/;
+
+const isExternalDelegateTool = (name: string): boolean => {
+  const base = baseToolName(name);
+  return base === DELEGATE_TOOL || base === NOMI_DELEGATE_TOOL;
+};
 
 export type MinimalCollapsedSegment =
   { type: 'text'; text: string } | { type: 'activity'; items: TimelineItem[] };
@@ -52,7 +64,7 @@ export interface MinimalTurnSection {
 }
 
 const isDelegateItem = (it: TimelineItem): boolean =>
-  it.type === 'subagent' && it.call.name === DELEGATE_TOOL;
+  it.type === 'subagent' && isExternalDelegateTool(it.call.name);
 
 const isPassthroughItem = (it: TimelineItem, includeInterject = true): boolean =>
   (includeInterject && it.type === 'interject') || it.type === 'plan' || isDelegateItem(it);
@@ -75,6 +87,7 @@ function itemStepCount(it: TimelineItem): number {
     case 'group':
       return it.calls.length;
     case 'interject':
+    case 'system':
     case 'plan':
     case 'focus':
       return 0;
@@ -92,6 +105,7 @@ function isRunningStepItem(it: TimelineItem): boolean {
     case 'subagent':
       return it.call.status === 'running';
     case 'interject':
+    case 'system':
     case 'plan':
     case 'focus':
       return false;
@@ -509,7 +523,7 @@ function countStepsInSlice(
         hasFocus = true;
         continue;
       }
-      if (e.call.name === DELEGATE_TOOL) continue;
+      if (isExternalDelegateTool(e.call.name)) continue;
       if (e.call.parentId && subIds.has(e.call.parentId) && e.call.id !== e.call.parentId) continue;
       steps++;
     }

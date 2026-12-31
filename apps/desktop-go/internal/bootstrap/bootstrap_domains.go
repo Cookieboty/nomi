@@ -36,6 +36,7 @@ import (
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/foundation/security"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/i18n"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/intelligence/bots"
+	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/intelligence/bots/botrt"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/intelligence/connections"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/intelligence/extensions"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/intelligence/local"
@@ -322,6 +323,9 @@ func (a *bootstrapApp) initDomains() {
 	}
 	registerIgTools(a.browsers, a.toolRegistry, userProfile, &a.aiFacade, a.b8.KB, a.b8.Mem, a.b8.Ext, a.desktopSvc,
 		imgDeps, vidDeps, a.b8.Tasks, a.b8.Conns, a.bundle.Conversations.Assets(), a.userData, a.bundle.Conversations)
+	appendContextMcpTools(botrt.WrapBrowserContextMcpTools(a.toolRegistry, a.b8.Bots, a.desktopSvc, func(ctx context.Context) (string, string, error) {
+		return resolveContextScope(ctx, convStoreGetter(a.userData, a.bundle.Conversations))
+	}))
 	for _, def := range markExternalReads(a.bundle.Conversations.Assets().Definitions(attachmentToolOptions(a.userData, a.desktopSvc, a.bundle.Conversations)), a.desktopSvc.Broker.MarkRead) {
 		a.toolRegistry.Register(def)
 	}
@@ -524,6 +528,7 @@ func (a *bootstrapApp) initDomains() {
 			}
 		}
 		revokeMainchatContext(id)
+		revokeMainchatComputer(id)
 		a.chatHandlers.AbortConversation(id)
 		if askBroker != nil {
 			askBroker.CancelConversation(id)
@@ -559,6 +564,11 @@ func (a *bootstrapApp) initDomains() {
 			if conv, _ := extra["conversationId"].(string); conv != "" {
 				msgs = applySwarmCoordinatorHintToMessages(msgs, conv)
 			}
+			if taskID, _ := extra["taskId"].(string); taskID != "" && a.b8.Tasks != nil {
+				if rec := a.b8.Tasks.Runtime.Get(taskID); rec != nil && rec.Task.Goal != "" {
+					ctx = igtools.WithTurnUserText(ctx, rec.Task.Goal)
+				}
+			}
 			o := &facade.ChatStreamOptions{Role: &role, Messages: msgs, Signal: ctx.Done(), Tools: toolNames, Quiet: true, Extra: extra}
 			// reqId 与 taskModel 不是给工具的上下文：剔除后再往下传
 			if id, ok := extra["reqId"].(string); ok && id != "" {
@@ -587,6 +597,8 @@ func (a *bootstrapApp) initDomains() {
 		SkillsContext: a.b8.Ext.SkillsContext,
 		WithBackground: func(ctx context.Context, level int, ask func(tool, summary, detail string) bool, conns []tasks.ConnectionGrant, tainted, trusted bool, external connections.ExternalJournal) context.Context {
 			run := &desktop.BackgroundRun{Level: level, Ask: ask, Tainted: tainted, Trusted: trusted, External: external,
+				IgnoreLocalTaint: trusted && !tainted,
+				Autonomous:       trusted && !tainted,
 				// 授权到跑命令的等级就按风险自动判断（高风险的仍问人），不用用户再逐条批准
 				AutoJudge: level >= 3,
 				// 前台「全部自动」对后台任务生效（凭据 / 破坏性 / 高风险命令 / 事件触发读过外部内容仍问人）
@@ -676,6 +688,7 @@ func (a *bootstrapApp) initDomains() {
 		// 子任务侧栏：插话进正在跑的工具循环；实时事件（正文增量、工具步骤）推给界面
 		Steer: chatFacade.Steer,
 		Live: func(taskID, attemptID string, ev map[string]any) {
+			a.b8.Tasks.EmitActivity(taskID)
 			a.router.Emit("tasks.live", map[string]any{"id": taskID, "attemptId": attemptID, "event": ev})
 		},
 		// 这次的执行协程退出了：被停下之后迟到的回报到运行时为止（取消 / 停止后不再落盘，#419）

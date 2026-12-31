@@ -12,8 +12,7 @@ import (
 	"net/url"
 	"strings"
 
-	"github.com/zalando/go-keyring"
-
+	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/foundation/security"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/hostports"
 )
 
@@ -126,7 +125,7 @@ func (s *SettingsStore) SaveRelay(r RelaySettings) error {
 
 // relayAccessSecret：钥匙串里的访问口令（没有 = ""）
 func relayAccessSecret() string {
-	v, err := keyring.Get(hostports.GoProductName, keyringRelayAccess)
+	v, err := security.KeyringGetFor(hostports.GoProductName, keyringRelayAccess)
 	if err != nil {
 		return ""
 	}
@@ -148,12 +147,12 @@ func (s *Service) SetRelay(enabled bool, rawURL string, accessSecret *string) er
 	}
 	prevSecret, prevErr := "", error(nil)
 	if accessSecret != nil {
-		prevSecret, prevErr = keyring.Get(hostports.GoProductName, keyringRelayAccess)
+		prevSecret, prevErr = security.KeyringGetFor(hostports.GoProductName, keyringRelayAccess)
 		if *accessSecret == "" {
-			if err := keyring.Delete(hostports.GoProductName, keyringRelayAccess); err != nil && !errors.Is(err, keyring.ErrNotFound) {
+			if err := security.KeyringDeleteFor(hostports.GoProductName, keyringRelayAccess); err != nil && !security.IsKeyringNotFound(err) {
 				return err
 			}
-		} else if err := keyring.Set(hostports.GoProductName, keyringRelayAccess, *accessSecret); err != nil {
+		} else if err := security.KeyringSetFor(hostports.GoProductName, keyringRelayAccess, *accessSecret); err != nil {
 			return err
 		}
 	}
@@ -161,9 +160,9 @@ func (s *Service) SetRelay(enabled bool, rawURL string, accessSecret *string) er
 	if err := s.settings.SaveRelay(next); err != nil {
 		if accessSecret != nil {
 			if prevErr == nil {
-				_ = keyring.Set(hostports.GoProductName, keyringRelayAccess, prevSecret)
-			} else if errors.Is(prevErr, keyring.ErrNotFound) {
-				_ = keyring.Delete(hostports.GoProductName, keyringRelayAccess)
+				_ = security.KeyringSetFor(hostports.GoProductName, keyringRelayAccess, prevSecret)
+			} else if security.IsKeyringNotFound(prevErr) {
+				_ = security.KeyringDeleteFor(hostports.GoProductName, keyringRelayAccess)
 			}
 		}
 		return err

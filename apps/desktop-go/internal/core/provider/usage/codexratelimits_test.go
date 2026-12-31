@@ -87,4 +87,14 @@ func TestCodexRateLimitReaderUnwrapsWindowsCmdShimWithQuotedConfig(t *testing.T)
 	if len(seenArgs) < len(wantPrefix) || !reflect.DeepEqual(seenArgs[:len(wantPrefix)], wantPrefix) {
 		t.Fatalf("args = %v, want prefix %v", seenArgs, wantPrefix)
 	}
+	hasOpenAIProvider := false
+	for i := 0; i+1 < len(seenArgs); i++ {
+		if seenArgs[i] == "-c" && seenArgs[i+1] == `model_provider="openai"` {
+			hasOpenAIProvider = true
+			break
+		}
+	}
+	if !hasOpenAIProvider {
+		t.Fatalf("args = %v, want -c model_provider=\"openai\" for app-server quota probe", seenArgs)
+	}
 }

@@ -29,9 +29,9 @@ import { GeneratedVideo } from './GeneratedVideo';
 import { resourceUrlTransform } from './Markdown.helpers';
 import styles from './Markdown.module.css';
 import {
+  highlightCodeHtml,
   isHighlighterReady,
   loadHighlighter,
-  rehypeHighlightShared,
   subscribeHighlighter,
 } from './markdownHighlight';
 import { MarkdownImage } from './MarkdownImage';
@@ -42,14 +42,19 @@ const LazyMermaid = lazy(() =>
   import('./MermaidDiagram').then((m) => ({ default: m.MermaidDiagram })),
 );
 const DiagramAllowed = createContext(true);
+const HighlightAllowed = createContext(false);
 
-const CodeBlock: React.FC<{ lang: string; code: string; highlightedHtml?: string }> = ({
+const CodeBlock: React.FC<{ lang: string; code: string }> = memo(function CodeBlock({
   lang,
   code,
-  highlightedHtml,
-}) => {
+}) {
   const [copied, setCopied] = useState(false);
   const diagramAllowed = useContext(DiagramAllowed);
+  const highlightAllowed = useContext(HighlightAllowed);
+  const highlightedHtml = useMemo(
+    () => (highlightAllowed && lang ? highlightCodeHtml(lang, code) : undefined),
+    [highlightAllowed, lang, code],
+  );
   const copy = () => {
     void navigator.clipboard
       ?.writeText(code)
@@ -98,7 +103,7 @@ const CodeBlock: React.FC<{ lang: string; code: string; highlightedHtml?: string
       <PluginSlotHost slot="conversation.codeBlock" variant="strip" />
     </div>
   );
-};
+});
 
 /** 从 rehype-highlight 已高亮好的 <code> 子树取出纯文本（供复制按钮使用）。*/
 function toText(node: React.ReactNode): string {
@@ -149,10 +154,7 @@ export const markdownComponents: Components = {
     if (React.isValidElement<{ className?: string; children?: React.ReactNode }>(child)) {
       const lang = langFromClassName(child.props.className);
       const text = toText(child.props.children);
-      // 若 rehype-highlight 已把文本解析为 <span class="hljs-..."> 子节点，这里把它们序列化成 HTML
-      // 再交给 CodeBlock 内的 <code dangerouslySetInnerHTML>，避免丢失高亮颜色。
-      const html = serializeHljsChildren(child.props.children);
-      return <CodeBlock lang={lang} code={text} highlightedHtml={html} />;
+      return <CodeBlock lang={lang} code={text} />;
     }
     return <pre className={styles.codePre}>{children}</pre>;
   },
@@ -206,29 +208,6 @@ export const markdownComponents: Components = {
   },
 };
 
-/** 把 rehype-highlight 产出的高亮子树序列化为 HTML 字符串，供 CodeBlock 的 <code> 使用。
- *  只允许 <span class="hljs-*"> 这一种结构（rehype-highlight 的输出模式），其它元素忽略成文本，
- *  值一律做 HTML 转义，杜绝注入。*/
-function serializeHljsChildren(nodes: React.ReactNode): string {
-  const escape = (s: string): string =>
-    s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
-  const walk = (n: React.ReactNode): string => {
-    if (n == null || typeof n === 'boolean') return '';
-    if (typeof n === 'string' || typeof n === 'number') return escape(String(n));
-    if (Array.isArray(n)) return n.map(walk).join('');
-    if (React.isValidElement<{ className?: string; children?: React.ReactNode }>(n)) {
-      const type = n.type;
-      const cls = typeof n.props.className === 'string' ? n.props.className : '';
-      if (typeof type === 'string' && type === 'span' && /\bhljs-[\w-]+\b/.test(cls)) {
-        return `<span class="${escape(cls)}">${walk(n.props.children)}</span>`;
-      }
-      return walk(n.props.children);
-    }
-    return '';
-  };
-  return walk(nodes);
-}
-
 /** 生成的视频地址（chat-asset://videos/<file>） */
 const GENERATED_VIDEO_SRC = /^chat-asset:\/\/videos\/[A-Za-z0-9._-]+$/;
 
@@ -241,14 +220,13 @@ const REMARK_PLUGINS_CITE = [
   remarkStandardLinks,
   remarkCiteRefs,
 ];
-const REHYPE_HIGHLIGHT = [rehypeHighlightShared];
 const REHYPE_NONE: never[] = [];
 
-function renderChunk(text: string, highlight: boolean, cite = false): React.ReactElement {
-  // ReactMarkdown 是不含 hook 的同步函数组件：直接调用拿到元素树，便于按文本缓存
+function renderChunk(text: string, _highlight: boolean, cite = false): React.ReactElement {
+  // 代码高亮已下沉到 CodeBlock 内直调 highlightCodeHtml（跳过 HAST→React→HTML 四遍转换）
   return ReactMarkdown({
     remarkPlugins: cite ? REMARK_PLUGINS_CITE : REMARK_PLUGINS,
-    rehypePlugins: highlight ? REHYPE_HIGHLIGHT : REHYPE_NONE,
+    rehypePlugins: REHYPE_NONE,
     urlTransform: resourceUrlTransform,
     components: markdownComponents,
     skipHtml: true,
@@ -365,10 +343,11 @@ export const Markdown: React.FC<{
   useEffect(() => {
     if (wantsHighlight && !ready) void loadHighlighter();
   }, [wantsHighlight, ready]);
-  const chunks = useMemo(
-    () => (/^ {0,3}\[(?:\\.|[^\]\n])+\]:[ \t]*\S/m.test(text) ? [text] : splitMarkdownChunks(text)),
-    [text],
-  );
+  const { chunks, refDefs } = useMemo(() => {
+    const defMatches = text.match(/^ {0,3}\[(?:\\.|[^\]\n])+\]:[ \t]*\S.*$/gm);
+    if (!defMatches?.length) return { chunks: splitMarkdownChunks(text), refDefs: '' };
+    return { chunks: splitMarkdownChunks(text), refDefs: defMatches.join('\n') };
+  }, [text]);
   const lastOpen = streaming && hasOpenFence(chunks[chunks.length - 1] ?? '');
   return (
     <div
@@ -378,15 +357,19 @@ export const Markdown: React.FC<{
     >
       {chunks.map((c, i) => {
         const last = i === chunks.length - 1;
+        const chunkText = refDefs && !last ? `${c}\n\n${refDefs}` : c;
+        const canHighlight = ready && !(last && lastOpen);
         return (
           <DiagramAllowed.Provider key={i} value={!(last && lastOpen)}>
-            <MarkdownChunk
-              key={i}
-              text={c}
-              settled={settled || !last}
-              highlight={ready && !(last && lastOpen)}
-              cite={citations}
-            />
+            <HighlightAllowed.Provider value={canHighlight}>
+              <MarkdownChunk
+                key={i}
+                text={chunkText}
+                settled={settled || !last}
+                highlight={false}
+                cite={citations}
+              />
+            </HighlightAllowed.Provider>
           </DiagramAllowed.Provider>
         );
       })}

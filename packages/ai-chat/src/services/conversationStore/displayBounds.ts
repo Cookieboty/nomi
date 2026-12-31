@@ -25,9 +25,15 @@ function truncateText(s: string, max: number): string {
   return `${s.slice(0, max)}…`;
 }
 
+const slimTraceCache = new WeakMap<
+  readonly HarnessTraceEvent[],
+  Map<string, HarnessTraceEvent[]>
+>();
+
 /**
  * 合并相邻同段 thinking 碎片、按 maxEvents 取尾，并截断轨迹事件里可能巨大的字段
- * （就地复制需要修改的事件，不改动入参对象）。
+ * （就地复制需要修改的事件，不改动入参对象）。结果按输入数组引用缓存，
+ * 避免同一帧内多次调用破坏下游 WeakMap 缓存。
  */
 export function slimTraceForDisplay(
   trace: readonly HarnessTraceEvent[] | undefined,
@@ -35,6 +41,10 @@ export function slimTraceForDisplay(
   maxEvents?: number,
 ): HarnessTraceEvent[] | undefined {
   if (!trace?.length) return trace as HarnessTraceEvent[] | undefined;
+  const cacheKey = `${maxField}:${maxEvents ?? 'all'}`;
+  let byOpts = slimTraceCache.get(trace);
+  const cached = byOpts?.get(cacheKey);
+  if (cached) return cached;
   const coalesced = coalesceTraceEvents(trace);
   const src =
     maxEvents && coalesced.length > maxEvents
@@ -52,7 +62,13 @@ export function slimTraceForDisplay(
     }
     return next ?? ev;
   });
-  return changed ? out : (trace as HarnessTraceEvent[]);
+  const result = changed ? out : (trace as HarnessTraceEvent[]);
+  if (!byOpts) {
+    byOpts = new Map();
+    slimTraceCache.set(trace, byOpts);
+  }
+  byOpts.set(cacheKey, result);
+  return result;
 }
 
 const slimmedMessages = new WeakSet<ChatMessage>();

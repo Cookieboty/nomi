@@ -17,9 +17,14 @@ export function onHostTransportReconnect(fn: () => void): () => void {
   };
 }
 
-/** 测试辅助：主动触发已注册的宿主重连监听器 */
-export function emitHostTransportReconnectForTest(): void {
+/** 主动触发已注册的宿主重连监听器（断线恢复或切机后刷新模块缓存） */
+export function emitHostTransportReconnect(): void {
   for (const fn of [...listeners]) {
     fn();
   }
+}
+
+/** 测试辅助：主动触发已注册的宿主重连监听器 */
+export function emitHostTransportReconnectForTest(): void {
+  emitHostTransportReconnect();
 }

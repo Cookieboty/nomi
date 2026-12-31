@@ -37,6 +37,8 @@ import (
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/coding/swarm"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/foundation/deps"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/intelligence/bots"
+	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/intelligence/knowledge"
+	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/intelligence/memory"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/intelligence/tasks"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/media/voice"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/provider/gwstore"
@@ -109,6 +111,10 @@ type mobilecpSessionSource struct {
 	accountsSvc        func() *accounts.AccountService
 	tasksSvc           *tasks.Service
 	botsSvc            *bots.Service
+	memSvc             *memory.Service
+	kbSvc              *knowledge.Service
+	userDataDir        string
+	startedAt          time.Time
 	botsComplete       deps.CompleteFunc
 	botsCompleteFor    func(*bots.BotSpec) deps.CompleteFunc
 	voiceSvc           *voice.Service
@@ -162,6 +168,10 @@ type mobilecpSessionSource struct {
 	// legacyTabs / tabMirrors：CLI 侧栏镜像对话 id ↔ 活跃编排器标签 id 的映射
 	legacyTabs map[string]string
 	tabMirrors map[string]string
+	// CPU 差分采样缓存
+	hasCPUSample bool
+	lastCPUBusy  float64
+	lastCPUTotal float64
 }
 
 type unmanagedConvStream struct {
@@ -203,6 +213,7 @@ func newMobilecpSessionSource(store *convstore.Store, runtimes mainchatRegistryV
 		sessionToolGrants: map[string]map[string]bool{},
 		legacyTabs:        map[string]string{},
 		tabMirrors:        map[string]string{},
+		startedAt:         time.Now(),
 	}
 }
 
@@ -440,6 +451,10 @@ func betterSession(a, b mobilecp.SessionSummary) bool {
 
 // conversations：索引里的对话（归档的不列；已有活跃 CLI 标签代表的历史镜像也去重）。
 func (m *mobilecpSessionSource) conversations() []mobilecp.SessionSummary {
+	return m.conversationsWithOptions(false)
+}
+
+func (m *mobilecpSessionSource) conversationsWithOptions(includeArchived bool) []mobilecp.SessionSummary {
 	if m.store == nil {
 		return nil
 	}
@@ -451,7 +466,7 @@ func (m *mobilecpSessionSource) conversations() []mobilecp.SessionSummary {
 	out := make([]mobilecp.SessionSummary, 0, len(st.Conversations))
 	for _, raw := range st.Conversations {
 		meta := decodeMeta(raw)
-		if meta.ID == "" || meta.Archived() {
+		if meta.ID == "" || (!includeArchived && meta.Archived()) {
 			continue
 		}
 		if isLegacyCLIMirror(meta, m.store.IsManaged(meta.ID)) {
@@ -469,7 +484,8 @@ func (m *mobilecpSessionSource) conversations() []mobilecp.SessionSummary {
 		pid, pname := m.resolveProjectName(meta.ProjectID, meta.Cwd)
 		sum := mobilecp.SessionSummary{ID: mobilecpConvPrefix + meta.ID, Kind: mobilecp.KindConversation,
 			Title: conversationTitle(meta, st.Previews[meta.ID]), Status: mobilecp.StatusIdle,
-			Backend: meta.Backend, ProjectID: pid, ProjectName: pname, UpdatedAt: meta.UpdatedAt}
+			Backend: meta.Backend, ProjectID: pid, ProjectName: pname, UpdatedAt: meta.UpdatedAt,
+			Pinned: meta.IsPinned(), Archived: meta.Archived()}
 		if rt, err := m.runtimeState(meta.ID); err == nil {
 			sum.Status = runtimeStatus(rt)
 			sum.PendingApprovals = convPendingApprovalCount(rt)
@@ -629,6 +645,14 @@ func isAutoAbandonable(st cr.SessionState) bool {
 // convMeta：索引里按 id 找对话的元信息与预览（归档的当作不存在：发送 / 历史都看不到它）。
 // 索引读不出来时返回 false（调用方按「电脑上没有这个会话」处理，不编造一份空历史）。
 func (m *mobilecpSessionSource) convMeta(cid string) (convMetaInfo, string, bool) {
+	meta, prev, ok := m.convMetaAllowArchived(cid)
+	if !ok || meta.Archived() {
+		return convMetaInfo{}, "", false
+	}
+	return meta, prev, true
+}
+
+func (m *mobilecpSessionSource) convMetaAllowArchived(cid string) (convMetaInfo, string, bool) {
 	if m.store == nil || !convstore.ValidID(cid) {
 		return convMetaInfo{}, "", false
 	}
@@ -640,9 +664,6 @@ func (m *mobilecpSessionSource) convMeta(cid string) (convMetaInfo, string, bool
 		meta := decodeMeta(raw)
 		if meta.ID != cid {
 			continue
-		}
-		if meta.Archived() {
-			return convMetaInfo{}, "", false
 		}
 		return meta, st.Previews[cid], true
 	}

@@ -15,6 +15,7 @@ import (
 
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/cliplugins/builtin"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/clisdk"
+	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/foundation/security"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/provider/usage"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/jsutil"
 )
@@ -195,6 +196,9 @@ func (h *CliPluginHost) env() clisdk.Env {
 	out := clisdk.Env{}
 	for _, kv := range os.Environ() {
 		if i := strings.IndexByte(kv, '='); i > 0 {
+			if security.IsSensitiveBootstrapEnvKey(kv[:i]) {
+				continue
+			}
 			out[kv[:i]] = kv[i+1:]
 		}
 	}

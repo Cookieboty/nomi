@@ -320,7 +320,7 @@ class _AgentsBoardScreenState extends State<AgentsBoardScreen> {
         ),
         const SizedBox(height: Space.x2_5),
         if (filtered.isEmpty)
-          EmptyState(icon: NomiIconData.robot, title: s.fleetEmptyTitle, body: s.fleetEmptyBody)
+          EmptyState(icon: NomiIconData.subtask, title: s.fleetEmptyTitle, body: s.fleetEmptyBody)
         else
           for (final a in filtered) ...[
             _FleetAgentCard(
@@ -460,7 +460,7 @@ class _FleetAgentCard extends StatelessWidget {
         children: [
           Row(
             children: [
-              AgentIcon(backend: agent.backend, fallback: NomiIconData.robot, size: 32),
+              AgentIcon(backend: agent.backend, fallback: NomiIconData.subtask, size: 32),
               const SizedBox(width: Space.x2_5),
               Expanded(
                 child: Column(

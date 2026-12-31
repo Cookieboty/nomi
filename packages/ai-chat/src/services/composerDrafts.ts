@@ -26,8 +26,52 @@ export function draftKey(ref: DraftSessionRef | null): string {
   return ref.kind === 'nomi' ? `nomi:${ref.id}` : `tab:${ref.id}`;
 }
 
+const DRAFT_STORAGE_KEY = 'nomi:composer-drafts-v1';
+const DRAFT_STORAGE_MAX = 40;
+let persistTimer: ReturnType<typeof setTimeout> | null = null;
+
+function readPersistedTexts(): Record<string, string> {
+  try {
+    if (typeof window === 'undefined' || !window.localStorage) return {};
+    const raw = window.localStorage.getItem(DRAFT_STORAGE_KEY);
+    if (!raw) return {};
+    const parsed = JSON.parse(raw);
+    return parsed && typeof parsed === 'object' ? (parsed as Record<string, string>) : {};
+  } catch {
+    return {};
+  }
+}
+
+function schedulePersistTexts(map: Map<string, ComposerDraft>): void {
+  if (typeof window === 'undefined' || !window.localStorage) return;
+  if (persistTimer !== null) clearTimeout(persistTimer);
+  persistTimer = setTimeout(() => {
+    persistTimer = null;
+    try {
+      const out: Record<string, string> = {};
+      let n = 0;
+      for (const [k, v] of map) {
+        if (!v.text) continue;
+        out[k] = v.text;
+        n += 1;
+        if (n >= DRAFT_STORAGE_MAX) break;
+      }
+      if (n === 0) window.localStorage.removeItem(DRAFT_STORAGE_KEY);
+      else window.localStorage.setItem(DRAFT_STORAGE_KEY, JSON.stringify(out));
+    } catch {
+      /* ignore quota / privacy errors */
+    }
+  }, 400);
+}
+
 export function createComposerDraftStore(initial?: Map<string, ComposerDraft>) {
   const map = initial ?? new Map<string, ComposerDraft>();
+  if (!initial) {
+    const saved = readPersistedTexts();
+    for (const [k, text] of Object.entries(saved)) {
+      if (typeof text === 'string' && text) map.set(k, { text, images: [], files: [] });
+    }
+  }
   const listeners = new Set<(key: string) => void>();
   /** 锁住的草稿桶 → 剩下的次数：放回等待期间输入栏只读写它自己的那份，不改提交的快照（见 SideChatPane dockLock） */
   const locks = new Map<string, number>();
@@ -50,6 +94,7 @@ export function createComposerDraftStore(initial?: Map<string, ComposerDraft>) {
         images: [...draft.images],
         files: [...draft.files],
       });
+      if (!initial) schedulePersistTexts(map);
       emit(key);
     },
     /**
@@ -93,11 +138,15 @@ export function createComposerDraftStore(initial?: Map<string, ComposerDraft>) {
     },
     clear(key: string): void {
       map.set(key, { text: '', images: [], files: [] });
+      if (!initial) schedulePersistTexts(map);
       emit(key);
     },
     dropPrivate(key: string): void {
       if (key === SHARED_UNSENT) return;
-      if (map.delete(key)) emit(key);
+      if (map.delete(key)) {
+        if (!initial) schedulePersistTexts(map);
+        emit(key);
+      }
     },
     subscribe(fn: (key: string) => void): () => void {
       listeners.add(fn);

@@ -4,8 +4,26 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"sync"
 	"time"
 )
+
+var (
+	inProcStoreLocksMu sync.Mutex
+	inProcStoreLocks   = map[string]*sync.Mutex{}
+)
+
+func inProcStoreLock(dir string) *sync.Mutex {
+	key := filepath.Clean(dir)
+	inProcStoreLocksMu.Lock()
+	m := inProcStoreLocks[key]
+	if m == nil {
+		m = &sync.Mutex{}
+		inProcStoreLocks[key] = m
+	}
+	inProcStoreLocksMu.Unlock()
+	return m
+}
 
 var ErrWriterBusy = errors.New("conversation store writer is busy")
 var ErrManaged = errors.New("conversation is managed by the kernel runtime; legacy writes forbidden")
@@ -62,9 +80,12 @@ func lockFileWithTimeout(f *os.File, timeout time.Duration) error {
 // Existing v1 APIs and v2 commits share the same short OS operation lock.
 // A separate per-conversation lease prevents two live runtime authorities.
 func (s *Store) lockStore() (func(), error) {
-	// 先抢文件锁再锁内存互斥，避免外部持锁时本进程多并发请求在 s.mu 上串行叠加等待超时。
+	// 同进程先走内存互斥，避免同进程并发请求撞上 2ms..50ms 的 OS 文件锁轮询睡眠。
+	pm := inProcStoreLock(s.dir)
+	pm.Lock()
 	unlock, err := lockPathMode(filepath.Join(s.dir, ".writer.lock"), true)
 	if err != nil {
+		pm.Unlock()
 		return nil, err
 	}
 	s.mu.Lock()
@@ -72,7 +93,7 @@ func (s *Store) lockStore() (func(), error) {
 		s.loaded = false // Another Store instance modified disk state under the OS lock.
 	}
 	s.locked = true
-	return func() { s.locked = false; s.mu.Unlock(); unlock() }, nil
+	return func() { s.locked = false; s.mu.Unlock(); unlock(); pm.Unlock() }, nil
 }
 func (s *Store) legacyWritable(id string) error {
 	if err := s.notDeleted(id); err != nil {

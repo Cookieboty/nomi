@@ -145,13 +145,14 @@ export function createRiveBackend(
     setMouthOpen(value) {
       const v = Number.isFinite(value) ? Math.min(1, Math.max(0, value)) : 0;
       const hostInst = host();
-      opts?.onWake?.();
       const num = hostInst?.number?.('mouthOpen');
+      const changed = num ? Math.abs(num.value - v) > 0.01 : false;
       if (num) num.value = v;
       const vis = hostInst?.number?.('viseme');
       // open envelope → A (1); closed → rest (0). Fine-grained visemes use setViseme via number.
       if (vis) vis.value = v > 0.22 ? 1 : 0;
       const next = v > 0.22;
+      if (v > 0 || changed || next !== mouthOpen) opts?.onWake?.();
       if (next === mouthOpen) return;
       mouthOpen = next;
       fire(next ? 'mouth-open' : 'mouth-close');

@@ -16,6 +16,7 @@ type LLMRequest struct {
 	InteractiveReply      bool                  `json:"-"`
 	ScheduledPage         string                `json:"scheduledPage,omitempty"`
 	Tools                 []string              `json:"tools,omitempty"`
+	DefaultBrowserTools   []string              `json:"-"`
 	BotID                 string                `json:"botId"`
 	BotName               string                `json:"botName,omitempty"`
 	RunID                 string                `json:"runId"`
@@ -66,6 +67,7 @@ type AgentRequest struct {
 	ProjectID             string                `json:"projectId,omitempty"`
 	Cwd                   string                `json:"cwd,omitempty"`
 	Tools                 []string              `json:"tools,omitempty"`
+	DefaultBrowserTools   []string              `json:"-"`
 	ExplicitNodeTools     bool                  `json:"explicitNodeTools,omitempty"`
 	Driver                string                `json:"driver,omitempty"`
 	AllowedPaths          []string              `json:"allowedPaths,omitempty"`
@@ -385,6 +387,11 @@ func execLLM(ctx context.Context, d NodeExecutorDeps, nctx NodeExecContext, cfg 
 		personalTools, nonPersonalTools := SplitCapabilityTools(nctx.Bot.Capabilities.AllowedTools)
 		for _, name := range personalTools {
 			req.Tools = append(req.Tools, name)
+		}
+		for _, name := range BuiltinBrowserToolNames {
+			if nctx.Bot.Capabilities.BrowserToolGranted(name) {
+				req.DefaultBrowserTools = append(req.DefaultBrowserTools, name)
+			}
 		}
 		req.History = LoadRecentManualHistory(d.Store, nctx.Bot.ID, nctx.Run.ID, 6)
 		currentText := extractTriggerUserText(nctx.Run.TriggerPayload)

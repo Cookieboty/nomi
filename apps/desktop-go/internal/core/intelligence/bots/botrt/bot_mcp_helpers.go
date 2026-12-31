@@ -32,7 +32,7 @@ func IsBotReadTool(name string) bool { return isBotReadTool(name) }
 // isBotReadTool classifies read-only / draft-only Bot MCP tools safe in plan mode.
 func isBotReadTool(name string) bool {
 	switch name {
-	case "bot_list", "bot_get", "bot_generate", "bot_runs", "bot_run_detail":
+	case "bot_list", "bot_get", "bot_generate", "bot_runs", "bot_run_detail", "bot_inbox":
 		return true
 	}
 	return false

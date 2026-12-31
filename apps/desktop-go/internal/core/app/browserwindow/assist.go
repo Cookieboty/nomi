@@ -324,10 +324,7 @@ func (m *Manager) ShowBackgroundOwned(id, rawURL string, owner int) ShowResult {
 		}
 		return res
 	}
-	events := shell.BrowserEvents{
-		Loaded: func(u string, ok bool, message string) { m.loaded(id, u, ok, message) },
-		Closed: func() { m.closed(id) },
-	}
+	events := m.browserEvents(id)
 	m.mu.Lock()
 	cur := m.open[id]
 	if cur == nil && len(m.open) >= maxWindows {

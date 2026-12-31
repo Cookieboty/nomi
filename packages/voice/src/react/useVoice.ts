@@ -60,7 +60,30 @@ export function useVoice(
   useEffect(() => {
     if (!api) return;
     void refresh();
-    const offs = [api.onChanged(() => void refresh()), api.onProgress(() => void refresh())];
+    const offs = [
+      api.onChanged(() => void refresh()),
+      api.onProgress((e) => {
+        if (e.phase === 'progress') {
+          setConfig((prev) => {
+            if (!prev) return prev;
+            const assets = prev.assets.map((a) =>
+              a.id === e.id
+                ? {
+                    ...a,
+                    downloading: {
+                      received: e.received ?? a.downloading?.received ?? 0,
+                      total: e.total ?? a.downloading?.total ?? a.bytes,
+                    },
+                  }
+                : a,
+            );
+            return { ...prev, assets };
+          });
+          return;
+        }
+        void refresh();
+      }),
+    ];
     return () => offs.forEach((f) => f());
   }, [api, refresh]);
 

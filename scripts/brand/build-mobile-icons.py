@@ -373,10 +373,30 @@ def previews(ios_big, ios_small, bg, fg, flat, flat_small):
     save(out, PREVIEW / 'v3c-icon-android-adaptive.png', rgb=True)
 
 
+def ohos(bg, fg):
+    app_media = MOBILE / 'ohos' / 'AppScope' / 'resources' / 'base' / 'media'
+    save(bg.resize((432, 432), Image.LANCZOS), app_media / 'background.png', rgb=True)
+    save(fg.resize((432, 432), Image.LANCZOS), app_media / 'foreground.png')
+    res_dir = MOBILE / 'ohos' / 'entry' / 'src' / 'main' / 'resources'
+    light_mark = MOBILE / 'android' / 'app' / 'src' / 'main' / 'res' / 'drawable-xxxhdpi' / 'launch_mark.png'
+    dark_mark = MOBILE / 'android' / 'app' / 'src' / 'main' / 'res' / 'drawable-night-xxxhdpi' / 'launch_mark.png'
+    if light_mark.exists():
+        (res_dir / 'base' / 'media').mkdir(parents=True, exist_ok=True)
+        shutil.copy2(light_mark, res_dir / 'base' / 'media' / 'splash_mark.png')
+    if dark_mark.exists():
+        (res_dir / 'dark' / 'media').mkdir(parents=True, exist_ok=True)
+        shutil.copy2(dark_mark, res_dir / 'dark' / 'media' / 'splash_mark.png')
+    entry_icon = MOBILE / 'android' / 'app' / 'src' / 'main' / 'res' / 'mipmap-xxxhdpi' / 'ic_launcher.png'
+    if entry_icon.exists():
+        (res_dir / 'base' / 'media').mkdir(parents=True, exist_ok=True)
+        shutil.copy2(entry_icon, res_dir / 'base' / 'media' / 'icon.png')
+
+
 def main():
     dart()
     big, small = ios()
     bg, fg, flat, flat_small = android()
+    ohos(bg, fg)
     if PREVIEW:
         previews(big, small, bg, fg, flat, flat_small)
     shutil.rmtree(_tmp, ignore_errors=True)

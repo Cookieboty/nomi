@@ -12,7 +12,7 @@ import {
   IconFolder as FolderTree,
   IconLayoutSidebarRightCollapse as PanelRightClose,
   IconRefresh as RefreshCw,
-  IconRobot as Bot,
+  IconSparkles as Bot,
   IconSearch as Search,
 } from '@tabler/icons-react';
 import React, { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';

@@ -1,5 +1,4 @@
 import type { StateEffect } from '@codemirror/state';
-import { EditorView } from '@codemirror/view';
 import { Icon, t } from '@nomi-ai/ui';
 import {
   IconArrowDown as ArrowDown,
@@ -17,7 +16,7 @@ import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 're
 import { isMac, matchShortcut } from '../../services/shortcuts';
 import { isEditableTarget, isImeComposing } from '../../utils/keyboard';
 
-import { codeFindEffect, codeViewAt } from './codeViewModel';
+import type * as CodeViewModelNS from './codeViewModel';
 import type { MarkdownReplaceHandle } from './EditableMarkdown';
 import {
   MAX_FIND_MATCHES,
@@ -32,6 +31,20 @@ import {
   type FindOptions,
 } from './fileFindIndex';
 import styles from './PreviewFind.module.css';
+
+type CodeViewModule = typeof CodeViewModelNS;
+let cachedCodeView: CodeViewModule | null = null;
+let loadingCodeView: Promise<CodeViewModule> | null = null;
+function loadCodeViewModel(): Promise<CodeViewModule> {
+  if (cachedCodeView) return Promise.resolve(cachedCodeView);
+  if (!loadingCodeView) {
+    loadingCodeView = import('./codeViewModel').then((m) => {
+      cachedCodeView = m;
+      return m;
+    });
+  }
+  return loadingCodeView;
+}
 
 const ALL = 'preview-find-matches';
 const CURRENT = 'preview-find-current';
@@ -131,8 +144,9 @@ export function PreviewFind({
     }
     setRects([]);
     const panel = root.current;
-    const code = codeViewAt(panel);
-    code?.dispatch({ effects: codeFindEffect.of({ matches: [], current: -1 }) });
+    const cm = cachedCodeView;
+    const code = cm?.codeViewAt(panel);
+    code?.dispatch({ effects: cm!.codeFindEffect.of({ matches: [], current: -1 }) });
     const selection = window.getSelection();
     if (
       selection?.rangeCount &&
@@ -158,7 +172,7 @@ export function PreviewFind({
   const readSelectedQuery = () => {
     const panel = root.current;
     if (!panel) return '';
-    const code = codeViewAt(panel);
+    const code = cachedCodeView?.codeViewAt(panel);
     if (code) {
       return code.state.sliceDoc(code.state.selection.main.from, code.state.selection.main.to);
     }
@@ -339,7 +353,13 @@ export function PreviewFind({
     const content = root.current?.querySelector('[data-preview-find-content]');
     const update = () => {
       if (mode === 'source') {
-        const sourceText = codeViewAt(root.current)?.state.doc.toString() ?? text;
+        const cm = cachedCodeView;
+        if (!cm) {
+          void loadCodeViewModel().then(() => {
+            if (open) update();
+          });
+        }
+        const sourceText = cm?.codeViewAt(root.current)?.state.doc.toString() ?? text;
         applyResult(findTextMatches(sourceText, query, findOptions, MAX_FIND_MATCHES + 1));
       } else if (mode === 'textarea') {
         const sourceText = textareaRef?.current?.value ?? text;
@@ -369,18 +389,21 @@ export function PreviewFind({
   // Search the entire document, draw only visible matches, and reveal without
   // replacing the editor selection or adding an undo/save transaction.
   useLayoutEffect(() => {
-    const code = codeViewAt(root.current);
-    if (!code || mode !== 'source') return;
+    if (mode !== 'source') return;
+    const cm = cachedCodeView;
+    if (!cm) {
+      void loadCodeViewModel();
+      return;
+    }
+    const code = cm.codeViewAt(root.current);
+    if (!code) return;
     const activeOpen = open && !inactive;
     const current = matches[index];
     const effects: StateEffect<unknown>[] = [
-      codeFindEffect.of({ matches: activeOpen ? matches : [], current: index }),
+      cm.codeFindEffect.of({ matches: activeOpen ? matches : [], current: index }),
     ];
     if (activeOpen && current) {
-      const position = current.start;
-      effects.push(
-        EditorView.scrollIntoView(Math.min(position, code.state.doc.length), { y: 'center' }),
-      );
+      effects.push(cm.scrollCodeTo(code, current.start));
     }
     code.dispatch({ effects });
   }, [root, mode, text, open, inactive, matches, index, cursor.step]);
@@ -496,8 +519,9 @@ export function PreviewFind({
     const base = `${fileKey}:${mode}`;
 
     if (mode === 'source') {
-      const code = codeViewAt(root.current);
-      if (!code || code.state.readOnly) return;
+      const cm = cachedCodeView;
+      const code = cm?.codeViewAt(root.current);
+      if (!cm || !code || code.state.readOnly) return;
       const docText = code.state.doc.toString();
       if (current.end > docText.length) return;
       const inserted = computeReplacement(docText, current, query, replacement, findOptions);
@@ -505,7 +529,7 @@ export function PreviewFind({
       code.dispatch({
         changes: { from: current.start, to: current.end, insert: inserted },
         selection: { anchor: current.start, head: current.start + inserted.length },
-        effects: EditorView.scrollIntoView(current.start, { y: 'center' }),
+        effects: cm.scrollCodeTo(code, current.start),
       });
       return;
     }
@@ -543,7 +567,7 @@ export function PreviewFind({
     if (!canActReplace) return;
 
     if (mode === 'source') {
-      const code = codeViewAt(root.current);
+      const code = cachedCodeView?.codeViewAt(root.current);
       if (!code || code.state.readOnly) return;
       const docText = code.state.doc.toString();
       const all = findTextMatches(docText, query, findOptions, Number.MAX_SAFE_INTEGER);

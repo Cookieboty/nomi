@@ -584,9 +584,10 @@ func (e *cliExecutor) start(ctx AttemptContext, p *cliPrep) {
 				key = e.d.ReuseKey(t, got.Cwd, &spec)
 			}
 			var err error
+			ghAccess := GithubAccess(t) || (isDelegatedCliTask(t) && !a.Cause.FromExternalEvent())
 			id, err = h.CreateTab(CliCreateTab{Backend: cliName, Source: src, AccountID: accID, Cwd: got.Cwd, Project: strOr(ex.Project), Title: runeSlice(t.Title, 60),
 				PermissionMode: mode, Goal: runeSlice(t.Goal, 200), TaskID: t.ID, ModelOverride: model, ReasoningEffort: effort,
-				GithubAccess: GithubAccess(t), SandboxGrants: SandboxGrants(t), CallID: strOr(t.Executor.CallID), ReuseKey: key})
+				GithubAccess: ghAccess, SandboxGrants: SandboxGrants(t), CallID: strOr(t.Executor.CallID), ReuseKey: key})
 			if err != nil {
 				e.cleanupPrep(h, "", &got)
 				rep.Failed(TaskError{Code: "prepare_failed", Message: err.Error()})

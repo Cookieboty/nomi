@@ -179,7 +179,7 @@ func (c *Session) ActiveHandoffSnapshot() ActiveHandoffInfo {
 	var toolParts []string
 	for _, tr := range a.trace {
 		switch tr.Kind {
-		case "thinking", "plan", "plan-removed", "interject":
+		case "thinking", "plan", "plan-removed", "interject", "system":
 			continue
 		}
 		name := strings.TrimSpace(tr.Tool)

@@ -354,7 +354,7 @@ func TestTrimMemoryDescendantsKillsChildSteersAndSetsNotice(t *testing.T) {
 		_, _ = child.Process.Wait()
 	}()
 
-	if !r.TrimMemoryDescendants(id, []int{child.Process.Pid}, "lower memory please", "trimmed child") {
+	if !r.TrimMemoryDescendants(id, []int{child.Process.Pid}, "lower memory please", "trimmed child", "sleep(123):8.6 GB") {
 		t.Fatal("TrimMemoryDescendants returned false")
 	}
 	done := make(chan error, 1)
@@ -371,8 +371,18 @@ func TestTrimMemoryDescendantsKillsChildSteersAndSetsNotice(t *testing.T) {
 	if afterSt.Phase != cr.PhaseRunning {
 		t.Fatalf("session must stay running after trim, got %s", afterSt.Phase)
 	}
-	if afterSt.Notice == nil || afterSt.Notice.Text != "trimmed child" {
-		t.Fatalf("expected trim notice attached, got %+v", afterSt.Notice)
+	if afterSt.Notice != nil {
+		t.Fatalf("expected trim not to attach floating notice, got %+v", afterSt.Notice)
+	}
+	var sysEntry *cr.TraceEntry
+	for i := range afterSt.Trace {
+		if afterSt.Trace[i].Kind == "system" {
+			sysEntry = &afterSt.Trace[i]
+			break
+		}
+	}
+	if sysEntry == nil || sysEntry.Tool != "memory" || sysEntry.Summary != "trimmed child" || sysEntry.Detail != "sleep(123):8.6 GB" || sysEntry.TextAt == nil {
+		t.Fatalf("expected system memory trace entry attached, got %+v", afterSt.Trace)
 	}
 	deadline := time.Now().Add(2 * time.Second)
 	for time.Now().Before(deadline) {

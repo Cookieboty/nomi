@@ -1345,6 +1345,7 @@ type BotsCreateInputWorkflowsItemCapabilities struct {
 	ScheduledPage       *string                                                   `json:"scheduledPage,omitempty"`
 	ProjectOps          *bool                                                     `json:"projectOps,omitempty"`
 	Delegation          *bool                                                     `json:"delegation,omitempty"`
+	Browser             *bool                                                     `json:"browser,omitempty"`
 	Computer            *BotsCreateInputWorkflowsItemCapabilitiesComputer         `json:"computer,omitempty"`
 	AllowedTools        []string                                                  `json:"allowedTools,omitempty"`
 	AllowedCustomAgents []string                                                  `json:"allowedCustomAgents,omitempty"`
@@ -1440,6 +1441,7 @@ type BotsCreateInputCapabilities struct {
 	ScheduledPage       *string                                      `json:"scheduledPage,omitempty"`
 	ProjectOps          *bool                                        `json:"projectOps,omitempty"`
 	Delegation          *bool                                        `json:"delegation,omitempty"`
+	Browser             *bool                                        `json:"browser,omitempty"`
 	Computer            *BotsCreateInputCapabilitiesComputer         `json:"computer,omitempty"`
 	AllowedTools        []string                                     `json:"allowedTools,omitempty"`
 	AllowedCustomAgents []string                                     `json:"allowedCustomAgents,omitempty"`
@@ -1523,6 +1525,7 @@ type BotsCreateOutputWorkflowsItemCapabilities struct {
 	ScheduledPage       *string                                                    `json:"scheduledPage,omitempty"`
 	ProjectOps          *bool                                                      `json:"projectOps,omitempty"`
 	Delegation          *bool                                                      `json:"delegation,omitempty"`
+	Browser             *bool                                                      `json:"browser,omitempty"`
 	Computer            *BotsCreateOutputWorkflowsItemCapabilitiesComputer         `json:"computer,omitempty"`
 	AllowedTools        []string                                                   `json:"allowedTools,omitempty"`
 	AllowedCustomAgents []string                                                   `json:"allowedCustomAgents,omitempty"`
@@ -1614,6 +1617,7 @@ type BotsCreateOutputCapabilities struct {
 	ScheduledPage       *string                                       `json:"scheduledPage,omitempty"`
 	ProjectOps          *bool                                         `json:"projectOps,omitempty"`
 	Delegation          *bool                                         `json:"delegation,omitempty"`
+	Browser             *bool                                         `json:"browser,omitempty"`
 	Computer            *BotsCreateOutputCapabilitiesComputer         `json:"computer,omitempty"`
 	AllowedTools        []string                                      `json:"allowedTools,omitempty"`
 	AllowedCustomAgents []string                                      `json:"allowedCustomAgents,omitempty"`
@@ -1744,6 +1748,7 @@ type BotsGenerateFromPromptOutputBotWorkflowsItemCapabilities struct {
 	ScheduledPage       *string                                                                   `json:"scheduledPage,omitempty"`
 	ProjectOps          *bool                                                                     `json:"projectOps,omitempty"`
 	Delegation          *bool                                                                     `json:"delegation,omitempty"`
+	Browser             *bool                                                                     `json:"browser,omitempty"`
 	Computer            *BotsGenerateFromPromptOutputBotWorkflowsItemCapabilitiesComputer         `json:"computer,omitempty"`
 	AllowedTools        []string                                                                  `json:"allowedTools,omitempty"`
 	AllowedCustomAgents []string                                                                  `json:"allowedCustomAgents,omitempty"`
@@ -1835,6 +1840,7 @@ type BotsGenerateFromPromptOutputBotCapabilities struct {
 	ScheduledPage       *string                                                      `json:"scheduledPage,omitempty"`
 	ProjectOps          *bool                                                        `json:"projectOps,omitempty"`
 	Delegation          *bool                                                        `json:"delegation,omitempty"`
+	Browser             *bool                                                        `json:"browser,omitempty"`
 	Computer            *BotsGenerateFromPromptOutputBotCapabilitiesComputer         `json:"computer,omitempty"`
 	AllowedTools        []string                                                     `json:"allowedTools,omitempty"`
 	AllowedCustomAgents []string                                                     `json:"allowedCustomAgents,omitempty"`
@@ -1963,6 +1969,7 @@ type BotsGetOutputWorkflowsItemCapabilities struct {
 	ScheduledPage       *string                                                 `json:"scheduledPage,omitempty"`
 	ProjectOps          *bool                                                   `json:"projectOps,omitempty"`
 	Delegation          *bool                                                   `json:"delegation,omitempty"`
+	Browser             *bool                                                   `json:"browser,omitempty"`
 	Computer            *BotsGetOutputWorkflowsItemCapabilitiesComputer         `json:"computer,omitempty"`
 	AllowedTools        []string                                                `json:"allowedTools,omitempty"`
 	AllowedCustomAgents []string                                                `json:"allowedCustomAgents,omitempty"`
@@ -2054,6 +2061,7 @@ type BotsGetOutputCapabilities struct {
 	ScheduledPage       *string                                    `json:"scheduledPage,omitempty"`
 	ProjectOps          *bool                                      `json:"projectOps,omitempty"`
 	Delegation          *bool                                      `json:"delegation,omitempty"`
+	Browser             *bool                                      `json:"browser,omitempty"`
 	Computer            *BotsGetOutputCapabilitiesComputer         `json:"computer,omitempty"`
 	AllowedTools        []string                                   `json:"allowedTools,omitempty"`
 	AllowedCustomAgents []string                                   `json:"allowedCustomAgents,omitempty"`
@@ -2234,6 +2242,7 @@ type BotsInstantiateTemplateOutputItemWorkflowsItemCapabilities struct {
 	ScheduledPage       *string                                                                     `json:"scheduledPage,omitempty"`
 	ProjectOps          *bool                                                                       `json:"projectOps,omitempty"`
 	Delegation          *bool                                                                       `json:"delegation,omitempty"`
+	Browser             *bool                                                                       `json:"browser,omitempty"`
 	Computer            *BotsInstantiateTemplateOutputItemWorkflowsItemCapabilitiesComputer         `json:"computer,omitempty"`
 	AllowedTools        []string                                                                    `json:"allowedTools,omitempty"`
 	AllowedCustomAgents []string                                                                    `json:"allowedCustomAgents,omitempty"`
@@ -2325,6 +2334,7 @@ type BotsInstantiateTemplateOutputItemCapabilities struct {
 	ScheduledPage       *string                                                        `json:"scheduledPage,omitempty"`
 	ProjectOps          *bool                                                          `json:"projectOps,omitempty"`
 	Delegation          *bool                                                          `json:"delegation,omitempty"`
+	Browser             *bool                                                          `json:"browser,omitempty"`
 	Computer            *BotsInstantiateTemplateOutputItemCapabilitiesComputer         `json:"computer,omitempty"`
 	AllowedTools        []string                                                       `json:"allowedTools,omitempty"`
 	AllowedCustomAgents []string                                                       `json:"allowedCustomAgents,omitempty"`
@@ -2400,6 +2410,7 @@ type BotsListOutputItemWorkflowsItemCapabilities struct {
 	ScheduledPage       *string                                                      `json:"scheduledPage,omitempty"`
 	ProjectOps          *bool                                                        `json:"projectOps,omitempty"`
 	Delegation          *bool                                                        `json:"delegation,omitempty"`
+	Browser             *bool                                                        `json:"browser,omitempty"`
 	Computer            *BotsListOutputItemWorkflowsItemCapabilitiesComputer         `json:"computer,omitempty"`
 	AllowedTools        []string                                                     `json:"allowedTools,omitempty"`
 	AllowedCustomAgents []string                                                     `json:"allowedCustomAgents,omitempty"`
@@ -2491,6 +2502,7 @@ type BotsListOutputItemCapabilities struct {
 	ScheduledPage       *string                                         `json:"scheduledPage,omitempty"`
 	ProjectOps          *bool                                           `json:"projectOps,omitempty"`
 	Delegation          *bool                                           `json:"delegation,omitempty"`
+	Browser             *bool                                           `json:"browser,omitempty"`
 	Computer            *BotsListOutputItemCapabilitiesComputer         `json:"computer,omitempty"`
 	AllowedTools        []string                                        `json:"allowedTools,omitempty"`
 	AllowedCustomAgents []string                                        `json:"allowedCustomAgents,omitempty"`
@@ -2751,6 +2763,7 @@ type BotsListTemplatesOutputItemBotsItemWorkflowsItemCapabilities struct {
 	ScheduledPage       *string                                                                       `json:"scheduledPage,omitempty"`
 	ProjectOps          *bool                                                                         `json:"projectOps,omitempty"`
 	Delegation          *bool                                                                         `json:"delegation,omitempty"`
+	Browser             *bool                                                                         `json:"browser,omitempty"`
 	Computer            *BotsListTemplatesOutputItemBotsItemWorkflowsItemCapabilitiesComputer         `json:"computer,omitempty"`
 	AllowedTools        []string                                                                      `json:"allowedTools,omitempty"`
 	AllowedCustomAgents []string                                                                      `json:"allowedCustomAgents,omitempty"`
@@ -2842,6 +2855,7 @@ type BotsListTemplatesOutputItemBotsItemCapabilities struct {
 	ScheduledPage       *string                                                          `json:"scheduledPage,omitempty"`
 	ProjectOps          *bool                                                            `json:"projectOps,omitempty"`
 	Delegation          *bool                                                            `json:"delegation,omitempty"`
+	Browser             *bool                                                            `json:"browser,omitempty"`
 	Computer            *BotsListTemplatesOutputItemBotsItemCapabilitiesComputer         `json:"computer,omitempty"`
 	AllowedTools        []string                                                         `json:"allowedTools,omitempty"`
 	AllowedCustomAgents []string                                                         `json:"allowedCustomAgents,omitempty"`
@@ -3105,6 +3119,7 @@ type BotsUpdateInputWorkflowsItemCapabilities struct {
 	ScheduledPage       *string                                                   `json:"scheduledPage,omitempty"`
 	ProjectOps          *bool                                                     `json:"projectOps,omitempty"`
 	Delegation          *bool                                                     `json:"delegation,omitempty"`
+	Browser             *bool                                                     `json:"browser,omitempty"`
 	Computer            *BotsUpdateInputWorkflowsItemCapabilitiesComputer         `json:"computer,omitempty"`
 	AllowedTools        []string                                                  `json:"allowedTools,omitempty"`
 	AllowedCustomAgents []string                                                  `json:"allowedCustomAgents,omitempty"`
@@ -3196,6 +3211,7 @@ type BotsUpdateInputCapabilities struct {
 	ScheduledPage       *string                                      `json:"scheduledPage,omitempty"`
 	ProjectOps          *bool                                        `json:"projectOps,omitempty"`
 	Delegation          *bool                                        `json:"delegation,omitempty"`
+	Browser             *bool                                        `json:"browser,omitempty"`
 	Computer            *BotsUpdateInputCapabilitiesComputer         `json:"computer,omitempty"`
 	AllowedTools        []string                                     `json:"allowedTools,omitempty"`
 	AllowedCustomAgents []string                                     `json:"allowedCustomAgents,omitempty"`
@@ -3271,6 +3287,7 @@ type BotsUpdateOutputWorkflowsItemCapabilities struct {
 	ScheduledPage       *string                                                    `json:"scheduledPage,omitempty"`
 	ProjectOps          *bool                                                      `json:"projectOps,omitempty"`
 	Delegation          *bool                                                      `json:"delegation,omitempty"`
+	Browser             *bool                                                      `json:"browser,omitempty"`
 	Computer            *BotsUpdateOutputWorkflowsItemCapabilitiesComputer         `json:"computer,omitempty"`
 	AllowedTools        []string                                                   `json:"allowedTools,omitempty"`
 	AllowedCustomAgents []string                                                   `json:"allowedCustomAgents,omitempty"`
@@ -3362,6 +3379,7 @@ type BotsUpdateOutputCapabilities struct {
 	ScheduledPage       *string                                       `json:"scheduledPage,omitempty"`
 	ProjectOps          *bool                                         `json:"projectOps,omitempty"`
 	Delegation          *bool                                         `json:"delegation,omitempty"`
+	Browser             *bool                                         `json:"browser,omitempty"`
 	Computer            *BotsUpdateOutputCapabilitiesComputer         `json:"computer,omitempty"`
 	AllowedTools        []string                                      `json:"allowedTools,omitempty"`
 	AllowedCustomAgents []string                                      `json:"allowedCustomAgents,omitempty"`
@@ -3441,6 +3459,7 @@ type BotsValidateDagInputCapabilities struct {
 	ScheduledPage       *string                                           `json:"scheduledPage,omitempty"`
 	ProjectOps          *bool                                             `json:"projectOps,omitempty"`
 	Delegation          *bool                                             `json:"delegation,omitempty"`
+	Browser             *bool                                             `json:"browser,omitempty"`
 	Computer            *BotsValidateDagInputCapabilitiesComputer         `json:"computer,omitempty"`
 	AllowedTools        []string                                          `json:"allowedTools,omitempty"`
 	AllowedCustomAgents []string                                          `json:"allowedCustomAgents,omitempty"`
@@ -20478,8 +20497,24 @@ const (
 	NavTakePendingOutputEventNavVoiceSettingsRequested NavTakePendingOutputEvent = "nav.voiceSettingsRequested"
 )
 
+// NavTakePendingOutputOpenItemTarget 枚举：task | tab | nomi | bot
+type NavTakePendingOutputOpenItemTarget = string
+
+const (
+	NavTakePendingOutputOpenItemTargetTask NavTakePendingOutputOpenItemTarget = "task"
+	NavTakePendingOutputOpenItemTargetTab  NavTakePendingOutputOpenItemTarget = "tab"
+	NavTakePendingOutputOpenItemTargetNomi NavTakePendingOutputOpenItemTarget = "nomi"
+	NavTakePendingOutputOpenItemTargetBot  NavTakePendingOutputOpenItemTarget = "bot"
+)
+
+type NavTakePendingOutputOpenItem struct {
+	Target NavTakePendingOutputOpenItemTarget `json:"target"`
+	Id     string                             `json:"id"`
+}
+
 type NavTakePendingOutput struct {
-	Event NavTakePendingOutputEvent `json:"event"`
+	Event    *NavTakePendingOutputEvent    `json:"event,omitempty"`
+	OpenItem *NavTakePendingOutputOpenItem `json:"openItem,omitempty"`
 }
 
 type OnboardingCompleteInput struct {
@@ -23358,6 +23393,959 @@ func (x QualitySetSettingsInput) MarshalJSON() ([]byte, error) {
 }
 
 type QualitySetSettingsOutput = QualityGetSettingsOutput
+
+// RemotePeersCreateStaticLinkInputScopesItem 枚举：control | workspace.read | terminal | providers.write | delegate
+type RemotePeersCreateStaticLinkInputScopesItem = string
+
+const (
+	RemotePeersCreateStaticLinkInputScopesItemControl        RemotePeersCreateStaticLinkInputScopesItem = "control"
+	RemotePeersCreateStaticLinkInputScopesItemWorkspaceRead  RemotePeersCreateStaticLinkInputScopesItem = "workspace.read"
+	RemotePeersCreateStaticLinkInputScopesItemTerminal       RemotePeersCreateStaticLinkInputScopesItem = "terminal"
+	RemotePeersCreateStaticLinkInputScopesItemProvidersWrite RemotePeersCreateStaticLinkInputScopesItem = "providers.write"
+	RemotePeersCreateStaticLinkInputScopesItemDelegate       RemotePeersCreateStaticLinkInputScopesItem = "delegate"
+)
+
+type RemotePeersCreateStaticLinkInput struct {
+	Name              *string                                      `json:"name,omitempty"`
+	Scopes            []RemotePeersCreateStaticLinkInputScopesItem `json:"scopes,omitempty"`
+	RelayUrl          *string                                      `json:"relayUrl,omitempty"`
+	RelayAccessSecret *string                                      `json:"relayAccessSecret,omitempty"`
+}
+
+// RemotePeersCreateStaticLinkOutputPeerScopesItem 枚举：control | workspace.read | terminal | providers.write | delegate
+type RemotePeersCreateStaticLinkOutputPeerScopesItem = string
+
+const (
+	RemotePeersCreateStaticLinkOutputPeerScopesItemControl        RemotePeersCreateStaticLinkOutputPeerScopesItem = "control"
+	RemotePeersCreateStaticLinkOutputPeerScopesItemWorkspaceRead  RemotePeersCreateStaticLinkOutputPeerScopesItem = "workspace.read"
+	RemotePeersCreateStaticLinkOutputPeerScopesItemTerminal       RemotePeersCreateStaticLinkOutputPeerScopesItem = "terminal"
+	RemotePeersCreateStaticLinkOutputPeerScopesItemProvidersWrite RemotePeersCreateStaticLinkOutputPeerScopesItem = "providers.write"
+	RemotePeersCreateStaticLinkOutputPeerScopesItemDelegate       RemotePeersCreateStaticLinkOutputPeerScopesItem = "delegate"
+)
+
+// RemotePeersCreateStaticLinkOutputPeerStatus 枚举：disconnected | connecting | online | conflict
+type RemotePeersCreateStaticLinkOutputPeerStatus = string
+
+const (
+	RemotePeersCreateStaticLinkOutputPeerStatusDisconnected RemotePeersCreateStaticLinkOutputPeerStatus = "disconnected"
+	RemotePeersCreateStaticLinkOutputPeerStatusConnecting   RemotePeersCreateStaticLinkOutputPeerStatus = "connecting"
+	RemotePeersCreateStaticLinkOutputPeerStatusOnline       RemotePeersCreateStaticLinkOutputPeerStatus = "online"
+	RemotePeersCreateStaticLinkOutputPeerStatusConflict     RemotePeersCreateStaticLinkOutputPeerStatus = "conflict"
+)
+
+// RemotePeersCreateStaticLinkOutputPeerPath 枚举： | lan | tunnel | relay | ssh-tunnel
+type RemotePeersCreateStaticLinkOutputPeerPath = string
+
+const (
+	RemotePeersCreateStaticLinkOutputPeerPathX         RemotePeersCreateStaticLinkOutputPeerPath = ""
+	RemotePeersCreateStaticLinkOutputPeerPathLan       RemotePeersCreateStaticLinkOutputPeerPath = "lan"
+	RemotePeersCreateStaticLinkOutputPeerPathTunnel    RemotePeersCreateStaticLinkOutputPeerPath = "tunnel"
+	RemotePeersCreateStaticLinkOutputPeerPathRelay     RemotePeersCreateStaticLinkOutputPeerPath = "relay"
+	RemotePeersCreateStaticLinkOutputPeerPathSshTunnel RemotePeersCreateStaticLinkOutputPeerPath = "ssh-tunnel"
+)
+
+type RemotePeersCreateStaticLinkOutputPeerContractVersion struct {
+	Major float64 `json:"major"`
+	Minor float64 `json:"minor"`
+}
+
+type RemotePeersCreateStaticLinkOutputPeer struct {
+	Id              string                                                `json:"id"`
+	Name            string                                                `json:"name"`
+	Hostname        *string                                               `json:"hostname,omitempty"`
+	RelayMailbox    *string                                               `json:"relayMailbox,omitempty"`
+	RelayUrl        *string                                               `json:"relayUrl,omitempty"`
+	HasRelayAccess  *bool                                                 `json:"hasRelayAccess,omitempty"`
+	LanAddresses    []string                                              `json:"lanAddresses,omitempty"`
+	LanPort         *float64                                              `json:"lanPort,omitempty"`
+	AdvertisedHost  *string                                               `json:"advertisedHost,omitempty"`
+	AdvertisedPort  *float64                                              `json:"advertisedPort,omitempty"`
+	TlsPin          *string                                               `json:"tlsPin,omitempty"`
+	Scopes          []RemotePeersCreateStaticLinkOutputPeerScopesItem     `json:"scopes,omitempty"`
+	StaticLink      *bool                                                 `json:"staticLink,omitempty"`
+	Status          RemotePeersCreateStaticLinkOutputPeerStatus           `json:"status"`
+	Path            RemotePeersCreateStaticLinkOutputPeerPath             `json:"path"`
+	LastError       *string                                               `json:"lastError,omitempty"`
+	LastSeenAt      *float64                                              `json:"lastSeenAt,omitempty"`
+	RetryAfterMs    *float64                                              `json:"retryAfterMs,omitempty"`
+	ContractVersion *RemotePeersCreateStaticLinkOutputPeerContractVersion `json:"contractVersion,omitempty"`
+	Extra           map[string]json.RawMessage                            `json:"-"`
+}
+
+func (x *RemotePeersCreateStaticLinkOutputPeer) UnmarshalJSON(data []byte) error {
+	type plain RemotePeersCreateStaticLinkOutputPeer
+	return unmarshalLooseJSON(data, (*plain)(x), &x.Extra, "id", "name", "hostname", "relayMailbox", "relayUrl", "hasRelayAccess", "lanAddresses", "lanPort", "advertisedHost", "advertisedPort", "tlsPin", "scopes", "staticLink", "status", "path", "lastError", "lastSeenAt", "retryAfterMs", "contractVersion")
+}
+
+func (x RemotePeersCreateStaticLinkOutputPeer) MarshalJSON() ([]byte, error) {
+	type plain RemotePeersCreateStaticLinkOutputPeer
+	return marshalLooseJSON(plain(x), x.Extra)
+}
+
+type RemotePeersCreateStaticLinkOutput struct {
+	Peer  RemotePeersCreateStaticLinkOutputPeer `json:"peer"`
+	Link  string                                `json:"link"`
+	Extra map[string]json.RawMessage            `json:"-"`
+}
+
+func (x *RemotePeersCreateStaticLinkOutput) UnmarshalJSON(data []byte) error {
+	type plain RemotePeersCreateStaticLinkOutput
+	return unmarshalLooseJSON(data, (*plain)(x), &x.Extra, "peer", "link")
+}
+
+func (x RemotePeersCreateStaticLinkOutput) MarshalJSON() ([]byte, error) {
+	type plain RemotePeersCreateStaticLinkOutput
+	return marshalLooseJSON(plain(x), x.Extra)
+}
+
+type RemotePeersImportStaticLinkInput struct {
+	Link string  `json:"link"`
+	Name *string `json:"name,omitempty"`
+}
+
+// RemotePeersImportStaticLinkOutputScopesItem 枚举：control | workspace.read | terminal | providers.write | delegate
+type RemotePeersImportStaticLinkOutputScopesItem = string
+
+const (
+	RemotePeersImportStaticLinkOutputScopesItemControl        RemotePeersImportStaticLinkOutputScopesItem = "control"
+	RemotePeersImportStaticLinkOutputScopesItemWorkspaceRead  RemotePeersImportStaticLinkOutputScopesItem = "workspace.read"
+	RemotePeersImportStaticLinkOutputScopesItemTerminal       RemotePeersImportStaticLinkOutputScopesItem = "terminal"
+	RemotePeersImportStaticLinkOutputScopesItemProvidersWrite RemotePeersImportStaticLinkOutputScopesItem = "providers.write"
+	RemotePeersImportStaticLinkOutputScopesItemDelegate       RemotePeersImportStaticLinkOutputScopesItem = "delegate"
+)
+
+// RemotePeersImportStaticLinkOutputStatus 枚举：disconnected | connecting | online | conflict
+type RemotePeersImportStaticLinkOutputStatus = string
+
+const (
+	RemotePeersImportStaticLinkOutputStatusDisconnected RemotePeersImportStaticLinkOutputStatus = "disconnected"
+	RemotePeersImportStaticLinkOutputStatusConnecting   RemotePeersImportStaticLinkOutputStatus = "connecting"
+	RemotePeersImportStaticLinkOutputStatusOnline       RemotePeersImportStaticLinkOutputStatus = "online"
+	RemotePeersImportStaticLinkOutputStatusConflict     RemotePeersImportStaticLinkOutputStatus = "conflict"
+)
+
+// RemotePeersImportStaticLinkOutputPath 枚举： | lan | tunnel | relay | ssh-tunnel
+type RemotePeersImportStaticLinkOutputPath = string
+
+const (
+	RemotePeersImportStaticLinkOutputPathX         RemotePeersImportStaticLinkOutputPath = ""
+	RemotePeersImportStaticLinkOutputPathLan       RemotePeersImportStaticLinkOutputPath = "lan"
+	RemotePeersImportStaticLinkOutputPathTunnel    RemotePeersImportStaticLinkOutputPath = "tunnel"
+	RemotePeersImportStaticLinkOutputPathRelay     RemotePeersImportStaticLinkOutputPath = "relay"
+	RemotePeersImportStaticLinkOutputPathSshTunnel RemotePeersImportStaticLinkOutputPath = "ssh-tunnel"
+)
+
+type RemotePeersImportStaticLinkOutputContractVersion = RemotePeersCreateStaticLinkOutputPeerContractVersion
+
+type RemotePeersImportStaticLinkOutput struct {
+	Id              string                                            `json:"id"`
+	Name            string                                            `json:"name"`
+	Hostname        *string                                           `json:"hostname,omitempty"`
+	RelayMailbox    *string                                           `json:"relayMailbox,omitempty"`
+	RelayUrl        *string                                           `json:"relayUrl,omitempty"`
+	HasRelayAccess  *bool                                             `json:"hasRelayAccess,omitempty"`
+	LanAddresses    []string                                          `json:"lanAddresses,omitempty"`
+	LanPort         *float64                                          `json:"lanPort,omitempty"`
+	AdvertisedHost  *string                                           `json:"advertisedHost,omitempty"`
+	AdvertisedPort  *float64                                          `json:"advertisedPort,omitempty"`
+	TlsPin          *string                                           `json:"tlsPin,omitempty"`
+	Scopes          []RemotePeersImportStaticLinkOutputScopesItem     `json:"scopes,omitempty"`
+	StaticLink      *bool                                             `json:"staticLink,omitempty"`
+	Status          RemotePeersImportStaticLinkOutputStatus           `json:"status"`
+	Path            RemotePeersImportStaticLinkOutputPath             `json:"path"`
+	LastError       *string                                           `json:"lastError,omitempty"`
+	LastSeenAt      *float64                                          `json:"lastSeenAt,omitempty"`
+	RetryAfterMs    *float64                                          `json:"retryAfterMs,omitempty"`
+	ContractVersion *RemotePeersImportStaticLinkOutputContractVersion `json:"contractVersion,omitempty"`
+	Extra           map[string]json.RawMessage                        `json:"-"`
+}
+
+func (x *RemotePeersImportStaticLinkOutput) UnmarshalJSON(data []byte) error {
+	type plain RemotePeersImportStaticLinkOutput
+	return unmarshalLooseJSON(data, (*plain)(x), &x.Extra, "id", "name", "hostname", "relayMailbox", "relayUrl", "hasRelayAccess", "lanAddresses", "lanPort", "advertisedHost", "advertisedPort", "tlsPin", "scopes", "staticLink", "status", "path", "lastError", "lastSeenAt", "retryAfterMs", "contractVersion")
+}
+
+func (x RemotePeersImportStaticLinkOutput) MarshalJSON() ([]byte, error) {
+	type plain RemotePeersImportStaticLinkOutput
+	return marshalLooseJSON(plain(x), x.Extra)
+}
+
+type RemotePeersListRemoteDirsInput struct {
+	PeerId *string `json:"peerId,omitempty"`
+	Path   *string `json:"path,omitempty"`
+}
+
+type RemotePeersListRemoteDirsOutputEntriesItem struct {
+	Name  string                     `json:"name"`
+	Path  string                     `json:"path"`
+	IsDir bool                       `json:"isDir"`
+	Extra map[string]json.RawMessage `json:"-"`
+}
+
+func (x *RemotePeersListRemoteDirsOutputEntriesItem) UnmarshalJSON(data []byte) error {
+	type plain RemotePeersListRemoteDirsOutputEntriesItem
+	return unmarshalLooseJSON(data, (*plain)(x), &x.Extra, "name", "path", "isDir")
+}
+
+func (x RemotePeersListRemoteDirsOutputEntriesItem) MarshalJSON() ([]byte, error) {
+	type plain RemotePeersListRemoteDirsOutputEntriesItem
+	return marshalLooseJSON(plain(x), x.Extra)
+}
+
+type RemotePeersListRemoteDirsOutput struct {
+	Ok      bool                                         `json:"ok"`
+	Path    string                                       `json:"path"`
+	Parent  *string                                      `json:"parent,omitempty"`
+	Entries []RemotePeersListRemoteDirsOutputEntriesItem `json:"entries"`
+	Error   *string                                      `json:"error,omitempty"`
+	Extra   map[string]json.RawMessage                   `json:"-"`
+}
+
+func (x *RemotePeersListRemoteDirsOutput) UnmarshalJSON(data []byte) error {
+	type plain RemotePeersListRemoteDirsOutput
+	return unmarshalLooseJSON(data, (*plain)(x), &x.Extra, "ok", "path", "parent", "entries", "error")
+}
+
+func (x RemotePeersListRemoteDirsOutput) MarshalJSON() ([]byte, error) {
+	type plain RemotePeersListRemoteDirsOutput
+	return marshalLooseJSON(plain(x), x.Extra)
+}
+
+type RemotePeersListSshHostsOutputItem struct {
+	Alias        string                     `json:"alias"`
+	HostName     string                     `json:"hostName"`
+	User         *string                    `json:"user,omitempty"`
+	Port         *float64                   `json:"port,omitempty"`
+	IdentityFile *string                    `json:"identityFile,omitempty"`
+	Extra        map[string]json.RawMessage `json:"-"`
+}
+
+func (x *RemotePeersListSshHostsOutputItem) UnmarshalJSON(data []byte) error {
+	type plain RemotePeersListSshHostsOutputItem
+	return unmarshalLooseJSON(data, (*plain)(x), &x.Extra, "alias", "hostName", "user", "port", "identityFile")
+}
+
+func (x RemotePeersListSshHostsOutputItem) MarshalJSON() ([]byte, error) {
+	type plain RemotePeersListSshHostsOutputItem
+	return marshalLooseJSON(plain(x), x.Extra)
+}
+
+type RemotePeersPairViaPayloadInput struct {
+	Url  string  `json:"url"`
+	Name *string `json:"name,omitempty"`
+}
+
+// RemotePeersPairViaPayloadOutputScopesItem 枚举：control | workspace.read | terminal | providers.write | delegate
+type RemotePeersPairViaPayloadOutputScopesItem = string
+
+const (
+	RemotePeersPairViaPayloadOutputScopesItemControl        RemotePeersPairViaPayloadOutputScopesItem = "control"
+	RemotePeersPairViaPayloadOutputScopesItemWorkspaceRead  RemotePeersPairViaPayloadOutputScopesItem = "workspace.read"
+	RemotePeersPairViaPayloadOutputScopesItemTerminal       RemotePeersPairViaPayloadOutputScopesItem = "terminal"
+	RemotePeersPairViaPayloadOutputScopesItemProvidersWrite RemotePeersPairViaPayloadOutputScopesItem = "providers.write"
+	RemotePeersPairViaPayloadOutputScopesItemDelegate       RemotePeersPairViaPayloadOutputScopesItem = "delegate"
+)
+
+// RemotePeersPairViaPayloadOutputStatus 枚举：disconnected | connecting | online | conflict
+type RemotePeersPairViaPayloadOutputStatus = string
+
+const (
+	RemotePeersPairViaPayloadOutputStatusDisconnected RemotePeersPairViaPayloadOutputStatus = "disconnected"
+	RemotePeersPairViaPayloadOutputStatusConnecting   RemotePeersPairViaPayloadOutputStatus = "connecting"
+	RemotePeersPairViaPayloadOutputStatusOnline       RemotePeersPairViaPayloadOutputStatus = "online"
+	RemotePeersPairViaPayloadOutputStatusConflict     RemotePeersPairViaPayloadOutputStatus = "conflict"
+)
+
+// RemotePeersPairViaPayloadOutputPath 枚举： | lan | tunnel | relay | ssh-tunnel
+type RemotePeersPairViaPayloadOutputPath = string
+
+const (
+	RemotePeersPairViaPayloadOutputPathX         RemotePeersPairViaPayloadOutputPath = ""
+	RemotePeersPairViaPayloadOutputPathLan       RemotePeersPairViaPayloadOutputPath = "lan"
+	RemotePeersPairViaPayloadOutputPathTunnel    RemotePeersPairViaPayloadOutputPath = "tunnel"
+	RemotePeersPairViaPayloadOutputPathRelay     RemotePeersPairViaPayloadOutputPath = "relay"
+	RemotePeersPairViaPayloadOutputPathSshTunnel RemotePeersPairViaPayloadOutputPath = "ssh-tunnel"
+)
+
+type RemotePeersPairViaPayloadOutputContractVersion = RemotePeersCreateStaticLinkOutputPeerContractVersion
+
+type RemotePeersPairViaPayloadOutput struct {
+	Id              string                                          `json:"id"`
+	Name            string                                          `json:"name"`
+	Hostname        *string                                         `json:"hostname,omitempty"`
+	RelayMailbox    *string                                         `json:"relayMailbox,omitempty"`
+	RelayUrl        *string                                         `json:"relayUrl,omitempty"`
+	HasRelayAccess  *bool                                           `json:"hasRelayAccess,omitempty"`
+	LanAddresses    []string                                        `json:"lanAddresses,omitempty"`
+	LanPort         *float64                                        `json:"lanPort,omitempty"`
+	AdvertisedHost  *string                                         `json:"advertisedHost,omitempty"`
+	AdvertisedPort  *float64                                        `json:"advertisedPort,omitempty"`
+	TlsPin          *string                                         `json:"tlsPin,omitempty"`
+	Scopes          []RemotePeersPairViaPayloadOutputScopesItem     `json:"scopes,omitempty"`
+	StaticLink      *bool                                           `json:"staticLink,omitempty"`
+	Status          RemotePeersPairViaPayloadOutputStatus           `json:"status"`
+	Path            RemotePeersPairViaPayloadOutputPath             `json:"path"`
+	LastError       *string                                         `json:"lastError,omitempty"`
+	LastSeenAt      *float64                                        `json:"lastSeenAt,omitempty"`
+	RetryAfterMs    *float64                                        `json:"retryAfterMs,omitempty"`
+	ContractVersion *RemotePeersPairViaPayloadOutputContractVersion `json:"contractVersion,omitempty"`
+	Extra           map[string]json.RawMessage                      `json:"-"`
+}
+
+func (x *RemotePeersPairViaPayloadOutput) UnmarshalJSON(data []byte) error {
+	type plain RemotePeersPairViaPayloadOutput
+	return unmarshalLooseJSON(data, (*plain)(x), &x.Extra, "id", "name", "hostname", "relayMailbox", "relayUrl", "hasRelayAccess", "lanAddresses", "lanPort", "advertisedHost", "advertisedPort", "tlsPin", "scopes", "staticLink", "status", "path", "lastError", "lastSeenAt", "retryAfterMs", "contractVersion")
+}
+
+func (x RemotePeersPairViaPayloadOutput) MarshalJSON() ([]byte, error) {
+	type plain RemotePeersPairViaPayloadOutput
+	return marshalLooseJSON(plain(x), x.Extra)
+}
+
+type RemotePeersPairViaShortCodeInput struct {
+	Code string  `json:"code"`
+	Name *string `json:"name,omitempty"`
+}
+
+// RemotePeersPairViaShortCodeOutputScopesItem 枚举：control | workspace.read | terminal | providers.write | delegate
+type RemotePeersPairViaShortCodeOutputScopesItem = string
+
+const (
+	RemotePeersPairViaShortCodeOutputScopesItemControl        RemotePeersPairViaShortCodeOutputScopesItem = "control"
+	RemotePeersPairViaShortCodeOutputScopesItemWorkspaceRead  RemotePeersPairViaShortCodeOutputScopesItem = "workspace.read"
+	RemotePeersPairViaShortCodeOutputScopesItemTerminal       RemotePeersPairViaShortCodeOutputScopesItem = "terminal"
+	RemotePeersPairViaShortCodeOutputScopesItemProvidersWrite RemotePeersPairViaShortCodeOutputScopesItem = "providers.write"
+	RemotePeersPairViaShortCodeOutputScopesItemDelegate       RemotePeersPairViaShortCodeOutputScopesItem = "delegate"
+)
+
+// RemotePeersPairViaShortCodeOutputStatus 枚举：disconnected | connecting | online | conflict
+type RemotePeersPairViaShortCodeOutputStatus = string
+
+const (
+	RemotePeersPairViaShortCodeOutputStatusDisconnected RemotePeersPairViaShortCodeOutputStatus = "disconnected"
+	RemotePeersPairViaShortCodeOutputStatusConnecting   RemotePeersPairViaShortCodeOutputStatus = "connecting"
+	RemotePeersPairViaShortCodeOutputStatusOnline       RemotePeersPairViaShortCodeOutputStatus = "online"
+	RemotePeersPairViaShortCodeOutputStatusConflict     RemotePeersPairViaShortCodeOutputStatus = "conflict"
+)
+
+// RemotePeersPairViaShortCodeOutputPath 枚举： | lan | tunnel | relay | ssh-tunnel
+type RemotePeersPairViaShortCodeOutputPath = string
+
+const (
+	RemotePeersPairViaShortCodeOutputPathX         RemotePeersPairViaShortCodeOutputPath = ""
+	RemotePeersPairViaShortCodeOutputPathLan       RemotePeersPairViaShortCodeOutputPath = "lan"
+	RemotePeersPairViaShortCodeOutputPathTunnel    RemotePeersPairViaShortCodeOutputPath = "tunnel"
+	RemotePeersPairViaShortCodeOutputPathRelay     RemotePeersPairViaShortCodeOutputPath = "relay"
+	RemotePeersPairViaShortCodeOutputPathSshTunnel RemotePeersPairViaShortCodeOutputPath = "ssh-tunnel"
+)
+
+type RemotePeersPairViaShortCodeOutputContractVersion = RemotePeersCreateStaticLinkOutputPeerContractVersion
+
+type RemotePeersPairViaShortCodeOutput struct {
+	Id              string                                            `json:"id"`
+	Name            string                                            `json:"name"`
+	Hostname        *string                                           `json:"hostname,omitempty"`
+	RelayMailbox    *string                                           `json:"relayMailbox,omitempty"`
+	RelayUrl        *string                                           `json:"relayUrl,omitempty"`
+	HasRelayAccess  *bool                                             `json:"hasRelayAccess,omitempty"`
+	LanAddresses    []string                                          `json:"lanAddresses,omitempty"`
+	LanPort         *float64                                          `json:"lanPort,omitempty"`
+	AdvertisedHost  *string                                           `json:"advertisedHost,omitempty"`
+	AdvertisedPort  *float64                                          `json:"advertisedPort,omitempty"`
+	TlsPin          *string                                           `json:"tlsPin,omitempty"`
+	Scopes          []RemotePeersPairViaShortCodeOutputScopesItem     `json:"scopes,omitempty"`
+	StaticLink      *bool                                             `json:"staticLink,omitempty"`
+	Status          RemotePeersPairViaShortCodeOutputStatus           `json:"status"`
+	Path            RemotePeersPairViaShortCodeOutputPath             `json:"path"`
+	LastError       *string                                           `json:"lastError,omitempty"`
+	LastSeenAt      *float64                                          `json:"lastSeenAt,omitempty"`
+	RetryAfterMs    *float64                                          `json:"retryAfterMs,omitempty"`
+	ContractVersion *RemotePeersPairViaShortCodeOutputContractVersion `json:"contractVersion,omitempty"`
+	Extra           map[string]json.RawMessage                        `json:"-"`
+}
+
+func (x *RemotePeersPairViaShortCodeOutput) UnmarshalJSON(data []byte) error {
+	type plain RemotePeersPairViaShortCodeOutput
+	return unmarshalLooseJSON(data, (*plain)(x), &x.Extra, "id", "name", "hostname", "relayMailbox", "relayUrl", "hasRelayAccess", "lanAddresses", "lanPort", "advertisedHost", "advertisedPort", "tlsPin", "scopes", "staticLink", "status", "path", "lastError", "lastSeenAt", "retryAfterMs", "contractVersion")
+}
+
+func (x RemotePeersPairViaShortCodeOutput) MarshalJSON() ([]byte, error) {
+	type plain RemotePeersPairViaShortCodeOutput
+	return marshalLooseJSON(plain(x), x.Extra)
+}
+
+// RemotePeersPairViaSshInputScopesItem 枚举：control | workspace.read | terminal | providers.write | delegate
+type RemotePeersPairViaSshInputScopesItem = string
+
+const (
+	RemotePeersPairViaSshInputScopesItemControl        RemotePeersPairViaSshInputScopesItem = "control"
+	RemotePeersPairViaSshInputScopesItemWorkspaceRead  RemotePeersPairViaSshInputScopesItem = "workspace.read"
+	RemotePeersPairViaSshInputScopesItemTerminal       RemotePeersPairViaSshInputScopesItem = "terminal"
+	RemotePeersPairViaSshInputScopesItemProvidersWrite RemotePeersPairViaSshInputScopesItem = "providers.write"
+	RemotePeersPairViaSshInputScopesItemDelegate       RemotePeersPairViaSshInputScopesItem = "delegate"
+)
+
+type RemotePeersPairViaSshInput struct {
+	Host        string                                 `json:"host"`
+	User        *string                                `json:"user,omitempty"`
+	Port        *int64                                 `json:"port,omitempty"`
+	ConfigAlias *string                                `json:"configAlias,omitempty"`
+	KeyPath     *string                                `json:"keyPath,omitempty"`
+	Name        *string                                `json:"name,omitempty"`
+	SyncRelay   *bool                                  `json:"syncRelay,omitempty"`
+	Scopes      []RemotePeersPairViaSshInputScopesItem `json:"scopes,omitempty"`
+}
+
+type RemotePeersPairViaSshChunk struct {
+	Stage   string                     `json:"stage"`
+	Message string                     `json:"message"`
+	Extra   map[string]json.RawMessage `json:"-"`
+}
+
+func (x *RemotePeersPairViaSshChunk) UnmarshalJSON(data []byte) error {
+	type plain RemotePeersPairViaSshChunk
+	return unmarshalLooseJSON(data, (*plain)(x), &x.Extra, "stage", "message")
+}
+
+func (x RemotePeersPairViaSshChunk) MarshalJSON() ([]byte, error) {
+	type plain RemotePeersPairViaSshChunk
+	return marshalLooseJSON(plain(x), x.Extra)
+}
+
+// RemotePeersPairViaSshOutputScopesItem 枚举：control | workspace.read | terminal | providers.write | delegate
+type RemotePeersPairViaSshOutputScopesItem = string
+
+const (
+	RemotePeersPairViaSshOutputScopesItemControl        RemotePeersPairViaSshOutputScopesItem = "control"
+	RemotePeersPairViaSshOutputScopesItemWorkspaceRead  RemotePeersPairViaSshOutputScopesItem = "workspace.read"
+	RemotePeersPairViaSshOutputScopesItemTerminal       RemotePeersPairViaSshOutputScopesItem = "terminal"
+	RemotePeersPairViaSshOutputScopesItemProvidersWrite RemotePeersPairViaSshOutputScopesItem = "providers.write"
+	RemotePeersPairViaSshOutputScopesItemDelegate       RemotePeersPairViaSshOutputScopesItem = "delegate"
+)
+
+// RemotePeersPairViaSshOutputStatus 枚举：disconnected | connecting | online | conflict
+type RemotePeersPairViaSshOutputStatus = string
+
+const (
+	RemotePeersPairViaSshOutputStatusDisconnected RemotePeersPairViaSshOutputStatus = "disconnected"
+	RemotePeersPairViaSshOutputStatusConnecting   RemotePeersPairViaSshOutputStatus = "connecting"
+	RemotePeersPairViaSshOutputStatusOnline       RemotePeersPairViaSshOutputStatus = "online"
+	RemotePeersPairViaSshOutputStatusConflict     RemotePeersPairViaSshOutputStatus = "conflict"
+)
+
+// RemotePeersPairViaSshOutputPath 枚举： | lan | tunnel | relay | ssh-tunnel
+type RemotePeersPairViaSshOutputPath = string
+
+const (
+	RemotePeersPairViaSshOutputPathX         RemotePeersPairViaSshOutputPath = ""
+	RemotePeersPairViaSshOutputPathLan       RemotePeersPairViaSshOutputPath = "lan"
+	RemotePeersPairViaSshOutputPathTunnel    RemotePeersPairViaSshOutputPath = "tunnel"
+	RemotePeersPairViaSshOutputPathRelay     RemotePeersPairViaSshOutputPath = "relay"
+	RemotePeersPairViaSshOutputPathSshTunnel RemotePeersPairViaSshOutputPath = "ssh-tunnel"
+)
+
+type RemotePeersPairViaSshOutputContractVersion = RemotePeersCreateStaticLinkOutputPeerContractVersion
+
+type RemotePeersPairViaSshOutput struct {
+	Id              string                                      `json:"id"`
+	Name            string                                      `json:"name"`
+	Hostname        *string                                     `json:"hostname,omitempty"`
+	RelayMailbox    *string                                     `json:"relayMailbox,omitempty"`
+	RelayUrl        *string                                     `json:"relayUrl,omitempty"`
+	HasRelayAccess  *bool                                       `json:"hasRelayAccess,omitempty"`
+	LanAddresses    []string                                    `json:"lanAddresses,omitempty"`
+	LanPort         *float64                                    `json:"lanPort,omitempty"`
+	AdvertisedHost  *string                                     `json:"advertisedHost,omitempty"`
+	AdvertisedPort  *float64                                    `json:"advertisedPort,omitempty"`
+	TlsPin          *string                                     `json:"tlsPin,omitempty"`
+	Scopes          []RemotePeersPairViaSshOutputScopesItem     `json:"scopes,omitempty"`
+	StaticLink      *bool                                       `json:"staticLink,omitempty"`
+	Status          RemotePeersPairViaSshOutputStatus           `json:"status"`
+	Path            RemotePeersPairViaSshOutputPath             `json:"path"`
+	LastError       *string                                     `json:"lastError,omitempty"`
+	LastSeenAt      *float64                                    `json:"lastSeenAt,omitempty"`
+	RetryAfterMs    *float64                                    `json:"retryAfterMs,omitempty"`
+	ContractVersion *RemotePeersPairViaSshOutputContractVersion `json:"contractVersion,omitempty"`
+	Extra           map[string]json.RawMessage                  `json:"-"`
+}
+
+func (x *RemotePeersPairViaSshOutput) UnmarshalJSON(data []byte) error {
+	type plain RemotePeersPairViaSshOutput
+	return unmarshalLooseJSON(data, (*plain)(x), &x.Extra, "id", "name", "hostname", "relayMailbox", "relayUrl", "hasRelayAccess", "lanAddresses", "lanPort", "advertisedHost", "advertisedPort", "tlsPin", "scopes", "staticLink", "status", "path", "lastError", "lastSeenAt", "retryAfterMs", "contractVersion")
+}
+
+func (x RemotePeersPairViaSshOutput) MarshalJSON() ([]byte, error) {
+	type plain RemotePeersPairViaSshOutput
+	return marshalLooseJSON(plain(x), x.Extra)
+}
+
+type RemotePeersReconnectInput = BlackboardsDeleteInput
+
+// RemotePeersReconnectOutputPeersItemScopesItem 枚举：control | workspace.read | terminal | providers.write | delegate
+type RemotePeersReconnectOutputPeersItemScopesItem = string
+
+const (
+	RemotePeersReconnectOutputPeersItemScopesItemControl        RemotePeersReconnectOutputPeersItemScopesItem = "control"
+	RemotePeersReconnectOutputPeersItemScopesItemWorkspaceRead  RemotePeersReconnectOutputPeersItemScopesItem = "workspace.read"
+	RemotePeersReconnectOutputPeersItemScopesItemTerminal       RemotePeersReconnectOutputPeersItemScopesItem = "terminal"
+	RemotePeersReconnectOutputPeersItemScopesItemProvidersWrite RemotePeersReconnectOutputPeersItemScopesItem = "providers.write"
+	RemotePeersReconnectOutputPeersItemScopesItemDelegate       RemotePeersReconnectOutputPeersItemScopesItem = "delegate"
+)
+
+// RemotePeersReconnectOutputPeersItemStatus 枚举：disconnected | connecting | online | conflict
+type RemotePeersReconnectOutputPeersItemStatus = string
+
+const (
+	RemotePeersReconnectOutputPeersItemStatusDisconnected RemotePeersReconnectOutputPeersItemStatus = "disconnected"
+	RemotePeersReconnectOutputPeersItemStatusConnecting   RemotePeersReconnectOutputPeersItemStatus = "connecting"
+	RemotePeersReconnectOutputPeersItemStatusOnline       RemotePeersReconnectOutputPeersItemStatus = "online"
+	RemotePeersReconnectOutputPeersItemStatusConflict     RemotePeersReconnectOutputPeersItemStatus = "conflict"
+)
+
+// RemotePeersReconnectOutputPeersItemPath 枚举： | lan | tunnel | relay | ssh-tunnel
+type RemotePeersReconnectOutputPeersItemPath = string
+
+const (
+	RemotePeersReconnectOutputPeersItemPathX         RemotePeersReconnectOutputPeersItemPath = ""
+	RemotePeersReconnectOutputPeersItemPathLan       RemotePeersReconnectOutputPeersItemPath = "lan"
+	RemotePeersReconnectOutputPeersItemPathTunnel    RemotePeersReconnectOutputPeersItemPath = "tunnel"
+	RemotePeersReconnectOutputPeersItemPathRelay     RemotePeersReconnectOutputPeersItemPath = "relay"
+	RemotePeersReconnectOutputPeersItemPathSshTunnel RemotePeersReconnectOutputPeersItemPath = "ssh-tunnel"
+)
+
+type RemotePeersReconnectOutputPeersItemContractVersion = RemotePeersCreateStaticLinkOutputPeerContractVersion
+
+type RemotePeersReconnectOutputPeersItem struct {
+	Id              string                                              `json:"id"`
+	Name            string                                              `json:"name"`
+	Hostname        *string                                             `json:"hostname,omitempty"`
+	RelayMailbox    *string                                             `json:"relayMailbox,omitempty"`
+	RelayUrl        *string                                             `json:"relayUrl,omitempty"`
+	HasRelayAccess  *bool                                               `json:"hasRelayAccess,omitempty"`
+	LanAddresses    []string                                            `json:"lanAddresses,omitempty"`
+	LanPort         *float64                                            `json:"lanPort,omitempty"`
+	AdvertisedHost  *string                                             `json:"advertisedHost,omitempty"`
+	AdvertisedPort  *float64                                            `json:"advertisedPort,omitempty"`
+	TlsPin          *string                                             `json:"tlsPin,omitempty"`
+	Scopes          []RemotePeersReconnectOutputPeersItemScopesItem     `json:"scopes,omitempty"`
+	StaticLink      *bool                                               `json:"staticLink,omitempty"`
+	Status          RemotePeersReconnectOutputPeersItemStatus           `json:"status"`
+	Path            RemotePeersReconnectOutputPeersItemPath             `json:"path"`
+	LastError       *string                                             `json:"lastError,omitempty"`
+	LastSeenAt      *float64                                            `json:"lastSeenAt,omitempty"`
+	RetryAfterMs    *float64                                            `json:"retryAfterMs,omitempty"`
+	ContractVersion *RemotePeersReconnectOutputPeersItemContractVersion `json:"contractVersion,omitempty"`
+	Extra           map[string]json.RawMessage                          `json:"-"`
+}
+
+func (x *RemotePeersReconnectOutputPeersItem) UnmarshalJSON(data []byte) error {
+	type plain RemotePeersReconnectOutputPeersItem
+	return unmarshalLooseJSON(data, (*plain)(x), &x.Extra, "id", "name", "hostname", "relayMailbox", "relayUrl", "hasRelayAccess", "lanAddresses", "lanPort", "advertisedHost", "advertisedPort", "tlsPin", "scopes", "staticLink", "status", "path", "lastError", "lastSeenAt", "retryAfterMs", "contractVersion")
+}
+
+func (x RemotePeersReconnectOutputPeersItem) MarshalJSON() ([]byte, error) {
+	type plain RemotePeersReconnectOutputPeersItem
+	return marshalLooseJSON(plain(x), x.Extra)
+}
+
+type RemotePeersReconnectOutput struct {
+	ActiveHostId    string                                `json:"activeHostId"`
+	Epoch           float64                               `json:"epoch"`
+	LocalHostname   *string                               `json:"localHostname,omitempty"`
+	RelayConfigured bool                                  `json:"relayConfigured"`
+	RelayUrl        *string                               `json:"relayUrl,omitempty"`
+	Peers           []RemotePeersReconnectOutputPeersItem `json:"peers"`
+	Extra           map[string]json.RawMessage            `json:"-"`
+}
+
+func (x *RemotePeersReconnectOutput) UnmarshalJSON(data []byte) error {
+	type plain RemotePeersReconnectOutput
+	return unmarshalLooseJSON(data, (*plain)(x), &x.Extra, "activeHostId", "epoch", "localHostname", "relayConfigured", "relayUrl", "peers")
+}
+
+func (x RemotePeersReconnectOutput) MarshalJSON() ([]byte, error) {
+	type plain RemotePeersReconnectOutput
+	return marshalLooseJSON(plain(x), x.Extra)
+}
+
+type RemotePeersRemovePeerInput struct {
+	Id           string `json:"id"`
+	RevokeRemote *bool  `json:"revokeRemote,omitempty"`
+}
+
+// RemotePeersRemovePeerOutputPeersItemScopesItem 枚举：control | workspace.read | terminal | providers.write | delegate
+type RemotePeersRemovePeerOutputPeersItemScopesItem = string
+
+const (
+	RemotePeersRemovePeerOutputPeersItemScopesItemControl        RemotePeersRemovePeerOutputPeersItemScopesItem = "control"
+	RemotePeersRemovePeerOutputPeersItemScopesItemWorkspaceRead  RemotePeersRemovePeerOutputPeersItemScopesItem = "workspace.read"
+	RemotePeersRemovePeerOutputPeersItemScopesItemTerminal       RemotePeersRemovePeerOutputPeersItemScopesItem = "terminal"
+	RemotePeersRemovePeerOutputPeersItemScopesItemProvidersWrite RemotePeersRemovePeerOutputPeersItemScopesItem = "providers.write"
+	RemotePeersRemovePeerOutputPeersItemScopesItemDelegate       RemotePeersRemovePeerOutputPeersItemScopesItem = "delegate"
+)
+
+// RemotePeersRemovePeerOutputPeersItemStatus 枚举：disconnected | connecting | online | conflict
+type RemotePeersRemovePeerOutputPeersItemStatus = string
+
+const (
+	RemotePeersRemovePeerOutputPeersItemStatusDisconnected RemotePeersRemovePeerOutputPeersItemStatus = "disconnected"
+	RemotePeersRemovePeerOutputPeersItemStatusConnecting   RemotePeersRemovePeerOutputPeersItemStatus = "connecting"
+	RemotePeersRemovePeerOutputPeersItemStatusOnline       RemotePeersRemovePeerOutputPeersItemStatus = "online"
+	RemotePeersRemovePeerOutputPeersItemStatusConflict     RemotePeersRemovePeerOutputPeersItemStatus = "conflict"
+)
+
+// RemotePeersRemovePeerOutputPeersItemPath 枚举： | lan | tunnel | relay | ssh-tunnel
+type RemotePeersRemovePeerOutputPeersItemPath = string
+
+const (
+	RemotePeersRemovePeerOutputPeersItemPathX         RemotePeersRemovePeerOutputPeersItemPath = ""
+	RemotePeersRemovePeerOutputPeersItemPathLan       RemotePeersRemovePeerOutputPeersItemPath = "lan"
+	RemotePeersRemovePeerOutputPeersItemPathTunnel    RemotePeersRemovePeerOutputPeersItemPath = "tunnel"
+	RemotePeersRemovePeerOutputPeersItemPathRelay     RemotePeersRemovePeerOutputPeersItemPath = "relay"
+	RemotePeersRemovePeerOutputPeersItemPathSshTunnel RemotePeersRemovePeerOutputPeersItemPath = "ssh-tunnel"
+)
+
+type RemotePeersRemovePeerOutputPeersItemContractVersion = RemotePeersCreateStaticLinkOutputPeerContractVersion
+
+type RemotePeersRemovePeerOutputPeersItem struct {
+	Id              string                                               `json:"id"`
+	Name            string                                               `json:"name"`
+	Hostname        *string                                              `json:"hostname,omitempty"`
+	RelayMailbox    *string                                              `json:"relayMailbox,omitempty"`
+	RelayUrl        *string                                              `json:"relayUrl,omitempty"`
+	HasRelayAccess  *bool                                                `json:"hasRelayAccess,omitempty"`
+	LanAddresses    []string                                             `json:"lanAddresses,omitempty"`
+	LanPort         *float64                                             `json:"lanPort,omitempty"`
+	AdvertisedHost  *string                                              `json:"advertisedHost,omitempty"`
+	AdvertisedPort  *float64                                             `json:"advertisedPort,omitempty"`
+	TlsPin          *string                                              `json:"tlsPin,omitempty"`
+	Scopes          []RemotePeersRemovePeerOutputPeersItemScopesItem     `json:"scopes,omitempty"`
+	StaticLink      *bool                                                `json:"staticLink,omitempty"`
+	Status          RemotePeersRemovePeerOutputPeersItemStatus           `json:"status"`
+	Path            RemotePeersRemovePeerOutputPeersItemPath             `json:"path"`
+	LastError       *string                                              `json:"lastError,omitempty"`
+	LastSeenAt      *float64                                             `json:"lastSeenAt,omitempty"`
+	RetryAfterMs    *float64                                             `json:"retryAfterMs,omitempty"`
+	ContractVersion *RemotePeersRemovePeerOutputPeersItemContractVersion `json:"contractVersion,omitempty"`
+	Extra           map[string]json.RawMessage                           `json:"-"`
+}
+
+func (x *RemotePeersRemovePeerOutputPeersItem) UnmarshalJSON(data []byte) error {
+	type plain RemotePeersRemovePeerOutputPeersItem
+	return unmarshalLooseJSON(data, (*plain)(x), &x.Extra, "id", "name", "hostname", "relayMailbox", "relayUrl", "hasRelayAccess", "lanAddresses", "lanPort", "advertisedHost", "advertisedPort", "tlsPin", "scopes", "staticLink", "status", "path", "lastError", "lastSeenAt", "retryAfterMs", "contractVersion")
+}
+
+func (x RemotePeersRemovePeerOutputPeersItem) MarshalJSON() ([]byte, error) {
+	type plain RemotePeersRemovePeerOutputPeersItem
+	return marshalLooseJSON(plain(x), x.Extra)
+}
+
+type RemotePeersRemovePeerOutput struct {
+	ActiveHostId    string                                 `json:"activeHostId"`
+	Epoch           float64                                `json:"epoch"`
+	LocalHostname   *string                                `json:"localHostname,omitempty"`
+	RelayConfigured bool                                   `json:"relayConfigured"`
+	RelayUrl        *string                                `json:"relayUrl,omitempty"`
+	Peers           []RemotePeersRemovePeerOutputPeersItem `json:"peers"`
+	Extra           map[string]json.RawMessage             `json:"-"`
+}
+
+func (x *RemotePeersRemovePeerOutput) UnmarshalJSON(data []byte) error {
+	type plain RemotePeersRemovePeerOutput
+	return unmarshalLooseJSON(data, (*plain)(x), &x.Extra, "activeHostId", "epoch", "localHostname", "relayConfigured", "relayUrl", "peers")
+}
+
+func (x RemotePeersRemovePeerOutput) MarshalJSON() ([]byte, error) {
+	type plain RemotePeersRemovePeerOutput
+	return marshalLooseJSON(plain(x), x.Extra)
+}
+
+type RemotePeersRenamePeerInput struct {
+	Id   string `json:"id"`
+	Name string `json:"name"`
+}
+
+// RemotePeersRenamePeerOutputPeersItemScopesItem 枚举：control | workspace.read | terminal | providers.write | delegate
+type RemotePeersRenamePeerOutputPeersItemScopesItem = string
+
+const (
+	RemotePeersRenamePeerOutputPeersItemScopesItemControl        RemotePeersRenamePeerOutputPeersItemScopesItem = "control"
+	RemotePeersRenamePeerOutputPeersItemScopesItemWorkspaceRead  RemotePeersRenamePeerOutputPeersItemScopesItem = "workspace.read"
+	RemotePeersRenamePeerOutputPeersItemScopesItemTerminal       RemotePeersRenamePeerOutputPeersItemScopesItem = "terminal"
+	RemotePeersRenamePeerOutputPeersItemScopesItemProvidersWrite RemotePeersRenamePeerOutputPeersItemScopesItem = "providers.write"
+	RemotePeersRenamePeerOutputPeersItemScopesItemDelegate       RemotePeersRenamePeerOutputPeersItemScopesItem = "delegate"
+)
+
+// RemotePeersRenamePeerOutputPeersItemStatus 枚举：disconnected | connecting | online | conflict
+type RemotePeersRenamePeerOutputPeersItemStatus = string
+
+const (
+	RemotePeersRenamePeerOutputPeersItemStatusDisconnected RemotePeersRenamePeerOutputPeersItemStatus = "disconnected"
+	RemotePeersRenamePeerOutputPeersItemStatusConnecting   RemotePeersRenamePeerOutputPeersItemStatus = "connecting"
+	RemotePeersRenamePeerOutputPeersItemStatusOnline       RemotePeersRenamePeerOutputPeersItemStatus = "online"
+	RemotePeersRenamePeerOutputPeersItemStatusConflict     RemotePeersRenamePeerOutputPeersItemStatus = "conflict"
+)
+
+// RemotePeersRenamePeerOutputPeersItemPath 枚举： | lan | tunnel | relay | ssh-tunnel
+type RemotePeersRenamePeerOutputPeersItemPath = string
+
+const (
+	RemotePeersRenamePeerOutputPeersItemPathX         RemotePeersRenamePeerOutputPeersItemPath = ""
+	RemotePeersRenamePeerOutputPeersItemPathLan       RemotePeersRenamePeerOutputPeersItemPath = "lan"
+	RemotePeersRenamePeerOutputPeersItemPathTunnel    RemotePeersRenamePeerOutputPeersItemPath = "tunnel"
+	RemotePeersRenamePeerOutputPeersItemPathRelay     RemotePeersRenamePeerOutputPeersItemPath = "relay"
+	RemotePeersRenamePeerOutputPeersItemPathSshTunnel RemotePeersRenamePeerOutputPeersItemPath = "ssh-tunnel"
+)
+
+type RemotePeersRenamePeerOutputPeersItemContractVersion = RemotePeersCreateStaticLinkOutputPeerContractVersion
+
+type RemotePeersRenamePeerOutputPeersItem struct {
+	Id              string                                               `json:"id"`
+	Name            string                                               `json:"name"`
+	Hostname        *string                                              `json:"hostname,omitempty"`
+	RelayMailbox    *string                                              `json:"relayMailbox,omitempty"`
+	RelayUrl        *string                                              `json:"relayUrl,omitempty"`
+	HasRelayAccess  *bool                                                `json:"hasRelayAccess,omitempty"`
+	LanAddresses    []string                                             `json:"lanAddresses,omitempty"`
+	LanPort         *float64                                             `json:"lanPort,omitempty"`
+	AdvertisedHost  *string                                              `json:"advertisedHost,omitempty"`
+	AdvertisedPort  *float64                                             `json:"advertisedPort,omitempty"`
+	TlsPin          *string                                              `json:"tlsPin,omitempty"`
+	Scopes          []RemotePeersRenamePeerOutputPeersItemScopesItem     `json:"scopes,omitempty"`
+	StaticLink      *bool                                                `json:"staticLink,omitempty"`
+	Status          RemotePeersRenamePeerOutputPeersItemStatus           `json:"status"`
+	Path            RemotePeersRenamePeerOutputPeersItemPath             `json:"path"`
+	LastError       *string                                              `json:"lastError,omitempty"`
+	LastSeenAt      *float64                                             `json:"lastSeenAt,omitempty"`
+	RetryAfterMs    *float64                                             `json:"retryAfterMs,omitempty"`
+	ContractVersion *RemotePeersRenamePeerOutputPeersItemContractVersion `json:"contractVersion,omitempty"`
+	Extra           map[string]json.RawMessage                           `json:"-"`
+}
+
+func (x *RemotePeersRenamePeerOutputPeersItem) UnmarshalJSON(data []byte) error {
+	type plain RemotePeersRenamePeerOutputPeersItem
+	return unmarshalLooseJSON(data, (*plain)(x), &x.Extra, "id", "name", "hostname", "relayMailbox", "relayUrl", "hasRelayAccess", "lanAddresses", "lanPort", "advertisedHost", "advertisedPort", "tlsPin", "scopes", "staticLink", "status", "path", "lastError", "lastSeenAt", "retryAfterMs", "contractVersion")
+}
+
+func (x RemotePeersRenamePeerOutputPeersItem) MarshalJSON() ([]byte, error) {
+	type plain RemotePeersRenamePeerOutputPeersItem
+	return marshalLooseJSON(plain(x), x.Extra)
+}
+
+type RemotePeersRenamePeerOutput struct {
+	ActiveHostId    string                                 `json:"activeHostId"`
+	Epoch           float64                                `json:"epoch"`
+	LocalHostname   *string                                `json:"localHostname,omitempty"`
+	RelayConfigured bool                                   `json:"relayConfigured"`
+	RelayUrl        *string                                `json:"relayUrl,omitempty"`
+	Peers           []RemotePeersRenamePeerOutputPeersItem `json:"peers"`
+	Extra           map[string]json.RawMessage             `json:"-"`
+}
+
+func (x *RemotePeersRenamePeerOutput) UnmarshalJSON(data []byte) error {
+	type plain RemotePeersRenamePeerOutput
+	return unmarshalLooseJSON(data, (*plain)(x), &x.Extra, "activeHostId", "epoch", "localHostname", "relayConfigured", "relayUrl", "peers")
+}
+
+func (x RemotePeersRenamePeerOutput) MarshalJSON() ([]byte, error) {
+	type plain RemotePeersRenamePeerOutput
+	return marshalLooseJSON(plain(x), x.Extra)
+}
+
+type RemotePeersSetActiveHostInput struct {
+	PeerId string `json:"peerId"`
+}
+
+// RemotePeersSetActiveHostOutputStatePeersItemScopesItem 枚举：control | workspace.read | terminal | providers.write | delegate
+type RemotePeersSetActiveHostOutputStatePeersItemScopesItem = string
+
+const (
+	RemotePeersSetActiveHostOutputStatePeersItemScopesItemControl        RemotePeersSetActiveHostOutputStatePeersItemScopesItem = "control"
+	RemotePeersSetActiveHostOutputStatePeersItemScopesItemWorkspaceRead  RemotePeersSetActiveHostOutputStatePeersItemScopesItem = "workspace.read"
+	RemotePeersSetActiveHostOutputStatePeersItemScopesItemTerminal       RemotePeersSetActiveHostOutputStatePeersItemScopesItem = "terminal"
+	RemotePeersSetActiveHostOutputStatePeersItemScopesItemProvidersWrite RemotePeersSetActiveHostOutputStatePeersItemScopesItem = "providers.write"
+	RemotePeersSetActiveHostOutputStatePeersItemScopesItemDelegate       RemotePeersSetActiveHostOutputStatePeersItemScopesItem = "delegate"
+)
+
+// RemotePeersSetActiveHostOutputStatePeersItemStatus 枚举：disconnected | connecting | online | conflict
+type RemotePeersSetActiveHostOutputStatePeersItemStatus = string
+
+const (
+	RemotePeersSetActiveHostOutputStatePeersItemStatusDisconnected RemotePeersSetActiveHostOutputStatePeersItemStatus = "disconnected"
+	RemotePeersSetActiveHostOutputStatePeersItemStatusConnecting   RemotePeersSetActiveHostOutputStatePeersItemStatus = "connecting"
+	RemotePeersSetActiveHostOutputStatePeersItemStatusOnline       RemotePeersSetActiveHostOutputStatePeersItemStatus = "online"
+	RemotePeersSetActiveHostOutputStatePeersItemStatusConflict     RemotePeersSetActiveHostOutputStatePeersItemStatus = "conflict"
+)
+
+// RemotePeersSetActiveHostOutputStatePeersItemPath 枚举： | lan | tunnel | relay | ssh-tunnel
+type RemotePeersSetActiveHostOutputStatePeersItemPath = string
+
+const (
+	RemotePeersSetActiveHostOutputStatePeersItemPathX         RemotePeersSetActiveHostOutputStatePeersItemPath = ""
+	RemotePeersSetActiveHostOutputStatePeersItemPathLan       RemotePeersSetActiveHostOutputStatePeersItemPath = "lan"
+	RemotePeersSetActiveHostOutputStatePeersItemPathTunnel    RemotePeersSetActiveHostOutputStatePeersItemPath = "tunnel"
+	RemotePeersSetActiveHostOutputStatePeersItemPathRelay     RemotePeersSetActiveHostOutputStatePeersItemPath = "relay"
+	RemotePeersSetActiveHostOutputStatePeersItemPathSshTunnel RemotePeersSetActiveHostOutputStatePeersItemPath = "ssh-tunnel"
+)
+
+type RemotePeersSetActiveHostOutputStatePeersItemContractVersion = RemotePeersCreateStaticLinkOutputPeerContractVersion
+
+type RemotePeersSetActiveHostOutputStatePeersItem struct {
+	Id              string                                                       `json:"id"`
+	Name            string                                                       `json:"name"`
+	Hostname        *string                                                      `json:"hostname,omitempty"`
+	RelayMailbox    *string                                                      `json:"relayMailbox,omitempty"`
+	RelayUrl        *string                                                      `json:"relayUrl,omitempty"`
+	HasRelayAccess  *bool                                                        `json:"hasRelayAccess,omitempty"`
+	LanAddresses    []string                                                     `json:"lanAddresses,omitempty"`
+	LanPort         *float64                                                     `json:"lanPort,omitempty"`
+	AdvertisedHost  *string                                                      `json:"advertisedHost,omitempty"`
+	AdvertisedPort  *float64                                                     `json:"advertisedPort,omitempty"`
+	TlsPin          *string                                                      `json:"tlsPin,omitempty"`
+	Scopes          []RemotePeersSetActiveHostOutputStatePeersItemScopesItem     `json:"scopes,omitempty"`
+	StaticLink      *bool                                                        `json:"staticLink,omitempty"`
+	Status          RemotePeersSetActiveHostOutputStatePeersItemStatus           `json:"status"`
+	Path            RemotePeersSetActiveHostOutputStatePeersItemPath             `json:"path"`
+	LastError       *string                                                      `json:"lastError,omitempty"`
+	LastSeenAt      *float64                                                     `json:"lastSeenAt,omitempty"`
+	RetryAfterMs    *float64                                                     `json:"retryAfterMs,omitempty"`
+	ContractVersion *RemotePeersSetActiveHostOutputStatePeersItemContractVersion `json:"contractVersion,omitempty"`
+	Extra           map[string]json.RawMessage                                   `json:"-"`
+}
+
+func (x *RemotePeersSetActiveHostOutputStatePeersItem) UnmarshalJSON(data []byte) error {
+	type plain RemotePeersSetActiveHostOutputStatePeersItem
+	return unmarshalLooseJSON(data, (*plain)(x), &x.Extra, "id", "name", "hostname", "relayMailbox", "relayUrl", "hasRelayAccess", "lanAddresses", "lanPort", "advertisedHost", "advertisedPort", "tlsPin", "scopes", "staticLink", "status", "path", "lastError", "lastSeenAt", "retryAfterMs", "contractVersion")
+}
+
+func (x RemotePeersSetActiveHostOutputStatePeersItem) MarshalJSON() ([]byte, error) {
+	type plain RemotePeersSetActiveHostOutputStatePeersItem
+	return marshalLooseJSON(plain(x), x.Extra)
+}
+
+type RemotePeersSetActiveHostOutputState struct {
+	ActiveHostId    string                                         `json:"activeHostId"`
+	Epoch           float64                                        `json:"epoch"`
+	LocalHostname   *string                                        `json:"localHostname,omitempty"`
+	RelayConfigured bool                                           `json:"relayConfigured"`
+	RelayUrl        *string                                        `json:"relayUrl,omitempty"`
+	Peers           []RemotePeersSetActiveHostOutputStatePeersItem `json:"peers"`
+	Extra           map[string]json.RawMessage                     `json:"-"`
+}
+
+func (x *RemotePeersSetActiveHostOutputState) UnmarshalJSON(data []byte) error {
+	type plain RemotePeersSetActiveHostOutputState
+	return unmarshalLooseJSON(data, (*plain)(x), &x.Extra, "activeHostId", "epoch", "localHostname", "relayConfigured", "relayUrl", "peers")
+}
+
+func (x RemotePeersSetActiveHostOutputState) MarshalJSON() ([]byte, error) {
+	type plain RemotePeersSetActiveHostOutputState
+	return marshalLooseJSON(plain(x), x.Extra)
+}
+
+type RemotePeersSetActiveHostOutput struct {
+	ActiveHostId string                              `json:"activeHostId"`
+	Epoch        float64                             `json:"epoch"`
+	State        RemotePeersSetActiveHostOutputState `json:"state"`
+	Extra        map[string]json.RawMessage          `json:"-"`
+}
+
+func (x *RemotePeersSetActiveHostOutput) UnmarshalJSON(data []byte) error {
+	type plain RemotePeersSetActiveHostOutput
+	return unmarshalLooseJSON(data, (*plain)(x), &x.Extra, "activeHostId", "epoch", "state")
+}
+
+func (x RemotePeersSetActiveHostOutput) MarshalJSON() ([]byte, error) {
+	type plain RemotePeersSetActiveHostOutput
+	return marshalLooseJSON(plain(x), x.Extra)
+}
+
+// RemotePeersStateOutputPeersItemScopesItem 枚举：control | workspace.read | terminal | providers.write | delegate
+type RemotePeersStateOutputPeersItemScopesItem = string
+
+const (
+	RemotePeersStateOutputPeersItemScopesItemControl        RemotePeersStateOutputPeersItemScopesItem = "control"
+	RemotePeersStateOutputPeersItemScopesItemWorkspaceRead  RemotePeersStateOutputPeersItemScopesItem = "workspace.read"
+	RemotePeersStateOutputPeersItemScopesItemTerminal       RemotePeersStateOutputPeersItemScopesItem = "terminal"
+	RemotePeersStateOutputPeersItemScopesItemProvidersWrite RemotePeersStateOutputPeersItemScopesItem = "providers.write"
+	RemotePeersStateOutputPeersItemScopesItemDelegate       RemotePeersStateOutputPeersItemScopesItem = "delegate"
+)
+
+// RemotePeersStateOutputPeersItemStatus 枚举：disconnected | connecting | online | conflict
+type RemotePeersStateOutputPeersItemStatus = string
+
+const (
+	RemotePeersStateOutputPeersItemStatusDisconnected RemotePeersStateOutputPeersItemStatus = "disconnected"
+	RemotePeersStateOutputPeersItemStatusConnecting   RemotePeersStateOutputPeersItemStatus = "connecting"
+	RemotePeersStateOutputPeersItemStatusOnline       RemotePeersStateOutputPeersItemStatus = "online"
+	RemotePeersStateOutputPeersItemStatusConflict     RemotePeersStateOutputPeersItemStatus = "conflict"
+)
+
+// RemotePeersStateOutputPeersItemPath 枚举： | lan | tunnel | relay | ssh-tunnel
+type RemotePeersStateOutputPeersItemPath = string
+
+const (
+	RemotePeersStateOutputPeersItemPathX         RemotePeersStateOutputPeersItemPath = ""
+	RemotePeersStateOutputPeersItemPathLan       RemotePeersStateOutputPeersItemPath = "lan"
+	RemotePeersStateOutputPeersItemPathTunnel    RemotePeersStateOutputPeersItemPath = "tunnel"
+	RemotePeersStateOutputPeersItemPathRelay     RemotePeersStateOutputPeersItemPath = "relay"
+	RemotePeersStateOutputPeersItemPathSshTunnel RemotePeersStateOutputPeersItemPath = "ssh-tunnel"
+)
+
+type RemotePeersStateOutputPeersItemContractVersion = RemotePeersCreateStaticLinkOutputPeerContractVersion
+
+type RemotePeersStateOutputPeersItem struct {
+	Id              string                                          `json:"id"`
+	Name            string                                          `json:"name"`
+	Hostname        *string                                         `json:"hostname,omitempty"`
+	RelayMailbox    *string                                         `json:"relayMailbox,omitempty"`
+	RelayUrl        *string                                         `json:"relayUrl,omitempty"`
+	HasRelayAccess  *bool                                           `json:"hasRelayAccess,omitempty"`
+	LanAddresses    []string                                        `json:"lanAddresses,omitempty"`
+	LanPort         *float64                                        `json:"lanPort,omitempty"`
+	AdvertisedHost  *string                                         `json:"advertisedHost,omitempty"`
+	AdvertisedPort  *float64                                        `json:"advertisedPort,omitempty"`
+	TlsPin          *string                                         `json:"tlsPin,omitempty"`
+	Scopes          []RemotePeersStateOutputPeersItemScopesItem     `json:"scopes,omitempty"`
+	StaticLink      *bool                                           `json:"staticLink,omitempty"`
+	Status          RemotePeersStateOutputPeersItemStatus           `json:"status"`
+	Path            RemotePeersStateOutputPeersItemPath             `json:"path"`
+	LastError       *string                                         `json:"lastError,omitempty"`
+	LastSeenAt      *float64                                        `json:"lastSeenAt,omitempty"`
+	RetryAfterMs    *float64                                        `json:"retryAfterMs,omitempty"`
+	ContractVersion *RemotePeersStateOutputPeersItemContractVersion `json:"contractVersion,omitempty"`
+	Extra           map[string]json.RawMessage                      `json:"-"`
+}
+
+func (x *RemotePeersStateOutputPeersItem) UnmarshalJSON(data []byte) error {
+	type plain RemotePeersStateOutputPeersItem
+	return unmarshalLooseJSON(data, (*plain)(x), &x.Extra, "id", "name", "hostname", "relayMailbox", "relayUrl", "hasRelayAccess", "lanAddresses", "lanPort", "advertisedHost", "advertisedPort", "tlsPin", "scopes", "staticLink", "status", "path", "lastError", "lastSeenAt", "retryAfterMs", "contractVersion")
+}
+
+func (x RemotePeersStateOutputPeersItem) MarshalJSON() ([]byte, error) {
+	type plain RemotePeersStateOutputPeersItem
+	return marshalLooseJSON(plain(x), x.Extra)
+}
+
+type RemotePeersStateOutput struct {
+	ActiveHostId    string                            `json:"activeHostId"`
+	Epoch           float64                           `json:"epoch"`
+	LocalHostname   *string                           `json:"localHostname,omitempty"`
+	RelayConfigured bool                              `json:"relayConfigured"`
+	RelayUrl        *string                           `json:"relayUrl,omitempty"`
+	Peers           []RemotePeersStateOutputPeersItem `json:"peers"`
+	Extra           map[string]json.RawMessage        `json:"-"`
+}
+
+func (x *RemotePeersStateOutput) UnmarshalJSON(data []byte) error {
+	type plain RemotePeersStateOutput
+	return unmarshalLooseJSON(data, (*plain)(x), &x.Extra, "activeHostId", "epoch", "localHostname", "relayConfigured", "relayUrl", "peers")
+}
+
+func (x RemotePeersStateOutput) MarshalJSON() ([]byte, error) {
+	type plain RemotePeersStateOutput
+	return marshalLooseJSON(plain(x), x.Extra)
+}
 
 type SchedRemoveTaskInput = BlackboardsDeleteInput
 
@@ -34588,13 +35576,14 @@ func (x EventMobileCpChanged) MarshalJSON() ([]byte, error) {
 	return marshalLooseJSON(plain(x), x.Extra)
 }
 
-// EventNavOpenItemRequestedTarget 枚举：task | tab | nomi
+// EventNavOpenItemRequestedTarget 枚举：task | tab | nomi | bot
 type EventNavOpenItemRequestedTarget = string
 
 const (
 	EventNavOpenItemRequestedTargetTask EventNavOpenItemRequestedTarget = "task"
 	EventNavOpenItemRequestedTargetTab  EventNavOpenItemRequestedTarget = "tab"
 	EventNavOpenItemRequestedTargetNomi EventNavOpenItemRequestedTarget = "nomi"
+	EventNavOpenItemRequestedTargetBot  EventNavOpenItemRequestedTarget = "bot"
 )
 
 type EventNavOpenItemRequested struct {
@@ -35015,6 +36004,109 @@ func (x *EventProvidersChanged) UnmarshalJSON(data []byte) error {
 
 func (x EventProvidersChanged) MarshalJSON() ([]byte, error) {
 	type plain EventProvidersChanged
+	return marshalLooseJSON(plain(x), x.Extra)
+}
+
+type EventRemotePeersActiveHostChanged struct {
+	ActiveHostId string                     `json:"activeHostId"`
+	Epoch        float64                    `json:"epoch"`
+	Extra        map[string]json.RawMessage `json:"-"`
+}
+
+func (x *EventRemotePeersActiveHostChanged) UnmarshalJSON(data []byte) error {
+	type plain EventRemotePeersActiveHostChanged
+	return unmarshalLooseJSON(data, (*plain)(x), &x.Extra, "activeHostId", "epoch")
+}
+
+func (x EventRemotePeersActiveHostChanged) MarshalJSON() ([]byte, error) {
+	type plain EventRemotePeersActiveHostChanged
+	return marshalLooseJSON(plain(x), x.Extra)
+}
+
+// EventRemotePeersChangedPeersItemScopesItem 枚举：control | workspace.read | terminal | providers.write | delegate
+type EventRemotePeersChangedPeersItemScopesItem = string
+
+const (
+	EventRemotePeersChangedPeersItemScopesItemControl        EventRemotePeersChangedPeersItemScopesItem = "control"
+	EventRemotePeersChangedPeersItemScopesItemWorkspaceRead  EventRemotePeersChangedPeersItemScopesItem = "workspace.read"
+	EventRemotePeersChangedPeersItemScopesItemTerminal       EventRemotePeersChangedPeersItemScopesItem = "terminal"
+	EventRemotePeersChangedPeersItemScopesItemProvidersWrite EventRemotePeersChangedPeersItemScopesItem = "providers.write"
+	EventRemotePeersChangedPeersItemScopesItemDelegate       EventRemotePeersChangedPeersItemScopesItem = "delegate"
+)
+
+// EventRemotePeersChangedPeersItemStatus 枚举：disconnected | connecting | online | conflict
+type EventRemotePeersChangedPeersItemStatus = string
+
+const (
+	EventRemotePeersChangedPeersItemStatusDisconnected EventRemotePeersChangedPeersItemStatus = "disconnected"
+	EventRemotePeersChangedPeersItemStatusConnecting   EventRemotePeersChangedPeersItemStatus = "connecting"
+	EventRemotePeersChangedPeersItemStatusOnline       EventRemotePeersChangedPeersItemStatus = "online"
+	EventRemotePeersChangedPeersItemStatusConflict     EventRemotePeersChangedPeersItemStatus = "conflict"
+)
+
+// EventRemotePeersChangedPeersItemPath 枚举： | lan | tunnel | relay | ssh-tunnel
+type EventRemotePeersChangedPeersItemPath = string
+
+const (
+	EventRemotePeersChangedPeersItemPathX         EventRemotePeersChangedPeersItemPath = ""
+	EventRemotePeersChangedPeersItemPathLan       EventRemotePeersChangedPeersItemPath = "lan"
+	EventRemotePeersChangedPeersItemPathTunnel    EventRemotePeersChangedPeersItemPath = "tunnel"
+	EventRemotePeersChangedPeersItemPathRelay     EventRemotePeersChangedPeersItemPath = "relay"
+	EventRemotePeersChangedPeersItemPathSshTunnel EventRemotePeersChangedPeersItemPath = "ssh-tunnel"
+)
+
+type EventRemotePeersChangedPeersItemContractVersion = RemotePeersCreateStaticLinkOutputPeerContractVersion
+
+type EventRemotePeersChangedPeersItem struct {
+	Id              string                                           `json:"id"`
+	Name            string                                           `json:"name"`
+	Hostname        *string                                          `json:"hostname,omitempty"`
+	RelayMailbox    *string                                          `json:"relayMailbox,omitempty"`
+	RelayUrl        *string                                          `json:"relayUrl,omitempty"`
+	HasRelayAccess  *bool                                            `json:"hasRelayAccess,omitempty"`
+	LanAddresses    []string                                         `json:"lanAddresses,omitempty"`
+	LanPort         *float64                                         `json:"lanPort,omitempty"`
+	AdvertisedHost  *string                                          `json:"advertisedHost,omitempty"`
+	AdvertisedPort  *float64                                         `json:"advertisedPort,omitempty"`
+	TlsPin          *string                                          `json:"tlsPin,omitempty"`
+	Scopes          []EventRemotePeersChangedPeersItemScopesItem     `json:"scopes,omitempty"`
+	StaticLink      *bool                                            `json:"staticLink,omitempty"`
+	Status          EventRemotePeersChangedPeersItemStatus           `json:"status"`
+	Path            EventRemotePeersChangedPeersItemPath             `json:"path"`
+	LastError       *string                                          `json:"lastError,omitempty"`
+	LastSeenAt      *float64                                         `json:"lastSeenAt,omitempty"`
+	RetryAfterMs    *float64                                         `json:"retryAfterMs,omitempty"`
+	ContractVersion *EventRemotePeersChangedPeersItemContractVersion `json:"contractVersion,omitempty"`
+	Extra           map[string]json.RawMessage                       `json:"-"`
+}
+
+func (x *EventRemotePeersChangedPeersItem) UnmarshalJSON(data []byte) error {
+	type plain EventRemotePeersChangedPeersItem
+	return unmarshalLooseJSON(data, (*plain)(x), &x.Extra, "id", "name", "hostname", "relayMailbox", "relayUrl", "hasRelayAccess", "lanAddresses", "lanPort", "advertisedHost", "advertisedPort", "tlsPin", "scopes", "staticLink", "status", "path", "lastError", "lastSeenAt", "retryAfterMs", "contractVersion")
+}
+
+func (x EventRemotePeersChangedPeersItem) MarshalJSON() ([]byte, error) {
+	type plain EventRemotePeersChangedPeersItem
+	return marshalLooseJSON(plain(x), x.Extra)
+}
+
+type EventRemotePeersChanged struct {
+	ActiveHostId    string                             `json:"activeHostId"`
+	Epoch           float64                            `json:"epoch"`
+	LocalHostname   *string                            `json:"localHostname,omitempty"`
+	RelayConfigured bool                               `json:"relayConfigured"`
+	RelayUrl        *string                            `json:"relayUrl,omitempty"`
+	Peers           []EventRemotePeersChangedPeersItem `json:"peers"`
+	Extra           map[string]json.RawMessage         `json:"-"`
+}
+
+func (x *EventRemotePeersChanged) UnmarshalJSON(data []byte) error {
+	type plain EventRemotePeersChanged
+	return unmarshalLooseJSON(data, (*plain)(x), &x.Extra, "activeHostId", "epoch", "localHostname", "relayConfigured", "relayUrl", "peers")
+}
+
+func (x EventRemotePeersChanged) MarshalJSON() ([]byte, error) {
+	type plain EventRemotePeersChanged
 	return marshalLooseJSON(plain(x), x.Extra)
 }
 
@@ -37950,6 +39042,59 @@ type QualitySeriesOutputT = QualitySeriesOutput
 type QualitySetSettingsInputT = QualitySetSettingsInput
 type QualitySetSettingsOutputT = QualitySetSettingsOutput
 
+// RemotePeersCancelPairingInputT 是 remotePeers.cancelPairing 的入参
+type RemotePeersCancelPairingInputT = any
+type RemotePeersCancelPairingOutputT = any
+
+// RemotePeersCreateStaticLinkInputT 是 remotePeers.createStaticLink 的入参
+type RemotePeersCreateStaticLinkInputT = RemotePeersCreateStaticLinkInput
+type RemotePeersCreateStaticLinkOutputT = RemotePeersCreateStaticLinkOutput
+
+// RemotePeersImportStaticLinkInputT 是 remotePeers.importStaticLink 的入参
+type RemotePeersImportStaticLinkInputT = RemotePeersImportStaticLinkInput
+type RemotePeersImportStaticLinkOutputT = RemotePeersImportStaticLinkOutput
+
+// RemotePeersListRemoteDirsInputT 是 remotePeers.listRemoteDirs 的入参
+type RemotePeersListRemoteDirsInputT = RemotePeersListRemoteDirsInput
+type RemotePeersListRemoteDirsOutputT = RemotePeersListRemoteDirsOutput
+
+// RemotePeersListSshHostsInputT 是 remotePeers.listSshHosts 的入参
+type RemotePeersListSshHostsInputT = any
+type RemotePeersListSshHostsOutputT = []RemotePeersListSshHostsOutputItem
+
+// RemotePeersPairViaPayloadInputT 是 remotePeers.pairViaPayload 的入参
+type RemotePeersPairViaPayloadInputT = RemotePeersPairViaPayloadInput
+type RemotePeersPairViaPayloadOutputT = RemotePeersPairViaPayloadOutput
+
+// RemotePeersPairViaShortCodeInputT 是 remotePeers.pairViaShortCode 的入参
+type RemotePeersPairViaShortCodeInputT = RemotePeersPairViaShortCodeInput
+type RemotePeersPairViaShortCodeOutputT = RemotePeersPairViaShortCodeOutput
+
+// RemotePeersPairViaSshInputT 是 remotePeers.pairViaSsh 的入参
+type RemotePeersPairViaSshInputT = RemotePeersPairViaSshInput
+type RemotePeersPairViaSshChunkT = RemotePeersPairViaSshChunk
+type RemotePeersPairViaSshOutputT = RemotePeersPairViaSshOutput
+
+// RemotePeersReconnectInputT 是 remotePeers.reconnect 的入参
+type RemotePeersReconnectInputT = RemotePeersReconnectInput
+type RemotePeersReconnectOutputT = RemotePeersReconnectOutput
+
+// RemotePeersRemovePeerInputT 是 remotePeers.removePeer 的入参
+type RemotePeersRemovePeerInputT = RemotePeersRemovePeerInput
+type RemotePeersRemovePeerOutputT = RemotePeersRemovePeerOutput
+
+// RemotePeersRenamePeerInputT 是 remotePeers.renamePeer 的入参
+type RemotePeersRenamePeerInputT = RemotePeersRenamePeerInput
+type RemotePeersRenamePeerOutputT = RemotePeersRenamePeerOutput
+
+// RemotePeersSetActiveHostInputT 是 remotePeers.setActiveHost 的入参
+type RemotePeersSetActiveHostInputT = RemotePeersSetActiveHostInput
+type RemotePeersSetActiveHostOutputT = RemotePeersSetActiveHostOutput
+
+// RemotePeersStateInputT 是 remotePeers.state 的入参
+type RemotePeersStateInputT = any
+type RemotePeersStateOutputT = RemotePeersStateOutput
+
 // SchedActivityInputT 是 sched.activity 的入参
 type SchedActivityInputT = any
 type SchedActivityOutputT = bool
@@ -38734,6 +39879,8 @@ type EventProviderLinkChangedT = []EventProviderLinkChangedItem
 type EventProvidersChangedT = EventProvidersChanged
 type EventProvidersOpenPanelT = any
 type EventQualityChangedT = any
+type EventRemotePeersActiveHostChangedT = EventRemotePeersActiveHostChanged
+type EventRemotePeersChangedT = EventRemotePeersChanged
 type EventSchedChangedT = any
 type EventSchedProactiveT = EventSchedProactive
 type EventSchedResultT = EventSchedResult

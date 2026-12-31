@@ -24,6 +24,13 @@ var ShellProxyKeys = []string{
 	"HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY", "NO_PROXY",
 }
 
+// ShellToolEnvKeys：从登录 shell 带给 agent 的非敏感工具连接句柄（GUI 启动时继承终端环境）
+var ShellToolEnvKeys = []string{
+	"BROWSER_USE_ACCESS_EXECUTOR_ID",
+	"BROWSER_USE_ACCESS_PIPE_PATH",
+	"BROWSER_USE_ACCESS_VERIFYING_IDENTITY",
+}
+
 // proxyTriggerKeys：子进程环境里已有其中任何一个（非空）时，认为用户已自己配置，不再注入
 var proxyTriggerKeys = []string{
 	"http_proxy", "https_proxy", "all_proxy", "HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY",
@@ -37,6 +44,7 @@ const systemProxyCacheTTL = 5 * time.Second
 var (
 	proxyMu           sync.Mutex
 	shellProxy        map[string]string
+	shellToolEnv      map[string]string
 	systemProxyActive bool
 	systemProxyReader = readOSSystemProxy
 	systemProxyCache  map[string]string
@@ -115,6 +123,59 @@ func SetShellProxy(m map[string]string) {
 	systemProxyActive = false
 	systemProxyCache = nil
 	systemProxyAt = time.Time{}
+}
+
+// ParseShellToolEnv：取登录 shell 输出里 envStart..envEnd 之间的工具连接环境变量。
+func ParseShellToolEnv(out string) map[string]string {
+	res := map[string]string{}
+	i := strings.LastIndex(out, envStart)
+	if i < 0 {
+		return res
+	}
+	rest := out[i+len(envStart):]
+	if j := strings.Index(rest, envEnd); j >= 0 {
+		rest = rest[:j]
+	}
+	want := map[string]bool{}
+	for _, k := range ShellToolEnvKeys {
+		want[k] = true
+	}
+	for _, line := range strings.Split(rest, "\n") {
+		k, v, ok := strings.Cut(strings.TrimRight(line, "\r"), "=")
+		if ok && want[k] && strings.TrimSpace(v) != "" {
+			res[k] = strings.TrimSpace(v)
+		}
+	}
+	return res
+}
+
+// SetShellToolEnv：登录 shell 读到的工具连接环境变量（测试也用它注入/清理）。
+func SetShellToolEnv(m map[string]string) {
+	proxyMu.Lock()
+	defer proxyMu.Unlock()
+	shellToolEnv = cloneProxyMap(m)
+}
+
+// WithShellToolEnv：子进程环境里未设置的非敏感工具连接变量，从登录 shell 补充（绝不覆盖已有值）。
+func WithShellToolEnv(env *util.Obj) *util.Obj {
+	if env == nil {
+		return env
+	}
+	proxyMu.Lock()
+	m := cloneProxyMap(shellToolEnv)
+	proxyMu.Unlock()
+	if len(m) == 0 {
+		return env
+	}
+	for _, k := range ShellToolEnvKeys {
+		if strings.TrimSpace(envStr(env, k)) != "" {
+			continue
+		}
+		if v := strings.TrimSpace(m[k]); v != "" {
+			env.Set(k, v)
+		}
+	}
+	return env
 }
 
 // EnableSystemProxyFallback：当登录 shell 未提供代理（例如 Windows GUI 启动或 macOS 未在 shell 中 export）时，

@@ -6,6 +6,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:nomi_mobile/core/client.dart';
 import 'package:nomi_mobile/core/discovery.dart';
+import 'package:nomi_mobile/core/outbox.dart';
 import 'package:nomi_mobile/core/store.dart';
 import 'package:nomi_mobile/core/sync_store.dart';
 import 'package:nomi_mobile/core/transfer_log.dart';
@@ -107,6 +108,7 @@ FakeServer fakeComputer() {
   for (final m in ['sessions.send', 'sessions.cancel', 'sessions.approve', 'sessions.reject', 'devices.revoke']) {
     s.handlers[m] = (_) => {'ok': true};
   }
+  installFakeParity(s);
   return s;
 }
 
@@ -125,7 +127,7 @@ List<Map<String, Object?>> _approvals(Object? id) => id != 'c:b'
 int _ago(int minutes) => DateTime.now().subtract(Duration(minutes: minutes)).millisecondsSinceEpoch;
 
 class Harness {
-  Harness(this.server, this.dialer, this.client, this.prefs, this.secrets, this.picker, this.log, this.syncStore);
+  Harness(this.server, this.dialer, this.client, this.prefs, this.secrets, this.picker, this.log, this.syncStore, this.outbox);
   final FakeServer server;
   final FakeDialer dialer;
   final NomiClient client;
@@ -134,12 +136,14 @@ class Harness {
   final ScriptedPicker picker;
   final TransferLog log;
   final SyncStore syncStore;
+  final OutboxQueue outbox;
   final links = StreamController<Uri>.broadcast();
   final scanned = <String>[];
   String? scanResult;
   final received = <String, List<int>>{};
 
   Future<void> close(WidgetTester t) async {
+    outbox.dispose();
     await t.pumpWidget(const SizedBox());
     await client.dispose();
     unawaited(links.close());
@@ -211,7 +215,8 @@ Future<Harness> boot(
   final picker = ScriptedPicker();
   final log = TransferLog();
   final syncStore = SyncStore();
-  final h = Harness(srv, dialer, client, prefs, secrets, picker, log, syncStore);
+  final outbox = OutboxQueue(client: client);
+  final h = Harness(srv, dialer, client, prefs, secrets, picker, log, syncStore, outbox);
   await t.pumpWidget(
     RepaintBoundary(
       key: boundary,
@@ -219,6 +224,7 @@ Future<Harness> boot(
         picker: picker,
         log: log,
         syncStore: syncStore,
+        outbox: outbox,
         receiveWriter: (name, bytes) async {
           h.received[name] = bytes;
           return name;

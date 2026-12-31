@@ -22,7 +22,9 @@ enum BotListFilter { all, running, waiting, failed, disabled }
 
 /// Primary "Bots" tab: pinned pending HITL approvals, filter chips, and Bot list.
 class BotsTab extends StatefulWidget {
-  const BotsTab({super.key});
+  const BotsTab({super.key, this.selectedBotId, this.onSelectBot});
+  final String? selectedBotId;
+  final ValueChanged<BotSummary>? onSelectBot;
 
   @override
   State<BotsTab> createState() => _BotsTabState();
@@ -57,6 +59,10 @@ class _BotsTabState extends State<BotsTab> {
   }
 
   Future<void> _openBot(BuildContext context, BotSummary bot) async {
+    if (widget.onSelectBot != null) {
+      widget.onSelectBot!(bot);
+      return;
+    }
     await push(context, BotChatScreen(botId: bot.id, initialBot: bot));
     if (context.mounted) {
       unawaited(AppScope.of(context).client.refreshBots());
@@ -243,7 +249,7 @@ class _BotsTabState extends State<BotsTab> {
                                       action: OutlinedButton(onPressed: client.resume, child: Text(s.retryNow)),
                                     )
                                   : EmptyState(
-                                      icon: NomiIconData.robot,
+                                      icon: NomiIconData.sparkles,
                                       title: s.botsEmptyTitle,
                                       body: s.botsEmptyBody,
                                       action: FilledButton.icon(

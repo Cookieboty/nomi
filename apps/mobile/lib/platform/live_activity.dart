@@ -9,6 +9,7 @@ import '../core/session_stream.dart';
 import '../core/signal.dart';
 import '../ui/prefs.dart';
 import 'island_policy.dart';
+import 'platform_env.dart';
 
 typedef LiveNotificationActionCallback = FutureOr<void> Function(String action, String sessionId);
 
@@ -97,6 +98,7 @@ class LiveActivityController {
     required this.client,
     required this.prefs,
     this.onQuickAction,
+    this.onOpenSession,
     MethodChannel? channel,
   }) : _channel = channel ?? const MethodChannel('nomi/live_activity') {
     _channel.setMethodCallHandler(_handleCall);
@@ -110,6 +112,7 @@ class LiveActivityController {
   final NomiClient client;
   final Prefs prefs;
   final LiveNotificationActionCallback? onQuickAction;
+  final FutureOr<void> Function(String sessionId)? onOpenSession;
   final MethodChannel _channel;
   final Signal changed = Signal();
 
@@ -246,7 +249,12 @@ class LiveActivityController {
   }
 
   Future<void> ensurePermissionIfNeeded() async {
-    if (_disposed || !Platform.isAndroid || !prefs.liveIsland || _autoRequestedPermission) return;
+    if (_disposed ||
+        (!Platform.isAndroid && !Platform.isIOS && !isOhosPlatform) ||
+        (!prefs.liveIsland && !prefs.taskReminders) ||
+        _autoRequestedPermission) {
+      return;
+    }
     await refreshCapabilities();
     if (_disposed || notificationGranted) return;
     _autoRequestedPermission = true;
@@ -590,6 +598,16 @@ class LiveActivityController {
       final args = call.arguments;
       if (args is Map) {
         _applyCapabilities(args);
+      }
+      return null;
+    }
+    if (call.method == 'onOpenSession') {
+      final args = call.arguments;
+      if (args is Map) {
+        final sessionId = '${args['sessionId'] ?? ''}';
+        if (sessionId.isNotEmpty) {
+          await onOpenSession?.call(sessionId);
+        }
       }
       return null;
     }
