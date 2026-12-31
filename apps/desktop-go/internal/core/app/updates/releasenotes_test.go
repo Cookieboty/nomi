@@ -11,6 +11,8 @@ import (
 	"sync/atomic"
 	"testing"
 	"time"
+
+	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/foundation/downloadmirror"
 )
 
 func notesServer(t *testing.T, hits *int32) *httptest.Server {
@@ -105,5 +107,35 @@ func TestNotesCacheKeepsRecentVersions(t *testing.T) {
 	}
 	if _, ok := c.Entries["2.0.1"]; ok {
 		t.Fatal("oldest entry should be dropped")
+	}
+}
+
+func TestNotesMirrorFallsBackToOrigin(t *testing.T) {
+	t.Setenv(downloadmirror.BaseURLEnv, "")
+
+	var hosts []string
+	dir := t.TempDir()
+	n := &Notes{
+		Version:  func() string { return "2.7.0" },
+		UserData: dir,
+		Client: &http.Client{
+			Transport: roundTripFunc(func(r *http.Request) (*http.Response, error) {
+				hosts = append(hosts, r.URL.Host)
+				if r.URL.Host == "download.withnomi.app" {
+					return httpResponse(http.StatusBadGateway, nil, []byte("upstream down")), nil
+				}
+				return httpResponse(http.StatusOK, nil, []byte(`{"version":"2.7.0","releaseDate":"2026-12-31T00:00:00Z","releaseNotes":"## Nomi 2.7.0\n\n- 加速"}`)), nil
+			}),
+		},
+	}
+	got := n.Get("")
+	if got.Notes == nil || !strings.Contains(*got.Notes, "加速") {
+		t.Fatalf("expected fallback notes, got %+v", got)
+	}
+	if len(hosts) < 2 || hosts[0] != "download.withnomi.app" || hosts[len(hosts)-1] != "github.com" {
+		t.Fatalf("expected mirror then github.com, got %v", hosts)
+	}
+	if _, err := os.Stat(filepath.Join(dir, "release-notes.json")); err != nil {
+		t.Fatalf("expected notes cached after fallback: %v", err)
 	}
 }

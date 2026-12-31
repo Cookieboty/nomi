@@ -4,8 +4,6 @@ import (
 	"archive/zip"
 	"bytes"
 	"context"
-	"crypto/sha256"
-	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -22,6 +20,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/foundation/downloadmirror"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/foundation/utils"
 	gwnet "github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/gateway/net"
 )
@@ -266,6 +265,8 @@ func newMarketplaceHTTPClient(allowLoopback bool, timeout time.Duration) *http.C
 	// on initial requests and redirect hops, then tunnels via gwnet.DialThroughActiveProxy.
 	transport.Proxy = nil
 	transport.DialContext = marketplaceDialContext(allowLoopback)
+	transport.ForceAttemptHTTP2 = false
+	transport.ResponseHeaderTimeout = 25 * time.Second
 	return &http.Client{
 		Timeout:   timeout,
 		Transport: transport,
@@ -469,13 +470,13 @@ func (s *Service) DeleteMarketplaceSource(id string) error {
 	return s.saveMarketplacesLocked(next)
 }
 
-func fetchSourceCatalogOnce(ctx context.Context, src MarketplaceSource) ([]MarketplaceCatalogEntry, int, error) {
-	if isBlockedMarketplaceURL(src.URL, src.AllowLoopback) {
+func fetchSourceCatalogOnce(ctx context.Context, rawURL string, allowLoopback bool, sourceID string) ([]MarketplaceCatalogEntry, int, error) {
+	if isBlockedMarketplaceURL(rawURL, allowLoopback) {
 		return nil, 0, ErrMarketplaceBlocked
 	}
-	client := newMarketplaceHTTPClient(src.AllowLoopback, 20*time.Second)
+	client := defaultMarketplaceClientFactory(allowLoopback, 20*time.Second)
 	defer client.CloseIdleConnections()
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, src.URL, nil)
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, rawURL, nil)
 	if err != nil {
 		return nil, 0, err
 	}
@@ -491,24 +492,44 @@ func fetchSourceCatalogOnce(ctx context.Context, src MarketplaceSource) ([]Marke
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
 		return nil, resp.StatusCode, fmt.Errorf("HTTP %d", resp.StatusCode)
 	}
-	return decodeCatalogPayload(body, src.ID, src.AllowLoopback), resp.StatusCode, nil
+	entries, err := decodeCatalogPayloadStrict(body, sourceID, allowLoopback)
+	return entries, resp.StatusCode, err
 }
 
 func fetchSourceCatalog(ctx context.Context, src MarketplaceSource) ([]MarketplaceCatalogEntry, error) {
-	entries, status, err := fetchSourceCatalogOnce(ctx, src)
-	if err == nil || errors.Is(err, ErrMarketplaceBlocked) || ctx.Err() != nil {
-		return entries, err
+	candidates := downloadmirror.Candidates(src.URL)
+	if len(candidates) == 0 {
+		return nil, ErrInvalidMarketplace
 	}
-	if status >= 400 && status < 500 {
-		return nil, err
+	var lastErr error
+	for i, candidate := range candidates {
+		isLast := i == len(candidates)-1
+		entries, status, err := fetchSourceCatalogOnce(ctx, candidate, src.AllowLoopback, src.ID)
+		if err == nil {
+			return entries, nil
+		}
+		if errors.Is(err, ErrMarketplaceBlocked) || ctx.Err() != nil {
+			return nil, err
+		}
+		lastErr = err
+		if !isLast {
+			continue
+		}
+		if status >= 400 && status < 500 {
+			return nil, err
+		}
+		select {
+		case <-ctx.Done():
+			return nil, err
+		case <-time.After(300 * time.Millisecond):
+		}
+		entries, _, err = fetchSourceCatalogOnce(ctx, candidate, src.AllowLoopback, src.ID)
+		if err == nil {
+			return entries, nil
+		}
+		lastErr = err
 	}
-	select {
-	case <-ctx.Done():
-		return nil, err
-	case <-time.After(300 * time.Millisecond):
-	}
-	entries, _, err = fetchSourceCatalogOnce(ctx, src)
-	return entries, err
+	return nil, lastErr
 }
 
 // MarketplaceCatalog concurrently fetches catalog entries across all enabled marketplace sources.
@@ -576,14 +597,22 @@ func (s *Service) MarketplaceCatalog(ctx context.Context) (MarketplaceCatalogRes
 }
 
 func decodeCatalogPayload(body []byte, sourceID string, allowLoopback bool) []MarketplaceCatalogEntry {
+	entries, err := decodeCatalogPayloadStrict(body, sourceID, allowLoopback)
+	if err != nil {
+		return nil
+	}
+	return entries
+}
+
+func decodeCatalogPayloadStrict(body []byte, sourceID string, allowLoopback bool) ([]MarketplaceCatalogEntry, error) {
 	var wrapped struct {
 		Plugins []MarketplaceCatalogEntry `json:"plugins"`
 	}
 	var list []MarketplaceCatalogEntry
-	if err := json.Unmarshal(body, &wrapped); err == nil && len(wrapped.Plugins) > 0 {
+	if err := json.Unmarshal(body, &wrapped); err == nil && wrapped.Plugins != nil {
 		list = wrapped.Plugins
 	} else if err := json.Unmarshal(body, &list); err != nil {
-		return nil
+		return nil, fmt.Errorf("invalid catalog payload: %w", err)
 	}
 	out := make([]MarketplaceCatalogEntry, 0, len(list))
 	for _, item := range list {
@@ -597,14 +626,21 @@ func decodeCatalogPayload(body []byte, sourceID string, allowLoopback bool) []Ma
 		if !isHexSha256(sha) {
 			continue
 		}
+		if preferred := downloadmirror.PreferredURL(item.DownloadURL); !isBlockedMarketplaceURL(preferred, allowLoopback) {
+			item.DownloadURL = preferred
+		}
 		item.Sha256 = sha
 		item.SourceID = sourceID
-		if item.PreviewURL != "" && isBlockedMarketplaceURL(item.PreviewURL, allowLoopback) {
-			item.PreviewURL = ""
+		if item.PreviewURL != "" {
+			if isBlockedMarketplaceURL(item.PreviewURL, allowLoopback) {
+				item.PreviewURL = ""
+			} else if preferred := downloadmirror.PreferredURL(item.PreviewURL); !isBlockedMarketplaceURL(preferred, allowLoopback) {
+				item.PreviewURL = preferred
+			}
 		}
 		out = append(out, item)
 	}
-	return out
+	return out, nil
 }
 
 // InstallFromMarketplace resolves pluginID/version from the authoritative marketplace source,
@@ -675,36 +711,17 @@ func (s *Service) InstallFromMarketplace(
 		return InstalledPlugin{}, ErrChecksumRequired
 	}
 
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, matched.DownloadURL, nil)
+	raw, actual, err := downloadMarketplaceArchive(
+		ctx,
+		matched.DownloadURL,
+		expected,
+		targetSrc.AllowLoopback,
+		MaxZipBytes,
+		defaultMarketplaceClientFactory,
+		"marketplace download",
+	)
 	if err != nil {
 		return InstalledPlugin{}, err
-	}
-	client := newMarketplaceHTTPClient(targetSrc.AllowLoopback, 60*time.Second)
-	defer client.CloseIdleConnections()
-	resp, err := client.Do(req)
-	if err != nil {
-		if errors.Is(err, ErrMarketplaceBlocked) || strings.Contains(err.Error(), ErrMarketplaceBlocked.Error()) {
-			return InstalledPlugin{}, ErrMarketplaceBlocked
-		}
-		return InstalledPlugin{}, err
-	}
-	defer func() { _ = resp.Body.Close() }()
-
-	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
-		return InstalledPlugin{}, fmt.Errorf("marketplace download HTTP %d", resp.StatusCode)
-	}
-	raw, err := io.ReadAll(io.LimitReader(resp.Body, MaxZipBytes+1))
-	if err != nil {
-		return InstalledPlugin{}, err
-	}
-	if len(raw) > MaxZipBytes {
-		return InstalledPlugin{}, ErrTooLarge
-	}
-
-	sum := sha256.Sum256(raw)
-	actual := hex.EncodeToString(sum[:])
-	if actual != expected {
-		return InstalledPlugin{}, ErrChecksumMismatch
 	}
 
 	// Verify the package's inner manifest identity & version match the catalog entry before installing.

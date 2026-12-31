@@ -15,16 +15,22 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/foundation/downloadmirror"
 )
 
-// ManifestURL：packaging/update-manifest.py 产出的 latest-go.json（D-B11-3）
-const ManifestURL = "https://github.com/nomi-agents/nomi/releases/latest/download/latest-go.json"
+// OriginManifestURL：GitHub Releases 官方原始清单地址（回退源）
+const OriginManifestURL = "https://github.com/nomi-agents/nomi/releases/latest/download/latest-go.json"
+
+// ManifestURL：packaging/update-manifest.py 产出的 latest-go.json（优先走 Cloudflare 加速域名）
+const ManifestURL = "https://download.withnomi.app/github/nomi-agents/nomi/releases/latest/download/latest-go.json"
 
 type manifestEntry struct {
-	File   string `json:"file"`
-	URL    string `json:"url"`
-	Size   int64  `json:"size"`
-	Sha256 string `json:"sha256"`
+	File      string `json:"file"`
+	URL       string `json:"url"`
+	OriginURL string `json:"originUrl,omitempty"`
+	Size      int64  `json:"size"`
+	Sha256    string `json:"sha256"`
 	// 切换 Developer ID 团队后，旧客户端必须走 DMG。它们只认 update，看到
 	// macUpdate 会忽略它。新版仍在替换前核对实际签名、Bundle ID 和 Team ID。
 	MacUpdate *manifestEntry `json:"macUpdate,omitempty"`
@@ -114,28 +120,75 @@ func (g *GitHubUpdater) CheckForUpdates() (*CheckResult, error) {
 	if ev := g.events(); ev.CheckingForUpdate != nil {
 		ev.CheckingForUpdate()
 	}
-	url := g.URL
-	if url == "" {
-		url = ManifestURL
+	rawURL := g.URL
+	if rawURL == "" {
+		rawURL = ManifestURL
 	}
-	res, err := getWithRetry(context.Background(), g.client(), url, defaultManifestAttempts, g.retryBaseDelay())
-	if err != nil {
-		return nil, err
-	}
-	defer res.Body.Close()
-	if res.StatusCode == http.StatusNotFound {
-		return nil, notFound("latest-go.json")
-	}
-	if res.StatusCode != http.StatusOK {
-		return nil, fmt.Errorf("HttpError: %d %s", res.StatusCode, http.StatusText(res.StatusCode))
-	}
+	candidates := downloadmirror.Candidates(rawURL)
 	var m manifest
-	if err := json.NewDecoder(io.LimitReader(res.Body, 1<<20)).Decode(&m); err != nil {
-		return nil, fmt.Errorf("invalid latest-go.json: %w", err)
+	var e manifestEntry
+	var lastErr error
+	allNotFound := len(candidates) > 0
+	for i, candidate := range candidates {
+		isLast := i == len(candidates)-1
+		attempts := defaultManifestAttempts
+		if !isLast {
+			attempts = 2
+		}
+		res, err := getWithRetry(context.Background(), g.client(), candidate, attempts, g.retryBaseDelay())
+		if err != nil {
+			allNotFound = false
+			lastErr = err
+			if !isLast {
+				g.logWarn("update manifest mirror failed, trying fallback", "url", candidate, "error", err.Error())
+			}
+			continue
+		}
+		if res.StatusCode == http.StatusNotFound {
+			_ = res.Body.Close()
+			lastErr = notFound("latest-go.json")
+			if !isLast {
+				g.logWarn("update manifest not found on mirror, trying fallback", "url", candidate)
+			}
+			continue
+		}
+		allNotFound = false
+		if res.StatusCode != http.StatusOK {
+			_ = res.Body.Close()
+			lastErr = fmt.Errorf("HttpError: %d %s", res.StatusCode, http.StatusText(res.StatusCode))
+			if !isLast {
+				g.logWarn("update manifest mirror returned error, trying fallback", "url", candidate, "status", res.StatusCode)
+			}
+			continue
+		}
+		var parsed manifest
+		decodeErr := json.NewDecoder(io.LimitReader(res.Body, 1<<20)).Decode(&parsed)
+		_ = res.Body.Close()
+		if decodeErr != nil {
+			lastErr = fmt.Errorf("invalid latest-go.json: %w", decodeErr)
+			if !isLast {
+				g.logWarn("update manifest mirror returned invalid json, trying fallback", "url", candidate, "error", decodeErr.Error())
+			}
+			continue
+		}
+		entry, ok := parsed.Platforms[g.key()]
+		if !ok || entry.URL == "" {
+			lastErr = notFound(g.key() + " entry of latest-go.json")
+			if !isLast {
+				g.logWarn("update manifest mirror missing platform entry, trying fallback", "url", candidate, "platform", g.key())
+			}
+			continue
+		}
+		m = parsed
+		e = entry
+		lastErr = nil
+		break
 	}
-	e, ok := m.Platforms[g.key()]
-	if !ok || e.URL == "" {
-		return nil, notFound(g.key() + " entry of latest-go.json")
+	if lastErr != nil {
+		if allNotFound {
+			return nil, notFound("latest-go.json")
+		}
+		return nil, lastErr
 	}
 	swap := ""
 	if e.MacUpdate != nil && e.MacUpdate.URL != "" {

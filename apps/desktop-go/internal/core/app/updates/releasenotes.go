@@ -13,11 +13,15 @@ import (
 	"sync"
 	"time"
 
+	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/foundation/downloadmirror"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/foundation/utils"
 )
 
-// ReleaseNotesURL：某个版本自己的 latest-go.json（update-manifest.py 把 docs/releases/vX.Y.Z.md 写进 releaseNotes）
-const ReleaseNotesURL = "https://github.com/nomi-agents/nomi/releases/download/v%s/latest-go.json"
+// OriginReleaseNotesURL：GitHub Releases 原始版本清单地址（回退源）
+const OriginReleaseNotesURL = "https://github.com/nomi-agents/nomi/releases/download/v%s/latest-go.json"
+
+// ReleaseNotesURL：某个版本自己的 latest-go.json（优先走 Cloudflare 加速域名）
+const ReleaseNotesURL = "https://download.withnomi.app/github/nomi-agents/nomi/releases/download/v%s/latest-go.json"
 
 // 缓存最近几个版本的说明：升级后「更新日志」离线也能打开
 const notesCacheMax = 5
@@ -110,34 +114,54 @@ func (n *Notes) save(c notesCache) {
 }
 
 func (n *Notes) fetch(version string) (*notesEntry, error) {
-	url := fmt.Sprintf(ReleaseNotesURL, version)
+	rawURL := fmt.Sprintf(ReleaseNotesURL, version)
 	if n.URL != nil {
-		url = n.URL(version)
+		rawURL = n.URL(version)
 	}
 	client := n.Client
 	if client == nil {
 		client = newUpdateHTTPClient(defaultNotesTimeout)
 	}
-	res, err := getWithRetry(context.Background(), client, url, defaultNotesAttempts, defaultRetryBaseDelay)
-	if err != nil {
-		return nil, err
+	candidates := downloadmirror.Candidates(rawURL)
+	var lastErr error
+	for i, candidate := range candidates {
+		isLast := i == len(candidates)-1
+		res, err := getWithRetry(context.Background(), client, candidate, defaultNotesAttempts, defaultRetryBaseDelay)
+		if err != nil {
+			lastErr = err
+			if !isLast && n.Log != nil {
+				n.Log.Warn("[updater] release notes mirror failed, trying fallback", "url", candidate, "error", err.Error())
+			}
+			continue
+		}
+		if res.StatusCode != http.StatusOK {
+			_ = res.Body.Close()
+			lastErr = fmt.Errorf("HttpError: %d %s", res.StatusCode, http.StatusText(res.StatusCode))
+			if !isLast && n.Log != nil {
+				n.Log.Warn("[updater] release notes mirror returned error, trying fallback", "url", candidate, "status", res.StatusCode)
+			}
+			continue
+		}
+		var m struct {
+			Version      string `json:"version"`
+			ReleaseDate  string `json:"releaseDate"`
+			ReleaseNotes string `json:"releaseNotes"`
+		}
+		decodeErr := json.NewDecoder(io.LimitReader(res.Body, 1<<20)).Decode(&m)
+		_ = res.Body.Close()
+		if decodeErr != nil {
+			lastErr = fmt.Errorf("invalid latest-go.json: %w", decodeErr)
+			if !isLast && n.Log != nil {
+				n.Log.Warn("[updater] release notes mirror returned invalid json, trying fallback", "url", candidate, "error", decodeErr.Error())
+			}
+			continue
+		}
+		if m.ReleaseNotes == "" || m.Version != version {
+			return nil, nil
+		}
+		return &notesEntry{Notes: m.ReleaseNotes, ReleaseDate: m.ReleaseDate}, nil
 	}
-	defer res.Body.Close()
-	if res.StatusCode != http.StatusOK {
-		return nil, fmt.Errorf("HttpError: %d %s", res.StatusCode, http.StatusText(res.StatusCode))
-	}
-	var m struct {
-		Version      string `json:"version"`
-		ReleaseDate  string `json:"releaseDate"`
-		ReleaseNotes string `json:"releaseNotes"`
-	}
-	if err := json.NewDecoder(io.LimitReader(res.Body, 1<<20)).Decode(&m); err != nil {
-		return nil, fmt.Errorf("invalid latest-go.json: %w", err)
-	}
-	if m.ReleaseNotes == "" || m.Version != version {
-		return nil, nil
-	}
-	return &notesEntry{Notes: m.ReleaseNotes, ReleaseDate: m.ReleaseDate}, nil
+	return nil, lastErr
 }
 
 // Get：version 为空取当前版本；取不到（开发版、旧版本清单没有说明、离线）时 Notes 为 nil

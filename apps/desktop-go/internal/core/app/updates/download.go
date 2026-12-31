@@ -15,6 +15,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/foundation/downloadmirror"
 	gwnet "github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/gateway/net"
 )
 
@@ -282,6 +283,17 @@ func (g *GitHubUpdater) downloadWithResume(ctx context.Context, e *manifestEntry
 	maxStalled := g.maxStalledRetries()
 	maxTotal := g.maxTotalRetries()
 
+	candidates := downloadmirror.CandidatesWithExtra(e.URL, e.OriginURL)
+	if len(candidates) == 0 {
+		return fmt.Errorf("missing download url for %s", e.File)
+	}
+	urlIdx := 0
+	sourceStalled := 0
+	switchThreshold := min(maxStalled, 2)
+	if switchThreshold < 1 {
+		switchThreshold = 1
+	}
+
 	sessionStart := time.Now()
 	var sessionBytes int64
 	stalledRetries := 0
@@ -291,6 +303,20 @@ func (g *GitHubUpdater) downloadWithResume(ctx context.Context, e *manifestEntry
 	var lastErr error
 	buf := make([]byte, 256<<10)
 
+	switchMirror := func(reason string) bool {
+		if urlIdx+1 >= len(candidates) {
+			return false
+		}
+		prevURL := candidates[urlIdx]
+		urlIdx++
+		etag = ""
+		stalledRetries = 0
+		sourceStalled = 0
+		client.CloseIdleConnections()
+		g.logWarn("switching update download mirror", "from", prevURL, "to", candidates[urlIdx], "offset", offset, "reason", reason)
+		return true
+	}
+
 	reportRetry := func(err error, wrote int64) bool {
 		lastErr = err
 		if ctx.Err() != nil {
@@ -299,15 +325,23 @@ func (g *GitHubUpdater) downloadWithResume(ctx context.Context, e *manifestEntry
 		client.CloseIdleConnections()
 		if wrote > 0 {
 			stalledRetries = 0
+			sourceStalled = 0
 		} else {
 			stalledRetries++
+			sourceStalled++
 		}
 		totalRetries++
-		if stalledRetries > maxStalled || totalRetries > maxTotal {
+		if totalRetries > maxTotal {
+			return false
+		}
+		if wrote == 0 && sourceStalled >= switchThreshold && switchMirror(err.Error()) {
+			return sleepWithContext(ctx, baseDelay)
+		}
+		if stalledRetries > maxStalled {
 			return false
 		}
 		delay := retryBackoff(baseDelay, max(stalledRetries-1, 0))
-		g.logWarn("update download interrupted, resuming", "offset", offset, "retry", totalRetries, "error", err.Error())
+		g.logWarn("update download interrupted, resuming", "url", candidates[urlIdx], "offset", offset, "retry", totalRetries, "error", err.Error())
 		return sleepWithContext(ctx, delay)
 	}
 
@@ -315,6 +349,7 @@ func (g *GitHubUpdater) downloadWithResume(ctx context.Context, e *manifestEntry
 		if err := ctx.Err(); err != nil {
 			return err
 		}
+		currentURL := candidates[urlIdx]
 		attemptCtx, attemptCancel := context.WithCancel(ctx)
 		var timedOut atomic.Bool
 		idleTimer := time.AfterFunc(idleTimeout, func() {
@@ -325,10 +360,13 @@ func (g *GitHubUpdater) downloadWithResume(ctx context.Context, e *manifestEntry
 			idleTimer.Reset(idleTimeout)
 		}
 
-		req, err := http.NewRequestWithContext(attemptCtx, http.MethodGet, e.URL, nil)
+		req, err := http.NewRequestWithContext(attemptCtx, http.MethodGet, currentURL, nil)
 		if err != nil {
 			idleTimer.Stop()
 			attemptCancel()
+			if switchMirror(err.Error()) {
+				continue
+			}
 			return err
 		}
 		if offset > 0 {
@@ -384,7 +422,7 @@ func (g *GitHubUpdater) downloadWithResume(ctx context.Context, e *manifestEntry
 			}
 			etag = res.Header.Get("ETag")
 			openFlag = os.O_CREATE | os.O_WRONLY | os.O_TRUNC
-			writePartMeta(metaPath, partMeta{Sha256: wantSHA, Size: total, ETag: etag, URL: e.URL})
+			writePartMeta(metaPath, partMeta{Sha256: wantSHA, Size: total, ETag: etag, URL: currentURL})
 		case offset > 0 && res.StatusCode == http.StatusRequestedRangeNotSatisfiable:
 			_ = res.Body.Close()
 			idleTimer.Stop()
@@ -416,6 +454,9 @@ func (g *GitHubUpdater) downloadWithResume(ctx context.Context, e *manifestEntry
 			_ = res.Body.Close()
 			idleTimer.Stop()
 			attemptCancel()
+			if switchMirror(httpErr.Error()) {
+				continue
+			}
 			if offset == 0 {
 				removePartFiles(tmp, metaPath)
 			}
@@ -509,10 +550,14 @@ func (g *GitHubUpdater) downloadWithResume(ctx context.Context, e *manifestEntry
 
 		got := fileSHA(tmp)
 		if got != wantSHA {
+			wasResume := hadResume
 			removePartFiles(tmp, metaPath)
-			if hadResume && !retriedFullAfterMismatch {
+			offset, etag, hadResume = 0, "", false
+			if switchMirror(fmt.Sprintf("sha256 mismatch: expected %s, got %s", e.Sha256, got)) {
+				continue
+			}
+			if wasResume && !retriedFullAfterMismatch {
 				retriedFullAfterMismatch = true
-				offset, etag, hadResume = 0, "", false
 				g.logWarn("resumed update checksum mismatch, restarting full download")
 				continue
 			}

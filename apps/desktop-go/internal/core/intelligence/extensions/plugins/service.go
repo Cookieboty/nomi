@@ -16,6 +16,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/foundation/downloadmirror"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/foundation/utils"
 	gwnet "github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/gateway/net"
 )
@@ -30,7 +31,11 @@ type Service struct {
 
 func New(d Deps) *Service {
 	if d.CatalogURL == "" {
-		d.CatalogURL = DefaultCatalogURL
+		if envURL := strings.TrimSpace(os.Getenv(CatalogURLEnv)); envURL != "" {
+			d.CatalogURL = envURL
+		} else {
+			d.CatalogURL = downloadmirror.PreferredURL(DefaultCatalogURL)
+		}
 	}
 	if d.RawBaseURL == "" {
 		d.RawBaseURL = RawGitHubBaseURL
@@ -386,7 +391,7 @@ func (s *Service) catalogLocked() CatalogStateView {
 // RefreshCatalog 拉取并校验最新市场目录索引。
 func (s *Service) RefreshCatalog(ctx context.Context) (CatalogStateView, error) {
 	s.mu.Lock()
-	url := s.d.CatalogURL
+	rawURL := s.d.CatalogURL
 	etag := ""
 	if s.cache != nil {
 		etag = s.cache.ETag
@@ -394,24 +399,105 @@ func (s *Service) RefreshCatalog(ctx context.Context) (CatalogStateView, error) 
 	client := s.httpClient()
 	s.mu.Unlock()
 
-	if err := validatePublicHTTPS(url, "catalogUrl"); err != nil {
-		return CatalogStateView{}, err
+	candidates := downloadmirror.Candidates(rawURL)
+	if len(candidates) == 0 {
+		return CatalogStateView{}, errors.New("catalogUrl: empty URL")
 	}
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
-	if err != nil {
-		return CatalogStateView{}, err
-	}
-	req.Header.Set("Accept", "application/json")
-	if etag != "" {
-		req.Header.Set("If-None-Match", etag)
-	}
-	res, err := client.Do(req)
-	if err != nil {
-		return CatalogStateView{}, err
-	}
-	defer res.Body.Close()
 
-	if res.StatusCode == http.StatusNotModified {
+	var valid []CatalogEntry
+	var respETag string
+	var lastErr error
+	notModified := false
+
+	for i, candidate := range candidates {
+		isLast := i == len(candidates)-1
+		if err := validatePublicHTTPS(candidate, "catalogUrl"); err != nil {
+			lastErr = err
+			if !isLast {
+				s.logWarn("plugins: catalog mirror rejected, trying fallback", "url", candidate, "err", err)
+			}
+			continue
+		}
+		req, err := http.NewRequestWithContext(ctx, http.MethodGet, candidate, nil)
+		if err != nil {
+			lastErr = err
+			continue
+		}
+		req.Header.Set("Accept", "application/json")
+		if i == 0 && etag != "" {
+			req.Header.Set("If-None-Match", etag)
+		}
+		res, err := client.Do(req)
+		if err != nil {
+			lastErr = err
+			if !isLast {
+				s.logWarn("plugins: catalog mirror failed, trying fallback", "url", candidate, "err", err)
+			}
+			continue
+		}
+		if res.StatusCode == http.StatusNotModified {
+			_ = res.Body.Close()
+			notModified = true
+			lastErr = nil
+			break
+		}
+		if res.StatusCode != http.StatusOK {
+			_ = res.Body.Close()
+			lastErr = fmt.Errorf("catalog HTTP %d", res.StatusCode)
+			if !isLast {
+				s.logWarn("plugins: catalog mirror returned error, trying fallback", "url", candidate, "status", res.StatusCode)
+			}
+			continue
+		}
+		body, readErr := io.ReadAll(io.LimitReader(res.Body, maxCatalogBytes+1))
+		_ = res.Body.Close()
+		if readErr != nil {
+			lastErr = readErr
+			if !isLast {
+				s.logWarn("plugins: catalog mirror read failed, trying fallback", "url", candidate, "err", readErr)
+			}
+			continue
+		}
+		if len(body) > maxCatalogBytes {
+			lastErr = errors.New("catalog exceeds size limit")
+			if !isLast {
+				s.logWarn("plugins: catalog mirror exceeded size limit, trying fallback", "url", candidate)
+			}
+			continue
+		}
+		var parsed struct {
+			SchemaVersion int            `json:"schemaVersion"`
+			Plugins       []CatalogEntry `json:"plugins"`
+		}
+		if err := json.Unmarshal(body, &parsed); err != nil || parsed.SchemaVersion != 1 {
+			lastErr = errors.New("catalog: invalid schema")
+			if !isLast {
+				s.logWarn("plugins: catalog mirror returned invalid schema, trying fallback", "url", candidate)
+			}
+			continue
+		}
+		valid = make([]CatalogEntry, 0, len(parsed.Plugins))
+		for _, entry := range parsed.Plugins {
+			if err := validateCatalogEntry(entry); err != nil {
+				s.logWarn("plugins: skip invalid remote catalog entry", "id", entry.ID, "err", err)
+				continue
+			}
+			if entry.IconSvg != "" {
+				if err := ValidateSVG(entry.IconSvg); err != nil {
+					s.logWarn("plugins: strip invalid svg from catalog entry", "id", entry.ID, "err", err)
+					entry.IconSvg = ""
+				}
+			}
+			valid = append(valid, entry)
+		}
+		respETag = res.Header.Get("ETag")
+		lastErr = nil
+		break
+	}
+	if lastErr != nil {
+		return CatalogStateView{}, lastErr
+	}
+	if notModified {
 		s.mu.Lock()
 		if s.cache != nil {
 			s.cache.FetchedAt = time.Now().UnixMilli()
@@ -421,43 +507,12 @@ func (s *Service) RefreshCatalog(ctx context.Context) (CatalogStateView, error) 
 		s.mu.Unlock()
 		return st, nil
 	}
-	if res.StatusCode != http.StatusOK {
-		return CatalogStateView{}, fmt.Errorf("catalog HTTP %d", res.StatusCode)
-	}
-	body, err := io.ReadAll(io.LimitReader(res.Body, maxCatalogBytes+1))
-	if err != nil {
-		return CatalogStateView{}, err
-	}
-	if len(body) > maxCatalogBytes {
-		return CatalogStateView{}, errors.New("catalog exceeds size limit")
-	}
-	var parsed struct {
-		SchemaVersion int            `json:"schemaVersion"`
-		Plugins       []CatalogEntry `json:"plugins"`
-	}
-	if err := json.Unmarshal(body, &parsed); err != nil || parsed.SchemaVersion != 1 {
-		return CatalogStateView{}, errors.New("catalog: invalid schema")
-	}
-	valid := make([]CatalogEntry, 0, len(parsed.Plugins))
-	for _, entry := range parsed.Plugins {
-		if err := validateCatalogEntry(entry); err != nil {
-			s.logWarn("plugins: skip invalid remote catalog entry", "id", entry.ID, "err", err)
-			continue
-		}
-		if entry.IconSvg != "" {
-			if err := ValidateSVG(entry.IconSvg); err != nil {
-				s.logWarn("plugins: strip invalid svg from catalog entry", "id", entry.ID, "err", err)
-				entry.IconSvg = ""
-			}
-		}
-		valid = append(valid, entry)
-	}
 
 	s.mu.Lock()
 	s.cache = &catalogCacheFile{
 		SchemaVersion: 1,
 		FetchedAt:     time.Now().UnixMilli(),
-		ETag:          res.Header.Get("ETag"),
+		ETag:          respETag,
 		Plugins:       valid,
 	}
 	_ = s.saveCacheLocked()

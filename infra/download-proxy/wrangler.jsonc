@@ -1,0 +1,26 @@
+{
+  "$schema": "https://unpkg.com/wrangler@latest/config-schema.json",
+  "name": "nomi-download-proxy",
+  "main": "worker.mjs",
+  "compatibility_date": "2026-04-01",
+  "workers_dev": false,
+  "routes": [
+    {
+      "pattern": "download.withnomi.app",
+      "custom_domain": true,
+    },
+  ],
+  "observability": {
+    "enabled": true,
+    "traces": {
+      "enabled": true,
+    },
+  },
+  // 未来迁移至 R2 托管时，创建桶后取消注释以下配置并重新部署：
+  // ,"r2_buckets": [
+  //   {
+  //     "binding": "DOWNLOAD_BUCKET",
+  //     "bucket_name": "nomi-downloads"
+  //   }
+  // ]
+}

@@ -1,11 +1,13 @@
 package plugins
 
 import (
+	"bytes"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"net"
 	"net/http"
@@ -13,7 +15,9 @@ import (
 	"net/url"
 	"strings"
 	"testing"
+	"time"
 
+	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/foundation/downloadmirror"
 	gwnet "github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/gateway/net"
 )
 
@@ -484,5 +488,235 @@ func TestSanitizeMarketplaceErrorStripsSignedQuery(t *testing.T) {
 	}
 	if !strings.HasPrefix(gotInner, "release-assets.githubusercontent.com: ") {
 		t.Fatalf("expected host prefix in sanitized error, got %q", gotInner)
+	}
+}
+
+type mktRoundTripFunc func(*http.Request) (*http.Response, error)
+
+func (f mktRoundTripFunc) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }
+
+func mktHTTPResp(status int, body []byte) *http.Response {
+	return &http.Response{
+		StatusCode:    status,
+		Status:        fmt.Sprintf("%d %s", status, http.StatusText(status)),
+		Header:        make(http.Header),
+		Body:          io.NopCloser(bytes.NewReader(body)),
+		ContentLength: int64(len(body)),
+	}
+}
+
+func TestBuiltinMarketplaceSourcesAndCatalogRewrite(t *testing.T) {
+	t.Setenv(downloadmirror.BaseURLEnv, "")
+	t.Setenv(OfficialCharactersCatalogURLEnv, "")
+	t.Setenv(OfficialThemesCatalogURLEnv, "")
+	t.Setenv(OfficialWorkbenchCatalogURLEnv, "")
+
+	sources := BuiltinMarketplaceSources()
+	for _, s := range sources {
+		if !strings.HasPrefix(s.URL, downloadmirror.DefaultBaseURL+"/github/nomi-agents/") {
+			t.Fatalf("expected builtin source %s to prefer mirror, got %s", s.ID, s.URL)
+		}
+	}
+
+	t.Setenv(downloadmirror.BaseURLEnv, "off")
+	sourcesOff := BuiltinMarketplaceSources()
+	for _, s := range sourcesOff {
+		if !strings.HasPrefix(s.URL, "https://github.com/nomi-agents/") {
+			t.Fatalf("expected builtin source %s to use origin when mirror off, got %s", s.ID, s.URL)
+		}
+	}
+
+	t.Setenv(downloadmirror.BaseURLEnv, "")
+	validSha := strings.Repeat("a", 64)
+	body, _ := json.Marshal(map[string]any{
+		"plugins": []map[string]any{
+			{
+				"id":          "nomi.studio.canvas",
+				"version":     "1.0.0",
+				"name":        map[string]string{"en": "Canvas"},
+				"downloadUrl": "https://github.com/nomi-agents/nomi-workbench/releases/download/v1.0.0/canvas.nomiplugin",
+				"previewUrl":  "https://github.com/nomi-agents/nomi-workbench/releases/download/catalog/canvas.webp",
+				"sha256":      validSha,
+			},
+			{
+				"id":          "third.party",
+				"version":     "1.0.0",
+				"name":        map[string]string{"en": "Third Party"},
+				"downloadUrl": "https://example.com/third.nomiplugin",
+				"previewUrl":  "https://example.com/third.webp",
+				"sha256":      validSha,
+			},
+		},
+	})
+	entries, err := decodeCatalogPayloadStrict(body, OfficialWorkbenchSourceID, false)
+	if err != nil {
+		t.Fatalf("decodeCatalogPayloadStrict failed: %v", err)
+	}
+	if len(entries) != 2 {
+		t.Fatalf("expected 2 entries, got %d", len(entries))
+	}
+	if !strings.HasPrefix(entries[0].DownloadURL, downloadmirror.DefaultBaseURL+"/github/nomi-agents/nomi-workbench/") {
+		t.Fatalf("official downloadUrl not rewritten: %s", entries[0].DownloadURL)
+	}
+	if !strings.HasPrefix(entries[0].PreviewURL, downloadmirror.DefaultBaseURL+"/github/nomi-agents/nomi-workbench/") {
+		t.Fatalf("official previewUrl not rewritten: %s", entries[0].PreviewURL)
+	}
+	if entries[1].DownloadURL != "https://example.com/third.nomiplugin" || entries[1].PreviewURL != "https://example.com/third.webp" {
+		t.Fatalf("third-party URLs must not be rewritten: %+v", entries[1])
+	}
+	if _, err := decodeCatalogPayloadStrict([]byte("<html>error</html>"), OfficialWorkbenchSourceID, false); err == nil {
+		t.Fatal("expected error for non-JSON catalog payload")
+	}
+}
+
+func TestMarketplaceMirrorFallbackAndChecksumFallback(t *testing.T) {
+	t.Setenv(downloadmirror.BaseURLEnv, "")
+
+	pkg := buildTestZip(t, map[string]string{
+		"manifest.json": `{"schemaVersion":1,"id":"mkt.official","version":"1.0.0","name":{"en":"Official"},"permissions":["bridge:kv"],"contributes":{"styles":["a.css"]}}`,
+		"a.css":         `:root { --ok: 1; }`,
+	})
+	sum := sha256.Sum256(pkg)
+	validSha := hex.EncodeToString(sum[:])
+
+	originCatalogURL := "https://github.com/nomi-agents/nomi-workbench/releases/download/catalog/catalog.json"
+	mirrorCatalogURL := downloadmirror.PreferredURL(originCatalogURL)
+	originZipURL := "https://github.com/nomi-agents/nomi-workbench/releases/download/v1.0.0/mkt.official.nomiplugin"
+	mirrorZipURL := downloadmirror.PreferredURL(originZipURL)
+	catalogBody, _ := json.Marshal(map[string]any{
+		"plugins": []map[string]any{
+			{
+				"id":          "mkt.official",
+				"version":     "1.0.0",
+				"name":        map[string]string{"en": "Official"},
+				"downloadUrl": originZipURL,
+				"sha256":      validSha,
+			},
+		},
+	})
+
+	var hosts []string
+	origFactory := defaultMarketplaceClientFactory
+	t.Cleanup(func() { defaultMarketplaceClientFactory = origFactory })
+	defaultMarketplaceClientFactory = func(_ bool, _ time.Duration) *http.Client {
+		return &http.Client{
+			Transport: mktRoundTripFunc(func(r *http.Request) (*http.Response, error) {
+				hosts = append(hosts, r.URL.Host)
+				switch r.URL.String() {
+				case mirrorCatalogURL:
+					return mktHTTPResp(http.StatusBadGateway, []byte("bad gateway")), nil
+				case originCatalogURL:
+					return mktHTTPResp(http.StatusOK, catalogBody), nil
+				case mirrorZipURL:
+					return mktHTTPResp(http.StatusOK, []byte("corrupted-mirror-zip")), nil
+				case originZipURL:
+					return mktHTTPResp(http.StatusOK, pkg), nil
+				default:
+					return mktHTTPResp(http.StatusNotFound, nil), nil
+				}
+			}),
+		}
+	}
+
+	svc := New(t.TempDir(), nil)
+	svc.SetBuiltinMarketplaceSources(BuiltinMarketplaceSources())
+	inst, err := svc.InstallFromMarketplace(context.Background(), OfficialWorkbenchSourceID, "mkt.official", "1.0.0")
+	if err != nil {
+		t.Fatalf("InstallFromMarketplace mirror fallback failed: %v", err)
+	}
+	if inst.ID != "mkt.official" {
+		t.Fatalf("unexpected installed plugin: %+v", inst)
+	}
+	if len(hosts) < 4 || hosts[0] != "download.withnomi.app" || hosts[1] != "github.com" {
+		t.Fatalf("expected mirror->origin fallback sequence, got %v", hosts)
+	}
+}
+
+func TestMarketplaceCanonicalOriginPreservesGrantOnMirrorMigration(t *testing.T) {
+	t.Setenv(downloadmirror.BaseURLEnv, "")
+
+	pkg := buildTestZip(t, map[string]string{
+		"manifest.json": `{"schemaVersion":1,"id":"mkt.migrated","version":"1.0.0","name":{"en":"Migrated"},"permissions":["bridge:kv"],"contributes":{"styles":["a.css"]}}`,
+		"a.css":         `:root { --m: 1; }`,
+	})
+	sum := sha256.Sum256(pkg)
+	validSha := hex.EncodeToString(sum[:])
+
+	originCatalogURL := "https://github.com/nomi-agents/nomi-themes/releases/download/catalog/catalog.json"
+	mirrorCatalogURL := downloadmirror.PreferredURL(originCatalogURL)
+	originZipURL := "https://github.com/nomi-agents/nomi-themes/releases/download/v1.0.0/mkt.migrated.nomiplugin"
+	catalogBody, _ := json.Marshal(map[string]any{
+		"plugins": []map[string]any{
+			{
+				"id":          "mkt.migrated",
+				"version":     "1.0.0",
+				"name":        map[string]string{"en": "Migrated"},
+				"downloadUrl": originZipURL,
+				"sha256":      validSha,
+			},
+		},
+	})
+
+	origFactory := defaultMarketplaceClientFactory
+	t.Cleanup(func() { defaultMarketplaceClientFactory = origFactory })
+	defaultMarketplaceClientFactory = func(_ bool, _ time.Duration) *http.Client {
+		return &http.Client{
+			Transport: mktRoundTripFunc(func(r *http.Request) (*http.Response, error) {
+				if strings.HasSuffix(r.URL.Path, "catalog.json") {
+					return mktHTTPResp(http.StatusOK, catalogBody), nil
+				}
+				return mktHTTPResp(http.StatusOK, pkg), nil
+			}),
+		}
+	}
+
+	svc := New(t.TempDir(), nil)
+	svc.SetBuiltinMarketplaceSources([]MarketplaceSource{{
+		ID:      OfficialThemesSourceID,
+		Name:    "Themes",
+		URL:     originCatalogURL,
+		Enabled: true,
+		Builtin: true,
+	}})
+	if _, err := svc.InstallFromMarketplace(context.Background(), OfficialThemesSourceID, "mkt.migrated", "1.0.0"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := svc.Grant("mkt.migrated", []string{"bridge:kv"}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := svc.SetEnabled("mkt.migrated", true); err != nil {
+		t.Fatal(err)
+	}
+
+	// Switch built-in source URL from github.com to download.withnomi.app: grants must stay intact.
+	svc.SetBuiltinMarketplaceSources([]MarketplaceSource{{
+		ID:      OfficialThemesSourceID,
+		Name:    "Themes",
+		URL:     mirrorCatalogURL,
+		Enabled: true,
+		Builtin: true,
+	}})
+	updated, err := svc.InstallFromMarketplace(context.Background(), OfficialThemesSourceID, "mkt.migrated", "1.0.0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !updated.Enabled || updated.GrantedAt == 0 || !HasGrantedPermission(updated, "bridge:kv") {
+		t.Fatalf("expected grants preserved across GitHub->mirror migration, got %+v", updated)
+	}
+
+	// Switching to a different third-party URL must still revoke grants.
+	svc.SetBuiltinMarketplaceSources([]MarketplaceSource{{
+		ID:      OfficialThemesSourceID,
+		Name:    "Themes",
+		URL:     "https://other.example.com/catalog.json",
+		Enabled: true,
+		Builtin: true,
+	}})
+	revoked, err := svc.InstallFromMarketplace(context.Background(), OfficialThemesSourceID, "mkt.migrated", "1.0.0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if revoked.Enabled || revoked.GrantedAt != 0 || len(revoked.GrantedPermissions) != 0 {
+		t.Fatalf("expected grants revoked on unrelated URL change, got %+v", revoked)
 	}
 }

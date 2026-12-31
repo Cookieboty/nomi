@@ -4,12 +4,7 @@ import (
 	"archive/zip"
 	"bytes"
 	"context"
-	"crypto/sha256"
-	"encoding/hex"
-	"errors"
 	"fmt"
-	"io"
-	"net/http"
 	"net/url"
 	"os"
 	"path"
@@ -67,34 +62,17 @@ func (s *Service) InstallFromURL(ctx context.Context, rawURL, expectedSHA256 str
 	if expected != "" && !isHexSha256(expected) {
 		return InstalledPlugin{}, fmt.Errorf("%w: invalid sha256", ErrInvalid)
 	}
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, downloadURL, nil)
+	raw, pkgSHA, err := downloadMarketplaceArchive(
+		ctx,
+		downloadURL,
+		expected,
+		false,
+		maxURLImportBytes,
+		defaultMarketplaceClientFactory,
+		"plugin download",
+	)
 	if err != nil {
 		return InstalledPlugin{}, err
-	}
-	client := newMarketplaceHTTPClient(false, 60*time.Second)
-	defer client.CloseIdleConnections()
-	resp, err := client.Do(req)
-	if err != nil {
-		if errors.Is(err, ErrMarketplaceBlocked) || strings.Contains(err.Error(), ErrMarketplaceBlocked.Error()) {
-			return InstalledPlugin{}, ErrMarketplaceBlocked
-		}
-		return InstalledPlugin{}, err
-	}
-	defer func() { _ = resp.Body.Close() }()
-	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
-		return InstalledPlugin{}, fmt.Errorf("plugin download HTTP %d", resp.StatusCode)
-	}
-	raw, err := io.ReadAll(io.LimitReader(resp.Body, maxURLImportBytes+1))
-	if err != nil {
-		return InstalledPlugin{}, err
-	}
-	if len(raw) > maxURLImportBytes {
-		return InstalledPlugin{}, ErrTooLarge
-	}
-	sum := sha256.Sum256(raw)
-	pkgSHA := hex.EncodeToString(sum[:])
-	if expected != "" && pkgSHA != expected {
-		return InstalledPlugin{}, ErrChecksumMismatch
 	}
 	return s.installArchiveBytes(raw, pkgSHA, subDir, isGitHub, InstallOriginURLImport, rawURL)
 }

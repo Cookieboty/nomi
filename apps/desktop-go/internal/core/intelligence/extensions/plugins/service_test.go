@@ -11,6 +11,7 @@ import (
 	"testing"
 
 	aiproviders "github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/ai/providers"
+	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/foundation/downloadmirror"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/gateway/config"
 	gwproviders "github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/gateway/providers"
 	u "github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/jsutil"
@@ -404,5 +405,186 @@ func TestImportDirCodingPlanQuotaPresetSync(t *testing.T) {
 	}`), 0o644)
 	if _, err := svc.ImportDir(badDir); err == nil {
 		t.Fatal("expected ImportDir with empty quota spec to fail")
+	}
+}
+
+func TestProviderPluginsMirrorFallbackAndThirdPartyUntouched(t *testing.T) {
+	cleanupPluginsRuntime(t)
+	t.Cleanup(func() {
+		gwproviders.UnregisterProviderSpec("plugin:official-bundle")
+		gwproviders.UnregisterProviderSpec("plugin:official-raw")
+		gwproviders.UnregisterProviderSpec("plugin:third-raw")
+	})
+	t.Setenv(downloadmirror.BaseURLEnv, "")
+	t.Setenv(CatalogURLEnv, "")
+
+	const pinSHA = "0123456789abcdef0123456789abcdef01234567"
+	makeManifest := func(id, host string) ([]byte, string) {
+		m := Manifest{
+			ManifestVersion: 1,
+			ID:              id,
+			Kind:            "model-provider",
+			Version:         "1.0.0",
+			Name:            id,
+			Description:     "test provider plugin",
+			Author:          "Test",
+			License:         "MIT",
+			Provider: &ProviderConfig{
+				Protocol: "openai-chat",
+				BaseURL:  "https://" + host + "/v1",
+				URLs:     map[string]string{"chat": "https://" + host + "/v1"},
+				Hosts:    []string{host},
+			},
+		}
+		b, _ := json.Marshal(m)
+		return b, sha256Hex(b)
+	}
+
+	rawOfficialManifest, rawOfficialSha := makeManifest("official-raw", "api.off-raw.example.com")
+	rawThirdManifest, rawThirdSha := makeManifest("third-raw", "api.third-raw.example.com")
+
+	bundleObj := BundlePayload{
+		SchemaVersion: 1,
+		ID:            "official-bundle",
+		Kind:          "model-provider",
+		Tier:          "official",
+		Repo:          "nomi-agents/nomi-plugins",
+		Commit:        pinSHA,
+		Version:       "1.0.0",
+		Name:          "Official Bundle",
+		Description:   "official bundle plugin",
+		Author:        "Nomi",
+		License:       "MIT",
+		Manifest: Manifest{
+			ManifestVersion: 1,
+			ID:              "official-bundle",
+			Kind:            "model-provider",
+			Version:         "1.0.0",
+			Name:            "Official Bundle",
+			Description:     "official bundle plugin",
+			Author:          "Nomi",
+			License:         "MIT",
+			Provider: &ProviderConfig{
+				Protocol: "openai-chat",
+				BaseURL:  "https://api.off-bundle.example.com/v1",
+				URLs:     map[string]string{"chat": "https://api.off-bundle.example.com/v1"},
+				Hosts:    []string{"api.off-bundle.example.com"},
+			},
+		},
+	}
+	bundleBytes, _ := json.Marshal(bundleObj)
+	bundleSha := sha256Hex(bundleBytes)
+
+	originBundleURL := "https://github.com/nomi-agents/nomi-plugins/releases/download/v1.0.0/official-bundle.json"
+	mirrorBundleURL := downloadmirror.PreferredURL(originBundleURL)
+	originRawOfficialURL := "https://raw.githubusercontent.com/nomi-agents/nomi-plugins/" + pinSHA + "/plugins/official-raw/nomi-plugin.json"
+	mirrorRawOfficialURL := downloadmirror.PreferredURL(originRawOfficialURL)
+	thirdRawURL := "https://raw.githubusercontent.com/acme/community-plugins/" + pinSHA + "/plugins/third-raw/nomi-plugin.json"
+
+	catalogBody, _ := json.Marshal(map[string]any{
+		"schemaVersion": 1,
+		"plugins": []map[string]any{
+			{
+				"schemaVersion": 1,
+				"id":            "official-bundle",
+				"kind":          "model-provider",
+				"tier":          "official",
+				"repo":          "nomi-agents/nomi-plugins",
+				"commit":        pinSHA,
+				"version":       "1.0.0",
+				"name":          "Official Bundle",
+				"description":   "official bundle plugin",
+				"author":        "Nomi",
+				"license":       "MIT",
+				"bundleUrl":     originBundleURL,
+				"bundleSha256":  bundleSha,
+			},
+			{
+				"schemaVersion": 1,
+				"id":            "official-raw",
+				"kind":          "model-provider",
+				"tier":          "official",
+				"repo":          "nomi-agents/nomi-plugins",
+				"commit":        pinSHA,
+				"path":          "plugins/official-raw",
+				"version":       "1.0.0",
+				"name":          "Official Raw",
+				"description":   "official raw plugin",
+				"author":        "Nomi",
+				"license":       "MIT",
+				"sha256":        map[string]string{"nomi-plugin.json": rawOfficialSha},
+			},
+			{
+				"schemaVersion": 1,
+				"id":            "third-raw",
+				"kind":          "model-provider",
+				"tier":          "community",
+				"repo":          "acme/community-plugins",
+				"commit":        pinSHA,
+				"path":          "plugins/third-raw",
+				"version":       "1.0.0",
+				"name":          "Third Raw",
+				"description":   "third party raw plugin",
+				"author":        "Acme",
+				"license":       "MIT",
+				"sha256":        map[string]string{"nomi-plugin.json": rawThirdSha},
+			},
+		},
+	})
+
+	var requests []string
+	client := &http.Client{
+		Transport: roundTripFunc(func(r *http.Request) (*http.Response, error) {
+			u := r.URL.String()
+			requests = append(requests, u)
+			var status = http.StatusOK
+			var body []byte
+			switch u {
+			case DefaultCatalogURL:
+				status = http.StatusBadGateway
+				body = []byte("mirror down")
+			case OriginCatalogURL:
+				body = catalogBody
+			case mirrorBundleURL:
+				body = []byte(`{"bad":"bundle"}`)
+			case originBundleURL:
+				body = bundleBytes
+			case mirrorRawOfficialURL:
+				status = http.StatusServiceUnavailable
+			case originRawOfficialURL:
+				body = rawOfficialManifest
+			case thirdRawURL:
+				body = rawThirdManifest
+			default:
+				status = http.StatusNotFound
+			}
+			return &http.Response{
+				StatusCode: status,
+				Header:     make(http.Header),
+				Body:       io.NopCloser(bytes.NewReader(body)),
+			}, nil
+		}),
+	}
+
+	svc := New(Deps{Root: t.TempDir(), Client: client})
+	if svc.Catalog().Catalog != DefaultCatalogURL {
+		t.Fatalf("expected default catalog URL %s, got %s", DefaultCatalogURL, svc.Catalog().Catalog)
+	}
+	if _, err := svc.RefreshCatalog(context.Background()); err != nil {
+		t.Fatalf("RefreshCatalog mirror fallback failed: %v", err)
+	}
+	if _, err := svc.Install(context.Background(), "official-bundle"); err != nil {
+		t.Fatalf("Install official-bundle fallback failed: %v", err)
+	}
+	if _, err := svc.Install(context.Background(), "official-raw"); err != nil {
+		t.Fatalf("Install official-raw fallback failed: %v", err)
+	}
+	if _, err := svc.Install(context.Background(), "third-raw"); err != nil {
+		t.Fatalf("Install third-raw failed: %v", err)
+	}
+	for _, r := range requests {
+		if r == downloadmirror.DefaultBaseURL+"/raw/acme/community-plugins/"+pinSHA+"/plugins/third-raw/nomi-plugin.json" {
+			t.Fatalf("third-party repo must not be routed through download.withnomi.app: %s", r)
+		}
 	}
 }

@@ -16,6 +16,7 @@ import (
 	"time"
 
 	aiproviders "github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/ai/providers"
+	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/foundation/downloadmirror"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/foundation/utils"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/gateway/config"
 	gwnet "github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/gateway/net"
@@ -29,32 +30,67 @@ func sha256Hex(b []byte) string {
 }
 
 func (s *Service) downloadVerified(ctx context.Context, rawURL, expectedSha string, maxBytes int64) ([]byte, error) {
-	if err := validatePublicHTTPS(rawURL, "url"); err != nil {
-		return nil, err
+	candidates := downloadmirror.Candidates(rawURL)
+	if len(candidates) == 0 {
+		return nil, errors.New("url: empty download URL")
 	}
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, rawURL, nil)
-	if err != nil {
-		return nil, err
+	var lastErr error
+	for i, candidate := range candidates {
+		isLast := i == len(candidates)-1
+		if err := validatePublicHTTPS(candidate, "url"); err != nil {
+			lastErr = err
+			if !isLast {
+				s.logWarn("plugins: download mirror rejected, trying fallback", "url", candidate, "err", err)
+			}
+			continue
+		}
+		req, err := http.NewRequestWithContext(ctx, http.MethodGet, candidate, nil)
+		if err != nil {
+			lastErr = err
+			continue
+		}
+		res, err := s.httpClient().Do(req)
+		if err != nil {
+			lastErr = err
+			if !isLast {
+				s.logWarn("plugins: download mirror failed, trying fallback", "url", candidate, "err", err)
+			}
+			continue
+		}
+		if res.StatusCode != http.StatusOK {
+			_ = res.Body.Close()
+			lastErr = fmt.Errorf("download HTTP %d", res.StatusCode)
+			if !isLast {
+				s.logWarn("plugins: download mirror returned error, trying fallback", "url", candidate, "status", res.StatusCode)
+			}
+			continue
+		}
+		b, readErr := io.ReadAll(io.LimitReader(res.Body, maxBytes+1))
+		_ = res.Body.Close()
+		if readErr != nil {
+			lastErr = readErr
+			if !isLast {
+				s.logWarn("plugins: download mirror read failed, trying fallback", "url", candidate, "err", readErr)
+			}
+			continue
+		}
+		if int64(len(b)) > maxBytes {
+			lastErr = errors.New("downloaded plugin payload exceeds size limit")
+			if !isLast {
+				s.logWarn("plugins: download mirror payload exceeded limit, trying fallback", "url", candidate)
+			}
+			continue
+		}
+		if expectedSha != "" && sha256Hex(b) != expectedSha {
+			lastErr = errors.New("plugin sha256 checksum mismatch")
+			if !isLast {
+				s.logWarn("plugins: download mirror checksum mismatch, trying fallback", "url", candidate)
+			}
+			continue
+		}
+		return b, nil
 	}
-	res, err := s.httpClient().Do(req)
-	if err != nil {
-		return nil, err
-	}
-	defer res.Body.Close()
-	if res.StatusCode != http.StatusOK {
-		return nil, fmt.Errorf("download HTTP %d", res.StatusCode)
-	}
-	b, err := io.ReadAll(io.LimitReader(res.Body, maxBytes+1))
-	if err != nil {
-		return nil, err
-	}
-	if int64(len(b)) > maxBytes {
-		return nil, errors.New("downloaded plugin payload exceeds size limit")
-	}
-	if expectedSha != "" && sha256Hex(b) != expectedSha {
-		return nil, errors.New("plugin sha256 checksum mismatch")
-	}
-	return b, nil
+	return nil, lastErr
 }
 
 func (s *Service) fetchBundle(ctx context.Context, entry CatalogEntry) (BundlePayload, error) {

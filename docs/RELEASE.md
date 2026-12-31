@@ -113,6 +113,14 @@ Windows 仍在有证书时签署 `Nomi.exe` 与安装器，无证书时跳过签
 与 2.0.4 的 Info.plist 对比都已去掉）：`latest*.yml` 照常生成，但不保证 2.0.4 能升级成功。`verify` 只验证新安装包本身
 （安装、启动、桌面角色窗口），`manifest` 只校验应用自己读的 `latest-go.json`。
 
+## 下载加速代理（`download.withnomi.app`）
+
+应用更新、更新日志与官方插件市场（`nomi-characters`、`nomi-themes`、`nomi-workbench`、`nomi-plugins`）默认优先通过 Cloudflare Worker 代理 `https://download.withnomi.app` 拉取，失败时自动回退至 GitHub Releases。
+
+- 发版前确认 [`infra/download-proxy`](../infra/download-proxy/README.md) 已部署并绑定自定义域名 `download.withnomi.app`。
+- `update-manifest.py` 对官方仓库 `nomi-agents/nomi` 默认将 `latest-go.json` 中的 `url` 写入加速域名并在 `originUrl` 保留 GitHub 原地址；如需临时应急切回纯 GitHub 清单，在 GitHub Repository Variables 中设置 `NOMI_DOWNLOAD_MIRROR_BASE=off` 后重新生成清单即可。
+- 客户端可通过环境变量 `NOMI_DOWNLOAD_MIRROR_URL` 覆盖加速基址或设为 `off` 禁用代理。
+
 ## 手机端（Android / iOS）
 
 手机 App（`apps/mobile`，Flutter）由

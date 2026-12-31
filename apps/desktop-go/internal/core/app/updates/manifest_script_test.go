@@ -70,10 +70,15 @@ func TestUpdateManifestScriptParses(t *testing.T) {
 	if out, err := exec.Command(py, append(pyArgs, script, v, dir, "--notes", notes)...).CombinedOutput(); err != nil {
 		t.Fatalf("update-manifest.py: %v\n%s", err, out)
 	}
-	m := checkManifest(t, filepath.Join(dir, "latest-go.json"), dir)
+	m := checkManifest(t, filepath.Join(dir, "latest-go.json"), dir, true)
 	if m.ReleaseNotes != "# Nomi "+v+"\n\n- 修复 / Fixed" {
 		t.Fatalf("releaseNotes = %q", m.ReleaseNotes)
 	}
+	// --mirror-base ""：应急回退模式输出纯 GitHub URL 且不带 originUrl
+	if out, err := exec.Command(py, append(pyArgs, script, v, dir, "--notes", notes, "--mirror-base", "")...).CombinedOutput(); err != nil {
+		t.Fatalf("update-manifest.py --mirror-base '': %v\n%s", err, out)
+	}
+	checkManifest(t, filepath.Join(dir, "latest-go.json"), dir, false)
 	// 给了 --notes 但文件不存在：失败，不能发出没有说明的清单
 	if err := exec.Command(py, append(pyArgs, script, v, dir, "--notes", filepath.Join(dir, "missing.md"))...).Run(); err == nil {
 		t.Fatal("missing notes file should fail")
@@ -86,12 +91,12 @@ func TestUpdateManifestReleaseFile(t *testing.T) {
 	if p == "" {
 		t.Skip("NOMI_LATEST_GO_JSON not set")
 	}
-	if m := checkManifest(t, p, filepath.Dir(p)); m.ReleaseNotes == "" {
+	if m := checkManifest(t, p, filepath.Dir(p), false); m.ReleaseNotes == "" {
 		t.Fatal("release latest-go.json has no releaseNotes (docs/releases/v<version>.md)")
 	}
 }
 
-func checkManifest(t *testing.T, path, dir string) manifest {
+func checkManifest(t *testing.T, path, dir string, requireMirror bool) manifest {
 	t.Helper()
 	raw, err := os.ReadFile(path)
 	if err != nil {
@@ -117,9 +122,27 @@ func checkManifest(t *testing.T, path, dir string) manifest {
 		n, _ := io.Copy(h, f)
 		f.Close()
 		wantURLSuffix := "/releases/download/" + m.Tag + "/" + e.File
-		// 仓库迁移后 CI 的 GITHUB_REPOSITORY 是 nomi-agents/nomi；本地脚本默认仍可能是旧名。
-		if e.Sha256 != hex.EncodeToString(h.Sum(nil)) || e.Size != n ||
-			!strings.HasPrefix(e.URL, "https://github.com/") || !strings.HasSuffix(e.URL, wantURLSuffix) {
+		if e.Sha256 != hex.EncodeToString(h.Sum(nil)) || e.Size != n {
+			t.Fatalf("%s entry hash/size wrong: %+v", key, e)
+		}
+		if requireMirror {
+			if e.URL != "https://download.withnomi.app/github/nomi-agents/nomi"+wantURLSuffix ||
+				e.OriginURL != "https://github.com/nomi-agents/nomi"+wantURLSuffix {
+				t.Fatalf("%s expected mirror+originUrl, got %+v", key, e)
+			}
+			return
+		}
+		if e.OriginURL != "" {
+			if !strings.HasPrefix(e.URL, "https://download.withnomi.app/github/") ||
+				!strings.HasSuffix(e.URL, wantURLSuffix) ||
+				!strings.HasPrefix(e.OriginURL, "https://github.com/") ||
+				!strings.HasSuffix(e.OriginURL, wantURLSuffix) {
+				t.Fatalf("%s mirror entry wrong: %+v", key, e)
+			}
+			return
+		}
+		// 仓库迁移后 CI 的 GITHUB_REPOSITORY 是 nomi-agents/nomi；禁用镜像或 fork 仓时为直连 GitHub URL。
+		if !strings.HasPrefix(e.URL, "https://github.com/") || !strings.HasSuffix(e.URL, wantURLSuffix) {
 			t.Fatalf("%s entry wrong: %+v", key, e)
 		}
 	}

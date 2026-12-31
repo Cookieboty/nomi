@@ -21,6 +21,7 @@ import (
 	"time"
 
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/foundation/pluginport"
+	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/foundation/downloadmirror"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/foundation/utils"
 	"github.com/google/uuid"
 )
@@ -769,7 +770,8 @@ func (s *Service) installDataWithGuard(
 		InstalledAt:         time.Now().UnixMilli(),
 	}
 	if existed && !prevPlug.RequiresMarketplaceInstall {
-		if prev.MarketplaceSourceID != source.ID || prev.MarketplaceURL != source.URL ||
+		if prev.MarketplaceSourceID != source.ID ||
+			downloadmirror.CanonicalOriginURL(prev.MarketplaceURL) != downloadmirror.CanonicalOriginURL(source.URL) ||
 			hasPrivilegeEscalation(prevPlug.Manifest, manifest, prevPlug.Tier, newTier) {
 			entry.Enabled = false
 			entry.GrantedPermissions = nil

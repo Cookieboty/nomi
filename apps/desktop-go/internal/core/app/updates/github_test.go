@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"fmt"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -16,6 +17,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/foundation/downloadmirror"
 	gwnet "github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/gateway/net"
 )
 
@@ -507,5 +509,235 @@ func TestGitHubUpdaterPreservesPartOnFailureAndResumesNextCall(t *testing.T) {
 	}
 	if b, err := os.ReadFile(dst); err != nil || !bytes.Equal(b, payload) {
 		t.Fatalf("resumed file mismatch: err=%v len=%d", err, len(b))
+	}
+}
+
+type roundTripFunc func(*http.Request) (*http.Response, error)
+
+func (f roundTripFunc) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }
+
+func httpResponse(status int, header http.Header, body []byte) *http.Response {
+	if header == nil {
+		header = make(http.Header)
+	}
+	return &http.Response{
+		StatusCode:    status,
+		Status:        fmt.Sprintf("%d %s", status, http.StatusText(status)),
+		Header:        header,
+		Body:          io.NopCloser(bytes.NewReader(body)),
+		ContentLength: int64(len(body)),
+	}
+}
+
+func TestGitHubUpdaterPrefersMirrorAndFallsBackToOrigin(t *testing.T) {
+	t.Setenv(downloadmirror.BaseURLEnv, "")
+
+	payload := []byte("verified-installer-payload-0123456789")
+	sum := sha256.Sum256(payload)
+	sha := hex.EncodeToString(sum[:])
+
+	mirrorAssetURL := "https://download.withnomi.app/github/nomi-agents/nomi/releases/download/v2.7.0/Nomi-2.7.0.AppImage"
+	originAssetURL := "https://github.com/nomi-agents/nomi/releases/download/v2.7.0/Nomi-2.7.0.AppImage"
+	manifestJSON := fmt.Sprintf(
+		`{"schemaVersion":1,"version":"2.7.0","tag":"v2.7.0","platforms":{"k":{"file":"Nomi-2.7.0.AppImage","url":"%s","originUrl":"%s","size":%d,"sha256":"%s"}}}`,
+		mirrorAssetURL, originAssetURL, len(payload), sha,
+	)
+
+	// 1) Mirror healthy: only download.withnomi.app is hit.
+	var seen []string
+	client := &http.Client{
+		Transport: roundTripFunc(func(r *http.Request) (*http.Response, error) {
+			seen = append(seen, r.URL.String())
+			switch r.URL.String() {
+			case ManifestURL:
+				return httpResponse(http.StatusOK, nil, []byte(manifestJSON)), nil
+			case mirrorAssetURL:
+				return httpResponse(http.StatusOK, nil, payload), nil
+			default:
+				return httpResponse(http.StatusNotFound, nil, nil), nil
+			}
+		}),
+	}
+	dir := t.TempDir()
+	g := &GitHubUpdater{
+		Client:         client,
+		Version:        func() string { return "2.6.16" },
+		CacheDir:       dir,
+		PlatformKey:    func() string { return "k" },
+		RetryBaseDelay: time.Millisecond,
+	}
+	if _, err := g.CheckForUpdates(); err != nil {
+		t.Fatalf("CheckForUpdates via mirror failed: %v", err)
+	}
+	if err := g.DownloadUpdate(); err != nil {
+		t.Fatalf("DownloadUpdate via mirror failed: %v", err)
+	}
+	if len(seen) != 2 || seen[0] != ManifestURL || seen[1] != mirrorAssetURL {
+		t.Fatalf("expected mirror-only requests, got %v", seen)
+	}
+
+	// 2) Mirror returns 502 / 404 / invalid JSON: CheckForUpdates falls back to GitHub origin.
+	for _, tc := range []struct {
+		name   string
+		status int
+		body   string
+	}{
+		{"502", http.StatusBadGateway, "bad gateway"},
+		{"404", http.StatusNotFound, "not found"},
+		{"invalid-json", http.StatusOK, "<html>error</html>"},
+	} {
+		t.Run("manifest-fallback-"+tc.name, func(t *testing.T) {
+			var hosts []string
+			g2 := &GitHubUpdater{
+				Client: &http.Client{
+					Transport: roundTripFunc(func(r *http.Request) (*http.Response, error) {
+						hosts = append(hosts, r.URL.Host)
+						if r.URL.Host == "download.withnomi.app" {
+							return httpResponse(tc.status, nil, []byte(tc.body)), nil
+						}
+						if r.URL.String() == OriginManifestURL {
+							return httpResponse(http.StatusOK, nil, []byte(manifestJSON)), nil
+						}
+						return httpResponse(http.StatusNotFound, nil, nil), nil
+					}),
+				},
+				Version:        func() string { return "2.6.16" },
+				CacheDir:       t.TempDir(),
+				PlatformKey:    func() string { return "k" },
+				RetryBaseDelay: time.Millisecond,
+			}
+			res, err := g2.CheckForUpdates()
+			if err != nil || res.Info.Version != "2.7.0" {
+				t.Fatalf("expected fallback manifest success, res=%+v err=%v", res, err)
+			}
+			if hosts[0] != "download.withnomi.app" || hosts[len(hosts)-1] != "github.com" {
+				t.Fatalf("expected mirror then github.com, got %v", hosts)
+			}
+		})
+	}
+}
+
+func TestGitHubUpdaterDownloadFallsBackAndResumesOnOrigin(t *testing.T) {
+	t.Setenv(downloadmirror.BaseURLEnv, "")
+
+	payload := bytes.Repeat([]byte("chunk-data-012345"), 512)
+	sum := sha256.Sum256(payload)
+	sha := hex.EncodeToString(sum[:])
+
+	mirrorAssetURL := "https://download.withnomi.app/github/nomi-agents/nomi/releases/download/v2.7.1/Nomi-2.7.1.AppImage"
+	originAssetURL := "https://github.com/nomi-agents/nomi/releases/download/v2.7.1/Nomi-2.7.1.AppImage"
+	manifestJSON := fmt.Sprintf(
+		`{"schemaVersion":1,"version":"2.7.1","tag":"v2.7.1","platforms":{"k":{"file":"Nomi-2.7.1.AppImage","url":"%s","originUrl":"%s","size":%d,"sha256":"%s"}}}`,
+		mirrorAssetURL, originAssetURL, len(payload), sha,
+	)
+
+	var mirrorCalls atomic.Int32
+	var originRange string
+	var originIfRange string
+	client := &http.Client{
+		Transport: roundTripFunc(func(r *http.Request) (*http.Response, error) {
+			switch r.URL.String() {
+			case ManifestURL:
+				return httpResponse(http.StatusOK, nil, []byte(manifestJSON)), nil
+			case mirrorAssetURL:
+				if mirrorCalls.Add(1) == 1 {
+					h := make(http.Header)
+					h.Set("ETag", `"cf-etag-1"`)
+					return &http.Response{
+						StatusCode:    http.StatusOK,
+						Status:        "200 OK",
+						Header:        h,
+						ContentLength: int64(len(payload)),
+						Body:          io.NopCloser(bytes.NewReader(payload[:2048])), // truncated EOF
+					}, nil
+				}
+				return httpResponse(http.StatusServiceUnavailable, nil, nil), nil
+			case originAssetURL:
+				originRange = r.Header.Get("Range")
+				originIfRange = r.Header.Get("If-Range")
+				h := make(http.Header)
+				h.Set("Content-Range", fmt.Sprintf("bytes 2048-%d/%d", len(payload)-1, len(payload)))
+				return httpResponse(http.StatusPartialContent, h, payload[2048:]), nil
+			default:
+				return httpResponse(http.StatusNotFound, nil, nil), nil
+			}
+		}),
+	}
+	dir := t.TempDir()
+	g := &GitHubUpdater{
+		Client:         client,
+		Version:        func() string { return "2.6.16" },
+		CacheDir:       dir,
+		PlatformKey:    func() string { return "k" },
+		RetryBaseDelay: time.Millisecond,
+	}
+	if _, err := g.CheckForUpdates(); err != nil {
+		t.Fatal(err)
+	}
+	if err := g.DownloadUpdate(); err != nil {
+		t.Fatalf("DownloadUpdate fallback resume failed: %v", err)
+	}
+	if originRange != "bytes=2048-" {
+		t.Fatalf("expected resume Range bytes=2048- on origin, got %q", originRange)
+	}
+	if originIfRange != "" {
+		t.Fatalf("expected If-Range cleared when switching mirrors, got %q", originIfRange)
+	}
+	dst := filepath.Join(dir, "Nomi-2.7.1.AppImage")
+	if b, err := os.ReadFile(dst); err != nil || !bytes.Equal(b, payload) {
+		t.Fatalf("resumed file mismatch: err=%v len=%d", err, len(b))
+	}
+}
+
+func TestGitHubUpdaterDownloadFallsBackOnChecksumMismatch(t *testing.T) {
+	t.Setenv(downloadmirror.BaseURLEnv, "")
+
+	payload := []byte("authentic-release-binary-payload-xyz")
+	sum := sha256.Sum256(payload)
+	sha := hex.EncodeToString(sum[:])
+
+	mirrorAssetURL := "https://download.withnomi.app/github/nomi-agents/nomi/releases/download/v2.7.2/Nomi-2.7.2.AppImage"
+	originAssetURL := "https://github.com/nomi-agents/nomi/releases/download/v2.7.2/Nomi-2.7.2.AppImage"
+	manifestJSON := fmt.Sprintf(
+		`{"schemaVersion":1,"version":"2.7.2","tag":"v2.7.2","platforms":{"k":{"file":"Nomi-2.7.2.AppImage","url":"%s","originUrl":"%s","size":%d,"sha256":"%s"}}}`,
+		mirrorAssetURL, originAssetURL, len(payload), sha,
+	)
+
+	var seen []string
+	client := &http.Client{
+		Transport: roundTripFunc(func(r *http.Request) (*http.Response, error) {
+			seen = append(seen, r.URL.Host)
+			switch r.URL.String() {
+			case ManifestURL:
+				return httpResponse(http.StatusOK, nil, []byte(manifestJSON)), nil
+			case mirrorAssetURL:
+				return httpResponse(http.StatusOK, nil, bytes.Repeat([]byte("X"), len(payload))), nil
+			case originAssetURL:
+				return httpResponse(http.StatusOK, nil, payload), nil
+			default:
+				return httpResponse(http.StatusNotFound, nil, nil), nil
+			}
+		}),
+	}
+	dir := t.TempDir()
+	g := &GitHubUpdater{
+		Client:         client,
+		Version:        func() string { return "2.6.16" },
+		CacheDir:       dir,
+		PlatformKey:    func() string { return "k" },
+		RetryBaseDelay: time.Millisecond,
+	}
+	if _, err := g.CheckForUpdates(); err != nil {
+		t.Fatal(err)
+	}
+	if err := g.DownloadUpdate(); err != nil {
+		t.Fatalf("expected fallback to origin after mirror checksum mismatch: %v", err)
+	}
+	dst := filepath.Join(dir, "Nomi-2.7.2.AppImage")
+	if b, err := os.ReadFile(dst); err != nil || !bytes.Equal(b, payload) {
+		t.Fatalf("file mismatch: err=%v got=%q", err, b)
+	}
+	if len(seen) != 3 || seen[1] != "download.withnomi.app" || seen[2] != "github.com" {
+		t.Fatalf("unexpected request host sequence: %v", seen)
 	}
 }

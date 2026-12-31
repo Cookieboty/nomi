@@ -7,8 +7,12 @@ import (
 )
 
 const (
-	// DefaultCatalogURL 是插件市场的远端目录索引地址（nomi-agents/nomi-plugins Release `catalog`）。
-	DefaultCatalogURL = "https://github.com/nomi-agents/nomi-plugins/releases/download/catalog/catalog.json"
+	// OriginCatalogURL 是模型供应商插件市场的 GitHub 原始目录索引地址（回退源）。
+	OriginCatalogURL = "https://github.com/nomi-agents/nomi-plugins/releases/download/catalog/catalog.json"
+	// DefaultCatalogURL 是模型供应商插件市场的默认目录索引地址（优先走 Cloudflare 加速域名）。
+	DefaultCatalogURL = "https://download.withnomi.app/github/nomi-agents/nomi-plugins/releases/download/catalog/catalog.json"
+	// CatalogURLEnv 可覆盖默认的模型供应商插件目录地址。
+	CatalogURLEnv = "NOMI_PROVIDER_CATALOG_URL"
 	// RawGitHubBaseURL 用于按精确 40 位 Commit SHA 拉取外部仓库插件文件。
 	RawGitHubBaseURL = "https://raw.githubusercontent.com"
 
