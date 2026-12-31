@@ -8,7 +8,7 @@
 - Not these sites: https://nomi.ai, https://withnomi.com, https://withnomi.io, https://app.withnomi.ai
 - Repository: https://github.com/nomi-agents/nomi
 - Features: https://withnomi.app/features.html (https://withnomi.app/zh/features.html)
-- Download (v2.6.14): https://withnomi.app/download.html (https://withnomi.app/zh/download.html)
+- Download (v2.6.16): https://withnomi.app/download.html (https://withnomi.app/zh/download.html)
 - Changelog: https://withnomi.app/changelog.html (https://withnomi.app/zh/changelog.html)
 - Privacy & Security: https://withnomi.app/privacy.html (https://withnomi.app/zh/privacy.html)
 - Contributor cards: https://withnomi.app/contributors.html (https://withnomi.app/zh/contributors.html)
@@ -25,14 +25,14 @@
 - **Optional Desktop Character**: Off by default; the lean core ships with zero built-in characters. Install characters, themes, workbench extensions, and model-provider plugins from Settings → Plugin Marketplace.
 - **Plugin Marketplace**: Four official market repos under nomi-agents — [nomi-characters](https://github.com/nomi-agents/nomi-characters) (desktop characters), [nomi-themes](https://github.com/nomi-agents/nomi-themes) (workbench themes), [nomi-plugins](https://github.com/nomi-agents/nomi-plugins) (declarative model providers), and [nomi-workbench](https://github.com/nomi-agents/nomi-workbench) (Spatial Canvas, Artifact Library, and other workbench extensions).
 
-## Installers (v2.6.14)
-- Windows (64-bit): https://github.com/nomi-agents/nomi/releases/download/v2.6.14/Nomi-Setup-2.6.14.exe
-- macOS (Apple silicon): https://github.com/nomi-agents/nomi/releases/download/v2.6.14/Nomi-2.6.14-arm64.dmg
-- macOS (Intel): https://github.com/nomi-agents/nomi/releases/download/v2.6.14/Nomi-2.6.14.dmg
-- Linux (AppImage): https://github.com/nomi-agents/nomi/releases/download/v2.6.14/Nomi-2.6.14.AppImage
-- Linux (Debian/Ubuntu .deb): https://github.com/nomi-agents/nomi/releases/download/v2.6.14/nomi_2.6.14_amd64.deb
-- Android Companion (debug-signed ARM64 APK): https://github.com/nomi-agents/nomi/releases/download/v2.6.14/Nomi-2.6.14-android-arm64.apk
-- iOS Companion (unsigned IPA): https://github.com/nomi-agents/nomi/releases/download/v2.6.14/Nomi-2.6.14-ios-unsigned.ipa
+## Installers (v2.6.16)
+- Windows (64-bit): https://download.withnomi.app/github/nomi-agents/nomi/releases/download/v2.6.16/Nomi-Setup-2.6.16.exe
+- macOS (Apple silicon): https://download.withnomi.app/github/nomi-agents/nomi/releases/download/v2.6.16/Nomi-2.6.16-arm64.dmg
+- macOS (Intel): https://download.withnomi.app/github/nomi-agents/nomi/releases/download/v2.6.16/Nomi-2.6.16.dmg
+- Linux (AppImage): https://download.withnomi.app/github/nomi-agents/nomi/releases/download/v2.6.16/Nomi-2.6.16.AppImage
+- Linux (Debian/Ubuntu .deb): https://download.withnomi.app/github/nomi-agents/nomi/releases/download/v2.6.16/nomi_2.6.16_amd64.deb
+- Android Companion (debug-signed ARM64 APK): https://download.withnomi.app/github/nomi-agents/nomi/releases/download/v2.6.16/Nomi-2.6.16-android-arm64.apk
+- iOS Companion (unsigned IPA): https://download.withnomi.app/github/nomi-agents/nomi/releases/download/v2.6.16/Nomi-2.6.16-ios-unsigned.ipa
 
 ## Documentation Index
 - [Docs Home (EN)](https://withnomi.app/docs.html) / [Docs Home (ZH)](https://withnomi.app/zh/docs.html)

@@ -533,13 +533,13 @@ outputs["llms.txt"] = `# Nomi (诺米)
 - **Plugin Marketplace**: Four official market repos under nomi-agents — [nomi-characters](https://github.com/nomi-agents/nomi-characters) (desktop characters), [nomi-themes](https://github.com/nomi-agents/nomi-themes) (workbench themes), [nomi-plugins](https://github.com/nomi-agents/nomi-plugins) (declarative model providers), and [nomi-workbench](https://github.com/nomi-agents/nomi-workbench) (Spatial Canvas, Artifact Library, and other workbench extensions).
 
 ## Installers (v${version})
-- Windows (64-bit): https://github.com/nomi-agents/nomi/releases/download/v${version}/Nomi-Setup-${version}.exe
-- macOS (Apple silicon): https://github.com/nomi-agents/nomi/releases/download/v${version}/Nomi-${version}-arm64.dmg
-- macOS (Intel): https://github.com/nomi-agents/nomi/releases/download/v${version}/Nomi-${version}.dmg
-- Linux (AppImage): https://github.com/nomi-agents/nomi/releases/download/v${version}/Nomi-${version}.AppImage
-- Linux (Debian/Ubuntu .deb): https://github.com/nomi-agents/nomi/releases/download/v${version}/nomi_${version}_amd64.deb
-- Android Companion (debug-signed ARM64 APK): https://github.com/nomi-agents/nomi/releases/download/v${version}/Nomi-${version}-android-arm64.apk
-- iOS Companion (unsigned IPA): https://github.com/nomi-agents/nomi/releases/download/v${version}/Nomi-${version}-ios-unsigned.ipa
+- Windows (64-bit): https://download.withnomi.app/github/nomi-agents/nomi/releases/download/v${version}/Nomi-Setup-${version}.exe
+- macOS (Apple silicon): https://download.withnomi.app/github/nomi-agents/nomi/releases/download/v${version}/Nomi-${version}-arm64.dmg
+- macOS (Intel): https://download.withnomi.app/github/nomi-agents/nomi/releases/download/v${version}/Nomi-${version}.dmg
+- Linux (AppImage): https://download.withnomi.app/github/nomi-agents/nomi/releases/download/v${version}/Nomi-${version}.AppImage
+- Linux (Debian/Ubuntu .deb): https://download.withnomi.app/github/nomi-agents/nomi/releases/download/v${version}/nomi_${version}_amd64.deb
+- Android Companion (debug-signed ARM64 APK): https://download.withnomi.app/github/nomi-agents/nomi/releases/download/v${version}/Nomi-${version}-android-arm64.apk
+- iOS Companion (unsigned IPA): https://download.withnomi.app/github/nomi-agents/nomi/releases/download/v${version}/Nomi-${version}-ios-unsigned.ipa
 
 ## Documentation Index
 - [Docs Home (EN)](${origin}/docs.html) / [Docs Home (ZH)](${origin}/zh/docs.html)
