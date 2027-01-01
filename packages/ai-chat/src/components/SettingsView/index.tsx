@@ -33,6 +33,7 @@ import { onboardingClient } from '../Onboarding/client';
 import { PluginSlotFrame } from '../PluginSlots/PluginSlotFrame';
 
 import { AboutSection } from './AboutSection';
+import { AccountSettingsCard } from './AccountSettingsCard';
 import { ComputerSection } from './ComputerSection';
 import { ExperimentalSection } from './ExperimentalSection';
 import { GeneralHero } from './GeneralHero';
@@ -232,6 +233,7 @@ export const SettingsView: React.FC<Props> = ({
                       onOpenAbout={() => onSection('about')}
                       onOpenAppearance={() => go('appearance', 'layout')}
                     />
+                    <AccountSettingsCard />
                     <StartupSettings
                       language={<LanguageSettings />}
                       onOpenCharacterMarket={() => openMarketplace('character')}

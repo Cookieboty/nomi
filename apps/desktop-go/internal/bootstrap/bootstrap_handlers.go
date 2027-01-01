@@ -53,6 +53,10 @@ func (a *bootstrapApp) initHandlers() {
 	shellhandlers.InstallGateway(a.router, a.gatewaySvc)
 	if a.bundle != nil && a.bundle.Plugins != nil {
 		a.bundle.Plugins.SetOpenExternal(a.ports.OpenExternal)
+		if a.bundle.Account != nil {
+			a.bundle.Account.SetOpenExternal(a.ports.OpenExternal)
+			a.addCleanup("account", a.bundle.Account.Close)
+		}
 		if a.gatewaySvc != nil {
 			a.bundle.Plugins.SetManagedGateway(a.gatewaySvc)
 		}

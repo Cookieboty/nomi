@@ -51,6 +51,546 @@ func marshalLooseJSON[T any](plainVal T, extra map[string]json.RawMessage) ([]by
 	return json.Marshal(m)
 }
 
+// AccountCancelLoginOutputStatus 枚举：signed_out | signing_in | signed_in
+type AccountCancelLoginOutputStatus = string
+
+const (
+	AccountCancelLoginOutputStatusSignedOut AccountCancelLoginOutputStatus = "signed_out"
+	AccountCancelLoginOutputStatusSigningIn AccountCancelLoginOutputStatus = "signing_in"
+	AccountCancelLoginOutputStatusSignedIn  AccountCancelLoginOutputStatus = "signed_in"
+)
+
+// AccountCancelLoginOutputUserProvidersItem 枚举：github | google
+type AccountCancelLoginOutputUserProvidersItem = string
+
+const (
+	AccountCancelLoginOutputUserProvidersItemGithub AccountCancelLoginOutputUserProvidersItem = "github"
+	AccountCancelLoginOutputUserProvidersItemGoogle AccountCancelLoginOutputUserProvidersItem = "google"
+)
+
+// AccountCancelLoginOutputUserIdentitiesItemProvider 枚举：github | google
+type AccountCancelLoginOutputUserIdentitiesItemProvider = string
+
+const (
+	AccountCancelLoginOutputUserIdentitiesItemProviderGithub AccountCancelLoginOutputUserIdentitiesItemProvider = "github"
+	AccountCancelLoginOutputUserIdentitiesItemProviderGoogle AccountCancelLoginOutputUserIdentitiesItemProvider = "google"
+)
+
+type AccountCancelLoginOutputUserIdentitiesItem struct {
+	Provider  AccountCancelLoginOutputUserIdentitiesItemProvider `json:"provider"`
+	Email     string                                             `json:"email"`
+	Username  *string                                            `json:"username,omitempty"`
+	AvatarUrl *string                                            `json:"avatarUrl,omitempty"`
+	CreatedAt *float64                                           `json:"createdAt,omitempty"`
+	Extra     map[string]json.RawMessage                         `json:"-"`
+}
+
+func (x *AccountCancelLoginOutputUserIdentitiesItem) UnmarshalJSON(data []byte) error {
+	type plain AccountCancelLoginOutputUserIdentitiesItem
+	return unmarshalLooseJSON(data, (*plain)(x), &x.Extra, "provider", "email", "username", "avatarUrl", "createdAt")
+}
+
+func (x AccountCancelLoginOutputUserIdentitiesItem) MarshalJSON() ([]byte, error) {
+	type plain AccountCancelLoginOutputUserIdentitiesItem
+	return marshalLooseJSON(plain(x), x.Extra)
+}
+
+type AccountCancelLoginOutputUser struct {
+	Id          string                                       `json:"id"`
+	Email       string                                       `json:"email"`
+	DisplayName string                                       `json:"displayName"`
+	AvatarUrl   *string                                      `json:"avatarUrl,omitempty"`
+	Providers   []AccountCancelLoginOutputUserProvidersItem  `json:"providers"`
+	Identities  []AccountCancelLoginOutputUserIdentitiesItem `json:"identities,omitempty"`
+	Extra       map[string]json.RawMessage                   `json:"-"`
+}
+
+func (x *AccountCancelLoginOutputUser) UnmarshalJSON(data []byte) error {
+	type plain AccountCancelLoginOutputUser
+	return unmarshalLooseJSON(data, (*plain)(x), &x.Extra, "id", "email", "displayName", "avatarUrl", "providers", "identities")
+}
+
+func (x AccountCancelLoginOutputUser) MarshalJSON() ([]byte, error) {
+	type plain AccountCancelLoginOutputUser
+	return marshalLooseJSON(plain(x), x.Extra)
+}
+
+// AccountCancelLoginOutputPendingProvider 枚举：github | google
+type AccountCancelLoginOutputPendingProvider = string
+
+const (
+	AccountCancelLoginOutputPendingProviderGithub AccountCancelLoginOutputPendingProvider = "github"
+	AccountCancelLoginOutputPendingProviderGoogle AccountCancelLoginOutputPendingProvider = "google"
+)
+
+type AccountCancelLoginOutput struct {
+	Status          AccountCancelLoginOutputStatus           `json:"status"`
+	Online          bool                                     `json:"online"`
+	AuthBaseUrl     string                                   `json:"authBaseUrl"`
+	DeviceId        *string                                  `json:"deviceId,omitempty"`
+	User            *AccountCancelLoginOutputUser            `json:"user"`
+	PendingProvider *AccountCancelLoginOutputPendingProvider `json:"pendingProvider,omitempty"`
+	LastError       *string                                  `json:"lastError,omitempty"`
+	UpdatedAt       *float64                                 `json:"updatedAt,omitempty"`
+	Extra           map[string]json.RawMessage               `json:"-"`
+}
+
+func (x *AccountCancelLoginOutput) UnmarshalJSON(data []byte) error {
+	type plain AccountCancelLoginOutput
+	return unmarshalLooseJSON(data, (*plain)(x), &x.Extra, "status", "online", "authBaseUrl", "deviceId", "user", "pendingProvider", "lastError", "updatedAt")
+}
+
+func (x AccountCancelLoginOutput) MarshalJSON() ([]byte, error) {
+	type plain AccountCancelLoginOutput
+	return marshalLooseJSON(plain(x), x.Extra)
+}
+
+type AccountListDevicesOutputDevicesItem struct {
+	Id         string                     `json:"id"`
+	Kind       string                     `json:"kind"`
+	Name       string                     `json:"name"`
+	Platform   string                     `json:"platform"`
+	AppVersion *string                    `json:"appVersion,omitempty"`
+	Country    *string                    `json:"country,omitempty"`
+	LastSeenAt float64                    `json:"lastSeenAt"`
+	CreatedAt  *float64                   `json:"createdAt,omitempty"`
+	Current    *bool                      `json:"current,omitempty"`
+	Extra      map[string]json.RawMessage `json:"-"`
+}
+
+func (x *AccountListDevicesOutputDevicesItem) UnmarshalJSON(data []byte) error {
+	type plain AccountListDevicesOutputDevicesItem
+	return unmarshalLooseJSON(data, (*plain)(x), &x.Extra, "id", "kind", "name", "platform", "appVersion", "country", "lastSeenAt", "createdAt", "current")
+}
+
+func (x AccountListDevicesOutputDevicesItem) MarshalJSON() ([]byte, error) {
+	type plain AccountListDevicesOutputDevicesItem
+	return marshalLooseJSON(plain(x), x.Extra)
+}
+
+type AccountListDevicesOutput struct {
+	Devices []AccountListDevicesOutputDevicesItem `json:"devices"`
+	Extra   map[string]json.RawMessage            `json:"-"`
+}
+
+func (x *AccountListDevicesOutput) UnmarshalJSON(data []byte) error {
+	type plain AccountListDevicesOutput
+	return unmarshalLooseJSON(data, (*plain)(x), &x.Extra, "devices")
+}
+
+func (x AccountListDevicesOutput) MarshalJSON() ([]byte, error) {
+	type plain AccountListDevicesOutput
+	return marshalLooseJSON(plain(x), x.Extra)
+}
+
+// AccountRefreshProfileOutputStatus 枚举：signed_out | signing_in | signed_in
+type AccountRefreshProfileOutputStatus = string
+
+const (
+	AccountRefreshProfileOutputStatusSignedOut AccountRefreshProfileOutputStatus = "signed_out"
+	AccountRefreshProfileOutputStatusSigningIn AccountRefreshProfileOutputStatus = "signing_in"
+	AccountRefreshProfileOutputStatusSignedIn  AccountRefreshProfileOutputStatus = "signed_in"
+)
+
+// AccountRefreshProfileOutputUserProvidersItem 枚举：github | google
+type AccountRefreshProfileOutputUserProvidersItem = string
+
+const (
+	AccountRefreshProfileOutputUserProvidersItemGithub AccountRefreshProfileOutputUserProvidersItem = "github"
+	AccountRefreshProfileOutputUserProvidersItemGoogle AccountRefreshProfileOutputUserProvidersItem = "google"
+)
+
+// AccountRefreshProfileOutputUserIdentitiesItemProvider 枚举：github | google
+type AccountRefreshProfileOutputUserIdentitiesItemProvider = string
+
+const (
+	AccountRefreshProfileOutputUserIdentitiesItemProviderGithub AccountRefreshProfileOutputUserIdentitiesItemProvider = "github"
+	AccountRefreshProfileOutputUserIdentitiesItemProviderGoogle AccountRefreshProfileOutputUserIdentitiesItemProvider = "google"
+)
+
+type AccountRefreshProfileOutputUserIdentitiesItem struct {
+	Provider  AccountRefreshProfileOutputUserIdentitiesItemProvider `json:"provider"`
+	Email     string                                                `json:"email"`
+	Username  *string                                               `json:"username,omitempty"`
+	AvatarUrl *string                                               `json:"avatarUrl,omitempty"`
+	CreatedAt *float64                                              `json:"createdAt,omitempty"`
+	Extra     map[string]json.RawMessage                            `json:"-"`
+}
+
+func (x *AccountRefreshProfileOutputUserIdentitiesItem) UnmarshalJSON(data []byte) error {
+	type plain AccountRefreshProfileOutputUserIdentitiesItem
+	return unmarshalLooseJSON(data, (*plain)(x), &x.Extra, "provider", "email", "username", "avatarUrl", "createdAt")
+}
+
+func (x AccountRefreshProfileOutputUserIdentitiesItem) MarshalJSON() ([]byte, error) {
+	type plain AccountRefreshProfileOutputUserIdentitiesItem
+	return marshalLooseJSON(plain(x), x.Extra)
+}
+
+type AccountRefreshProfileOutputUser struct {
+	Id          string                                          `json:"id"`
+	Email       string                                          `json:"email"`
+	DisplayName string                                          `json:"displayName"`
+	AvatarUrl   *string                                         `json:"avatarUrl,omitempty"`
+	Providers   []AccountRefreshProfileOutputUserProvidersItem  `json:"providers"`
+	Identities  []AccountRefreshProfileOutputUserIdentitiesItem `json:"identities,omitempty"`
+	Extra       map[string]json.RawMessage                      `json:"-"`
+}
+
+func (x *AccountRefreshProfileOutputUser) UnmarshalJSON(data []byte) error {
+	type plain AccountRefreshProfileOutputUser
+	return unmarshalLooseJSON(data, (*plain)(x), &x.Extra, "id", "email", "displayName", "avatarUrl", "providers", "identities")
+}
+
+func (x AccountRefreshProfileOutputUser) MarshalJSON() ([]byte, error) {
+	type plain AccountRefreshProfileOutputUser
+	return marshalLooseJSON(plain(x), x.Extra)
+}
+
+// AccountRefreshProfileOutputPendingProvider 枚举：github | google
+type AccountRefreshProfileOutputPendingProvider = string
+
+const (
+	AccountRefreshProfileOutputPendingProviderGithub AccountRefreshProfileOutputPendingProvider = "github"
+	AccountRefreshProfileOutputPendingProviderGoogle AccountRefreshProfileOutputPendingProvider = "google"
+)
+
+type AccountRefreshProfileOutput struct {
+	Status          AccountRefreshProfileOutputStatus           `json:"status"`
+	Online          bool                                        `json:"online"`
+	AuthBaseUrl     string                                      `json:"authBaseUrl"`
+	DeviceId        *string                                     `json:"deviceId,omitempty"`
+	User            *AccountRefreshProfileOutputUser            `json:"user"`
+	PendingProvider *AccountRefreshProfileOutputPendingProvider `json:"pendingProvider,omitempty"`
+	LastError       *string                                     `json:"lastError,omitempty"`
+	UpdatedAt       *float64                                    `json:"updatedAt,omitempty"`
+	Extra           map[string]json.RawMessage                  `json:"-"`
+}
+
+func (x *AccountRefreshProfileOutput) UnmarshalJSON(data []byte) error {
+	type plain AccountRefreshProfileOutput
+	return unmarshalLooseJSON(data, (*plain)(x), &x.Extra, "status", "online", "authBaseUrl", "deviceId", "user", "pendingProvider", "lastError", "updatedAt")
+}
+
+func (x AccountRefreshProfileOutput) MarshalJSON() ([]byte, error) {
+	type plain AccountRefreshProfileOutput
+	return marshalLooseJSON(plain(x), x.Extra)
+}
+
+type AccountRevokeDeviceInput struct {
+	DeviceId string `json:"deviceId"`
+}
+
+type AccountRevokeDeviceOutput struct {
+	Revoked  bool                       `json:"revoked"`
+	DeviceId string                     `json:"deviceId"`
+	Extra    map[string]json.RawMessage `json:"-"`
+}
+
+func (x *AccountRevokeDeviceOutput) UnmarshalJSON(data []byte) error {
+	type plain AccountRevokeDeviceOutput
+	return unmarshalLooseJSON(data, (*plain)(x), &x.Extra, "revoked", "deviceId")
+}
+
+func (x AccountRevokeDeviceOutput) MarshalJSON() ([]byte, error) {
+	type plain AccountRevokeDeviceOutput
+	return marshalLooseJSON(plain(x), x.Extra)
+}
+
+// AccountSignOutOutputStatus 枚举：signed_out | signing_in | signed_in
+type AccountSignOutOutputStatus = string
+
+const (
+	AccountSignOutOutputStatusSignedOut AccountSignOutOutputStatus = "signed_out"
+	AccountSignOutOutputStatusSigningIn AccountSignOutOutputStatus = "signing_in"
+	AccountSignOutOutputStatusSignedIn  AccountSignOutOutputStatus = "signed_in"
+)
+
+// AccountSignOutOutputUserProvidersItem 枚举：github | google
+type AccountSignOutOutputUserProvidersItem = string
+
+const (
+	AccountSignOutOutputUserProvidersItemGithub AccountSignOutOutputUserProvidersItem = "github"
+	AccountSignOutOutputUserProvidersItemGoogle AccountSignOutOutputUserProvidersItem = "google"
+)
+
+// AccountSignOutOutputUserIdentitiesItemProvider 枚举：github | google
+type AccountSignOutOutputUserIdentitiesItemProvider = string
+
+const (
+	AccountSignOutOutputUserIdentitiesItemProviderGithub AccountSignOutOutputUserIdentitiesItemProvider = "github"
+	AccountSignOutOutputUserIdentitiesItemProviderGoogle AccountSignOutOutputUserIdentitiesItemProvider = "google"
+)
+
+type AccountSignOutOutputUserIdentitiesItem struct {
+	Provider  AccountSignOutOutputUserIdentitiesItemProvider `json:"provider"`
+	Email     string                                         `json:"email"`
+	Username  *string                                        `json:"username,omitempty"`
+	AvatarUrl *string                                        `json:"avatarUrl,omitempty"`
+	CreatedAt *float64                                       `json:"createdAt,omitempty"`
+	Extra     map[string]json.RawMessage                     `json:"-"`
+}
+
+func (x *AccountSignOutOutputUserIdentitiesItem) UnmarshalJSON(data []byte) error {
+	type plain AccountSignOutOutputUserIdentitiesItem
+	return unmarshalLooseJSON(data, (*plain)(x), &x.Extra, "provider", "email", "username", "avatarUrl", "createdAt")
+}
+
+func (x AccountSignOutOutputUserIdentitiesItem) MarshalJSON() ([]byte, error) {
+	type plain AccountSignOutOutputUserIdentitiesItem
+	return marshalLooseJSON(plain(x), x.Extra)
+}
+
+type AccountSignOutOutputUser struct {
+	Id          string                                   `json:"id"`
+	Email       string                                   `json:"email"`
+	DisplayName string                                   `json:"displayName"`
+	AvatarUrl   *string                                  `json:"avatarUrl,omitempty"`
+	Providers   []AccountSignOutOutputUserProvidersItem  `json:"providers"`
+	Identities  []AccountSignOutOutputUserIdentitiesItem `json:"identities,omitempty"`
+	Extra       map[string]json.RawMessage               `json:"-"`
+}
+
+func (x *AccountSignOutOutputUser) UnmarshalJSON(data []byte) error {
+	type plain AccountSignOutOutputUser
+	return unmarshalLooseJSON(data, (*plain)(x), &x.Extra, "id", "email", "displayName", "avatarUrl", "providers", "identities")
+}
+
+func (x AccountSignOutOutputUser) MarshalJSON() ([]byte, error) {
+	type plain AccountSignOutOutputUser
+	return marshalLooseJSON(plain(x), x.Extra)
+}
+
+// AccountSignOutOutputPendingProvider 枚举：github | google
+type AccountSignOutOutputPendingProvider = string
+
+const (
+	AccountSignOutOutputPendingProviderGithub AccountSignOutOutputPendingProvider = "github"
+	AccountSignOutOutputPendingProviderGoogle AccountSignOutOutputPendingProvider = "google"
+)
+
+type AccountSignOutOutput struct {
+	Status          AccountSignOutOutputStatus           `json:"status"`
+	Online          bool                                 `json:"online"`
+	AuthBaseUrl     string                               `json:"authBaseUrl"`
+	DeviceId        *string                              `json:"deviceId,omitempty"`
+	User            *AccountSignOutOutputUser            `json:"user"`
+	PendingProvider *AccountSignOutOutputPendingProvider `json:"pendingProvider,omitempty"`
+	LastError       *string                              `json:"lastError,omitempty"`
+	UpdatedAt       *float64                             `json:"updatedAt,omitempty"`
+	Extra           map[string]json.RawMessage           `json:"-"`
+}
+
+func (x *AccountSignOutOutput) UnmarshalJSON(data []byte) error {
+	type plain AccountSignOutOutput
+	return unmarshalLooseJSON(data, (*plain)(x), &x.Extra, "status", "online", "authBaseUrl", "deviceId", "user", "pendingProvider", "lastError", "updatedAt")
+}
+
+func (x AccountSignOutOutput) MarshalJSON() ([]byte, error) {
+	type plain AccountSignOutOutput
+	return marshalLooseJSON(plain(x), x.Extra)
+}
+
+// AccountStartLoginInputProvider 枚举：github | google
+type AccountStartLoginInputProvider = string
+
+const (
+	AccountStartLoginInputProviderGithub AccountStartLoginInputProvider = "github"
+	AccountStartLoginInputProviderGoogle AccountStartLoginInputProvider = "google"
+)
+
+type AccountStartLoginInput struct {
+	Provider *AccountStartLoginInputProvider `json:"provider,omitempty"`
+}
+
+// AccountStartLoginOutputStatus 枚举：signed_out | signing_in | signed_in
+type AccountStartLoginOutputStatus = string
+
+const (
+	AccountStartLoginOutputStatusSignedOut AccountStartLoginOutputStatus = "signed_out"
+	AccountStartLoginOutputStatusSigningIn AccountStartLoginOutputStatus = "signing_in"
+	AccountStartLoginOutputStatusSignedIn  AccountStartLoginOutputStatus = "signed_in"
+)
+
+// AccountStartLoginOutputUserProvidersItem 枚举：github | google
+type AccountStartLoginOutputUserProvidersItem = string
+
+const (
+	AccountStartLoginOutputUserProvidersItemGithub AccountStartLoginOutputUserProvidersItem = "github"
+	AccountStartLoginOutputUserProvidersItemGoogle AccountStartLoginOutputUserProvidersItem = "google"
+)
+
+// AccountStartLoginOutputUserIdentitiesItemProvider 枚举：github | google
+type AccountStartLoginOutputUserIdentitiesItemProvider = string
+
+const (
+	AccountStartLoginOutputUserIdentitiesItemProviderGithub AccountStartLoginOutputUserIdentitiesItemProvider = "github"
+	AccountStartLoginOutputUserIdentitiesItemProviderGoogle AccountStartLoginOutputUserIdentitiesItemProvider = "google"
+)
+
+type AccountStartLoginOutputUserIdentitiesItem struct {
+	Provider  AccountStartLoginOutputUserIdentitiesItemProvider `json:"provider"`
+	Email     string                                            `json:"email"`
+	Username  *string                                           `json:"username,omitempty"`
+	AvatarUrl *string                                           `json:"avatarUrl,omitempty"`
+	CreatedAt *float64                                          `json:"createdAt,omitempty"`
+	Extra     map[string]json.RawMessage                        `json:"-"`
+}
+
+func (x *AccountStartLoginOutputUserIdentitiesItem) UnmarshalJSON(data []byte) error {
+	type plain AccountStartLoginOutputUserIdentitiesItem
+	return unmarshalLooseJSON(data, (*plain)(x), &x.Extra, "provider", "email", "username", "avatarUrl", "createdAt")
+}
+
+func (x AccountStartLoginOutputUserIdentitiesItem) MarshalJSON() ([]byte, error) {
+	type plain AccountStartLoginOutputUserIdentitiesItem
+	return marshalLooseJSON(plain(x), x.Extra)
+}
+
+type AccountStartLoginOutputUser struct {
+	Id          string                                      `json:"id"`
+	Email       string                                      `json:"email"`
+	DisplayName string                                      `json:"displayName"`
+	AvatarUrl   *string                                     `json:"avatarUrl,omitempty"`
+	Providers   []AccountStartLoginOutputUserProvidersItem  `json:"providers"`
+	Identities  []AccountStartLoginOutputUserIdentitiesItem `json:"identities,omitempty"`
+	Extra       map[string]json.RawMessage                  `json:"-"`
+}
+
+func (x *AccountStartLoginOutputUser) UnmarshalJSON(data []byte) error {
+	type plain AccountStartLoginOutputUser
+	return unmarshalLooseJSON(data, (*plain)(x), &x.Extra, "id", "email", "displayName", "avatarUrl", "providers", "identities")
+}
+
+func (x AccountStartLoginOutputUser) MarshalJSON() ([]byte, error) {
+	type plain AccountStartLoginOutputUser
+	return marshalLooseJSON(plain(x), x.Extra)
+}
+
+// AccountStartLoginOutputPendingProvider 枚举：github | google
+type AccountStartLoginOutputPendingProvider = string
+
+const (
+	AccountStartLoginOutputPendingProviderGithub AccountStartLoginOutputPendingProvider = "github"
+	AccountStartLoginOutputPendingProviderGoogle AccountStartLoginOutputPendingProvider = "google"
+)
+
+type AccountStartLoginOutput struct {
+	Status          AccountStartLoginOutputStatus           `json:"status"`
+	Online          bool                                    `json:"online"`
+	AuthBaseUrl     string                                  `json:"authBaseUrl"`
+	DeviceId        *string                                 `json:"deviceId,omitempty"`
+	User            *AccountStartLoginOutputUser            `json:"user"`
+	PendingProvider *AccountStartLoginOutputPendingProvider `json:"pendingProvider,omitempty"`
+	LastError       *string                                 `json:"lastError,omitempty"`
+	UpdatedAt       *float64                                `json:"updatedAt,omitempty"`
+	Extra           map[string]json.RawMessage              `json:"-"`
+}
+
+func (x *AccountStartLoginOutput) UnmarshalJSON(data []byte) error {
+	type plain AccountStartLoginOutput
+	return unmarshalLooseJSON(data, (*plain)(x), &x.Extra, "status", "online", "authBaseUrl", "deviceId", "user", "pendingProvider", "lastError", "updatedAt")
+}
+
+func (x AccountStartLoginOutput) MarshalJSON() ([]byte, error) {
+	type plain AccountStartLoginOutput
+	return marshalLooseJSON(plain(x), x.Extra)
+}
+
+// AccountStateOutputStatus 枚举：signed_out | signing_in | signed_in
+type AccountStateOutputStatus = string
+
+const (
+	AccountStateOutputStatusSignedOut AccountStateOutputStatus = "signed_out"
+	AccountStateOutputStatusSigningIn AccountStateOutputStatus = "signing_in"
+	AccountStateOutputStatusSignedIn  AccountStateOutputStatus = "signed_in"
+)
+
+// AccountStateOutputUserProvidersItem 枚举：github | google
+type AccountStateOutputUserProvidersItem = string
+
+const (
+	AccountStateOutputUserProvidersItemGithub AccountStateOutputUserProvidersItem = "github"
+	AccountStateOutputUserProvidersItemGoogle AccountStateOutputUserProvidersItem = "google"
+)
+
+// AccountStateOutputUserIdentitiesItemProvider 枚举：github | google
+type AccountStateOutputUserIdentitiesItemProvider = string
+
+const (
+	AccountStateOutputUserIdentitiesItemProviderGithub AccountStateOutputUserIdentitiesItemProvider = "github"
+	AccountStateOutputUserIdentitiesItemProviderGoogle AccountStateOutputUserIdentitiesItemProvider = "google"
+)
+
+type AccountStateOutputUserIdentitiesItem struct {
+	Provider  AccountStateOutputUserIdentitiesItemProvider `json:"provider"`
+	Email     string                                       `json:"email"`
+	Username  *string                                      `json:"username,omitempty"`
+	AvatarUrl *string                                      `json:"avatarUrl,omitempty"`
+	CreatedAt *float64                                     `json:"createdAt,omitempty"`
+	Extra     map[string]json.RawMessage                   `json:"-"`
+}
+
+func (x *AccountStateOutputUserIdentitiesItem) UnmarshalJSON(data []byte) error {
+	type plain AccountStateOutputUserIdentitiesItem
+	return unmarshalLooseJSON(data, (*plain)(x), &x.Extra, "provider", "email", "username", "avatarUrl", "createdAt")
+}
+
+func (x AccountStateOutputUserIdentitiesItem) MarshalJSON() ([]byte, error) {
+	type plain AccountStateOutputUserIdentitiesItem
+	return marshalLooseJSON(plain(x), x.Extra)
+}
+
+type AccountStateOutputUser struct {
+	Id          string                                 `json:"id"`
+	Email       string                                 `json:"email"`
+	DisplayName string                                 `json:"displayName"`
+	AvatarUrl   *string                                `json:"avatarUrl,omitempty"`
+	Providers   []AccountStateOutputUserProvidersItem  `json:"providers"`
+	Identities  []AccountStateOutputUserIdentitiesItem `json:"identities,omitempty"`
+	Extra       map[string]json.RawMessage             `json:"-"`
+}
+
+func (x *AccountStateOutputUser) UnmarshalJSON(data []byte) error {
+	type plain AccountStateOutputUser
+	return unmarshalLooseJSON(data, (*plain)(x), &x.Extra, "id", "email", "displayName", "avatarUrl", "providers", "identities")
+}
+
+func (x AccountStateOutputUser) MarshalJSON() ([]byte, error) {
+	type plain AccountStateOutputUser
+	return marshalLooseJSON(plain(x), x.Extra)
+}
+
+// AccountStateOutputPendingProvider 枚举：github | google
+type AccountStateOutputPendingProvider = string
+
+const (
+	AccountStateOutputPendingProviderGithub AccountStateOutputPendingProvider = "github"
+	AccountStateOutputPendingProviderGoogle AccountStateOutputPendingProvider = "google"
+)
+
+type AccountStateOutput struct {
+	Status          AccountStateOutputStatus           `json:"status"`
+	Online          bool                               `json:"online"`
+	AuthBaseUrl     string                             `json:"authBaseUrl"`
+	DeviceId        *string                            `json:"deviceId,omitempty"`
+	User            *AccountStateOutputUser            `json:"user"`
+	PendingProvider *AccountStateOutputPendingProvider `json:"pendingProvider,omitempty"`
+	LastError       *string                            `json:"lastError,omitempty"`
+	UpdatedAt       *float64                           `json:"updatedAt,omitempty"`
+	Extra           map[string]json.RawMessage         `json:"-"`
+}
+
+func (x *AccountStateOutput) UnmarshalJSON(data []byte) error {
+	type plain AccountStateOutput
+	return unmarshalLooseJSON(data, (*plain)(x), &x.Extra, "status", "online", "authBaseUrl", "deviceId", "user", "pendingProvider", "lastError", "updatedAt")
+}
+
+func (x AccountStateOutput) MarshalJSON() ([]byte, error) {
+	type plain AccountStateOutput
+	return marshalLooseJSON(plain(x), x.Extra)
+}
+
 type AgentsScanOutputSettings struct {
 	Enabled    bool                       `json:"enabled"`
 	StallMs    float64                    `json:"stallMs"`
@@ -33557,6 +34097,100 @@ type WorkspaceCheckpointStatusOutput struct {
 	Files        []string `json:"files"`
 }
 
+// EventAccountChangedStatus 枚举：signed_out | signing_in | signed_in
+type EventAccountChangedStatus = string
+
+const (
+	EventAccountChangedStatusSignedOut EventAccountChangedStatus = "signed_out"
+	EventAccountChangedStatusSigningIn EventAccountChangedStatus = "signing_in"
+	EventAccountChangedStatusSignedIn  EventAccountChangedStatus = "signed_in"
+)
+
+// EventAccountChangedUserProvidersItem 枚举：github | google
+type EventAccountChangedUserProvidersItem = string
+
+const (
+	EventAccountChangedUserProvidersItemGithub EventAccountChangedUserProvidersItem = "github"
+	EventAccountChangedUserProvidersItemGoogle EventAccountChangedUserProvidersItem = "google"
+)
+
+// EventAccountChangedUserIdentitiesItemProvider 枚举：github | google
+type EventAccountChangedUserIdentitiesItemProvider = string
+
+const (
+	EventAccountChangedUserIdentitiesItemProviderGithub EventAccountChangedUserIdentitiesItemProvider = "github"
+	EventAccountChangedUserIdentitiesItemProviderGoogle EventAccountChangedUserIdentitiesItemProvider = "google"
+)
+
+type EventAccountChangedUserIdentitiesItem struct {
+	Provider  EventAccountChangedUserIdentitiesItemProvider `json:"provider"`
+	Email     string                                        `json:"email"`
+	Username  *string                                       `json:"username,omitempty"`
+	AvatarUrl *string                                       `json:"avatarUrl,omitempty"`
+	CreatedAt *float64                                      `json:"createdAt,omitempty"`
+	Extra     map[string]json.RawMessage                    `json:"-"`
+}
+
+func (x *EventAccountChangedUserIdentitiesItem) UnmarshalJSON(data []byte) error {
+	type plain EventAccountChangedUserIdentitiesItem
+	return unmarshalLooseJSON(data, (*plain)(x), &x.Extra, "provider", "email", "username", "avatarUrl", "createdAt")
+}
+
+func (x EventAccountChangedUserIdentitiesItem) MarshalJSON() ([]byte, error) {
+	type plain EventAccountChangedUserIdentitiesItem
+	return marshalLooseJSON(plain(x), x.Extra)
+}
+
+type EventAccountChangedUser struct {
+	Id          string                                  `json:"id"`
+	Email       string                                  `json:"email"`
+	DisplayName string                                  `json:"displayName"`
+	AvatarUrl   *string                                 `json:"avatarUrl,omitempty"`
+	Providers   []EventAccountChangedUserProvidersItem  `json:"providers"`
+	Identities  []EventAccountChangedUserIdentitiesItem `json:"identities,omitempty"`
+	Extra       map[string]json.RawMessage              `json:"-"`
+}
+
+func (x *EventAccountChangedUser) UnmarshalJSON(data []byte) error {
+	type plain EventAccountChangedUser
+	return unmarshalLooseJSON(data, (*plain)(x), &x.Extra, "id", "email", "displayName", "avatarUrl", "providers", "identities")
+}
+
+func (x EventAccountChangedUser) MarshalJSON() ([]byte, error) {
+	type plain EventAccountChangedUser
+	return marshalLooseJSON(plain(x), x.Extra)
+}
+
+// EventAccountChangedPendingProvider 枚举：github | google
+type EventAccountChangedPendingProvider = string
+
+const (
+	EventAccountChangedPendingProviderGithub EventAccountChangedPendingProvider = "github"
+	EventAccountChangedPendingProviderGoogle EventAccountChangedPendingProvider = "google"
+)
+
+type EventAccountChanged struct {
+	Status          EventAccountChangedStatus           `json:"status"`
+	Online          bool                                `json:"online"`
+	AuthBaseUrl     string                              `json:"authBaseUrl"`
+	DeviceId        *string                             `json:"deviceId,omitempty"`
+	User            *EventAccountChangedUser            `json:"user"`
+	PendingProvider *EventAccountChangedPendingProvider `json:"pendingProvider,omitempty"`
+	LastError       *string                             `json:"lastError,omitempty"`
+	UpdatedAt       *float64                            `json:"updatedAt,omitempty"`
+	Extra           map[string]json.RawMessage          `json:"-"`
+}
+
+func (x *EventAccountChanged) UnmarshalJSON(data []byte) error {
+	type plain EventAccountChanged
+	return unmarshalLooseJSON(data, (*plain)(x), &x.Extra, "status", "online", "authBaseUrl", "deviceId", "user", "pendingProvider", "lastError", "updatedAt")
+}
+
+func (x EventAccountChanged) MarshalJSON() ([]byte, error) {
+	type plain EventAccountChanged
+	return marshalLooseJSON(plain(x), x.Extra)
+}
+
 type EventAiAgentStep struct {
 	SessionId *string                    `json:"sessionId,omitempty"`
 	Step      *float64                   `json:"step,omitempty"`
@@ -36934,6 +37568,38 @@ type EventWorkbenchChanged struct {
 	Layout      EventWorkbenchChangedLayout            `json:"layout"`
 }
 
+// AccountCancelLoginInputT 是 account.cancelLogin 的入参
+type AccountCancelLoginInputT = any
+type AccountCancelLoginOutputT = AccountCancelLoginOutput
+
+// AccountListDevicesInputT 是 account.listDevices 的入参
+type AccountListDevicesInputT = any
+type AccountListDevicesOutputT = AccountListDevicesOutput
+
+// AccountOpenWebAccountInputT 是 account.openWebAccount 的入参
+type AccountOpenWebAccountInputT = any
+type AccountOpenWebAccountOutputT = any
+
+// AccountRefreshProfileInputT 是 account.refreshProfile 的入参
+type AccountRefreshProfileInputT = any
+type AccountRefreshProfileOutputT = AccountRefreshProfileOutput
+
+// AccountRevokeDeviceInputT 是 account.revokeDevice 的入参
+type AccountRevokeDeviceInputT = AccountRevokeDeviceInput
+type AccountRevokeDeviceOutputT = AccountRevokeDeviceOutput
+
+// AccountSignOutInputT 是 account.signOut 的入参
+type AccountSignOutInputT = any
+type AccountSignOutOutputT = AccountSignOutOutput
+
+// AccountStartLoginInputT 是 account.startLogin 的入参
+type AccountStartLoginInputT = AccountStartLoginInput
+type AccountStartLoginOutputT = AccountStartLoginOutput
+
+// AccountStateInputT 是 account.state 的入参
+type AccountStateInputT = any
+type AccountStateOutputT = AccountStateOutput
+
 // AgentsScanInputT 是 agents.scan 的入参
 type AgentsScanInputT = any
 type AgentsScanOutputT = AgentsScanOutput
@@ -39786,6 +40452,7 @@ type WorkspaceCheckpointRestoreOutputT = WorkspaceCheckpointRestoreOutput
 // WorkspaceCheckpointStatusInputT 是 workspace.checkpointStatus 的入参
 type WorkspaceCheckpointStatusInputT = WorkspaceCheckpointStatusInput
 type WorkspaceCheckpointStatusOutputT = WorkspaceCheckpointStatusOutput
+type EventAccountChangedT = EventAccountChanged
 type EventAgentsChangedT = any
 type EventAiAgentStepT = EventAiAgentStep
 type EventAiAgentStoppedByUserT = EventAiAgentStoppedByUser

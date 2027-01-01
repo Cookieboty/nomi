@@ -19,6 +19,7 @@ import { createPortal } from 'react-dom';
 import { useChatMode } from '../../hooks/useChatMode';
 import { useComputerName } from '../../hooks/useComputerName';
 import { useTodayUsage } from '../../hooks/useTodayUsage';
+import { useAccountState } from '../../services/accountClient';
 import { useRemotePeersState } from '../../services/remotePeersClient';
 import { usageClient } from '../../services/usageClient';
 import { AppIcon } from '../AppIcons';
@@ -27,6 +28,7 @@ import type { SettingsTab } from '../SettingsView/sections';
 import { changePct, convert, formatMoney, formatPct, formatTokens } from '../UsagePanel/format';
 import { moneyOf } from '../UsagePanel/shared';
 
+import { AccountMenuSection } from './AccountMenuSection';
 import { HostSwitcherSection } from './HostSwitcherSection';
 import styles from './index.module.css';
 import { ModeSwitchRow } from './ModeSwitchRow';
@@ -73,6 +75,8 @@ export interface UserMenuProps {
   onOpenModels?: () => void;
   /** 跳到「设置 → 插件市场」 */
   onOpenMarketplace?: () => void;
+  /** 跳到「设置 → 常规」账号卡片 */
+  onOpenAccount?: () => void;
   /** 菜单开合（顶栏据此避让 / 上报） */
   onOpenChange?: (open: boolean) => void;
   /** 菜单弹出方向（底栏用 top 向上展开，顶栏默认 bottom 向下展开） */
@@ -90,6 +94,7 @@ export const UserMenu: React.FC<UserMenuProps> = ({
   onOpenUsage,
   onOpenModels,
   onOpenMarketplace: _onOpenMarketplace,
+  onOpenAccount,
   onOpenChange,
   placement = 'bottom',
   variant = 'icon',
@@ -107,6 +112,7 @@ export const UserMenu: React.FC<UserMenuProps> = ({
   const closeTimerRef = useRef<number | null>(null);
 
   const hasUsage = usageClient.available();
+  const accountState = useAccountState();
   const remoteState = useRemotePeersState();
   // 开关本身没装 agent 时返回 null；分隔线要跟着它一起消失，所以这里也订阅一次
   const { hasAgents } = useChatMode();
@@ -244,11 +250,13 @@ export const UserMenu: React.FC<UserMenuProps> = ({
   const activeRemotePeer = isRemoteHost
     ? remoteState.peers.find((p) => p.id === remoteState.activeHostId)
     : undefined;
+  const signedInName =
+    accountState.status === 'signed_in' && accountState.user ? accountState.user.displayName : '';
   const footerDisplayText =
     triggerText ??
     (isRemoteHost
       ? activeRemotePeer?.name || activeRemotePeer?.hostname || remoteState.activeHostId
-      : localDisplayText);
+      : signedInName || localDisplayText);
   const avatarInitial = userAvatarInitial(footerDisplayText);
   const baseLabel = variant === 'footer' ? footerDisplayText : t('ui.foundation.app-menu');
   const label = lowQuotaLevel
@@ -370,6 +378,7 @@ export const UserMenu: React.FC<UserMenuProps> = ({
             onMouseEnter={hoverOpen ? handleHoverEnter : undefined}
             onMouseLeave={hoverOpen ? scheduleHoverClose : undefined}
           >
+            <AccountMenuSection onOpenAccount={onOpenAccount} />
             {hasUsage && (
               <button
                 type="button"

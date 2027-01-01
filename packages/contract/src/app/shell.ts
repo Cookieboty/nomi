@@ -25,6 +25,7 @@ import { z } from 'zod';
 
 import type { EventMap, ProcedureMap } from '../contract';
 
+import { accountEvents, accountEventSurfaces, accountProcedures } from './shell/account';
 import * as A from './shell/agents';
 import * as BW from './shell/browserWindow';
 import { conversationAttachmentProcedures } from './shell/conversationAttachments';
@@ -1059,6 +1060,7 @@ export const shellProcedures = {
   },
   ...studioProcedures,
   ...remotePeersProcedures,
+  ...accountProcedures,
 } as const satisfies ProcedureMap;
 
 export const shellEvents = {
@@ -1124,6 +1126,7 @@ export const shellEvents = {
   'hooks.changed': z.array(H.HookRule),
   ...studioEvents,
   ...remotePeersEvents,
+  ...accountEvents,
 } as const satisfies EventMap;
 
 /** 只推给对话窗口的事件 */
@@ -1148,6 +1151,7 @@ export const shellEventSurfaces = {
   'hooks.changed': ['chat'],
   ...studioEventSurfaces,
   ...remotePeersEventSurfaces,
+  ...accountEventSurfaces,
 } as const;
 
 /** 业务错误码（UPPER_SNAKE_CASE，不得与其他域重名）；处理函数用 `ctx.fail(code, message)` 抛出 */

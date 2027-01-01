@@ -17,6 +17,7 @@ type Procedure struct {
 
 // LocalOnlyEventPrefixes 是仅本机有效、禁止跨机转发或在远端模式下串入窗口的事件前缀
 var LocalOnlyEventPrefixes = []string{
+	"account.",
 	"appIcon.",
 	"avatar.",
 	"browserWindow.",
@@ -42,8 +43,16 @@ var LocalOnlyEventPrefixes = []string{
 	"window.",
 }
 
-// 合计 713：mutation 509 / query 199 / stream 5
+// 合计 721：mutation 515 / query 201 / stream 5
 var Procedures = []Procedure{
+	{Name: "account.cancelLogin", Kind: "mutation", Dangerous: false, Surfaces: []string{"chat", "settings"}, RemotePolicy: "local-only", RemoteScope: ""},
+	{Name: "account.listDevices", Kind: "query", Dangerous: false, Surfaces: []string{"chat", "settings"}, RemotePolicy: "local-only", RemoteScope: ""},
+	{Name: "account.openWebAccount", Kind: "mutation", Dangerous: false, Surfaces: []string{"chat", "settings"}, RemotePolicy: "local-only", RemoteScope: ""},
+	{Name: "account.refreshProfile", Kind: "mutation", Dangerous: false, Surfaces: []string{"chat", "settings"}, RemotePolicy: "local-only", RemoteScope: ""},
+	{Name: "account.revokeDevice", Kind: "mutation", Dangerous: false, Surfaces: []string{"chat", "settings"}, RemotePolicy: "local-only", RemoteScope: ""},
+	{Name: "account.signOut", Kind: "mutation", Dangerous: false, Surfaces: []string{"chat", "settings"}, RemotePolicy: "local-only", RemoteScope: ""},
+	{Name: "account.startLogin", Kind: "mutation", Dangerous: false, Surfaces: []string{"chat", "settings"}, RemotePolicy: "local-only", RemoteScope: ""},
+	{Name: "account.state", Kind: "query", Dangerous: false, Surfaces: []string{"chat", "settings"}, RemotePolicy: "local-only", RemoteScope: ""},
 	{Name: "agents.scan", Kind: "mutation", Dangerous: false, Surfaces: []string{"chat", "settings"}, RemotePolicy: "host-routable", RemoteScope: "control"},
 	{Name: "agents.setSettings", Kind: "mutation", Dangerous: false, Surfaces: []string{"chat", "settings"}, RemotePolicy: "host-routable", RemoteScope: "control"},
 	{Name: "agents.state", Kind: "query", Dangerous: false, Surfaces: []string{"chat", "settings"}, RemotePolicy: "host-routable", RemoteScope: "control"},
@@ -761,6 +770,7 @@ var Procedures = []Procedure{
 
 // Events 是契约里的事件名
 var Events = []string{
+	"account.changed",
 	"agents.changed",
 	"ai.agent.step",
 	"ai.agent.stoppedByUser",
@@ -892,6 +902,14 @@ var Errors = []string{"UNAVAILABLE", "CONVERSATION_MANAGED", "RUNTIME_UNAVAILABL
 type CallSpec[In, Out any] struct{ Name string }
 type StreamSpec[In, Chunk, Out any] struct{ Name string }
 
+var ProcAccountCancelLogin = CallSpec[AccountCancelLoginInputT, AccountCancelLoginOutputT]{Name: "account.cancelLogin"}
+var ProcAccountListDevices = CallSpec[AccountListDevicesInputT, AccountListDevicesOutputT]{Name: "account.listDevices"}
+var ProcAccountOpenWebAccount = CallSpec[AccountOpenWebAccountInputT, AccountOpenWebAccountOutputT]{Name: "account.openWebAccount"}
+var ProcAccountRefreshProfile = CallSpec[AccountRefreshProfileInputT, AccountRefreshProfileOutputT]{Name: "account.refreshProfile"}
+var ProcAccountRevokeDevice = CallSpec[AccountRevokeDeviceInputT, AccountRevokeDeviceOutputT]{Name: "account.revokeDevice"}
+var ProcAccountSignOut = CallSpec[AccountSignOutInputT, AccountSignOutOutputT]{Name: "account.signOut"}
+var ProcAccountStartLogin = CallSpec[AccountStartLoginInputT, AccountStartLoginOutputT]{Name: "account.startLogin"}
+var ProcAccountState = CallSpec[AccountStateInputT, AccountStateOutputT]{Name: "account.state"}
 var ProcAgentsScan = CallSpec[AgentsScanInputT, AgentsScanOutputT]{Name: "agents.scan"}
 var ProcAgentsSetSettings = CallSpec[AgentsSetSettingsInputT, AgentsSetSettingsOutputT]{Name: "agents.setSettings"}
 var ProcAgentsState = CallSpec[AgentsStateInputT, AgentsStateOutputT]{Name: "agents.state"}
@@ -1608,6 +1626,14 @@ var ProcWorkspaceCheckpointStatus = CallSpec[WorkspaceCheckpointStatusInputT, Wo
 
 // SpecNames 把生成的 Proc* 变量名映射到契约过程名，供 procs 能力矩阵静态扫描使用
 var SpecNames = map[string]string{
+	"ProcAccountCancelLogin":                   "account.cancelLogin",
+	"ProcAccountListDevices":                   "account.listDevices",
+	"ProcAccountOpenWebAccount":                "account.openWebAccount",
+	"ProcAccountRefreshProfile":                "account.refreshProfile",
+	"ProcAccountRevokeDevice":                  "account.revokeDevice",
+	"ProcAccountSignOut":                       "account.signOut",
+	"ProcAccountStartLogin":                    "account.startLogin",
+	"ProcAccountState":                         "account.state",
 	"ProcAgentsScan":                           "agents.scan",
 	"ProcAgentsSetSettings":                    "agents.setSettings",
 	"ProcAgentsState":                          "agents.state",

@@ -5,6 +5,10 @@ All notable changes to Nomi. Generated from [changesets](.changeset/) by
 
 ## Unreleased
 
+### Features
+
+- **desktop,contract:** add optional GitHub and Google account sign-in with PKCE loopback and device management (`@nomi-ai/contract` minor, `@nomi-ai/i18n` patch)
+
 ### Maintenance
 
 - **release:** empty changeset after archiving 2.6.16

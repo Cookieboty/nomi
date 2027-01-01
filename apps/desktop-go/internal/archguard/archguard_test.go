@@ -552,7 +552,7 @@ func TestCoreBoundedContextCycleRatchet(t *testing.T) {
 // TestRemotePolicyGuard 守住跨机中继 / 远程桌面契约路由的 Fail-Closed 边界。
 func TestRemotePolicyGuard(t *testing.T) {
 	deniedPrefixes := []string{"browserWindow.", "desktop.", "diagnostics.", "screen."}
-	localPrefixes := []string{"mobileCp.", "remotePeers."}
+	localPrefixes := []string{"account.", "mobileCp.", "remotePeers."}
 	deniedProcs := map[string]bool{
 		"harness.pickDir":            true,
 		"harness.pickDirs":           true,

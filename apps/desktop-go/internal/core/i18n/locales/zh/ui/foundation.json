@@ -359,5 +359,21 @@
   "ui.foundation.mcp-trust-level": "信任级别",
   "ui.foundation.mcp-select-server": "选择 {0}",
   "ui.foundation.mcp-batch-apply": "应用到所选",
-  "ui.foundation.mcp-write-badge": "写入/确认"
+  "ui.foundation.mcp-write-badge": "写入/确认",
+  "ui.foundation.account-sign-in-title": "登录 Nomi 账号",
+  "ui.foundation.account-sign-in-optional": "登录完全可选，不影响任何本地功能；Nomi 不会上传你的对话、代码或模型 API Key。",
+  "ui.foundation.account-google": "Google",
+  "ui.foundation.account-continue-github": "使用 GitHub 登录",
+  "ui.foundation.account-continue-google": "使用 Google 登录",
+  "ui.foundation.account-signing-in": "正在浏览器中完成授权…",
+  "ui.foundation.account-verified-email": "唯一验证邮箱",
+  "ui.foundation.account-manage-web": "前往官网管理",
+  "ui.foundation.account-devices-title": "已登录设备",
+  "ui.foundation.account-devices-refresh": "刷新设备",
+  "ui.foundation.account-devices-empty": "暂无其他在线设备",
+  "ui.foundation.account-device-current": "当前设备",
+  "ui.foundation.account-device-revoke": "踢下线",
+  "ui.foundation.account-device-revoke-confirm": "确定将设备 {0} 退出登录吗？",
+  "ui.foundation.account-sign-out-confirm": "退出当前 Nomi 账号不会删除你本机的任何对话、项目或模型配置。",
+  "ui.foundation.account-error-verified-email": "未能获取已验证的真实邮箱，请先在 GitHub / Google 验证邮箱后重试。"
 }

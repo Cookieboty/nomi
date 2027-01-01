@@ -12,7 +12,6 @@ import (
 	"time"
 
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/contract"
-	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/app/plugins"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/app/startup"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/app/tray"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/companion/island"
@@ -211,10 +210,9 @@ func (a *bootstrapApp) runLifecycle() error {
 		},
 		// = ThemeService 订阅 appearance.onChange
 		OnSystemThemeChanged: a.bundle.Theme.SystemChanged,
-		// nomi:// 链接（open-url / argv）：交给第三方供应商链接服务（不是 provider 的它会忽略）
+		// nomi:// 链接（open-url / argv）：依次交给账号回调、插件安装链接与第三方供应商链接服务
 		OnURL: func(u string) {
-			if offer, ok := plugins.ParseInstallDeepLink(u); ok {
-				a.router.EmitTo("plugins.installOffer", offer, "chat")
+			if a.bundle != nil && a.bundle.HandleDeepLink(a.router, u) {
 				if a.sh != nil {
 					revealChat(a.sh)
 				}

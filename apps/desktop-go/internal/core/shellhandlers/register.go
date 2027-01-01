@@ -12,6 +12,7 @@ import (
 
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/contract"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/contract/gen"
+	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/app/account"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/app/onboarding"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/app/plugins"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/app/settings"
@@ -47,6 +48,7 @@ type Deps struct {
 
 type Bundle struct {
 	Theme        *theme.Service
+	Account      *account.Service
 	Plugins      *plugins.Service
 	Studio       *studio.Service
 	Workbench    *workbench.Service
@@ -118,6 +120,14 @@ func Install(d Deps) *Bundle {
 	b.Theme = theme.New(filepath.Join(d.UserData, "theme.json"), d.IsDark, func(s theme.State) {
 		r.Emit("theme.changed", s)
 	})
+	b.Account = account.New(account.Deps{
+		UserData: d.UserData,
+		OnChanged: func(st account.State) {
+			r.Emit("account.changed", st)
+		},
+	})
+	b.Account.StartBackground()
+	InstallAccount(r, func() *account.Service { return b.Account })
 	b.Startup = startup.New(filepath.Join(d.UserData, "startup.json"), func(s startup.State) {
 		r.Emit("startup.changed", s)
 		for _, fn := range b.OnStartupChange {

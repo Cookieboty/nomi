@@ -359,5 +359,21 @@
   "ui.foundation.mcp-trust-level": "Trust level",
   "ui.foundation.mcp-select-server": "Select {0}",
   "ui.foundation.mcp-batch-apply": "Apply to selected",
-  "ui.foundation.mcp-write-badge": "Write/confirm"
+  "ui.foundation.mcp-write-badge": "Write/confirm",
+  "ui.foundation.account-sign-in-title": "Sign in to Nomi",
+  "ui.foundation.account-sign-in-optional": "Sign-in is completely optional and never affects local features. Nomi never uploads your chats, code, or model API keys.",
+  "ui.foundation.account-google": "Google",
+  "ui.foundation.account-continue-github": "Continue with GitHub",
+  "ui.foundation.account-continue-google": "Continue with Google",
+  "ui.foundation.account-signing-in": "Finishing sign-in in browser…",
+  "ui.foundation.account-verified-email": "Verified email",
+  "ui.foundation.account-manage-web": "Manage on website",
+  "ui.foundation.account-devices-title": "Signed-in devices",
+  "ui.foundation.account-devices-refresh": "Refresh devices",
+  "ui.foundation.account-devices-empty": "No other active devices",
+  "ui.foundation.account-device-current": "This device",
+  "ui.foundation.account-device-revoke": "Sign out",
+  "ui.foundation.account-device-revoke-confirm": "Sign out device {0}?",
+  "ui.foundation.account-sign-out-confirm": "Signing out of your Nomi account never deletes local conversations, projects, or model settings.",
+  "ui.foundation.account-error-verified-email": "Could not obtain a verified real email address. Verify an email on GitHub or Google and try again."
 }

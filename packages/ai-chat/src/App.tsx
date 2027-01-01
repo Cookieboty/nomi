@@ -611,10 +611,7 @@ const AiChatContent: React.FC = () => {
   const sideWorkspaceHiddenByPreset = !wbState.safeMode && activePreset.hideSideWorkspace;
   const sidebarUnavailable = panels.sidebarCollapsed || sidebarHiddenByPreset;
 
-  /**
-   * 顶栏左侧工具组：小房子（会话栏开合）→（侧栏收起或被布局预设隐藏时自动回退个人中心/手机端/设置）→ 模式切换 → 负载监控。
-   * 侧栏正常可见时，个人中心、手机端与设置放在侧栏底部，全局始终只有唯一一份实例。
-   */
+  /** 顶栏左侧工具组：小房子 →（侧栏不可用时回退个人中心/手机端/设置）→ 模式切换 → 负载监控。 */
   const sidebarLead = (
     <>
       {(!sidebarHiddenByPreset || Boolean(panels.settings) || mainHidden) && (
@@ -636,6 +633,7 @@ const AiChatContent: React.FC = () => {
             onOpenUsage={(tab) => panels.openSettings('usage', tab)}
             onOpenModels={() => panels.openSettings('ai')}
             onOpenMarketplace={openMarket}
+            onOpenAccount={() => panels.openSettings('general')}
           />
           <MobileAppButton
             placement="bottom"
@@ -667,6 +665,7 @@ const AiChatContent: React.FC = () => {
       onOpenUsage={(tab) => panels.openSettings('usage', tab)}
       onOpenModels={() => panels.openSettings('ai')}
       onOpenMarketplace={openMarket}
+      onOpenAccount={() => panels.openSettings('general')}
     />
   );
 

@@ -6,6 +6,7 @@
 import type { ProcedureDef, ProcedureMap, RemotePolicy, RemoteScope } from '../contract';
 
 const LOCAL_ONLY_NAMESPACES = new Set([
+  'account',
   'appIcon',
   'avatar',
   'character',
